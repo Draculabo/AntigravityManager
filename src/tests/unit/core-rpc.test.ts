@@ -110,6 +110,7 @@ function operations(): CoreRpcOperations {
     thought: thoughtOwner,
     auditCurl: auditCurlOwner,
     openCode: openCodeOwner,
+    userTokens: { list: vi.fn(), create: vi.fn(), update: vi.fn(), rotate: vi.fn() },
     agentTools: agentToolsOwner,
     localAccount: localAccountOwner,
     accountAlertPolicy: { read: vi.fn(), update: vi.fn() },

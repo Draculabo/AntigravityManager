@@ -240,6 +240,7 @@ export class TrafficAuditService {
       {
         cachedTokens: input.usage?.cachedTokens ?? null,
         sessionId: input.sessionId,
+        tokenId: input.tokenId,
         completedAt,
         durationMs: Math.max(0, completedAt - handle.startedAt),
         error:

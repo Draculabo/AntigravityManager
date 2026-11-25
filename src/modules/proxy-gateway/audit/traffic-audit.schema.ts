@@ -28,6 +28,7 @@ export const requestLogs = sqliteTable(
     hasTextOutput: integer('has_text_output', { mode: 'boolean' }),
     hasImageOutput: integer('has_image_output', { mode: 'boolean' }),
     sessionId: text('session_id'),
+    tokenId: text('token_id'),
     clientIp: text('client_ip'),
     username: text('username'),
     requestHeaders: text('request_headers').notNull(),

@@ -51,6 +51,10 @@ import {
   GeminiResponse,
 } from '@/server/gateway/common/interfaces/request-interfaces';
 import { modelNotFoundError, readOpenAIModelCatalog } from './openai-model-catalog';
+import {
+  assertGatewayUserTokenModel,
+  filterGatewayUserTokenModels,
+} from '../../guards/gateway-user-token-policy';
 import { toOpenAIResponsesResponse } from './responses/OpenAIResponsesResponseMapper';
 import {
   isStructuredOpenAIResponseFormat,
@@ -203,7 +207,10 @@ export class OpenAIOperations extends BaseProxyController {
 
   listModels(res: FastifyReply) {
     try {
-      const data = readOpenAIModelCatalog(this.accountLeaseService);
+      const data = filterGatewayUserTokenModels(
+        readOpenAIModelCatalog(this.accountLeaseService),
+        (item) => item.id,
+      );
 
       res.status(HttpStatus.OK).send({
         object: 'list',
@@ -232,9 +239,10 @@ export class OpenAIOperations extends BaseProxyController {
    */
   retrieveModel(model: string, res: FastifyReply) {
     try {
-      const entry = readOpenAIModelCatalog(this.accountLeaseService).find(
-        (item) => item.id === model,
-      );
+      const entry = filterGatewayUserTokenModels(
+        readOpenAIModelCatalog(this.accountLeaseService),
+        (item) => item.id,
+      ).find((item) => item.id === model);
       if (!entry) {
         res.status(HttpStatus.NOT_FOUND).send(modelNotFoundError(model));
         return;
@@ -314,6 +322,7 @@ export class OpenAIOperations extends BaseProxyController {
     const abortScope = this.createRequestAbortScope(req, res);
     const deadline = new GenerationDeadlineScope(getGenerationTimeoutMs(), abortScope.signal);
     try {
+      assertGatewayUserTokenModel(request.model);
       const result = await awaitRequestOperation(
         this.proxyService.handleChatCompletions(
           request,
@@ -662,6 +671,7 @@ export class OpenAIOperations extends BaseProxyController {
         };
         responsesContext = this.toResponsesExecutionContext(prepared);
       } else {
+        assertGatewayUserTokenModel(body.model);
         request = await awaitRequestOperation(
           expandFileReferences(
             prepareClientChatRequest(body, {
@@ -759,6 +769,8 @@ export class OpenAIOperations extends BaseProxyController {
     if (body.previous_response_id && !previousSession) {
       return null;
     }
+    const model = body.model ?? previousSession?.session.model ?? 'gemini-3-flash';
+    assertGatewayUserTokenModel(model);
     if (previousSession?.session.thoughtSessionKey) {
       bindCurrentThoughtRecoveryScope(previousSession.session.thoughtSessionKey);
     }
@@ -782,7 +794,6 @@ export class OpenAIOperations extends BaseProxyController {
       boundResponsesInputItems(previousSession?.session.toolCallItems ?? []),
       body.store !== false,
     );
-    const model = body.model ?? previousSession?.session.model ?? 'gemini-3-flash';
     const instructions = body.instructions ?? previousSession?.session.instructions;
     const tools = body.tools ?? previousSession?.session.tools;
     const responseId = `resp_${randomUUID()}`;

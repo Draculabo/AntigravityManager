@@ -25,6 +25,8 @@ import { createAuditOwnerRouter } from '@/modules/proxy-gateway/audit/audit-owne
 import { auditFileOwner } from '@/modules/proxy-gateway/audit/audit-file-owner.service';
 import { createAuditFileRouter } from '@/modules/proxy-gateway/audit/audit-file-owner.router';
 import { openCodeOwner } from '@/modules/proxy-gateway/opencode-sync/opencode-owner.service';
+import { gatewayUserTokenOwner } from '@/modules/proxy-gateway/user-tokens/gateway-user-token-owner.service';
+import { createGatewayUserTokenRouter } from '@/modules/proxy-gateway/user-tokens/gateway-user-token-owner.router';
 import { agentToolsOwner } from '@/modules/proxy-gateway/agent-tools/agent-tools.owner';
 import { createAgentToolsRouter } from '@/modules/proxy-gateway/agent-tools/agent-tools.router';
 import { createDshOwnerRouter } from '@/modules/proxy-gateway/dsh-sync/dsh-owner.router';
@@ -196,6 +198,7 @@ export function createCoreRpcOperations(
     auditCurl: auditCurlOwner,
     auditFile: auditFileOwner,
     openCode: openCodeOwner,
+    userTokens: gatewayUserTokenOwner,
     agentTools: agentToolsOwner,
     dsh: dshOwner,
     clientConfig: clientConfigOwner,
@@ -405,6 +408,7 @@ export function createCoreRpcRouter(operations: CoreRpcOperations) {
     auditCurl: createAuditCurlOwnerRouter(operations.auditCurl),
     auditFile: createAuditFileRouter(operations.auditFile),
     openCode: createOpenCodeOwnerRouter(operations.openCode),
+    userTokens: createGatewayUserTokenRouter(operations.userTokens),
     agentTools: createAgentToolsRouter(operations.agentTools),
     dsh: createDshOwnerRouter(operations.dsh ?? dshOwner),
     clientConfig: createClientConfigOwnerRouter(operations.clientConfig),

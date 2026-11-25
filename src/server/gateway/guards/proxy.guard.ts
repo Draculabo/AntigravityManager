@@ -6,62 +6,124 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
+import type { IncomingMessage } from 'node:http';
 import { getServerConfig } from '../../server-config';
-import { extractApiKeyToken, type RequestHeaders } from './api-key-auth.util';
+import { extractApiKeyToken } from './api-key-auth.util';
 import { hasConfiguredApiKey } from '@/shared/security/api-key';
 import { openCodeCredentialService } from '../../../modules/proxy-gateway/opencode-sync/opencode-credentials';
 import { buildAuthErrorBody, resolveAuthErrorSurface } from '../common/auth-error-envelope';
-import { evaluateClientAddress } from '@/shared/network/client-address';
+import { evaluateClientAddress, resolveClientAddress } from '@/shared/network/client-address';
+import {
+  isGatewayUserTokenSecret,
+  type GatewayUserTokenPolicy,
+} from '@/modules/proxy-gateway/user-tokens/gateway-user-token.store';
+import {
+  authorizeGatewayUserToken,
+  bindGatewayUserTokenId,
+  bindGatewayUserTokenRequest,
+  createGatewayUserTokenRequest,
+  finishGatewayUserTokenRequest,
+  GatewayUserTokenAdmissionError,
+  gatewayUserTokensRequireAuthentication,
+  type GatewayUserTokenEntry,
+} from './gateway-user-token-policy';
+
+interface ProxyRequest extends GatewayUserTokenEntry {
+  ip: string;
+  body?: unknown;
+}
 
 @Injectable()
 export class ProxyGuard implements CanActivate {
   private readonly logger = new Logger(ProxyGuard.name);
 
   canActivate(context: ExecutionContext): boolean {
-    const request = context
-      .switchToHttp()
-      .getRequest<{ headers: RequestHeaders; ip: string; url?: string }>();
+    const http = context.switchToHttp();
+    const request = http.getRequest<ProxyRequest>();
+    const token = this.resolveAccess(request);
+    if (!token) {
+      return true;
+    }
+    bindGatewayUserTokenId(request, token.id);
+    const reply = http.getResponse<FastifyReply>();
+    try {
+      const state = createGatewayUserTokenRequest(token, request, request.body);
+      bindGatewayUserTokenRequest(request, state);
+      reply.raw.once('finish', () => finishGatewayUserTokenRequest(state, reply.raw.statusCode >= 400));
+      reply.raw.once('close', () =>
+        finishGatewayUserTokenRequest(state, !reply.raw.writableFinished || reply.raw.statusCode >= 400),
+      );
+    } catch (error) {
+      if (error instanceof GatewayUserTokenAdmissionError && error.retryAfterSeconds !== null) {
+        void reply.header('Retry-After', error.retryAfterSeconds);
+      }
+      throw error;
+    }
 
-    return this.authorizeRequest(request);
+    return true;
   }
 
   /** Shared with compressed-body admission, which runs before Nest guards. */
-  authorizeRequest(request: { headers: RequestHeaders; ip: string; url?: string }): true {
+  authorizeRequest(request: ProxyRequest): true {
+    this.resolveAccess(request);
+    return true;
+  }
+
+  authorizeWebSocket(request: IncomingMessage): GatewayUserTokenPolicy | null {
+    return this.resolveAccess({
+      headers: request.headers,
+      ip: request.socket.remoteAddress ?? '',
+      method: 'POST',
+      url: request.url,
+    }, false);
+  }
+
+  private resolveAccess(request: ProxyRequest, allowOpenCode = true): GatewayUserTokenPolicy | null {
     const config = getServerConfig();
+    let clientAddress: string | null = null;
     if (config) {
       const decision = evaluateClientAddress(request.ip, request.headers, config.network);
       if (!decision.allowed) {
         throw new ForbiddenException('Request source is not allowed');
       }
+      clientAddress = decision.clientAddress;
     }
 
-    // 1. Check for API Key in config
     const apiKey = config?.api_key;
 
     const clientToken = extractApiKeyToken(request.headers);
+    if (hasConfiguredApiKey(apiKey) && clientToken === apiKey) {
+      return null;
+    }
+    if (clientToken && isGatewayUserTokenSecret(clientToken)) {
+      clientAddress ??= resolveClientAddress(request.ip, request.headers);
+      if (!clientAddress) {
+        throw new ForbiddenException('Request source is not allowed');
+      }
+      return authorizeGatewayUserToken(clientToken, clientAddress, request);
+    }
 
     // The OpenCode credential is accepted only by this model-proxy guard.
     // AdminGuard intentionally knows nothing about it, so revocation and scope stay independent.
     // OpenCode is optional: a keyring failure must not block the configured proxy API key.
-    try {
-      if (openCodeCredentialService.matches(clientToken)) {
-        return true;
+    if (allowOpenCode) {
+      try {
+        if (openCodeCredentialService.matches(clientToken)) {
+          return null;
+        }
+      } catch (error) {
+        this.logger.warn(
+          `OpenCode credential check failed; continuing with proxy API key auth (${request.ip})`,
+          error instanceof Error ? error.stack : undefined,
+        );
       }
-    } catch (error) {
-      this.logger.warn(
-        `OpenCode credential check failed; continuing with proxy API key auth (${request.ip})`,
-        error instanceof Error ? error.stack : undefined,
-      );
     }
 
-    // 2. Bypass if no api_key set (Open Mode) or config missing
-    if (!hasConfiguredApiKey(apiKey)) {
-      return true;
+    if (!hasConfiguredApiKey(apiKey) && !gatewayUserTokensRequireAuthentication()) {
+      return null;
     }
 
-    if (clientToken === apiKey) {
-      return true;
-    }
     this.logger.warn(`Rejected unauthorized request from ${request.ip}`);
 
     const surface = resolveAuthErrorSurface(request);

@@ -12,7 +12,7 @@ import { ProxyService } from './gateway/proxy.service';
 import { DEFAULT_MAX_FILE_BYTES } from './gateway/modules/files/file-store.types';
 import { attachOpenAIResponsesWebSocketServer } from './gateway/modules/openai/responses/openai-responses-websocket.server';
 import { createResponsesWebSocketOperations } from '@/server/gateway/modules/openai/responses/openai-responses-websocket.operations';
-import { extractApiKeyToken } from './gateway/guards/api-key-auth.util';
+import { ProxyGuard } from './gateway/guards/proxy.guard';
 import { hasConfiguredApiKey } from '@/shared/security/api-key';
 import { MAX_IMAGE_GENERATION_BODY_BYTES } from '@/server/gateway/modules/openai/media/image-input-validation';
 import { evaluateClientAddress } from '@/shared/network/client-address';
@@ -28,7 +28,7 @@ import { trafficAuditService } from '@/modules/proxy-gateway/audit/traffic-audit
 import { thoughtStoreService } from '@/modules/proxy-gateway/thought-store/thought-store.service';
 
 import { ProxyConfig } from '@/modules/config/types';
-import { getServerConfig, setServerConfig } from './server-config';
+import { setServerConfig } from './server-config';
 import { isEqual } from 'lodash-es';
 
 let app: NestFastifyApplication | null = null;
@@ -218,23 +218,18 @@ export async function bootstrapNestServer(config: ProxyConfig): Promise<NestServ
     }
     const openAIOperations = app.get(OpenAIOperations);
     const proxyService = app.get(ProxyService);
+    const guard = new ProxyGuard();
     detachResponsesWebSocketServer = attachOpenAIResponsesWebSocketServer(app.getHttpServer(), {
       createAudit: (payload, context) => new ResponsesWebSocketAudit(payload, context),
       ...createResponsesWebSocketOperations(openAIOperations, proxyService),
+      resolveUserToken: (request) => guard.authorizeWebSocket(request),
       isAuthorized: (request) => {
-        const decision = evaluateClientAddress(
-          request.socket.remoteAddress ?? '',
-          request.headers,
-          config.network,
-        );
-        if (!decision.allowed) {
+        try {
+          guard.authorizeWebSocket(request);
+          return true;
+        } catch {
           return false;
         }
-        const configuredApiKey = getConfiguredApiKey();
-        return (
-          !hasConfiguredApiKey(configuredApiKey) ||
-          extractApiKeyToken(request.headers) === configuredApiKey
-        );
       },
     });
     currentPort = port;
@@ -429,10 +424,6 @@ export function updateNestServerAccountLeaseOAuthHealth(
   }
 
   return app.get(AccountLeaseService).updateAccountOAuthHealth(accountId, oauthHealth, context);
-}
-
-function getConfiguredApiKey(): string | undefined {
-  return getServerConfig()?.api_key;
 }
 
 export async function getNestServerStatus(): Promise<{

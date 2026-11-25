@@ -909,6 +909,7 @@ const ptBR = {
     'cancel-search': 'Cancel search',
   },
   proxy: {
+    'user-tokens': en.proxy['user-tokens'],
     workspace: {
       'port-invalid': 'Digite uma porta inteira entre 1024 e 65535.',
       'timeout-invalid': 'Digite um tempo limite entre 1 e 3600 segundos.',

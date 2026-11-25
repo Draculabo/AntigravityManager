@@ -1,0 +1,289 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { Buffer } from 'node:buffer';
+import {
+  ForbiddenException,
+  HttpException,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { gatewayUserTokenAllowsAddress } from '@/shared/network/client-address';
+import {
+  getGatewayUserTokenStore,
+  hasConfiguredGatewayUserTokens,
+  type GatewayUserTokenAdmission,
+  type GatewayUserTokenPolicy,
+} from '@/modules/proxy-gateway/user-tokens/gateway-user-token.store';
+import { buildAuthErrorBody, resolveAuthErrorSurface } from '../common/auth-error-envelope';
+import type { RequestHeaders } from './api-key-auth.util';
+
+export interface GatewayUserTokenEntry {
+  headers: RequestHeaders;
+  method?: string;
+  url?: string;
+}
+
+type RouteAccess = 'read' | 'count' | 'generate';
+
+interface GatewayUserTokenRequest {
+  readonly policy: GatewayUserTokenPolicy;
+  readonly admission?: GatewayUserTokenAdmission;
+  pendingAttempts: number;
+  result?: { failed: boolean };
+}
+
+interface AttemptUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
+const requests = new WeakMap<object, GatewayUserTokenRequest>();
+const requestTokenIds = new WeakMap<object, string>();
+const context = new AsyncLocalStorage<GatewayUserTokenRequest>();
+const logger = new Logger('GatewayUserTokens');
+const DEFAULT_RESERVED_OUTPUT_TOKENS = 4_096;
+
+export function resolveGatewayUserTokenRoute(entry: GatewayUserTokenEntry): RouteAccess | null {
+  const path = (entry.url?.split('?')[0] ?? '').replace(/\/$/u, '');
+  if (entry.method === 'GET') {
+    if (
+      /^\/v1\/models(?:\/[^/]+|\/claude\/[^/]+)?$/u.test(path) ||
+      /^\/v1beta\/models(?:\/[^/]+)?$/u.test(path) ||
+      /^\/v1\/responses\/[^/]+$/u.test(path)
+    ) {
+      return 'read';
+    }
+  }
+  if (entry.method === 'DELETE' && /^\/v1\/responses\/[^/]+$/u.test(path)) {
+    return 'read';
+  }
+  if (entry.method === 'POST') {
+    if (
+      /^\/(?:v1\/)?responses$/u.test(path) ||
+      /^\/v1\/(?:chat\/completions|completions|messages)$/u.test(path) ||
+      /^\/v1beta\/models\/[^/:]+:(?:generateContent|streamGenerateContent)$/u.test(path)
+    ) {
+      return 'generate';
+    }
+    if (
+      path === '/v1/messages/count_tokens' ||
+      /^\/v1beta\/models\/[^/:]+(?::countTokens|\/countTokens)$/u.test(path)
+    ) {
+      return 'count';
+    }
+  }
+  return null;
+}
+
+export class GatewayUserTokenAdmissionError extends HttpException {
+  constructor(
+    entry: GatewayUserTokenEntry,
+    readonly retryAfterSeconds: number | null,
+  ) {
+    const message = 'Gateway token limit reached';
+    const surface = resolveAuthErrorSurface(entry);
+    super(
+      surface === 'gemini'
+        ? { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message } }
+        : surface === 'anthropic'
+          ? { type: 'error', error: { type: 'rate_limit_error', message } }
+          : {
+              error: {
+                code: 'rate_limit_exceeded',
+                type: 'rate_limit_error',
+                message,
+                param: null,
+              },
+            },
+      429,
+    );
+    this.message = message;
+  }
+}
+
+export function authorizeGatewayUserToken(
+  secret: string,
+  clientAddress: string,
+  entry: GatewayUserTokenEntry,
+): GatewayUserTokenPolicy {
+  const decision = runWithGatewayUserTokenStore(() =>
+    getGatewayUserTokenStore().authenticate(secret),
+  );
+  if (decision.kind !== 'accepted') {
+    throw new HttpException(
+      buildAuthErrorBody(resolveAuthErrorSurface(entry), 'Gateway token is invalid or inactive'),
+      401,
+    );
+  }
+  if (
+    !resolveGatewayUserTokenRoute(entry) ||
+    entry.headers['x-antigravity-account-id'] !== undefined ||
+    entry.headers['x-account-id'] !== undefined
+  ) {
+    throw new ForbiddenException('Gateway token cannot use this endpoint or account override');
+  }
+  if (!gatewayUserTokenAllowsAddress(clientAddress, decision.token.allowedCidrs)) {
+    throw new ForbiddenException('Gateway token cannot be used from this address');
+  }
+  return decision.token;
+}
+
+export function createGatewayUserTokenRequest(
+  policy: GatewayUserTokenPolicy,
+  entry: GatewayUserTokenEntry,
+  body: unknown,
+): GatewayUserTokenRequest {
+  const access = resolveGatewayUserTokenRoute(entry);
+  if (access !== 'generate' && access !== 'count') {
+    return { policy, pendingAttempts: 0 };
+  }
+  const decision = runWithGatewayUserTokenStore(() =>
+    getGatewayUserTokenStore().admit({
+      tokenId: policy.id,
+      credentialGeneration: policy.credentialGeneration,
+      reserveTokens:
+        access === 'generate' && policy.tokenBudget ? estimateGenerationTokens(body) : 0,
+    }),
+  );
+  if (decision.kind === 'accepted') {
+    return { policy, admission: decision.admission, pendingAttempts: 0 };
+  }
+  if (decision.kind === 'rate-limit' || decision.kind === 'budget') {
+    throw new GatewayUserTokenAdmissionError(entry, decision.retryAfterSeconds);
+  }
+  throw new HttpException(
+    buildAuthErrorBody(resolveAuthErrorSurface(entry), 'Gateway token is invalid or inactive'),
+    401,
+  );
+}
+
+export function bindGatewayUserTokenRequest(request: object, state: GatewayUserTokenRequest): void {
+  requests.set(request, state);
+}
+
+export function bindGatewayUserTokenId(request: object, tokenId: string): void {
+  requestTokenIds.set(request, tokenId);
+}
+
+export function gatewayUserTokenIdForRequest(request: object): string | undefined {
+  return requestTokenIds.get(request);
+}
+
+export function runWithGatewayUserTokenHttpRequest<T>(request: object, work: () => T): T {
+  const state = requests.get(request);
+  return state ? runWithGatewayUserTokenRequest(state, work) : work();
+}
+
+export function runWithGatewayUserTokenRequest<T>(
+  state: GatewayUserTokenRequest,
+  work: () => T,
+): T {
+  return context.run(state, work);
+}
+
+export function hasGatewayUserTokenContext(): boolean {
+  return context.getStore() !== undefined;
+}
+
+export function currentGatewayUserTokenId(): string | undefined {
+  return context.getStore()?.policy.id;
+}
+
+export function filterGatewayUserTokenModels<T>(
+  models: readonly T[],
+  readId: (item: T) => string,
+): T[] {
+  const allowed = context.getStore()?.policy.models;
+  return allowed ? models.filter((model) => allowed.includes(readId(model))) : [...models];
+}
+
+export function assertGatewayUserTokenModel(model: string): void {
+  const allowed = context.getStore()?.policy.models;
+  if (allowed && !allowed.includes(model)) {
+    throw new ForbiddenException('Gateway token cannot use this model');
+  }
+}
+
+export function startGatewayUserTokenAttempt(): ((usage: AttemptUsage) => void) | undefined {
+  const state = context.getStore();
+  if (!state) {
+    return undefined;
+  }
+  const admission = state.admission;
+  if (!admission || state.result) {
+    throw new ForbiddenException('Gateway token has no active generation request');
+  }
+  const store = runWithGatewayUserTokenStore(getGatewayUserTokenStore);
+  runWithGatewayUserTokenStore(() => store.markUpstreamStarted(admission));
+  state.pendingAttempts++;
+  return (usage) => {
+    try {
+      store.recordAttempt(admission, usage);
+    } catch {
+      logger.error('Could not record gateway token usage');
+    } finally {
+      state.pendingAttempts--;
+      settleIfReady(state);
+    }
+  };
+}
+
+export function finishGatewayUserTokenRequest(
+  state: GatewayUserTokenRequest,
+  failed: boolean,
+): void {
+  if (state.result) {
+    return;
+  }
+  state.result = { failed };
+  settleIfReady(state);
+}
+
+function settleIfReady(state: GatewayUserTokenRequest): void {
+  if (!state.admission || !state.result || state.pendingAttempts !== 0) {
+    return;
+  }
+  try {
+    getGatewayUserTokenStore().finish(state.admission, state.result);
+  } catch {
+    logger.error('Could not settle gateway token usage');
+  }
+}
+
+export function gatewayUserTokensRequireAuthentication(): boolean {
+  return runWithGatewayUserTokenStore(hasConfiguredGatewayUserTokens);
+}
+
+function runWithGatewayUserTokenStore<T>(work: () => T): T {
+  try {
+    return work();
+  } catch {
+    logger.error('Gateway token storage is unavailable');
+    throw new ServiceUnavailableException('Gateway token storage is unavailable');
+  }
+}
+
+function estimateGenerationTokens(body: unknown): number {
+  const content = JSON.stringify(body) ?? '';
+  const inputTokens = Math.ceil(Buffer.byteLength(content, 'utf8') / 4);
+  return inputTokens + (readOutputTokenLimit(body) ?? DEFAULT_RESERVED_OUTPUT_TOKENS);
+}
+
+function readOutputTokenLimit(body: unknown): number | undefined {
+  if (typeof body !== 'object' || body === null) {
+    return undefined;
+  }
+  for (const key of ['max_output_tokens', 'max_completion_tokens', 'max_tokens']) {
+    const value: unknown = Reflect.get(body, key);
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
+      return Math.min(value, 1_000_000);
+    }
+  }
+  const config: unknown = Reflect.get(body, 'generationConfig');
+  if (typeof config === 'object' && config !== null) {
+    const value: unknown = Reflect.get(config, 'maxOutputTokens');
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
+      return Math.min(value, 1_000_000);
+    }
+  }
+  return undefined;
+}

@@ -11,6 +11,7 @@ import { trafficAuditService, type AuditSseBodyWriter } from './traffic-audit.se
 import { extractAuditUsage, mergeAuditUsage } from './audit-usage';
 import { detectAuditOutputModalities, mergeAuditOutputModalities } from './audit-output-modality';
 import { IncrementalSseRedactor } from './incremental-sse-redactor';
+import { currentGatewayUserTokenId } from '../../../server/gateway/guards/gateway-user-token-policy';
 
 /** One executing WebSocket message owns one parent and the existing physical-attempt context. */
 export class ResponsesWebSocketAudit {
@@ -132,6 +133,7 @@ export class ResponsesWebSocketAudit {
       clearTimeout(captureTimer);
       trafficAuditService.completeParent(context.parent, {
         sessionId: context.auditSessionId,
+        tokenId: currentGatewayUserTokenId(),
         status,
         outcome,
         error: failure,

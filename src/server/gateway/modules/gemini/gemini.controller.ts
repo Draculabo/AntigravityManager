@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpStatus,
   Inject,
@@ -20,6 +21,11 @@ import { isEmpty, isNumber } from 'lodash-es';
 import { Observable } from 'rxjs';
 
 import { ProxyGuard } from '../../guards/proxy.guard';
+import {
+  assertGatewayUserTokenModel,
+  filterGatewayUserTokenModels,
+  hasGatewayUserTokenContext,
+} from '../../guards/gateway-user-token-policy';
 import { getPublishedModelMapping } from '@/modules/config/model-aliases';
 import { FilesService } from '@/server/gateway/modules/files/files.service';
 import {
@@ -152,6 +158,10 @@ export class GeminiController {
         : undefined;
     const signal = deadline?.signal ?? abortScope.signal;
     try {
+      if (action === 'batchGenerateContent' && hasGatewayUserTokenContext()) {
+        throw new ForbiddenException('This operation is unavailable to gateway user tokens');
+      }
+      assertGatewayUserTokenModel(model.replace(/^models\//u, ''));
       let request: GeminiRequest;
       try {
         // Handles become inline bytes before anything else reads the request:
@@ -344,7 +354,7 @@ export class GeminiController {
       onlyRawQuotaModels,
     );
 
-    return dynamicModelIds.flatMap((id) => {
+    return filterGatewayUserTokenModels(dynamicModelIds, (id) => id).flatMap((id) => {
       const metadata = tryResolveModelDiscoveryMetadata(
         id,
         this.accountLeaseService,

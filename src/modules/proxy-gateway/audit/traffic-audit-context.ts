@@ -11,6 +11,11 @@ import type { PromptTransformationState } from '../../../server/gateway/common/p
 import type { ThoughtRestoreDiagnostics } from '../thought-store/thought-restore-diagnostics';
 import type { SignatureSessionScope } from '../../../server/gateway/common/signature-session-scope';
 import {
+  gatewayUserTokenIdForRequest,
+  runWithGatewayUserTokenHttpRequest,
+  startGatewayUserTokenAttempt,
+} from '../../../server/gateway/guards/gateway-user-token-policy';
+import {
   thoughtCaptureLeases,
   type ThoughtCaptureLease,
 } from '../thought-store/thought-capture-leases';
@@ -23,6 +28,7 @@ import {
   trafficAuditService,
   type AuditSseBodyWriter,
   type AuditHandle,
+  type UpstreamAttemptHandle,
 } from './traffic-audit.service';
 import type {
   CompleteUpstreamAttemptInput,
@@ -116,6 +122,7 @@ interface HttpAuditState extends TrafficAuditRequestContext {
 const requestContextStorage = new AsyncLocalStorage<TrafficAuditRequestContext>();
 const requestStates = new WeakMap<object, HttpAuditState>();
 const completedRequestKeys = new WeakSet<object>();
+const gatewayTokenAttempts = new WeakMap<CurrentUpstreamAttemptHandle, (usage: AuditUsage) => void>();
 
 function requestStateKey(request: object): object {
   const raw = Reflect.get(request, 'raw');
@@ -213,6 +220,8 @@ export function runWithTrafficAuditRequestContext<TResult>(
 export function startCurrentUpstreamAttempt(
   input: StartUpstreamAttemptInput,
 ): CurrentUpstreamAttemptHandle {
+  const recordTokenUsage =
+    input.usageScope === 'generation' ? startGatewayUserTokenAttempt() : undefined;
   const context = getTrafficAuditRequestContext();
   const snapshot = {
     ...input,
@@ -233,12 +242,16 @@ export function startCurrentUpstreamAttempt(
         ? context?.currentAccountGrantHash
         : undefined),
   };
-  if (!context) {
-    return createCurrentUpstreamAttempt(null, input.operation, undefined, snapshot);
+  let audit: UpstreamAttemptHandle | null = null;
+  if (context) {
+    context.attemptSequence += 1;
+    audit = trafficAuditService.startAttempt(context.parent, context.attemptSequence, snapshot);
   }
-  context.attemptSequence += 1;
-  const audit = trafficAuditService.startAttempt(context.parent, context.attemptSequence, snapshot);
-  return createCurrentUpstreamAttempt(audit, input.operation, context.parent?.id, snapshot);
+  const attempt = createCurrentUpstreamAttempt(audit, input.operation, context?.parent?.id, snapshot);
+  if (recordTokenUsage) {
+    gatewayTokenAttempts.set(attempt, recordTokenUsage);
+  }
+  return attempt;
 }
 
 export function setCurrentAuditAccountId(
@@ -309,6 +322,9 @@ export function completeCurrentUpstreamAttempt(
   if (handle && !completeUpstreamAttemptDiagnostic(handle, input)) {
     return;
   }
+  if (handle) {
+    gatewayTokenAttempts.get(handle)?.(usage ?? {});
+  }
   const context = getTrafficAuditRequestContext();
   if (context && isFailedAuditAttempt(input)) {
     context.failedAttemptCount = (context.failedAttemptCount ?? 0) + 1;
@@ -326,12 +342,12 @@ export class TrafficAuditContextInterceptor implements NestInterceptor {
   public intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<object>();
     const state = requestStates.get(requestStateKey(request));
-    if (!state) {
-      return next.handle();
-    }
-    return new Observable((subscriber) =>
-      requestContextStorage.run(state, () => next.handle().subscribe(subscriber)),
-    );
+    return new Observable((subscriber) => {
+      const subscribe = () => next.handle().subscribe(subscriber);
+      return runWithGatewayUserTokenHttpRequest(request, () =>
+        state ? requestContextStorage.run(state, subscribe) : subscribe(),
+      );
+    });
   }
 }
 
@@ -473,6 +489,7 @@ function completeHttpAuditState(
   if (!suppress) {
     trafficAuditService.completeParent(state.parent, {
       sessionId: state.auditSessionId,
+      tokenId: gatewayUserTokenIdForRequest(state.request),
       error: state.error,
       outcome: outcome ?? resolveHttpOutcome(status, state.error ?? state.responseBody),
       partial: state.responsePartial,

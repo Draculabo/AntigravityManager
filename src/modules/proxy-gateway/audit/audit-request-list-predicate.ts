@@ -38,6 +38,9 @@ export function auditRequestListPredicate(
   if (payload.sessionId) {
     conditions.push(eq(requestLogs.sessionId, payload.sessionId));
   }
+  if (payload.tokenId) {
+    conditions.push(eq(requestLogs.tokenId, payload.tokenId));
+  }
   if (payload.accountId) {
     conditions.push(eq(requestLogs.attributedAccountId, payload.accountId));
   }

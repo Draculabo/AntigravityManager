@@ -15,6 +15,7 @@ that module; cross-cutting runtime and security contracts remain in the root-lev
   OpenCode connections to the local gateway.
 - [Security contracts](security.md): audit/Thought retention, content export, coding-tool files
   and local media access.
+- [Gateway user tokens](user-tokens.md): downstream credentials, model policy, limits and usage.
 
 ## Acceptance and troubleshooting
 

@@ -6,6 +6,7 @@ import { selectConfigAdapter } from '@/modules/config/ipc/config-adapter';
 import { selectLocalAccountAdapter } from '@/modules/account/ipc/local-account-adapter';
 import { selectGatewayAdapter } from '@/modules/proxy-gateway/ipc/gateway-adapter';
 import { selectOpenCodeAdapter } from '@/modules/proxy-gateway/ipc/opencode-adapter';
+import { selectGatewayUserTokenAdapter } from '@/modules/proxy-gateway/ipc/user-token-adapter';
 import { selectAgentToolsAdapter } from '@/modules/proxy-gateway/ipc/agent-tools-adapter';
 import { selectDshAdapter } from '@/modules/proxy-gateway/ipc/dsh-adapter';
 import { selectClientConfigAdapter } from '@/modules/proxy-gateway/ipc/client-config-adapter';
@@ -29,6 +30,7 @@ export function selectDesktopOwners(selection: Selection): void {
   selectConfigAdapter(selection);
   selectLocalAccountAdapter(selection);
   selectOpenCodeAdapter(selection);
+  selectGatewayUserTokenAdapter(selection);
   selectAgentToolsAdapter(selection);
   selectDshAdapter(selection);
   selectClientConfigAdapter(selection);

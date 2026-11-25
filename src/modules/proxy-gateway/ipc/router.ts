@@ -1,4 +1,6 @@
 import { getOpenCodeAdapter } from './opencode-adapter';
+import { getGatewayUserTokenAdapter } from './user-token-adapter';
+import { createGatewayUserTokenRouter } from '../user-tokens/gateway-user-token-owner.router';
 import { getAgentToolsAdapter } from './agent-tools-adapter';
 import { getDshAdapter } from './dsh-adapter';
 import { getClientConfigAdapter } from './client-config-adapter';
@@ -82,6 +84,12 @@ export const gatewayRouter = os.prefix('/gateway').router({
   retrySaveChoice: os.input(GatewayRememberChoiceSchema).output(GatewayChoicePersistenceSchema)
     .handler(({ input }) => getGatewayAdapter().retrySaveChoice(input)),
   agentTools: createAgentToolsRouter(selectedAgentTools),
+  userTokens: createGatewayUserTokenRouter({
+    list: (input) => getGatewayUserTokenAdapter().list(input),
+    create: (input) => getGatewayUserTokenAdapter().create(input),
+    update: (input) => getGatewayUserTokenAdapter().update(input),
+    rotate: (input) => getGatewayUserTokenAdapter().rotate(input),
+  }),
   connectionProfiles: createConnectionProfilesRouter({
     list: () => getConnectionProfilesAdapter().list(),
     save: (input) => getConnectionProfilesAdapter().save(input),

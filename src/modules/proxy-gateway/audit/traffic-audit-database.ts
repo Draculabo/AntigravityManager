@@ -10,8 +10,9 @@ import addAttemptTiming from './migrations/v7-attempt-timing.sql?raw';
 import addAttemptUsage from './migrations/v5-attempt-usage.sql?raw';
 import addAttemptIdentity from './migrations/v6-attempt-identity.sql?raw';
 import bootstrapAuditV7 from './migrations/v7-bootstrap.sql?raw';
+import addAuditTokenId from './migrations/v8-token-id.sql?raw';
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 function hasTable(orm: ReturnType<typeof drizzle>, name: string): boolean {
   return Boolean(
@@ -87,7 +88,7 @@ export function openTrafficAuditDatabase(databasePath: string): Database.Databas
     database.close();
     throw new Error(`Unsupported traffic audit schema version: ${schemaVersion}`);
   }
-  if (hasRequestLogs && (schemaVersion === 4 || schemaVersion === 5 || schemaVersion === 6)) {
+  if (hasRequestLogs && schemaVersion >= 4 && schemaVersion < SCHEMA_VERSION) {
     try {
       preservePreviousVersion(database, databasePath, schemaVersion);
     } catch (error) {
@@ -133,9 +134,12 @@ export function initializeTrafficAuditSchema(database: Database.Database): void 
       database.exec(addAttemptIdentity);
     }
     database.exec(bootstrapAuditV7);
+    if (schemaVersion < SCHEMA_VERSION) {
+      database.exec(addAuditTokenId);
+    }
     for (const [key, value] of [
       ['schema_version', String(SCHEMA_VERSION)],
-      ['layout', 'classified-chunked-payload-v7'],
+      ['layout', 'classified-chunked-payload-v8'],
     ] as const) {
       orm
         .insert(auditSchemaMeta)

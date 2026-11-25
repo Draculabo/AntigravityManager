@@ -15,6 +15,7 @@ export function isAuditManagementIpc(path: string): boolean {
     isAccountEnrollmentIpc(path) ||
     path.startsWith('gateway/audit') ||
     path.startsWith('gateway/thought') ||
+    path.startsWith('gateway/userTokens/') ||
     path.startsWith('config/') ||
     path.startsWith('app/diagnosticLogs/') ||
     (path.startsWith('gateway/') && path.toLowerCase().includes('opencode'))

@@ -47,6 +47,7 @@ export interface StartAuditParentInput {
 
 export interface CompleteAuditParentInput {
   sessionId?: string;
+  tokenId?: string;
   error?: unknown;
   /** Already redacted by the owned audit serializer across the private process boundary. */
   errorSummary?: string | null;
@@ -110,6 +111,7 @@ export const TrafficAuditListInputSchema = z.object({
   protocol: z.string().trim().optional(),
   requestId: z.string().trim().optional(),
   sessionId: z.string().trim().min(1).max(512).optional(),
+  tokenId: z.uuid().optional(),
   status: z.number().int().min(0).max(599).optional(),
   statusMode: z
     .enum(['all', '1xx', '2xx', '3xx', '4xx', '5xx', 'exact', 'unfinished', 'no-status'])

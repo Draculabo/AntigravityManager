@@ -72,6 +72,14 @@ function parseNetwork(value: string): { address: string; prefix: number } | null
   return { address, prefix };
 }
 
+export function isValidGatewayUserTokenCidr(value: string): boolean {
+  return parseNetwork(value) !== null;
+}
+
+export function gatewayUserTokenAllowsAddress(address: string, allowedCidrs: readonly string[]): boolean {
+  return allowedCidrs.length === 0 || allowedCidrs.some((network) => matchesNetwork(address, network));
+}
+
 export function validateClientAddressPolicy(policy: ClientAddressPolicy): string[] {
   const invalid = [
     ...policy.ip_allowlist,

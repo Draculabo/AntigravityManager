@@ -45,6 +45,7 @@ import type {
 } from './schema';
 import type { AuditCurlOperations } from '@/modules/proxy-gateway/traffic-monitor/audit-curl-owner.service';
 import type { OpenCodeOperations } from '@/modules/proxy-gateway/opencode-sync/opencode-owner.service';
+import type { GatewayUserTokenOperations } from '@/modules/proxy-gateway/user-tokens/gateway-user-token-owner.service';
 import type { AgentToolsOperations } from '@/modules/proxy-gateway/agent-tools/agent-tools.service';
 import type { DshOperations } from '@/modules/proxy-gateway/dsh-sync/dsh-owner.service';
 import type { ClientConfigOperations } from '@/modules/proxy-gateway/agent-tools/client-config-owner.service';
@@ -91,6 +92,7 @@ export interface CoreRpcOperations {
   audit: AuditOperations;
   auditFile: AuditFileOperations;
   openCode: OpenCodeOperations;
+  userTokens: GatewayUserTokenOperations;
   agentTools: AgentToolsOperations;
   dsh?: DshOperations;
   clientConfig: ClientConfigOperations;

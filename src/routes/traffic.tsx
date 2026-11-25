@@ -19,6 +19,7 @@ import {
 
 export const TrafficSearchSchema = z.object({
   sessionId: z.string().trim().min(1).max(512).optional().catch(undefined),
+  tokenId: z.uuid().optional().catch(undefined),
   accountId: z.string().max(256).optional().catch(undefined),
   attemptAccountId: z.string().min(1).max(256).optional().catch(undefined),
   attemptModel: z.string().min(1).max(256).optional().catch(undefined),
@@ -51,6 +52,7 @@ function TrafficRoute() {
     search.page ||
     search.search ||
     search.sessionId ||
+    search.tokenId ||
     search.accountId ||
     search.attemptAccountId ||
     search.attemptModel ||
@@ -69,6 +71,7 @@ function TrafficRoute() {
     (filters: TrafficFilters) => {
       if (
         filters.sessionId === search.sessionId &&
+        filters.tokenId === search.tokenId &&
         filters.accountId === search.accountId &&
         filters.attemptAccountId === search.attemptAccountId &&
         filters.attemptModel === search.attemptModel &&
@@ -93,6 +96,7 @@ function TrafficRoute() {
     [
       navigate,
       search.sessionId,
+      search.tokenId,
       search.accountId,
       search.attemptAccountId,
       search.attemptModel,
@@ -156,6 +160,7 @@ function TrafficRoute() {
           key={JSON.stringify(search)}
           showHeader={false}
           initialSessionId={search.sessionId}
+          initialTokenId={search.tokenId}
           initialAccountId={search.accountId}
           initialAttemptAccountId={search.attemptAccountId}
           initialAttemptModel={search.attemptModel}

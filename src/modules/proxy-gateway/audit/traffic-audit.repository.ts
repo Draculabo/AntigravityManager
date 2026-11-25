@@ -307,6 +307,7 @@ export class TrafficAuditRepository {
         attributedAccountId: attributedAttempt?.accountId ?? null,
         cachedTokens: payload.cachedTokens,
         ...(payload.sessionId === undefined ? {} : { sessionId: payload.sessionId }),
+        ...(payload.tokenId === undefined ? {} : { tokenId: payload.tokenId }),
         completedAt: payload.completedAt,
         durationMs: payload.durationMs,
         error: payload.error,

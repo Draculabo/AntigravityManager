@@ -2,6 +2,7 @@ import { isPlainObject, isString } from 'lodash-es';
 
 import { FileStoreError, parseFileHandle, type StoredFileRecord } from './file-store.types';
 import type { FilesService } from './files.service';
+import { hasGatewayUserTokenContext } from '../../guards/gateway-user-token-policy';
 
 /**
  * The single place where a stored file handle becomes request content.
@@ -256,6 +257,9 @@ function resolveHandle(
     return cached;
   }
 
+  if (hasGatewayUserTokenContext()) {
+    return Promise.reject(new FileReferenceError('File reference was not found', param, 404));
+  }
   if (!files) {
     // Fail closed. Without a store there is nothing to resolve against, and a
     // reference forwarded upstream would fail as an unexplained provider error.

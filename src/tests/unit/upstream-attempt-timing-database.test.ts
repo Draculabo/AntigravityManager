@@ -4,6 +4,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TrafficAuditRepository } from '@/modules/proxy-gateway/audit/traffic-audit.repository';
+import bootstrapAuditV7 from '@/modules/proxy-gateway/audit/migrations/v7-bootstrap.sql?raw';
 import { UpstreamAttemptTimingSchema } from '@/modules/proxy-gateway/audit/upstream-attempt-timing';
 
 vi.mock('better-sqlite3', async () => {
@@ -51,9 +52,9 @@ it('upgrades populated v6, preserves a readable restorable backup, and reopens s
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agm-attempt-timing-'));
   directories.push(directory);
   const databasePath = path.join(directory, 'audit.db');
-  close(open(databasePath));
   const previous = new Database(databasePath);
   try {
+    previous.exec(bootstrapAuditV7);
     previous.exec(
       "ALTER TABLE upstream_attempts DROP COLUMN timing_json; PRAGMA user_version=6; UPDATE schema_meta SET value='6' WHERE key='schema_version'; UPDATE schema_meta SET value='classified-chunked-payload-v6' WHERE key='layout';",
     );
@@ -127,12 +128,12 @@ it('upgrades populated v6, preserves a readable restorable backup, and reopens s
   });
   close(repository);
   const future = new Database(databasePath);
-  future.pragma('user_version=8');
+  future.pragma('user_version=9');
   future.close();
-  expect(() => open(databasePath)).toThrow('Unsupported traffic audit schema version: 8');
+  expect(() => open(databasePath)).toThrow('Unsupported traffic audit schema version: 9');
   const unchanged = new Database(databasePath, { readonly: true });
   try {
-    expect(unchanged.pragma('user_version', { simple: true })).toBe(8);
+    expect(unchanged.pragma('user_version', { simple: true })).toBe(9);
     expect(unchanged.prepare('SELECT timing_json FROM upstream_attempts').get()).toEqual({
       timing_json: JSON.stringify(timing),
     });

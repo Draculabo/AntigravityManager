@@ -25,6 +25,12 @@ import { openAIHttpErrorFields } from '../../../common/public-http-error-fields'
 import { resolveUpstreamErrorHttpStatus } from '../../../common/upstream-error-http-status';
 import { HttpException } from '@nestjs/common';
 import { ResponsesThoughtContext } from './responses-thought-context';
+import type { GatewayUserTokenPolicy } from '@/modules/proxy-gateway/user-tokens/gateway-user-token.store';
+import {
+  createGatewayUserTokenRequest,
+  finishGatewayUserTokenRequest,
+  runWithGatewayUserTokenRequest,
+} from '../../../guards/gateway-user-token-policy';
 
 export interface OpenAIResponsesWebSocketServerDependencies {
   createAudit?: (
@@ -40,6 +46,7 @@ export interface OpenAIResponsesWebSocketServerDependencies {
     context?: SignatureScopeContext,
   ) => void | Promise<void>;
   isAuthorized: (request: IncomingMessage) => boolean;
+  resolveUserToken?: (request: IncomingMessage) => GatewayUserTokenPolicy | null;
   streamRequest: (
     request: Record<string, unknown>,
     signal?: AbortSignal,
@@ -76,7 +83,7 @@ export function attachOpenAIResponsesWebSocketServer(
   };
 
   webSocketServer.on('connection', (socket, request) => {
-    handleConnection(socket, dependencies, { headers: request.headers, url: request.url });
+    handleConnection(socket, dependencies, request);
   });
   server.on('upgrade', handleUpgrade);
 
@@ -92,8 +99,9 @@ export function attachOpenAIResponsesWebSocketServer(
 function handleConnection(
   socket: WebSocket,
   dependencies: OpenAIResponsesWebSocketServerDependencies,
-  context: SignatureScopeContext,
+  request: IncomingMessage,
 ): void {
+  const context: SignatureScopeContext = { headers: request.headers, url: request.url };
   const validate = dependencies.validateRequest;
   const protocol = new OpenAIResponsesWebSocketProtocol(
     validate ? (request, mode) => validate(request, mode, context) : undefined,
@@ -131,7 +139,11 @@ function handleConnection(
           return;
         }
         const payload = parseClientPayload(rawData);
-        return thoughtContext.run(payload, context, async () => {
+        const token = dependencies.resolveUserToken?.(request);
+        const tokenState = token
+          ? createGatewayUserTokenRequest(token, { ...context, method: 'POST' }, payload)
+          : undefined;
+        const handleFrame = () => thoughtContext.run(payload, context, async () => {
           const audit = dependencies.createAudit?.(payload, context);
           let frameError: unknown;
           const deadline = new GenerationDeadlineScope(getGenerationTimeoutMs(), abort.signal);
@@ -234,6 +246,16 @@ function handleConnection(
             await audit?.finish(frameError, abort.signal.aborted);
           }
         });
+        if (!tokenState) {
+          return handleFrame();
+        }
+        let failed = true;
+        try {
+          await runWithGatewayUserTokenRequest(tokenState, handleFrame);
+          failed = abort.signal.aborted;
+        } finally {
+          finishGatewayUserTokenRequest(tokenState, failed);
+        }
       })
       .catch(async (error: unknown) => {
         if (abort.signal.aborted) {
@@ -258,10 +280,11 @@ function handleConnection(
 }
 
 function createWebSocketErrorEvent(error: unknown): OpenAIResponsesWebSocketEvent {
+  const message = error instanceof HttpException ? readHttpExceptionMessage(error) : undefined;
   return {
     type: 'error',
     error: {
-      message: publicProxyErrorMessage(error instanceof Error ? error.message : String(error)),
+      message: publicProxyErrorMessage(message ?? (error instanceof Error ? error.message : String(error))),
       ...openAIHttpErrorFields(
         error instanceof HttpException
           ? error.getStatus()
@@ -273,6 +296,25 @@ function createWebSocketErrorEvent(error: unknown): OpenAIResponsesWebSocketEven
       ...(error instanceof SchemaInputError ? { code: 'invalid_schema' } : {}),
     },
   };
+}
+
+function readHttpExceptionMessage(error: HttpException): string | undefined {
+  const response = error.getResponse();
+  if (typeof response === 'string') {
+    return response;
+  }
+  if (typeof response !== 'object' || response === null) {
+    return undefined;
+  }
+  const nested = Reflect.get(response, 'error');
+  if (typeof nested === 'object' && nested !== null) {
+    const message = Reflect.get(nested, 'message');
+    if (typeof message === 'string') {
+      return message;
+    }
+  }
+  const message = Reflect.get(response, 'message');
+  return typeof message === 'string' ? message : undefined;
 }
 
 function parseClientPayload(rawData: RawData): unknown {

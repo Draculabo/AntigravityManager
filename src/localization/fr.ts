@@ -1700,6 +1700,7 @@ const fr = {
     },
   },
   proxy: {
+    'user-tokens': en.proxy['user-tokens'],
     workspace: {
       'port-invalid': 'Utilisez un numéro de port entier entre 1024 et 65535.',
       'timeout-invalid': 'Saisissez un délai entre 1 et 3600 secondes.',

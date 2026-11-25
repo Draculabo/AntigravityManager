@@ -3,11 +3,16 @@ import { z } from 'zod';
 import { ServiceConfigErrorCodeSchema } from '@/modules/config/service-config.schema';
 import { LocalAccountFailureDataSchema } from '@/modules/account/services/local-account.schema';
 import { OpenCodeOwnerErrorCodeSchema } from '@/modules/proxy-gateway/opencode-sync/opencode-owner.schema';
+import {
+  gatewayUserTokenErrorDataSchema,
+  type GatewayUserTokenErrorCode,
+} from '@/modules/proxy-gateway/user-tokens/gateway-user-token-owner.schema';
 
 type OwnerScope =
   | 'configuration'
   | 'local-account'
   | 'opencode'
+  | 'gateway-user-token'
   | 'audit'
   | 'thought'
   | 'credential-import'
@@ -20,6 +25,7 @@ type OwnerCategory =
   | z.infer<typeof configError>
   | z.infer<typeof localError>
   | z.infer<typeof openCodeError>
+  | { gatewayUserTokenCode: GatewayUserTokenErrorCode }
   | { auditCode: 'invalid-input' | 'operation-failed' }
   | { thoughtCode: 'invalid-input' | 'operation-failed' }
   | { credentialImportCode: 'invalid-input' | 'operation-failed' }
@@ -52,6 +58,8 @@ function getOwnerErrorMessage(scope: OwnerScope, invalid: boolean): string {
       return 'Unable to copy this request right now. Please try again.';
     case 'opencode':
       return 'OpenCode settings are unavailable right now. Please try again.';
+    case 'gateway-user-token':
+      return 'Unable to manage gateway user tokens.';
   }
 }
 
@@ -70,6 +78,9 @@ function resolveScope(requestPath: string): OwnerScope | null {
   }
   if (path[0] === 'gateway' && path[1] === 'auditCopyCurl') {
     return 'audit-curl';
+  }
+  if (path[0] === 'gateway' && path[1] === 'userTokens') {
+    return 'gateway-user-token';
   }
   if (
     path[0] === 'gateway' &&
@@ -170,6 +181,15 @@ export function projectOwnerOperationError(
     category = { credentialImportCode: invalid ? 'invalid-input' : 'operation-failed' };
   } else if (scope === 'audit-curl') {
     category = { auditCurlCode: invalid ? 'invalid-input' : 'operation-failed' };
+  } else if (scope === 'gateway-user-token') {
+    const parsed = gatewayUserTokenErrorDataSchema.safeParse(data);
+    category = {
+      gatewayUserTokenCode: invalid
+        ? 'invalid-input'
+        : parsed.success
+          ? parsed.data.gatewayUserTokenCode
+          : 'operation-failed',
+    };
   } else {
     const parsed = openCodeError.safeParse(data);
     category = {

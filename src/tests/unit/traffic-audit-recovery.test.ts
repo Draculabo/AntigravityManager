@@ -146,7 +146,7 @@ describe('audit restart reconciliation', () => {
       expect(db.prepare('SELECT state FROM audit_payloads WHERE id=?').get('current-body')).toEqual(
         { state: 'writing' },
       );
-      expect(db.pragma('user_version', { simple: true })).toBe(7);
+      expect(db.pragma('user_version', { simple: true })).toBe(8);
     } finally {
       db.close();
     }

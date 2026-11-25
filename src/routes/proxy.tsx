@@ -8,6 +8,7 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { z } from 'zod';
 import { GatewayManualSetup } from '@/modules/proxy-gateway/components/GatewayManualSetup';
 import { GatewayAccessSettings } from '@/modules/proxy-gateway/components/GatewayAccessSettings';
+import { GatewayUserTokens } from '@/modules/proxy-gateway/components/GatewayUserTokens';
 import { GatewayModelSettings } from '@/modules/proxy-gateway/components/GatewayModelSettings';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -197,6 +198,21 @@ function ProxyPage() {
           portEditable={runtimeStatus.data?.running === false}
           updateProxyConfig={updateProxyConfig}
         />
+        {showSettings ? (
+          <GatewayUserTokens
+            baseUrl={baseUrl}
+            hasGatewayKey={proxyConfig.api_key_configured}
+            modelOptions={[
+              ...exampleModels,
+              ...proxyConfig.model_aliases
+                .filter(
+                  (route) =>
+                    route.enabled && !exampleModels.some((model) => model.id === route.alias),
+                )
+                .map((route) => ({ id: route.alias, name: route.alias })),
+            ]}
+          />
+        ) : null}
         <GatewayModelSettings
           proxyConfig={proxyConfig}
           updateProxyConfig={updateProxyConfig}

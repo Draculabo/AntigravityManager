@@ -1,0 +1,40 @@
+# Gateway user tokens
+
+Gateway user tokens are downstream credentials for clients that call the local API Proxy. They are
+separate from the configured gateway API key and from upstream provider credentials.
+
+## Management
+
+Open API Proxy settings and create a named token. The full secret is returned only by create and
+rotate, so copy it before closing the dialog. Lists and updates contain the token ID and final four
+characters only. A token can be edited, disabled, enabled, renewed by changing its expiry, or
+rotated. Rotation keeps its ID, policy and usage history while invalidating the previous secret.
+
+Issuing or re-enabling a token requires a configured primary gateway API key. Disabling remains
+available when the primary key is unavailable so an exposed token can be stopped.
+
+## Request policy
+
+The token policy can restrict model IDs, client IP addresses or CIDR ranges, requests per minute,
+and a daily or lifetime token budget. Model discovery uses the same allowlist as generation. A
+request for a hidden or disallowed model is rejected before an upstream account is contacted.
+Count-token requests consume request-rate capacity without consuming the generation token budget.
+Budget exhaustion is rejected before upstream dispatch with `429` and `Retry-After` when a reset is
+known.
+
+User tokens are accepted on the supported OpenAI, Anthropic and Gemini model routes and the
+Responses WebSocket. Administrative, audit, Thought Store, file, batch and internal passthrough
+routes remain outside this credential scope. Account-steering headers and local file references are
+not accepted for a user-token request.
+
+## Usage and retention
+
+The token ledger records requests, failures, input and output tokens, incomplete attempts, and
+budget reservations independently of Traffic Monitor retention. Physical upstream attempts settle
+once with reported usage. An interrupted attempt is charged conservatively from its reservation.
+Traffic Monitor stores the stable token ID and can filter model requests with the `tokenId` query
+parameter. Rotation therefore preserves historical attribution.
+
+The token ledger is stored in the profile's private proxy state directory. Secrets are stored as
+one-way hashes. Existing Traffic Monitor databases migrate additively to retain the token ID on
+request rows.

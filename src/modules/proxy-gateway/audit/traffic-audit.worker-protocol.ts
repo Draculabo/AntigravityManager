@@ -73,6 +73,7 @@ export const TrafficAuditWorkerCommandSchema = z.discriminatedUnion('operation',
     payload: z.object({
       cachedTokens: NullableInteger,
       sessionId: AuditScopedSessionIdSchema.optional(),
+      tokenId: z.uuid().optional(),
       completedAt: z.number().int().nonnegative(),
       durationMs: z.number().int().nonnegative(),
       error: NullableString,
@@ -208,6 +209,7 @@ export const TrafficAuditWorkerCommandSchema = z.discriminatedUnion('operation',
       protocol: z.string().optional(),
       requestId: z.string().optional(),
       sessionId: z.string().trim().min(1).max(512).optional(),
+      tokenId: z.uuid().optional(),
       status: z.number().int().optional(),
       statusMode: z
         .enum(['all', '1xx', '2xx', '3xx', '4xx', '5xx', 'exact', 'unfinished', 'no-status'])

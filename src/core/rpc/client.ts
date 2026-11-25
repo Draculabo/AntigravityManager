@@ -113,6 +113,8 @@ import type { DeviceProfile, DeviceProfilesSnapshot } from '@/modules/identity-p
 
 import { createLocalAccountClient } from '@/modules/account/services/local-account-client';
 import { createOpenCodeClient } from '@/modules/proxy-gateway/opencode-sync/opencode-owner.client';
+import { createGatewayUserTokenClient } from '@/modules/proxy-gateway/user-tokens/gateway-user-token-owner.client';
+import type { GatewayUserTokenOperations } from '@/modules/proxy-gateway/user-tokens/gateway-user-token-owner.service';
 import { createAgentToolsClient } from '@/modules/proxy-gateway/agent-tools/agent-tools.client';
 import { createClientConfigClient } from '@/modules/proxy-gateway/agent-tools/client-config-owner.client';
 import { createConnectionProfilesClient } from '@/modules/proxy-gateway/connection-profiles/connection-profiles.client';
@@ -148,6 +150,7 @@ export class CoreRpcClient {
   readonly audit: AuditOperations;
   readonly auditFile: AuditFileOperations;
   readonly openCode: OpenCodeOperations;
+  readonly userTokens: GatewayUserTokenOperations;
   readonly agentTools: AgentToolsOperations;
   readonly dsh: DshOperations;
   readonly clientConfig: ClientConfigOperations;
@@ -253,6 +256,7 @@ export class CoreRpcClient {
       },
     };
     this.openCode = createOpenCodeClient(this.accountMutationRpc.openCode);
+    this.userTokens = createGatewayUserTokenClient(this.accountMutationRpc.userTokens);
     this.agentTools = createAgentToolsClient(this.accountMutationRpc.agentTools);
     this.clientConfig = createClientConfigClient(this.accountMutationRpc.clientConfig);
     this.connectionProfiles = createConnectionProfilesClient(

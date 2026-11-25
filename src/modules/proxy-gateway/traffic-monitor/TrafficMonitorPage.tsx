@@ -63,6 +63,7 @@ function AccountOption({
 
 export interface TrafficFilters {
   sessionId?: string;
+  tokenId?: string;
   accountId?: string;
   attemptAccountId?: string;
   attemptModel?: string;
@@ -84,6 +85,7 @@ export interface TrafficFilters {
 interface TrafficMonitorPageProps {
   showHeader?: boolean;
   initialSessionId?: string;
+  initialTokenId?: string;
   initialPage?: number;
   initialAccountId?: string;
   initialAttemptAccountId?: string;
@@ -106,6 +108,7 @@ interface TrafficMonitorPageProps {
 export function TrafficMonitorPage({
   showHeader = true,
   initialSessionId: sessionId,
+  initialTokenId: tokenId,
   initialAccountId: accountId,
   initialAttemptAccountId: attemptAccountId,
   initialAttemptModel: attemptModel,
@@ -147,6 +150,7 @@ export function TrafficMonitorPage({
   const updateFilters = (next: Partial<TrafficFilters>) => {
     const filters = {
       sessionId,
+      tokenId,
       accountId,
       attemptAccountId,
       attemptModel,
@@ -171,6 +175,7 @@ export function TrafficMonitorPage({
   const requestFilters = {
     search: search || undefined,
     sessionId,
+    ...(tab === 'model' && tokenId && { tokenId }),
     accountId: tab === 'model' ? accountId : undefined,
     ...(tab === 'model' && attemptAccountId && { attemptAccountId }),
     ...(tab === 'model' && attemptModel && { attemptModel }),
@@ -212,6 +217,7 @@ export function TrafficMonitorPage({
       statusMode,
       status,
       sessionId,
+      tokenId,
     ],
     queryFn: () => ipc.client.gateway.auditList(listInput),
     refetchInterval: page === 0 && !selectedId ? 5_000 : false,
@@ -322,6 +328,16 @@ export function TrafficMonitorPage({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs lg:px-6">
+        {tab === 'model' && tokenId && (
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => updateFilters({ page: 0, tokenId: undefined })}
+          >
+            {t('proxy.user-tokens.title')}
+            <X aria-hidden="true" />
+          </Button>
+        )}
         {tab === 'model' && (
           <label className="text-muted-foreground flex items-center gap-1.5">
             {t('traffic.usage-client')}

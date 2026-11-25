@@ -20,6 +20,10 @@ import {
 } from '@/server/gateway/common/base-proxy.controller';
 import { formatCountTokensReason } from '@/server/gateway/common/base-proxy.service';
 import { ProxyGuard } from '@/server/gateway/guards/proxy.guard';
+import {
+  assertGatewayUserTokenModel,
+  filterGatewayUserTokenModels,
+} from '../../guards/gateway-user-token-policy';
 import { FilesService } from '@/server/gateway/modules/files/files.service';
 import {
   expandFileReferences,
@@ -54,7 +58,9 @@ export class AnthropicController extends BaseProxyController {
 
   @Get('models/claude')
   listClaudeModels() {
-    const data = this.listClaudeModelIds().map((id) => this.toClaudeModelMetadata(id));
+    const data = filterGatewayUserTokenModels(this.listClaudeModelIds(), (id) => id).map((id) =>
+      this.toClaudeModelMetadata(id),
+    );
     return {
       data,
       first_id: data[0]?.id ?? null,
@@ -93,6 +99,7 @@ export class AnthropicController extends BaseProxyController {
   @Post('messages/count_tokens')
   async countTokens(@Body() body: AnthropicChatRequest, @Res() res: FastifyReply) {
     try {
+      assertGatewayUserTokenModel(body.model);
       const request = await this.expandFileHandles(body);
       const result = await this.proxyService.handleAnthropicCountTokensWithSource(request);
       res.header('X-AGM-Count-Tokens-Source', result.source);
@@ -132,7 +139,7 @@ export class AnthropicController extends BaseProxyController {
   }
 
   private findClaudeModelId(model: string): string | undefined {
-    const modelIds = this.listClaudeModelIds();
+    const modelIds = filterGatewayUserTokenModels(this.listClaudeModelIds(), (id) => id);
     const exact = modelIds.find((id) => id === model);
     if (exact) {
       return exact;
@@ -150,6 +157,7 @@ export class AnthropicController extends BaseProxyController {
     const abortScope = createProxyRequestAbortScope(req, res);
     const deadline = new GenerationDeadlineScope(getGenerationTimeoutMs(), abortScope.signal);
     try {
+      assertGatewayUserTokenModel(body.model);
       const request = await awaitRequestOperation(this.expandFileHandles(body), deadline.signal);
       const context = req ? { headers: req.headers, url: req.url } : undefined;
       const result = await awaitRequestOperation(

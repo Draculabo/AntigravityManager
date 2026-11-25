@@ -314,10 +314,10 @@ test('production worker reopens the current schema and serves paged UTF-8 bodies
   }
 
   let db = new Database(audit.databasePath);
-  assert.equal(db.pragma('user_version', { simple: true }), 7);
+  assert.equal(db.pragma('user_version', { simple: true }), 8);
   assert.equal(
     db.prepare("SELECT value FROM schema_meta WHERE key='schema_version'").get().value,
-    '7',
+    '8',
   );
   db.pragma('auto_vacuum = NONE');
   db.exec('VACUUM');
@@ -329,11 +329,11 @@ test('production worker reopens the current schema and serves paged UTF-8 bodies
   db = new Database(audit.databasePath);
   assert.equal(
     db.prepare("SELECT value FROM schema_meta WHERE key='schema_version'").get().value,
-    '7',
+    '8',
   );
   assert.equal(
     db.prepare("SELECT value FROM schema_meta WHERE key='layout'").get().value,
-    'classified-chunked-payload-v7',
+    'classified-chunked-payload-v8',
   );
   assert.equal(db.pragma('auto_vacuum', { simple: true }), 2);
   db.close();
@@ -370,7 +370,7 @@ test('schema v3 is preserved as a recoverable backup and replaced with an empty 
   );
   backup.close();
   const current = new Database(audit.databasePath, { readonly: true });
-  assert.equal(current.pragma('user_version', { simple: true }), 7);
+  assert.equal(current.pragma('user_version', { simple: true }), 8);
   current.close();
 });
 
@@ -379,7 +379,7 @@ test('future audit schema is rejected without archiving or replacing its data', 
   await audit.command('insertParent', parent('future-row', 'model', Date.now()));
   await audit.close();
   const database = new Database(audit.databasePath);
-  database.pragma('user_version = 8');
+  database.pragma('user_version = 9');
   database.close();
 
   const workerPath =
@@ -387,11 +387,11 @@ test('future audit schema is rejected without archiving or replacing its data', 
     path.resolve(__dirname, '../../../.vite/build/traffic-audit.worker.js');
   const worker = new Worker(workerPath, { workerData: { databasePath: audit.databasePath } });
   const failure = await new Promise((resolve) => worker.once('error', resolve));
-  assert.match(failure.message, /Unsupported traffic audit schema version: 8/);
+  assert.match(failure.message, /Unsupported traffic audit schema version: 9/);
   await worker.terminate();
 
   const preserved = new Database(audit.databasePath, { readonly: true });
-  assert.equal(preserved.pragma('user_version', { simple: true }), 8);
+  assert.equal(preserved.pragma('user_version', { simple: true }), 9);
   assert.equal(
     preserved.prepare("SELECT id FROM request_logs WHERE id='future-row'").get().id,
     'future-row',
