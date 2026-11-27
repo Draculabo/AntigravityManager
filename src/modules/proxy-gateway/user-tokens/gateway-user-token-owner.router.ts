@@ -5,6 +5,8 @@ import {
 } from './gateway-user-token-owner.service';
 import {
   gatewayUserTokenErrorDataSchema,
+  gatewayUserTokenFilterOptionsSchema,
+  gatewayUserTokenFilterQuerySchema,
   gatewayUserTokenListInputSchema,
   gatewayUserTokenPageSchema,
   gatewayUserTokenRotateInputSchema,
@@ -41,6 +43,10 @@ export function createGatewayUserTokenRouter(owner: GatewayUserTokenOperations) 
       .input(gatewayUserTokenListInputSchema)
       .output(gatewayUserTokenPageSchema)
       .handler(({ input }) => runOperation(() => owner.list(input))),
+    filterOptions: os
+      .input(gatewayUserTokenFilterQuerySchema)
+      .output(gatewayUserTokenFilterOptionsSchema)
+      .handler(({ input }) => runOperation(() => owner.filterOptions(input))),
     create: os
       .input(gatewayUserTokenSettingsSchema)
       .output(issuedGatewayUserTokenSchema)

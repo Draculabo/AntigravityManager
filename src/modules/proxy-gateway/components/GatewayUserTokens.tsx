@@ -1,8 +1,8 @@
 import { useState } from 'react';
+import { KeyRound, Plus } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -22,6 +22,7 @@ import {
   type IssuedGatewayUserToken,
 } from '../user-tokens/gateway-user-token.schema';
 import { GatewayUserTokenForm } from './GatewayUserTokenForm';
+import { GatewayUserTokenRow } from './GatewayUserTokenRow';
 import type { ProxyExampleModel } from './proxy-example-models';
 
 const tokenQueryKey = ['gateway-user-tokens'] as const;
@@ -32,135 +33,6 @@ function readErrorCode(error: unknown) {
   }
   const result = gatewayUserTokenErrorDataSchema.safeParse(error.data);
   return result.success ? result.data.gatewayUserTokenCode : 'operation-failed';
-}
-
-function getTokenStatus(token: GatewayUserTokenSummary, now: number) {
-  if (!token.enabled) {
-    return 'disabled';
-  }
-  if (token.expiresAt !== null && token.expiresAt <= now) {
-    return 'expired';
-  }
-  if (token.usage.budgetRemainingTokens === 0) {
-    return 'exhausted';
-  }
-  return 'active';
-}
-
-function GatewayUserTokenRow({
-  token,
-  now,
-  canIssue,
-  busy,
-  onEdit,
-  onToggle,
-  onRotate,
-}: {
-  token: GatewayUserTokenSummary;
-  now: number;
-  canIssue: boolean;
-  busy: boolean;
-  onEdit(): void;
-  onToggle(): void;
-  onRotate(): void;
-}) {
-  const { t, i18n } = useTranslation();
-  const number = new Intl.NumberFormat(i18n.language);
-  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
-  const status = getTokenStatus(token, now);
-  const { usage } = token;
-
-  return (
-    <li className="space-y-3 py-3">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <h3 className="min-w-0 text-sm font-semibold wrap-anywhere">{token.name}</h3>
-        <span
-          className="text-muted-foreground font-mono text-xs"
-          aria-label={t('proxy.user-tokens.ending', { suffix: token.suffix })}
-        >
-          ••••{token.suffix}
-        </span>
-        <Badge variant={status === 'active' ? 'secondary' : 'outline'}>
-          {t(`proxy.user-tokens.status-${status}`)}
-        </Badge>
-      </div>
-      {token.description ? (
-        <p className="text-muted-foreground text-xs wrap-anywhere">{token.description}</p>
-      ) : null}
-      <dl className="grid gap-x-6 gap-y-3 text-xs sm:grid-cols-2">
-        <div>
-          <dt className="text-muted-foreground">{t('proxy.user-tokens.last-used')}</dt>
-          <dd className="mt-0.5">
-            {token.lastUsedAt === null
-              ? t('proxy.user-tokens.never')
-              : date.format(token.lastUsedAt)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">{t('proxy.user-tokens.expires')}</dt>
-          <dd className="mt-0.5">
-            {token.expiresAt === null ? t('proxy.user-tokens.never') : date.format(token.expiresAt)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">{t('proxy.user-tokens.lifetime')}</dt>
-          <dd className="mt-0.5 tabular-nums">
-            {t('proxy.user-tokens.usage-line', {
-              requests: number.format(usage.requests),
-              tokens: number.format(usage.inputTokens + usage.outputTokens),
-            })}
-            {usage.incompleteRequests > 0 ? (
-              <span className="text-muted-foreground ms-2">
-                {t('proxy.user-tokens.incomplete', {
-                  requests: number.format(usage.incompleteRequests),
-                })}
-              </span>
-            ) : null}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">{t('proxy.user-tokens.budget')}</dt>
-          <dd className="mt-0.5 tabular-nums">
-            {usage.budgetRemainingTokens === null
-              ? t('proxy.user-tokens.unlimited')
-              : t('proxy.user-tokens.budget-line', {
-                  used: number.format(usage.budgetUsedTokens),
-                  remaining: number.format(usage.budgetRemainingTokens),
-                })}
-            {usage.budgetResetsAt === null ? null : (
-              <span className="text-muted-foreground block">
-                {t('proxy.user-tokens.resets-at', { time: date.format(usage.budgetResetsAt) })}
-              </span>
-            )}
-          </dd>
-        </div>
-      </dl>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" disabled={busy} onClick={onEdit}>
-          {t('proxy.user-tokens.edit')}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy || (!token.enabled && !canIssue)}
-          onClick={onToggle}
-        >
-          {t(token.enabled ? 'proxy.user-tokens.disable' : 'proxy.user-tokens.enable')}
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy || !canIssue} onClick={onRotate}>
-          {t('proxy.user-tokens.rotate')}
-        </Button>
-        <Button asChild size="sm" variant="ghost">
-          <Link
-            to="/traffic"
-            search={{ view: 'requests', page: 0, search: '', tab: 'model', tokenId: token.id }}
-          >
-            {t('proxy.user-tokens.requests')}
-          </Link>
-        </Button>
-      </div>
-    </li>
-  );
 }
 
 type Editing = { kind: 'create' } | { kind: 'edit'; token: GatewayUserTokenSummary };
@@ -198,7 +70,7 @@ export function GatewayUserTokens({
     } catch (error) {
       setErrorCode(readErrorCode(error));
     } finally {
-      void queryClient.invalidateQueries({ queryKey: tokenQueryKey });
+      await queryClient.invalidateQueries({ queryKey: tokenQueryKey });
       setBusy(false);
     }
   }
@@ -221,7 +93,7 @@ export function GatewayUserTokens({
     if (!editing) {
       return;
     }
-    void run(async () => {
+    run(async () => {
       if (editing.kind === 'create') {
         openReveal(await ipc.client.gateway.userTokens.create(settings));
         setOffset(0);
@@ -233,52 +105,81 @@ export function GatewayUserTokens({
   }
 
   return (
-    <section
-      aria-labelledby="gateway-user-tokens-heading"
-      className="bg-card rounded-lg border p-4"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="gateway-user-tokens-heading" className="text-sm font-semibold">
-            {t('proxy.user-tokens.title')}
-          </h2>
-          <p className="text-muted-foreground text-xs">{t('proxy.user-tokens.intro')}</p>
-        </div>
+    <section aria-label={t('proxy.user-tokens.title')} className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground max-w-xl text-sm">{t('proxy.user-tokens.intro')}</p>
         <Button
-          size="sm"
           disabled={!hasGatewayKey || busy}
           onClick={() => {
             setErrorCode(null);
             setEditing({ kind: 'create' });
           }}
         >
+          <Plus aria-hidden="true" />
           {t('proxy.user-tokens.create')}
         </Button>
       </div>
       {hasGatewayKey ? null : (
-        <p className="text-muted-foreground mt-3 text-sm">
-          {t('proxy.user-tokens.error-gateway-key-required')}
-        </p>
+        <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
+          <p className="text-muted-foreground text-sm">
+            {t('proxy.user-tokens.error-gateway-key-required')}
+          </p>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/proxy" search={{}}>
+              {t('proxy.user-tokens.open-setup')}
+            </Link>
+          </Button>
+        </div>
       )}
-      {errorCode ? (
-        <p className="text-destructive mt-3 text-sm" role="alert">
+      {errorCode && !editing && (
+        <p className="text-destructive text-sm" role="alert">
           {t(`proxy.user-tokens.error-${errorCode}`)}
         </p>
-      ) : null}
-      {editing ? (
-        <GatewayUserTokenForm
-          key={editing.kind === 'edit' ? editing.token.id : editing.kind}
-          initial={editing.kind === 'edit' ? editing.token : undefined}
-          editing={editing.kind === 'edit'}
-          busy={busy}
-          modelOptions={modelOptions}
-          onSave={save}
-          onCancel={() => {
+      )}
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open && !busy) {
             setEditing(null);
             setErrorCode(null);
-          }}
-        />
-      ) : null}
+          }
+        }}
+      >
+        {editing && (
+          <DialogContent
+            className="flex max-w-xl flex-col gap-0 overflow-clip p-0"
+            closeDisabled={busy}
+          >
+            <DialogHeader className="shrink-0 px-5 pt-5 pb-4 sm:px-6">
+              <DialogTitle>
+                {t(
+                  editing.kind === 'edit'
+                    ? 'proxy.user-tokens.edit-title'
+                    : 'proxy.user-tokens.create-title',
+                )}
+              </DialogTitle>
+              <DialogDescription className="sr-only">
+                {editing.kind === 'edit'
+                  ? editing.token.name
+                  : t('proxy.user-tokens.editor-description')}
+              </DialogDescription>
+            </DialogHeader>
+            <GatewayUserTokenForm
+              key={editing.kind === 'edit' ? editing.token.id : editing.kind}
+              initial={editing.kind === 'edit' ? editing.token : undefined}
+              editing={editing.kind === 'edit'}
+              busy={busy}
+              errorMessage={errorCode ? t('proxy.user-tokens.error-' + errorCode) : undefined}
+              modelOptions={modelOptions}
+              onSave={save}
+              onCancel={() => {
+                setEditing(null);
+                setErrorCode(null);
+              }}
+            />
+          </DialogContent>
+        )}
+      </Dialog>
       {list.isPending ? (
         <p className="text-muted-foreground mt-3 text-sm" role="status">
           {t('common.loading')}
@@ -292,7 +193,9 @@ export function GatewayUserTokens({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => void list.refetch()}
+            onClick={() => {
+              list.refetch();
+            }}
             disabled={list.isFetching}
           >
             {t('common.retry')}
@@ -300,44 +203,69 @@ export function GatewayUserTokens({
         </div>
       ) : null}
       {list.data?.total === 0 ? (
-        <p className="text-muted-foreground mt-3 text-sm">{t('proxy.user-tokens.empty')}</p>
+        <div className="bg-card rounded-lg border px-5 py-8">
+          <KeyRound aria-hidden="true" className="text-muted-foreground mb-3 size-5" />
+          <p className="font-medium">{t('proxy.user-tokens.empty')}</p>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {t('proxy.user-tokens.empty-description')}
+          </p>
+        </div>
       ) : null}
       {list.data?.rows.length ? (
-        <ul className="divide-border mt-2 divide-y">
-          {list.data.rows.map((token) => (
-            <GatewayUserTokenRow
-              key={token.id}
-              token={token}
-              now={list.dataUpdatedAt}
-              canIssue={hasGatewayKey}
-              busy={busy}
-              onEdit={() => {
-                setErrorCode(null);
-                setEditing({ kind: 'edit', token });
-              }}
-              onToggle={() =>
-                void run(async () => {
-                  const settings: GatewayUserTokenSettings = {
-                    name: token.name,
-                    description: token.description,
-                    enabled: !token.enabled,
-                    expiresAt: token.expiresAt,
-                    models: token.models,
-                    allowedCidrs: token.allowedCidrs,
-                    requestsPerMinute: token.requestsPerMinute,
-                    tokenBudget: token.tokenBudget,
-                  };
-                  await ipc.client.gateway.userTokens.update({ id: token.id, settings });
-                  setEditing(null);
-                })
-              }
-              onRotate={() => {
-                setErrorCode(null);
-                setRotateTarget(token);
-              }}
-            />
-          ))}
-        </ul>
+        <div className="bg-card max-w-full overflow-x-auto rounded-lg border">
+          <table
+            aria-label={t('proxy.user-tokens.title')}
+            className="w-full min-w-[43rem] text-start"
+          >
+            <thead className="bg-muted/50 text-muted-foreground text-xs">
+              <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:text-start [&>th]:font-medium">
+                <th scope="col">{t('proxy.user-tokens.name')}</th>
+                <th scope="col">{t('proxy.user-tokens.status')}</th>
+                <th scope="col">{t('proxy.user-tokens.budget')}</th>
+                <th scope="col">{t('proxy.user-tokens.access-policy')}</th>
+                <th scope="col">{t('proxy.user-tokens.last-used')}</th>
+                <th scope="col">
+                  <span className="sr-only">{t('proxy.user-tokens.actions')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.data.rows.map((token) => (
+                <GatewayUserTokenRow
+                  key={token.id}
+                  token={token}
+                  now={list.dataUpdatedAt}
+                  canIssue={hasGatewayKey}
+                  busy={busy}
+                  onEdit={() => {
+                    setErrorCode(null);
+                    setEditing({ kind: 'edit', token });
+                  }}
+                  onToggle={() => {
+                    run(async () => {
+                      const settings: GatewayUserTokenSettings = {
+                        name: token.name,
+                        description: token.description,
+                        enabled: !token.enabled,
+                        expiresAt: token.expiresAt,
+                        models: token.models,
+                        allowedCidrs: token.allowedCidrs,
+                        requestsPerMinute: token.requestsPerMinute,
+                        tokenBudget: token.tokenBudget,
+                      };
+                      await ipc.client.gateway.userTokens.update({ id: token.id, settings });
+                      setEditing(null);
+                    });
+                  }}
+                  onRotate={() => {
+                    setErrorCode(null);
+                    setRotateTarget(token);
+                  }}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
       {list.data && list.data.total > GATEWAY_USER_TOKEN_PAGE_SIZE ? (
         <div className="border-border flex justify-between gap-2 border-t pt-3">
@@ -362,7 +290,9 @@ export function GatewayUserTokens({
       <Dialog
         open={rotateTarget !== null}
         onOpenChange={(open) => {
-          if (!open && !busy) setRotateTarget(null);
+          if (!open && !busy) {
+            setRotateTarget(null);
+          }
         }}
       >
         <DialogContent closeDisabled={busy}>
@@ -380,7 +310,7 @@ export function GatewayUserTokens({
               disabled={busy || !rotateTarget}
               onClick={() => {
                 if (rotateTarget) {
-                  void run(async () => {
+                  run(async () => {
                     try {
                       openReveal(
                         await ipc.client.gateway.userTokens.rotate({ id: rotateTarget.id }),
@@ -400,7 +330,9 @@ export function GatewayUserTokens({
       <Dialog
         open={reveal !== null}
         onOpenChange={(open) => {
-          if (!open) setReveal(null);
+          if (!open) {
+            setReveal(null);
+          }
         }}
       >
         {reveal ? (
@@ -432,13 +364,18 @@ export function GatewayUserTokens({
               </p>
             )}
             <DialogFooter>
-              <Button variant="outline" onClick={() => void copy(reveal.secret)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  copy(reveal.secret);
+                }}
+              >
                 {t('proxy.user-tokens.copy-token')}
               </Button>
               <Button
-                onClick={() =>
-                  void copy(JSON.stringify({ baseUrl, apiKey: reveal.secret }, null, 2))
-                }
+                onClick={() => {
+                  copy(JSON.stringify({ baseUrl, apiKey: reveal.secret }, null, 2));
+                }}
               >
                 {t('proxy.user-tokens.copy-connection')}
               </Button>

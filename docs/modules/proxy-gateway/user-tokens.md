@@ -5,10 +5,14 @@ separate from the configured gateway API key and from upstream provider credenti
 
 ## Management
 
-Open API Proxy settings and create a named token. The full secret is returned only by create and
+Open **API Proxy → User tokens** and create a named token. The full secret is returned only by create and
 rotate, so copy it before closing the dialog. Lists and updates contain the token ID and final four
 characters only. A token can be edited, disabled, enabled, renewed by changing its expiry, or
 rotated. Rotation keeps its ID, policy and usage history while invalidating the previous secret.
+
+Only the name is required to issue a token. The optional settings show each policy's current value
+while collapsed. Open the section you need to set an expiry, select models, add network rules, or cap
+requests and token usage. The expiry picker offers seven-day, 30-day, and custom expiration.
 
 Issuing or re-enabling a token requires a configured primary gateway API key. Disabling remains
 available when the primary key is unavailable so an exposed token can be stopped.
@@ -32,8 +36,12 @@ not accepted for a user-token request.
 The token ledger records requests, failures, input and output tokens, incomplete attempts, and
 budget reservations independently of Traffic Monitor retention. Physical upstream attempts settle
 once with reported usage. An interrupted attempt is charged conservatively from its reservation.
-Traffic Monitor stores the stable token ID and can filter model requests with the `tokenId` query
-parameter. Rotation therefore preserves historical attribution.
+**View requests** opens the model requests list with the token's current name selected. The same
+filter field accepts a name, the last four characters, or the full current token. Paste a full token
+to look up and apply an exact match immediately.
+Traffic Monitor stores and filters by the stable token ID, so renaming or rotating a token preserves
+historical attribution. After rotation, search by name or use the current value to include older
+requests for that token.
 
 The token ledger is stored in the profile's private proxy state directory. Secrets are stored as
 one-way hashes. Existing Traffic Monitor databases migrate additively to retain the token ID on

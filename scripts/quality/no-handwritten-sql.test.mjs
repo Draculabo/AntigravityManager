@@ -5,6 +5,7 @@ import { ESLint } from 'eslint';
 const eslint = new ESLint();
 const productionPath = 'src/modules/sql-guard-example.ts';
 const auditInitializer = 'src/modules/proxy-gateway/audit/traffic-audit-database.ts';
+const tokenInitializer = 'src/modules/proxy-gateway/user-tokens/gateway-user-token.database.ts';
 const acceptanceScript = 'scripts/acceptance/accounts/credential-readback.mjs';
 
 async function violations(source, filePath = productionPath) {
@@ -101,6 +102,22 @@ test('scripts and test sources reject newly written SQL', async () => {
       ['query'],
     );
   }
+});
+
+test('gateway token bootstrap SQL can run only from its owning initializer', async () => {
+  const bootstrap = `
+    import migration from './migrations/v1-bootstrap.sql?raw';
+    database.exec(migration);
+  `;
+  assert.deepEqual(await violations(bootstrap, tokenInitializer), []);
+  assert.deepEqual(await violations(bootstrap, auditInitializer), ['query']);
+  assert.deepEqual(
+    await violations(
+      bootstrap.replace('database.exec(migration)', 'database.exec(migration + input)'),
+      tokenInitializer,
+    ),
+    ['query'],
+  );
 });
 
 test('existing scripts allow only the inventoried calls and occurrence counts', async () => {

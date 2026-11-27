@@ -8,12 +8,21 @@ const statements =
 const standaloneStatement =
   /^\s*(?:\(\s*)*(?:VALUES\s*\(|(?:ANALYZE|ATTACH|BEGIN|COMMIT|DETACH|REINDEX|RELEASE|ROLLBACK|SAVEPOINT)\b)/i;
 const driverStatement = /^(?:VACUUM(?:\s+INTO\s+\?)?|PRAGMA\s+[\w()=\s]+)\s*;?$/i;
-const auditInitializer = 'src/modules/proxy-gateway/audit/traffic-audit-database.ts';
-const auditMigrations = new Set([
-  './migrations/v5-attempt-usage.sql?raw',
-  './migrations/v6-attempt-identity.sql?raw',
-  './migrations/v7-attempt-timing.sql?raw',
-  './migrations/v7-bootstrap.sql?raw',
+const versionedMigrations = new Map([
+  [
+    'src/modules/proxy-gateway/audit/traffic-audit-database.ts',
+    new Set([
+      './migrations/v5-attempt-usage.sql?raw',
+      './migrations/v6-attempt-identity.sql?raw',
+      './migrations/v7-attempt-timing.sql?raw',
+      './migrations/v7-bootstrap.sql?raw',
+      './migrations/v8-token-id.sql?raw',
+    ]),
+  ],
+  [
+    'src/modules/proxy-gateway/user-tokens/gateway-user-token.database.ts',
+    new Set(['./migrations/v1-bootstrap.sql?raw']),
+  ],
 ]);
 const streamingAdapter = 'src/shared/persistence/database/iterate-sqlite-query.ts';
 
@@ -98,14 +107,14 @@ function textOf(node, sourceCode, visited = new Set()) {
   }
 }
 
-function isAuditMigration(sourceCode, argument) {
+function isVersionedMigration(sourceCode, argument, filename) {
   if (argument.type !== 'Identifier') {
     return false;
   }
   const definition = findDefinition(sourceCode, argument);
   return (
     definition?.node.type === 'ImportDefaultSpecifier' &&
-    auditMigrations.has(importSource(definition))
+    versionedMigrations.get(filename)?.has(importSource(definition))
   );
 }
 
@@ -222,11 +231,7 @@ export const noHandwrittenSql = {
             (databaseReceiver && standaloneStatement.test(text))) &&
           !driverStatement.test(text) &&
           !(rawPrepare && filename === streamingAdapter && isCompiledQuery(sourceCode, argument)) &&
-          !(
-            method === 'exec' &&
-            filename === auditInitializer &&
-            isAuditMigration(sourceCode, argument)
-          )
+          !(method === 'exec' && isVersionedMigration(sourceCode, argument, filename))
         ) {
           report(node, 'query');
         }

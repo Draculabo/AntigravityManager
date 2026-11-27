@@ -196,8 +196,26 @@ const accountRoute = createRoute({
 const trafficRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: '/traffic',
-  component: TrafficMonitorPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    tokenId: typeof search.tokenId === 'string' ? search.tokenId : undefined,
+  }),
+  component: new URLSearchParams(window.location.search).has('gateway-token-filters')
+    ? WorkspaceTraffic
+    : TrafficMonitorPage,
 });
+
+function WorkspaceTraffic() {
+  const { tokenId } = trafficRoute.useSearch();
+  const navigate = trafficRoute.useNavigate();
+  return (
+    <TrafficMonitorPage
+      initialTokenId={tokenId}
+      onFiltersChange={(filters) => {
+        navigate({ replace: true, search: { ...filters, view: 'requests' } });
+      }}
+    />
+  );
+}
 const workspaceRouter = createRouter({
   routeTree: workspaceRoute.addChildren([
     accountRoute,
@@ -211,6 +229,7 @@ const workspaceRouter = createRouter({
       getParentRoute: () => workspaceRoute,
       path: '/proxy',
       component: ProxyRoute.options.component,
+      validateSearch: ProxyRoute.options.validateSearch,
     }),
     createRoute({
       getParentRoute: () => workspaceRoute,

@@ -31,7 +31,10 @@ import { ProxyServiceControl } from '@/modules/proxy-gateway/components/ProxySer
 import { buildProxyExampleModels } from '@/modules/proxy-gateway/components/proxy-example-models';
 
 function ProxyPage() {
-  const showSettings = Route.useSearch().view === 'settings';
+  const view = Route.useSearch().view;
+  const showSettings = view === 'settings';
+  const showTokens = view === 'tokens';
+  const showConnections = view === undefined;
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const settings = useAppConfig();
@@ -109,15 +112,41 @@ function ProxyPage() {
       <SettingsSaveFeedback {...settings} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-page-title text-balance">
-          {t(showSettings ? 'proxy.workspace.settings' : 'proxy.workspace.title')}
+          {t(
+            showTokens
+              ? 'proxy.user-tokens.title'
+              : showSettings
+                ? 'proxy.workspace.settings'
+                : 'proxy.workspace.title',
+          )}
         </h1>
-        <Button asChild variant="outline">
-          <Link to="/proxy" search={showSettings ? {} : { view: 'settings' }}>
-            {t(showSettings ? 'proxy.workspace.back' : 'proxy.workspace.settings')}
-          </Link>
-        </Button>
+        <nav aria-label={t('proxy.workspace.title')} className="flex flex-wrap items-center gap-1">
+          <Button asChild size="sm" variant={showConnections ? 'secondary' : 'ghost'}>
+            <Link to="/proxy" search={{}} aria-current={showConnections ? 'page' : undefined}>
+              {t('proxy.user-tokens.connections')}
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant={showTokens ? 'secondary' : 'ghost'}>
+            <Link
+              to="/proxy"
+              search={{ view: 'tokens' }}
+              aria-current={showTokens ? 'page' : undefined}
+            >
+              {t('proxy.user-tokens.title')}
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant={showSettings ? 'secondary' : 'ghost'}>
+            <Link
+              to="/proxy"
+              search={{ view: 'settings' }}
+              aria-current={showSettings ? 'page' : undefined}
+            >
+              {t('proxy.workspace.settings')}
+            </Link>
+          </Button>
+        </nav>
       </div>
-      <div hidden={showSettings} className="space-y-4">
+      <div hidden={!showConnections} className="space-y-4">
         {/* Service Control Card */}
         <Card className="overflow-hidden shadow-none">
           <CardHeader className="bg-success-soft/40 border-b p-4">
@@ -170,14 +199,14 @@ function ProxyPage() {
             )}
           </CardContent>
         </Card>
-        {!showSettings && (
+        {showConnections && (
           <GatewayTools
             baseUrl={baseUrl}
             quickModels={quickModels}
             hasGatewayKey={proxyConfig.api_key_configured}
           />
         )}
-        {!showSettings && (
+        {showConnections && (
           <GatewayManualSetup
             proxyConfig={proxyConfig}
             exampleModels={exampleModels}
@@ -192,27 +221,27 @@ function ProxyPage() {
           />
         )}
       </div>
+      {showTokens && (
+        <GatewayUserTokens
+          baseUrl={baseUrl}
+          hasGatewayKey={proxyConfig.api_key_configured}
+          modelOptions={[
+            ...exampleModels,
+            ...proxyConfig.model_aliases
+              .filter(
+                (route) =>
+                  route.enabled && !exampleModels.some((model) => model.id === route.alias),
+              )
+              .map((route) => ({ id: route.alias, name: route.alias })),
+          ]}
+        />
+      )}
       <div hidden={!showSettings} className="space-y-4">
         <GatewayAccessSettings
           proxyConfig={proxyConfig}
           portEditable={runtimeStatus.data?.running === false}
           updateProxyConfig={updateProxyConfig}
         />
-        {showSettings ? (
-          <GatewayUserTokens
-            baseUrl={baseUrl}
-            hasGatewayKey={proxyConfig.api_key_configured}
-            modelOptions={[
-              ...exampleModels,
-              ...proxyConfig.model_aliases
-                .filter(
-                  (route) =>
-                    route.enabled && !exampleModels.some((model) => model.id === route.alias),
-                )
-                .map((route) => ({ id: route.alias, name: route.alias })),
-            ]}
-          />
-        ) : null}
         <GatewayModelSettings
           proxyConfig={proxyConfig}
           updateProxyConfig={updateProxyConfig}
@@ -297,6 +326,6 @@ function ProxyPage() {
 }
 
 export const Route = createFileRoute('/proxy')({
-  validateSearch: z.object({ view: z.literal('settings').optional().catch(undefined) }),
+  validateSearch: z.object({ view: z.enum(['settings', 'tokens']).optional().catch(undefined) }),
   component: ProxyPage,
 });

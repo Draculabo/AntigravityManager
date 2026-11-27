@@ -1,10 +1,59 @@
 import type Database from 'better-sqlite3';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
+import { sqliteSchema } from '@/shared/persistence/database/sqlite-metadata';
 import { gatewayUserTokenIdSchema } from './gateway-user-token.schema';
+import bootstrapV1 from './migrations/v1-bootstrap.sql?raw';
 
 const SCHEMA_VERSION = 1;
 const count = z.int().nonnegative();
 const optionalCount = count.nullable();
+
+export const gatewayUserTokens = sqliteTable('gateway_user_tokens', {
+  id: text('id').primaryKey(),
+  credential_hash: text().notNull().unique(),
+  credential_generation: integer().notNull().default(1),
+  suffix: text('suffix').notNull(),
+  settings: text('settings').notNull(),
+  created_at: integer().notNull(),
+  updated_at: integer().notNull(),
+  last_used_at: integer(),
+  rate_window_start: integer(),
+  rate_window_requests: integer().notNull().default(0),
+  requests: integer().notNull().default(0),
+  failed_requests: integer().notNull().default(0),
+  input_tokens: integer().notNull().default(0),
+  output_tokens: integer().notNull().default(0),
+  incomplete_requests: integer().notNull().default(0),
+  charged_tokens: integer().notNull().default(0),
+});
+
+export const gatewayUserTokenDays = sqliteTable('gateway_user_token_days', {
+  token_id: text()
+    .notNull()
+    .references(() => gatewayUserTokens.id),
+  window_start: integer().notNull(),
+  charged_tokens: integer().notNull(),
+});
+
+export const gatewayUserTokenAdmissions = sqliteTable('gateway_user_token_admissions', {
+  id: text().primaryKey(),
+  token_id: text()
+    .notNull()
+    .references(() => gatewayUserTokens.id),
+  day_start: integer().notNull(),
+  reserved_tokens: integer().notNull(),
+  started_attempts: integer().notNull().default(0),
+  recorded_attempts: integer().notNull().default(0),
+  incomplete_attempts: integer().notNull().default(0),
+  estimated_tokens: integer().notNull().default(0),
+  request_finished: integer().notNull().default(0),
+  request_failed: integer().notNull().default(0),
+  input_tokens: integer().notNull().default(0),
+  output_tokens: integer().notNull().default(0),
+});
 
 export const tokenRowSchema = z.object({
   id: gatewayUserTokenIdSchema,
@@ -57,55 +106,16 @@ export function initializeGatewayUserTokenDatabase(database: Database.Database):
       }
       if (
         version !== 0 ||
-        database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table'").get()
+        drizzle(database)
+          .select({ name: sqliteSchema.name })
+          .from(sqliteSchema)
+          .where(eq(sqliteSchema.type, 'table'))
+          .limit(1)
+          .get()
       ) {
         throw new Error('Unsupported gateway user token storage format');
       }
-      database.exec(`
-      CREATE TABLE gateway_user_tokens (
-        id TEXT PRIMARY KEY,
-        credential_hash TEXT NOT NULL UNIQUE,
-        credential_generation INTEGER NOT NULL DEFAULT 1,
-        suffix TEXT NOT NULL,
-        settings TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        last_used_at INTEGER,
-        rate_window_start INTEGER,
-        rate_window_requests INTEGER NOT NULL DEFAULT 0,
-        requests INTEGER NOT NULL DEFAULT 0,
-        failed_requests INTEGER NOT NULL DEFAULT 0,
-        input_tokens INTEGER NOT NULL DEFAULT 0,
-        output_tokens INTEGER NOT NULL DEFAULT 0,
-        incomplete_requests INTEGER NOT NULL DEFAULT 0,
-        charged_tokens INTEGER NOT NULL DEFAULT 0
-      ) STRICT;
-
-      CREATE TABLE gateway_user_token_days (
-        token_id TEXT NOT NULL REFERENCES gateway_user_tokens (id),
-        window_start INTEGER NOT NULL,
-        charged_tokens INTEGER NOT NULL,
-        PRIMARY KEY (token_id, window_start)
-      ) STRICT;
-
-      CREATE TABLE gateway_user_token_admissions (
-        id TEXT PRIMARY KEY,
-        token_id TEXT NOT NULL REFERENCES gateway_user_tokens (id),
-        day_start INTEGER NOT NULL,
-        reserved_tokens INTEGER NOT NULL,
-        started_attempts INTEGER NOT NULL DEFAULT 0,
-        recorded_attempts INTEGER NOT NULL DEFAULT 0,
-        incomplete_attempts INTEGER NOT NULL DEFAULT 0,
-        estimated_tokens INTEGER NOT NULL DEFAULT 0,
-        request_finished INTEGER NOT NULL DEFAULT 0,
-        request_failed INTEGER NOT NULL DEFAULT 0,
-        input_tokens INTEGER NOT NULL DEFAULT 0,
-        output_tokens INTEGER NOT NULL DEFAULT 0
-      ) STRICT;
-
-      CREATE INDEX gateway_user_token_admissions_owner
-        ON gateway_user_token_admissions (token_id, day_start);
-    `);
+      database.exec(bootstrapV1);
       database.pragma('user_version = 1');
     })
     .immediate();

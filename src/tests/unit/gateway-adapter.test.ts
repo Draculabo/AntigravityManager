@@ -149,7 +149,7 @@ describe('Electron gateway read adapter', () => {
       thought: thoughtOwner,
       auditCurl: auditCurlOwner,
       openCode: openCodeOwner,
-      userTokens: { list: vi.fn(), create: vi.fn(), update: vi.fn(), rotate: vi.fn() },
+      userTokens: { list: vi.fn(), filterOptions: vi.fn(), create: vi.fn(), update: vi.fn(), rotate: vi.fn() },
       agentTools: agentToolsOwner,
       localAccount: localAccountOwner,
       accountAlertPolicy: { read: vi.fn(), update: vi.fn() },

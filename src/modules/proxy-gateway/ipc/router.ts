@@ -86,6 +86,7 @@ export const gatewayRouter = os.prefix('/gateway').router({
   agentTools: createAgentToolsRouter(selectedAgentTools),
   userTokens: createGatewayUserTokenRouter({
     list: (input) => getGatewayUserTokenAdapter().list(input),
+    filterOptions: (input) => getGatewayUserTokenAdapter().filterOptions(input),
     create: (input) => getGatewayUserTokenAdapter().create(input),
     update: (input) => getGatewayUserTokenAdapter().update(input),
     rotate: (input) => getGatewayUserTokenAdapter().rotate(input),

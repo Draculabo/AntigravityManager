@@ -6,6 +6,8 @@ import {
 } from './gateway-user-token.store';
 import type {
   GatewayUserTokenErrorCode,
+  GatewayUserTokenFilterOption,
+  GatewayUserTokenFilterQuery,
   GatewayUserTokenListInput,
   GatewayUserTokenPage,
   GatewayUserTokenRotateInput,
@@ -19,6 +21,7 @@ import type {
 
 export interface GatewayUserTokenOperations {
   list(input: GatewayUserTokenListInput): Promise<GatewayUserTokenPage>;
+  filterOptions(input: GatewayUserTokenFilterQuery): Promise<GatewayUserTokenFilterOption[]>;
   create(settings: GatewayUserTokenSettings): Promise<IssuedGatewayUserToken>;
   update(input: GatewayUserTokenUpdateInput): Promise<GatewayUserTokenSummary>;
   rotate(input: GatewayUserTokenRotateInput): Promise<IssuedGatewayUserToken>;
@@ -41,6 +44,9 @@ export const gatewayUserTokenOwner: GatewayUserTokenOperations = {
   async list({ offset }) {
     const store = getGatewayUserTokenStore();
     return { rows: store.list(undefined, offset), total: store.count() };
+  },
+  async filterOptions(input) {
+    return getGatewayUserTokenStore().filterOptions(input);
   },
   async create(settings) {
     requireConfiguredKey();

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -121,6 +122,32 @@ describe('gateway user token management', () => {
     expect(list).toEqual({ rows: [rotated.token], total: 1 });
     expect(JSON.stringify(list)).not.toContain(first.secret);
     expect(JSON.stringify(list)).not.toContain(rotated.secret);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it('filters by the current credential across selected owners and returns only option metadata', async () => {
+    const audit = vi.spyOn(trafficAuditService, 'startParent');
+    const first = await renderer.create(settings);
+    const option = { id: first.token.id, name: settings.name, suffix: first.token.suffix };
+    const firstDigest = createHash('sha256').update(first.secret).digest('hex');
+
+    expect(await renderer.filterOptions({ kind: 'list' })).toEqual([option]);
+    expect(await renderer.filterOptions({ kind: 'digest', digest: firstDigest })).toEqual([option]);
+
+    await selectCore();
+    const renamed = { ...option, name: 'Renamed fixture' };
+    await renderer.update({ id: option.id, settings: { ...settings, name: renamed.name } });
+    expect(await renderer.filterOptions({ kind: 'list' })).toEqual([renamed]);
+    expect(await renderer.filterOptions({ kind: 'digest', digest: firstDigest })).toEqual([
+      renamed,
+    ]);
+
+    const rotated = await renderer.rotate({ id: option.id });
+    const rotatedDigest = createHash('sha256').update(rotated.secret).digest('hex');
+    expect(await renderer.filterOptions({ kind: 'digest', digest: firstDigest })).toEqual([]);
+    expect(await renderer.filterOptions({ kind: 'digest', digest: rotatedDigest })).toEqual([
+      { ...renamed, suffix: rotated.token.suffix },
+    ]);
     expect(audit).not.toHaveBeenCalled();
   });
 

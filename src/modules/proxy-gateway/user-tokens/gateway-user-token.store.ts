@@ -2,16 +2,26 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import { and, asc, count as countRows, desc, eq, lt, sql } from 'drizzle-orm';
+import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { z } from 'zod';
 import { isValidGatewayUserTokenCidr } from '@/shared/network/client-address';
 import { getProxyStateDir } from '@/shared/platform/paths';
 import {
   admissionRowSchema,
+  gatewayUserTokens as tokens,
+  gatewayUserTokenAdmissions as admissions,
+  gatewayUserTokenDays as days,
   initializeGatewayUserTokenDatabase,
   tokenRowSchema,
   type AdmissionRow,
   type TokenRow,
 } from './gateway-user-token.database';
+import {
+  gatewayUserTokenFilterOptionsSchema,
+  type GatewayUserTokenFilterOption,
+  type GatewayUserTokenFilterQuery,
+} from './gateway-user-token-owner.schema';
 import {
   GATEWAY_USER_TOKEN_MAX_KEYS,
   GATEWAY_USER_TOKEN_PAGE_SIZE,
@@ -27,7 +37,6 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 const DAILY_HISTORY_MS = 7 * DAY_MS;
 const DATABASE_FILENAME = 'gateway-user-tokens.sqlite';
 const count = z.int().nonnegative();
-const counterRow = z.object({ value: count });
 type CredentialDenial = { kind: 'invalid' | 'disabled' | 'expired' };
 
 export type GatewayUserTokenPolicy = GatewayUserTokenSettings & {
@@ -87,7 +96,7 @@ function validateSettings(value: unknown): GatewayUserTokenSettings {
   return settings;
 }
 
-function readSettings(row: TokenRow): GatewayUserTokenSettings {
+function readSettings(row: Pick<TokenRow, 'settings'>): GatewayUserTokenSettings {
   const stored: unknown = JSON.parse(row.settings);
   return validateSettings(stored);
 }
@@ -106,12 +115,15 @@ function credentialDenial(
 }
 
 export class GatewayUserTokenStore {
+  private readonly orm: BetterSQLite3Database;
+
   constructor(private readonly database: Database.Database) {
     initializeGatewayUserTokenDatabase(database);
+    this.orm = drizzle(database);
     // The selected profile owner is exclusive, so persisted admissions belonged to a prior owner.
     this.database
       .transaction(() => {
-        const stranded = this.database.prepare('SELECT * FROM gateway_user_token_admissions').all();
+        const stranded = this.orm.select().from(admissions).all();
         for (const row of z.array(admissionRowSchema).parse(stranded)) {
           this.settle(row, row.request_finished === 0 || row.request_failed === 1);
         }
@@ -124,17 +136,42 @@ export class GatewayUserTokenStore {
   }
 
   public hasTokens(): boolean {
-    return this.database.prepare('SELECT 1 FROM gateway_user_tokens LIMIT 1').get() !== undefined;
+    return this.orm.select({ id: tokens.id }).from(tokens).limit(1).get() !== undefined;
   }
 
   public count(): number {
-    return this.readCount('SELECT COUNT(*) AS value FROM gateway_user_tokens');
+    return count.parse(this.orm.select({ value: countRows() }).from(tokens).get()?.value);
+  }
+
+  public filterOptions(query: GatewayUserTokenFilterQuery): GatewayUserTokenFilterOption[] {
+    const rows = this.orm
+      .select({
+        id: tokens.id,
+        suffix: tokens.suffix,
+        settings: tokens.settings,
+      })
+      .from(tokens)
+      .where(query.kind === 'digest' ? eq(tokens.credential_hash, query.digest) : undefined)
+      .orderBy(desc(tokens.created_at), asc(tokens.id))
+      .limit(query.kind === 'digest' ? 1 : GATEWAY_USER_TOKEN_MAX_KEYS)
+      .all();
+    return gatewayUserTokenFilterOptionsSchema.parse(
+      rows.map(({ id, suffix, settings }) => ({
+        id,
+        name: readSettings({ settings }).name,
+        suffix,
+      })),
+    );
   }
 
   public list(now = Date.now(), offset = 0): GatewayUserTokenSummary[] {
-    const rows = this.database
-      .prepare('SELECT * FROM gateway_user_tokens ORDER BY created_at DESC, id LIMIT ? OFFSET ?')
-      .all(GATEWAY_USER_TOKEN_PAGE_SIZE, offset);
+    const rows = this.orm
+      .select()
+      .from(tokens)
+      .orderBy(desc(tokens.created_at), asc(tokens.id))
+      .limit(GATEWAY_USER_TOKEN_PAGE_SIZE)
+      .offset(offset)
+      .all();
     return z
       .array(tokenRowSchema)
       .parse(rows)
@@ -150,14 +187,17 @@ export class GatewayUserTokenStore {
         if (this.count() >= GATEWAY_USER_TOKEN_MAX_KEYS) {
           throw new GatewayUserTokenCapacityError();
         }
-        this.database
-          .prepare(
-            `
-        INSERT INTO gateway_user_tokens (id, credential_hash, suffix, settings, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `,
-          )
-          .run(id, credentialHash(secret), secret.slice(-4), JSON.stringify(validated), now, now);
+        this.orm
+          .insert(tokens)
+          .values({
+            id,
+            credential_hash: credentialHash(secret),
+            suffix: secret.slice(-4),
+            settings: JSON.stringify(validated),
+            created_at: now,
+            updated_at: now,
+          })
+          .run();
         const row = this.requireToken(id);
         return { token: this.summary(row, now), secret };
       })
@@ -172,13 +212,12 @@ export class GatewayUserTokenStore {
     const validated = validateSettings(settings);
     return this.database
       .transaction(() => {
-        const row = this.database
-          .prepare(
-            `
-        UPDATE gateway_user_tokens SET settings = ?, updated_at = ? WHERE id = ? RETURNING *
-      `,
-          )
-          .get(JSON.stringify(validated), now, id);
+        const row = this.orm
+          .update(tokens)
+          .set({ settings: JSON.stringify(validated), updated_at: now })
+          .where(eq(tokens.id, id))
+          .returning()
+          .get();
         return row === undefined ? null : this.summary(tokenRowSchema.parse(row), now);
       })
       .immediate();
@@ -188,16 +227,17 @@ export class GatewayUserTokenStore {
     const secret = issueSecret();
     return this.database
       .transaction(() => {
-        const row = this.database
-          .prepare(
-            `
-        UPDATE gateway_user_tokens
-        SET credential_hash = ?, suffix = ?, updated_at = ?,
-          credential_generation = credential_generation + 1
-        WHERE id = ? RETURNING *
-      `,
-          )
-          .get(credentialHash(secret), secret.slice(-4), now, id);
+        const row = this.orm
+          .update(tokens)
+          .set({
+            credential_hash: credentialHash(secret),
+            suffix: secret.slice(-4),
+            updated_at: now,
+            credential_generation: sql`${tokens.credential_generation} + 1`,
+          })
+          .where(eq(tokens.id, id))
+          .returning()
+          .get();
         return row === undefined
           ? null
           : { token: this.summary(tokenRowSchema.parse(row), now), secret };
@@ -212,9 +252,11 @@ export class GatewayUserTokenStore {
     if (!isGatewayUserTokenSecret(secret) || secret.length !== 52) {
       return { kind: 'invalid' };
     }
-    const persisted = this.database
-      .prepare('SELECT * FROM gateway_user_tokens WHERE credential_hash = ?')
-      .get(credentialHash(secret));
+    const persisted = this.orm
+      .select()
+      .from(tokens)
+      .where(eq(tokens.credential_hash, credentialHash(secret)))
+      .get();
     if (persisted === undefined) {
       return { kind: 'invalid' };
     }
@@ -260,7 +302,6 @@ export class GatewayUserTokenStore {
         }
         const day = windowStart(now, DAY_MS);
         const budget = settings.tokenBudget;
-        let reservedTokens = reserveTokens;
         if (budget && reserveTokens > 0) {
           const { held, settled } = this.budgetUsage(row, budget.kind, day);
           const available = budget.limit - held - settled;
@@ -270,40 +311,44 @@ export class GatewayUserTokenStore {
               retryAfterSeconds: budget.kind === 'daily' ? retrySeconds(now, day + DAY_MS) : null,
             } as const;
           }
-          reservedTokens = reserveTokens;
         }
         const id = randomUUID();
-        this.database
-          .prepare(
-            `
-        INSERT INTO gateway_user_token_admissions (id, token_id, day_start, reserved_tokens)
-        VALUES (?, ?, ?, ?)
-      `,
-          )
-          .run(id, row.id, day, reservedTokens);
-        this.database
-          .prepare(
-            `
-        UPDATE gateway_user_tokens
-        SET last_used_at = ?, rate_window_start = ?, rate_window_requests = ?, requests = requests + 1
-        WHERE id = ?
-      `,
-          )
-          .run(now, minute, requestsInWindow + 1, row.id);
+        this.orm
+          .insert(admissions)
+          .values({
+            id,
+            token_id: row.id,
+            day_start: day,
+            reserved_tokens: reserveTokens,
+          })
+          .run();
+        this.orm
+          .update(tokens)
+          .set({
+            last_used_at: now,
+            rate_window_start: minute,
+            rate_window_requests: requestsInWindow + 1,
+            requests: sql`${tokens.requests} + 1`,
+          })
+          .where(eq(tokens.id, row.id))
+          .run();
         return { kind: 'accepted', admission: { id, tokenId: row.id } } as const;
       })
       .immediate();
   }
 
   public markUpstreamStarted(admission: GatewayUserTokenAdmission): void {
-    const { changes } = this.database
-      .prepare(
-        `
-      UPDATE gateway_user_token_admissions SET started_attempts = started_attempts + 1
-      WHERE id = ? AND token_id = ? AND request_finished = 0
-    `,
+    const { changes } = this.orm
+      .update(admissions)
+      .set({ started_attempts: sql`${admissions.started_attempts} + 1` })
+      .where(
+        and(
+          eq(admissions.id, admission.id),
+          eq(admissions.token_id, admission.tokenId),
+          eq(admissions.request_finished, 0),
+        ),
       )
-      .run(admission.id, admission.tokenId);
+      .run();
     if (changes !== 1) {
       throw new Error('Gateway user token request is no longer admitted');
     }
@@ -319,25 +364,26 @@ export class GatewayUserTokenStore {
     const observed = (inputTokens ?? 0) + (outputTokens ?? 0);
     this.database
       .transaction(() => {
-        const row = this.database
-          .prepare(
-            `
-        UPDATE gateway_user_token_admissions
-        SET recorded_attempts = recorded_attempts + 1, input_tokens = input_tokens + ?,
-          output_tokens = output_tokens + ?, incomplete_attempts = incomplete_attempts + ?,
-          estimated_tokens = estimated_tokens + CASE WHEN ? THEN MAX(0, reserved_tokens - ?) ELSE 0 END
-        WHERE id = ? AND token_id = ? AND recorded_attempts < started_attempts RETURNING *
-      `,
+        const row = this.orm
+          .update(admissions)
+          .set({
+            recorded_attempts: sql`${admissions.recorded_attempts} + 1`,
+            input_tokens: sql`${admissions.input_tokens} + ${inputTokens ?? 0}`,
+            output_tokens: sql`${admissions.output_tokens} + ${outputTokens ?? 0}`,
+            incomplete_attempts: sql`${admissions.incomplete_attempts} + ${Number(incomplete)}`,
+            estimated_tokens: incomplete
+              ? sql`${admissions.estimated_tokens} + max(0, ${admissions.reserved_tokens} - ${observed})`
+              : undefined,
+          })
+          .where(
+            and(
+              eq(admissions.id, admission.id),
+              eq(admissions.token_id, admission.tokenId),
+              lt(admissions.recorded_attempts, admissions.started_attempts),
+            ),
           )
-          .get(
-            inputTokens ?? 0,
-            outputTokens ?? 0,
-            Number(incomplete),
-            Number(incomplete),
-            observed,
-            admission.id,
-            admission.tokenId,
-          );
+          .returning()
+          .get();
         if (row !== undefined) {
           this.settleFinished(admissionRowSchema.parse(row));
         }
@@ -348,15 +394,18 @@ export class GatewayUserTokenStore {
   public finish(admission: GatewayUserTokenAdmission, options?: { failed?: boolean }): void {
     this.database
       .transaction(() => {
-        const row = this.database
-          .prepare(
-            `
-        UPDATE gateway_user_token_admissions
-        SET request_finished = 1, request_failed = ?
-        WHERE id = ? AND token_id = ? AND request_finished = 0 RETURNING *
-      `,
+        const row = this.orm
+          .update(admissions)
+          .set({ request_finished: 1, request_failed: Number(options?.failed === true) })
+          .where(
+            and(
+              eq(admissions.id, admission.id),
+              eq(admissions.token_id, admission.tokenId),
+              eq(admissions.request_finished, 0),
+            ),
           )
-          .get(Number(options?.failed === true), admission.id, admission.tokenId);
+          .returning()
+          .get();
         if (row !== undefined) {
           this.settleFinished(admissionRowSchema.parse(row));
         }
@@ -375,47 +424,45 @@ export class GatewayUserTokenStore {
     const incomplete = missing + row.incomplete_attempts;
     const charged =
       row.input_tokens + row.output_tokens + row.estimated_tokens + missing * row.reserved_tokens;
-    this.database
-      .prepare(
-        `
-      UPDATE gateway_user_tokens
-      SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
-        failed_requests = failed_requests + ?, incomplete_requests = incomplete_requests + ?,
-        charged_tokens = charged_tokens + ?
-      WHERE id = ?
-    `,
-      )
-      .run(
-        row.input_tokens,
-        row.output_tokens,
-        Number(failed),
-        Number(incomplete > 0),
-        charged,
-        row.token_id,
-      );
+    this.orm
+      .update(tokens)
+      .set({
+        input_tokens: sql`${tokens.input_tokens} + ${row.input_tokens}`,
+        output_tokens: sql`${tokens.output_tokens} + ${row.output_tokens}`,
+        failed_requests: sql`${tokens.failed_requests} + ${Number(failed)}`,
+        incomplete_requests: sql`${tokens.incomplete_requests} + ${Number(incomplete > 0)}`,
+        charged_tokens: sql`${tokens.charged_tokens} + ${charged}`,
+      })
+      .where(eq(tokens.id, row.token_id))
+      .run();
     if (charged > 0) {
-      this.database
-        .prepare(
-          `
-        INSERT INTO gateway_user_token_days (token_id, window_start, charged_tokens) VALUES (?, ?, ?)
-        ON CONFLICT (token_id, window_start)
-        DO UPDATE SET charged_tokens = charged_tokens + excluded.charged_tokens
-      `,
+      this.orm
+        .insert(days)
+        .values({
+          token_id: row.token_id,
+          window_start: row.day_start,
+          charged_tokens: charged,
+        })
+        .onConflictDoUpdate({
+          target: [days.token_id, days.window_start],
+          set: { charged_tokens: sql`${days.charged_tokens} + ${charged}` },
+        })
+        .run();
+      this.orm
+        .delete(days)
+        .where(
+          and(
+            eq(days.token_id, row.token_id),
+            lt(days.window_start, row.day_start - DAILY_HISTORY_MS),
+          ),
         )
-        .run(row.token_id, row.day_start, charged);
-      this.database
-        .prepare(
-          `
-        DELETE FROM gateway_user_token_days WHERE token_id = ? AND window_start < ?
-      `,
-        )
-        .run(row.token_id, row.day_start - DAILY_HISTORY_MS);
+        .run();
     }
-    this.database.prepare('DELETE FROM gateway_user_token_admissions WHERE id = ?').run(row.id);
+    this.orm.delete(admissions).where(eq(admissions.id, row.id)).run();
   }
 
   private readToken(id: string): TokenRow | null {
-    const row = this.database.prepare('SELECT * FROM gateway_user_tokens WHERE id = ?').get(id);
+    const row = this.orm.select().from(tokens).where(eq(tokens.id, id)).get();
     return row === undefined ? null : tokenRowSchema.parse(row);
   }
 
@@ -427,10 +474,6 @@ export class GatewayUserTokenStore {
     return row;
   }
 
-  private readCount(sql: string, ...params: Array<string | number>): number {
-    return counterRow.parse(this.database.prepare(sql).get(...params)).value;
-  }
-
   private budgetUsage(
     row: TokenRow,
     kind: 'daily' | 'total',
@@ -439,28 +482,30 @@ export class GatewayUserTokenStore {
     held: number;
     settled: number;
   } {
-    const filters: Array<string | number> = [row.id];
-    if (kind === 'daily') {
-      filters.push(day);
-    }
-    const held = this.readCount(
-      `
-      SELECT COALESCE(SUM(MAX(reserved_tokens, input_tokens + output_tokens + estimated_tokens +
-        (started_attempts - recorded_attempts) * reserved_tokens)), 0) AS value
-      FROM gateway_user_token_admissions WHERE token_id = ?
-        ${kind === 'daily' ? 'AND day_start = ?' : ''}
-    `,
-      ...filters,
-    );
+    const heldRow = this.orm
+      .select({
+        value: sql<number>`coalesce(sum(max(${admissions.reserved_tokens},
+        ${admissions.input_tokens} + ${admissions.output_tokens} + ${admissions.estimated_tokens} +
+        (${admissions.started_attempts} - ${admissions.recorded_attempts}) * ${admissions.reserved_tokens}
+      )), 0)`,
+      })
+      .from(admissions)
+      .where(
+        and(
+          eq(admissions.token_id, row.id),
+          kind === 'daily' ? eq(admissions.day_start, day) : undefined,
+        ),
+      )
+      .get();
+    const held = count.parse(heldRow?.value);
     const settled =
       kind === 'daily'
-        ? this.readCount(
-            `
-          SELECT COALESCE((SELECT charged_tokens FROM gateway_user_token_days
-            WHERE token_id = ? AND window_start = ?), 0) AS value
-        `,
-            row.id,
-            day,
+        ? count.parse(
+            this.orm
+              .select({ charged: days.charged_tokens })
+              .from(days)
+              .where(and(eq(days.token_id, row.id), eq(days.window_start, day)))
+              .get()?.charged ?? 0,
           )
         : row.charged_tokens;
     return { held, settled };

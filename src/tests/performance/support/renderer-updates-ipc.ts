@@ -13,15 +13,97 @@ import type {
 } from '@/modules/proxy-gateway/audit/traffic-audit.types';
 import { DEFAULT_WEEKLY_WARMUP_CONFIG } from '@/modules/cloud-account/services/weekly-warmup-contract';
 import type { AgentTool } from '@/modules/proxy-gateway/agent-tools/agent-tools.schema';
+import type { GatewayUserTokenFilterQuery } from '@/modules/proxy-gateway/user-tokens/gateway-user-token-owner.schema';
+import type { GatewayUserTokenSummary } from '@/modules/proxy-gateway/user-tokens/gateway-user-token.schema';
 import type { DeviceProfilesSnapshot } from '@/modules/identity-profile/types';
 import type { LocalAccountImportPreview } from '@/modules/cloud-account/local-import/actions';
 
 const fixtureTime = Date.now();
 const playgroundChecks = new URLSearchParams(window.location.search).has('playground');
 const dialogChecks = new URLSearchParams(window.location.search).has('dialogs');
+const gatewayTokenFilters = new URLSearchParams(window.location.search).has(
+  'gateway-token-filters',
+);
 let profileReads = 0;
 let configReads = 0;
 let cacheReads = 0;
+const gatewayTokenRows: GatewayUserTokenSummary[] = [
+  {
+    id: '00000000-0000-4000-8000-000000000010',
+    name: 'Team Codex',
+    description: '开发团队日常使用',
+    suffix: 'k8Q2',
+    enabled: true,
+    expiresAt: null,
+    models: ['gemini-3.7-flash', 'claude-sonnet-4-6'],
+    allowedCidrs: ['192.0.2.0/24'],
+    requestsPerMinute: 30,
+    tokenBudget: { kind: 'daily', limit: 1_000_000 },
+    createdAt: fixtureTime - 604_800_000,
+    updatedAt: fixtureTime,
+    lastUsedAt: fixtureTime - 240_000,
+    usage: {
+      requests: 128,
+      failedRequests: 2,
+      inputTokens: 285_150,
+      outputTokens: 94_850,
+      incompleteRequests: 0,
+      budgetUsedTokens: 380_000,
+      budgetRemainingTokens: 620_000,
+      budgetResetsAt: fixtureTime + 28_800_000,
+    },
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000011',
+    name: 'CI smoke tests',
+    description: '构建流水线验证',
+    suffix: 'm4R9',
+    enabled: true,
+    expiresAt: fixtureTime + 2_592_000_000,
+    models: ['gemini-3.7-flash'],
+    allowedCidrs: [],
+    requestsPerMinute: 10,
+    tokenBudget: { kind: 'total', limit: 100_000 },
+    createdAt: fixtureTime - 259_200_000,
+    updatedAt: fixtureTime,
+    lastUsedAt: fixtureTime - 3_600_000,
+    usage: {
+      requests: 42,
+      failedRequests: 0,
+      inputTokens: 60_400,
+      outputTokens: 39_600,
+      incompleteRequests: 0,
+      budgetUsedTokens: 100_000,
+      budgetRemainingTokens: 0,
+      budgetResetsAt: null,
+    },
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000012',
+    name: 'QA laptop',
+    description: '临时测试设备',
+    suffix: 'n7P1',
+    enabled: false,
+    expiresAt: null,
+    models: null,
+    allowedCidrs: [],
+    requestsPerMinute: null,
+    tokenBudget: null,
+    createdAt: fixtureTime - 172_800_000,
+    updatedAt: fixtureTime,
+    lastUsedAt: null,
+    usage: {
+      requests: 0,
+      failedRequests: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      incompleteRequests: 0,
+      budgetUsedTokens: 0,
+      budgetRemainingTokens: null,
+      budgetResetsAt: null,
+    },
+  },
+];
 const deviceProfile = {
   machineId: 'synthetic-device',
   macMachineId: 'synthetic-mac',
@@ -296,6 +378,18 @@ export const ipc = {
       listOAuthClients: async () => [],
     },
     gateway: {
+      userTokens: {
+        list: async () => ({ rows: gatewayTokenRows, total: gatewayTokenRows.length }),
+        filterOptions: async (query: GatewayUserTokenFilterQuery) => {
+          const options = gatewayTokenRows.map(({ id, name, suffix }) => ({ id, name, suffix }));
+          if (query.kind === 'list') {
+            return options;
+          }
+          return query.digest === 'b701a94a9bef32ebbd030bbf14e793650555a58f245bd4fd28fca7448b7ddd5a'
+            ? options.slice(1, 2)
+            : [];
+        },
+      },
       status: async () => ({
         running: playgroundChecks,
         port: 8045,
@@ -361,8 +455,15 @@ export const ipc = {
       thoughtStats: async () => ({ sessions: 0, databaseBytes: 0, integrity: 'ok' }),
       modelAvailability: async () => [],
       auditUsageActivity: async () => [],
-      auditList: async () => {
+      auditList: async ({ tokenId }: { tokenId?: string } = {}) => {
         trafficReads += 1;
+        if (gatewayTokenFilters && tokenId) {
+          const index = gatewayTokenRows.findIndex((token) => token.id === tokenId);
+          const item = index === -1 ? undefined : trafficItems[index];
+          return item
+            ? { items: [{ ...item, url: `/v1/token-filter-fixture-${index}` }], total: 1 }
+            : { items: [], total: 0 };
+        }
         if (feedbackMode === 'loading') {
           return trafficRead.promise;
         }

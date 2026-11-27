@@ -16,6 +16,8 @@ Gateway user tokens use a feature-owned SQLite ledger under the private proxy st
 ledger stores a SHA-256 credential digest, stable token ID, generation counter, settings, request
 rate state, reservations and aggregate usage. Create and rotate return the raw secret once. Proxy
 authentication resolves the token before model routing and binds its stable ID to the request.
+Drizzle queries use the original version 1 tables. The bootstrap SQL retains the same schema, and
+existing ledgers open without a migration. Admission and settlement keep their immediate transactions.
 
 The supported model routes share one policy context for model discovery, direct generation,
 Responses continuation, file-reference expansion and physical upstream attempts. Administrative and
@@ -27,6 +29,11 @@ attempts consume their reserved amount conservatively.
 Traffic Monitor stores the stable token ID in its existing request database. The additive schema
 change is version 8. Existing rows remain readable and token rows are independent of audit cleanup.
 Desktop and standalone-core management use the existing owner-selection and private RPC contracts.
+Traffic Monitor resolves the current display name from that owner. Its URL carries only the stable
+token ID. The shared search field intercepts a pasted full token before insertion and hashes it in
+the renderer. Exact lookup clears the field and sends only the digest through the unaudited
+user-token management namespace. Matching the current digest lets rotation revoke the previous
+value without interrupting attribution.
 
 ## Alternatives considered
 
@@ -55,4 +62,6 @@ cannot silently reopen the gateway.
 - `src/tests/unit/gateway-user-token-owner.test.ts` and
   `src/tests/unit/gateway-user-tokens-ui.test.tsx` cover owner transport, one-time secret delivery
   and redacted UI state.
+- `src/tests/performance/gateway-user-tokens-workspace.spec.mts` exercises the model request
+  handoff, name and suffix search, and matching and clearing a full-token filter in Electron.
 - The audit schema migration adds `token_id` and preserves existing database rows.

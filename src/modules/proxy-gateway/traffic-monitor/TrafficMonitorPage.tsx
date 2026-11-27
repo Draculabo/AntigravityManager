@@ -29,6 +29,7 @@ import type { TrafficAuditListInput } from '@/modules/proxy-gateway/audit/traffi
 import { TrafficTable } from './components/TrafficTable';
 import { TrafficClearControls } from './components/TrafficClearControls';
 import { TrafficSessionFilter } from './components/TrafficSessionFilter';
+import { TrafficUserTokenFilter } from './components/TrafficUserTokenFilter';
 import { TrafficDetailDialog } from './TrafficDetailDialog';
 import { dateBoundary, toLocalDate } from './traffic-date-range';
 
@@ -324,19 +325,14 @@ export function TrafficMonitorPage({
             <TrafficClearControls tab={tab} />
           </div>
         </details>
-        {tab === 'model' && <TrafficRequestActivity filters={requestFilters} />}
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs lg:px-6">
-        {tab === 'model' && tokenId && (
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() => updateFilters({ page: 0, tokenId: undefined })}
-          >
-            {t('proxy.user-tokens.title')}
-            <X aria-hidden="true" />
-          </Button>
+        {tab === 'model' && (
+          <TrafficUserTokenFilter
+            tokenId={tokenId}
+            onApply={(value) => updateFilters({ page: 0, tokenId: value })}
+          />
         )}
         {tab === 'model' && (
           <label className="text-muted-foreground flex items-center gap-1.5">
@@ -543,6 +539,12 @@ export function TrafficMonitorPage({
           />
         )}
       </div>
+
+      {tab === 'model' && (
+        <div className="px-4 pb-2 lg:px-6">
+          <TrafficRequestActivity filters={requestFilters} />
+        </div>
+      )}
 
       {includeCredentials && (
         <div role="alert" className="text-destructive border-b px-6 py-2 text-xs">

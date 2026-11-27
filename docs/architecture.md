@@ -33,6 +33,11 @@ through the selected audit owner. The audit Worker reads retained metadata in a 
 range without changing the database format. See
 [Traffic Monitor usage views](modules/proxy-gateway/diagnostic-retention.md#usage-views).
 
+Owner compatibility `25` adds a gateway user-token filter lookup to the selected owner's private
+RPC. Its options contain only a stable ID, current name and masked suffix. The renderer submits a
+SHA-256 digest for exact lookup. The lookup reads the existing token ledger without a schema change.
+See [gateway user-token usage](modules/proxy-gateway/user-tokens.md#usage-and-retention).
+
 Owner compatibility `19` adds optional Gemini and Claude account priority overrides to the selected
 owner's account view and routing mutation. Two nullable account columns preserve the global
 priority for older rows. A routing save publishes the stored account to the running gateway.

@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
+import { createHash } from 'node:crypto';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GatewayUserTokens } from '@/modules/proxy-gateway/components/GatewayUserTokens';
+import { GatewayUserTokenForm } from '@/modules/proxy-gateway/components/GatewayUserTokenForm';
+import { TrafficUserTokenFilter } from '@/modules/proxy-gateway/traffic-monitor/components/TrafficUserTokenFilter';
 import type {
   GatewayUserTokenSettings,
   GatewayUserTokenSummary,
@@ -11,6 +14,7 @@ import type {
 
 const userTokens = vi.hoisted(() => ({
   list: vi.fn(),
+  filterOptions: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   rotate: vi.fn(),
@@ -36,7 +40,11 @@ function mount(hasGatewayKey: boolean): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <GatewayUserTokens baseUrl={baseUrl} hasGatewayKey={hasGatewayKey} modelOptions={[]} />
+      <GatewayUserTokens
+        baseUrl={baseUrl}
+        hasGatewayKey={hasGatewayKey}
+        modelOptions={[{ id: 'gemini-3.7-flash', name: 'Gemini Flash' }]}
+      />
     </QueryClientProvider>,
   );
   return client;
@@ -52,6 +60,61 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('shows the name for an applied request filter and matches a full token through its digest', async () => {
+  const exactId = '133cb85f-f9bf-4834-a125-4a29215ba3d5';
+  const list = [
+    { id, name: 'Team IDE', suffix: 'aB12' },
+    { id: exactId, name: 'Build scripts', suffix: secret.slice(-4) },
+  ];
+  const interrupted = Promise.withResolvers<typeof list>();
+  userTokens.filterOptions
+    .mockResolvedValueOnce(list)
+    .mockReturnValueOnce(interrupted.promise)
+    .mockResolvedValueOnce(list.slice(1));
+  const onApply = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <TrafficUserTokenFilter tokenId={id} onApply={onApply} />
+    </QueryClientProvider>,
+  );
+  const details = (await screen.findByText('Team IDE')).closest('details');
+  if (!details) {
+    throw new Error('Missing user token filter selector');
+  }
+  details.open = true;
+  fireEvent(details, new Event('toggle'));
+
+  const search = await screen.findByRole<HTMLInputElement>('searchbox');
+  fireEvent.change(search, { target: { value: 'build' } });
+  expect(screen.getByRole('button', { name: /Build scripts/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Team IDE/ })).toBeNull();
+  fireEvent.change(search, { target: { value: '••••ab12' } });
+  expect(screen.getByRole('button', { name: /Team IDE/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Build scripts/ })).toBeNull();
+
+  expect(screen.getAllByRole('searchbox')).toEqual([search]);
+  expect(fireEvent.paste(search, { clipboardData: { getData: () => ` ${secret}\n` } })).toBe(false);
+  expect(search.value).toBe('');
+  const digest = createHash('sha256').update(secret).digest('hex');
+  await waitFor(() =>
+    expect(userTokens.filterOptions.mock.calls[1]).toEqual([
+      { kind: 'digest', digest },
+      { signal: expect.any(AbortSignal) },
+    ]),
+  );
+
+  fireEvent.change(search, { target: { value: 'Team' } });
+  await act(async () => {
+    interrupted.resolve(list.slice(1));
+  });
+  expect(screen.getByRole('button', { name: /Team IDE/ })).toBeTruthy();
+  expect(onApply).not.toHaveBeenCalled();
+
+  fireEvent.paste(search, { clipboardData: { getData: () => secret } });
+  await waitFor(() => expect(onApply).toHaveBeenCalledWith(exactId));
+});
+
 it('requires gateway key setup before showing the creation form', async () => {
   mount(false);
   const create = screen.getByRole<HTMLButtonElement>('button', {
@@ -60,6 +123,35 @@ it('requires gateway key setup before showing the creation form', async () => {
   expect(create.disabled).toBe(true);
   expect(screen.getByText('proxy.user-tokens.error-gateway-key-required')).toBeTruthy();
   expect(await screen.findByText('proxy.user-tokens.empty')).toBeTruthy();
+});
+
+it('preserves existing policies when saving an edit with the optional sections closed', () => {
+  const initial: GatewayUserTokenSettings = {
+    name: 'Original client',
+    description: 'Existing note',
+    enabled: false,
+    expiresAt: Date.UTC(2024, 0, 1, 9, 30, 45),
+    models: ['private/previous-model'],
+    allowedCidrs: ['192.0.2.0/24'],
+    requestsPerMinute: 10,
+    tokenBudget: { kind: 'daily', limit: 1000 },
+  };
+  const onSave = vi.fn();
+  render(
+    <GatewayUserTokenForm
+      initial={initial}
+      editing
+      modelOptions={[]}
+      busy={false}
+      onSave={onSave}
+      onCancel={vi.fn()}
+    />,
+  );
+  fireEvent.change(screen.getByRole('textbox', { name: 'proxy.user-tokens.name' }), {
+    target: { value: 'Renamed client' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'proxy.user-tokens.save' }));
+  expect(onSave).toHaveBeenCalledWith({ ...initial, name: 'Renamed client' });
 });
 
 it('issues a token with its policies, copies the connection once, and leaves a redacted list and audit link', async () => {
@@ -89,16 +181,25 @@ it('issues a token with its policies, copies the connection once, and leaves a r
   });
   await screen.findByText('proxy.user-tokens.empty');
   fireEvent.click(screen.getByRole('button', { name: 'proxy.user-tokens.create' }));
-  const form = screen.getByRole('form', { name: 'proxy.user-tokens.create-title' });
+  const editor = screen.getByRole('dialog', { name: 'proxy.user-tokens.create-title' });
+  const form = within(editor).getByRole('form', { name: 'proxy.user-tokens.create-title' });
+  const models = within(form).getByRole('button', { name: 'proxy.user-tokens.models' });
+  const networks = within(form).getByRole('button', { name: 'proxy.user-tokens.ip' });
+  const limits = within(form).getByRole('button', { name: 'proxy.user-tokens.usage-limits' });
+  expect(models.getAttribute('aria-expanded')).toBe('false');
+  expect(limits.getAttribute('aria-expanded')).toBe('false');
   fireEvent.change(within(form).getByLabelText('proxy.user-tokens.name'), {
     target: { value: 'Team IDE' },
   });
-  fireEvent.change(within(form).getByLabelText('proxy.user-tokens.models'), {
-    target: { value: 'gemini-3.7-flash' },
-  });
-  fireEvent.change(within(form).getByLabelText('proxy.user-tokens.ip'), {
+  fireEvent.click(models);
+  const model = within(form).getByRole('combobox', { name: 'proxy.user-tokens.add-model' });
+  fireEvent.keyDown(model, { key: 'Enter' });
+  fireEvent.click(screen.getByRole('option', { name: 'Gemini Flash · gemini-3.7-flash' }));
+  fireEvent.click(networks);
+  fireEvent.change(within(form).getByRole('textbox', { name: 'proxy.user-tokens.ip' }), {
     target: { value: '127.0.0.1' },
   });
+  fireEvent.click(limits);
   fireEvent.change(within(form).getByLabelText('proxy.user-tokens.rpm'), {
     target: { value: '15' },
   });
@@ -114,7 +215,7 @@ it('issues a token with its policies, copies the connection once, and leaves a r
     tokenBudget: null,
   });
 
-  const reveal = await screen.findByRole('dialog');
+  const reveal = await screen.findByRole('dialog', { name: 'proxy.user-tokens.reveal-title' });
   expect(within(reveal).getByDisplayValue(secret)).toBeTruthy();
   fireEvent.click(
     within(reveal).getByRole('button', { name: 'proxy.user-tokens.copy-connection' }),
@@ -125,7 +226,8 @@ it('issues a token with its policies, copies the connection once, and leaves a r
     ),
   );
   fireEvent.click(within(reveal).getByRole('button', { name: 'common.close' }));
-  expect(await screen.findByText('Team IDE')).toBeTruthy();
+  const table = await screen.findByRole('table', { name: 'proxy.user-tokens.title' });
+  expect(within(table).getByRole('rowheader', { name: /Team IDE/ })).toBeTruthy();
   expect(screen.queryByDisplayValue(secret)).toBeNull();
   expect(
     JSON.stringify(client.getQueriesData({ queryKey: ['gateway-user-tokens'] })),
