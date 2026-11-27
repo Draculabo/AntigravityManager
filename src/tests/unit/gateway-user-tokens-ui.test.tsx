@@ -19,14 +19,31 @@ const userTokens = vi.hoisted(() => ({
   update: vi.fn(),
   rotate: vi.fn(),
 }));
+const revealSecret = vi.hoisted(() => vi.fn());
 
-vi.mock('@/ipc/manager', () => ({ ipc: { client: { gateway: { userTokens } } } }));
+vi.mock('@/ipc/manager', () => ({
+  ipc: { client: { gateway: { userTokens }, config: { service: { revealSecret } } } },
+}));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, search }: { children: ReactNode; search: Record<string, unknown> }) => (
-    <a href={`/traffic?view=requests&page=0&search=&tab=model&tokenId=${String(search.tokenId)}`}>
+  Link: ({
+    children,
+    to,
+    search,
+  }: {
+    children: ReactNode;
+    to: string;
+    search: Record<string, unknown>;
+  }) => (
+    <a
+      href={
+        to === '/proxy'
+          ? `/proxy?view=${String(search.view)}`
+          : `/traffic?view=requests&page=0&search=&tab=model&tokenId=${String(search.tokenId)}`
+      }
+    >
       {children}
     </a>
   ),
@@ -122,7 +139,30 @@ it('requires gateway key setup before showing the creation form', async () => {
   });
   expect(create.disabled).toBe(true);
   expect(screen.getByText('proxy.user-tokens.error-gateway-key-required')).toBeTruthy();
+  expect(
+    screen.getByRole('link', { name: 'proxy.user-tokens.open-setup' }).getAttribute('href'),
+  ).toBe('/proxy?view=settings');
   expect(await screen.findByText('proxy.user-tokens.empty')).toBeTruthy();
+});
+
+it('copies invocation examples with a user-token placeholder without reading the primary key', async () => {
+  const writeClipboard = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  mount(true);
+  fireEvent.click(screen.getByRole('button', { name: 'proxy.examples.title' }));
+  const examples = within(screen.getByRole('dialog', { name: 'proxy.examples.title' }));
+  expect(
+    examples.getByText(/curl http:\/\/localhost:8045\/v1\/chat\/completions/).textContent,
+  ).toContain('Authorization: Bearer YOUR_USER_TOKEN');
+  fireEvent.click(examples.getByRole('button', { name: 'Anthropic' }));
+  fireEvent.click(examples.getByRole('button', { name: 'Python' }));
+  fireEvent.click(examples.getByRole('button', { name: 'proxy.examples.copy' }));
+  await waitFor(() =>
+    expect(writeClipboard).toHaveBeenCalledWith(
+      expect.stringContaining('api_key="YOUR_USER_TOKEN"'),
+    ),
+  );
+  expect(writeClipboard).toHaveBeenCalledWith(expect.stringContaining('client.messages.create('));
+  expect(revealSecret).not.toHaveBeenCalled();
 });
 
 it('preserves existing policies when saving an edit with the optional sections closed', () => {

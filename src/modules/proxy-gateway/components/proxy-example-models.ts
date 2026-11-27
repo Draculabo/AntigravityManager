@@ -1,4 +1,15 @@
-import type { CloudAccount } from '@/modules/cloud-account/types';
+import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
+import {
+  getConfiguredModelMapping,
+  getPublishedModelMapping,
+} from '@/modules/config/model-aliases';
+import type { ServiceConfigSnapshot } from '@/modules/config/service-config.schema';
+import {
+  getAllDynamicModels,
+  getModelCatalogFallbackIds,
+  getPublicModelDisplayName,
+  getPublicModelIdForDisplayName,
+} from '../antigravity/model-catalog';
 import { isRetiredModel } from '../antigravity/retired-models';
 
 export interface ProxyExampleModel {
@@ -6,28 +17,22 @@ export interface ProxyExampleModel {
   name: string;
 }
 
-export const FALLBACK_PROXY_EXAMPLE_MODELS: readonly ProxyExampleModel[] = [
-  { id: 'gemini-4-argon', name: 'Gemini 4 Argon' },
-  { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
-  { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' },
-  { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash' },
-  { id: 'gemini-3.7-flash-low', name: 'Gemini 3.7 Flash (Low)' },
-  { id: 'gemini-3.7-flash-medium', name: 'Gemini 3.7 Flash (Medium)' },
-  { id: 'gemini-3.7-flash-high', name: 'Gemini 3.7 Flash (High)' },
-  { id: 'gemini-3-flash', name: 'Gemini 3 Flash' },
-  { id: 'gemini-3.5-flash-low', name: 'Gemini 3.5 Flash (Low)' },
-  { id: 'gemini-3.5-flash-medium', name: 'Gemini 3.5 Flash (Medium)' },
-  { id: 'gemini-3.5-flash-high', name: 'Gemini 3.5 Flash (High)' },
-  { id: 'gemini-3.1-pro-low', name: 'Gemini 3.1 Pro (Low)' },
-  { id: 'gemini-3.1-flash-image', name: 'Gemini 3.1 Flash Image' },
-  { id: 'gemini-3-pro-image', name: 'Gemini 3 Pro Image' },
-  { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6' },
-  { id: 'claude-sonnet-4-6-thinking', name: 'Claude Sonnet 4.6 (Thinking)' },
-  { id: 'claude-opus-4-6-thinking', name: 'Claude Opus 4.6 (Thinking)' },
-  { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)' },
-];
+type ProxyExampleAccount = Pick<CloudAccountView, 'quota'>;
+type QuickClientAccount = Pick<
+  CloudAccountView,
+  'proxy_enabled' | 'status_reason' | 'quota' | 'health'
+>;
+type CatalogConfig = Pick<
+  ServiceConfigSnapshot['proxy'],
+  'model_aliases' | 'custom_mapping' | 'anthropic_mapping' | 'only_raw_quota_models'
+>;
 
-type ProxyExampleAccount = Pick<CloudAccount, 'quota'>;
+function normalizeId(id: string): string {
+  return id
+    .trim()
+    .replace(/^models\//iu, '')
+    .toLowerCase();
+}
 
 export function disambiguateModelList<T extends { id: string; name: string }>(
   models: readonly T[],
@@ -51,38 +56,80 @@ export function disambiguateModelList<T extends { id: string; name: string }>(
   });
 }
 
-export function buildProxyExampleModels(
+export function readAccountQuotaModels(account: ProxyExampleAccount | undefined) {
+  return Object.entries(account?.quota?.models ?? {}).flatMap(([rawId, quota]) => {
+    const id = normalizeId(rawId);
+    return id
+      ? [{ id, displayName: quota.display_name?.trim(), quotaPercentage: quota.percentage }]
+      : [];
+  });
+}
+
+function publicModelId(id: string, displayName: string | undefined, onlyRaw: boolean): string {
+  return onlyRaw || isRetiredModel(id) ? id : (getPublicModelIdForDisplayName(displayName) ?? id);
+}
+
+export function buildProxyModelOptions(
   accounts: readonly ProxyExampleAccount[],
+  config?: CatalogConfig,
 ): ProxyExampleModel[] {
-  const modelsByNormalizedId = new Map<string, ProxyExampleModel>();
-  let hasAccountModels = false;
+  const onlyRaw = config?.only_raw_quota_models ?? false;
+  const names = new Map<string, string | undefined>();
 
   for (const account of accounts) {
-    for (const [rawModelId, info] of Object.entries(account.quota?.models ?? {})) {
-      const modelId = rawModelId.replace(/^models\//i, '').trim();
-      if (!modelId) {
-        continue;
-      }
-      hasAccountModels = true;
-      if (isRetiredModel(modelId)) {
-        continue;
-      }
-
-      const normalizedId = modelId.toLowerCase();
-      const displayName = info.display_name?.trim();
-      const current = modelsByNormalizedId.get(normalizedId);
-      if (!current || displayName) {
-        modelsByNormalizedId.set(normalizedId, {
-          id: current?.id ?? modelId,
-          name: displayName || current?.name || modelId,
-        });
-      }
+    for (const { id, displayName } of readAccountQuotaModels(account)) {
+      const publicId = publicModelId(id, displayName, onlyRaw);
+      names.set(publicId, displayName || names.get(publicId));
     }
   }
 
-  return disambiguateModelList(
-    hasAccountModels ? [...modelsByNormalizedId.values()] : FALLBACK_PROXY_EXAMPLE_MODELS,
+  const candidates = names.size || onlyRaw ? [...names.keys()] : getModelCatalogFallbackIds();
+  const published = new Set(
+    getAllDynamicModels(getPublishedModelMapping(config), candidates, onlyRaw),
   );
+  const ordered = [...new Set([...candidates, ...published])].filter((id) => published.has(id));
+  return disambiguateModelList(
+    ordered.map((id) => ({ id, name: names.get(id) ?? getPublicModelDisplayName(id) ?? id })),
+  );
+}
+
+export function quickClientModels(
+  accounts: readonly QuickClientAccount[],
+  catalog: readonly ProxyExampleModel[],
+  config?: CatalogConfig,
+): string[] {
+  const onlyRaw = config?.only_raw_quota_models ?? false;
+  const eligible = new Set<string>();
+  for (const account of accounts) {
+    if (
+      !account.proxy_enabled ||
+      account.status_reason ||
+      account.quota?.is_forbidden ||
+      account.health?.oauth?.refresh_blocked ||
+      account.health?.validation ||
+      account.health?.service_disabled
+    ) {
+      continue;
+    }
+    for (const { id, displayName, quotaPercentage } of readAccountQuotaModels(account)) {
+      if (quotaPercentage > 0 && !isRetiredModel(id)) {
+        eligible.add(id);
+        eligible.add(publicModelId(id, displayName, onlyRaw));
+      }
+    }
+  }
+  const configured = getConfiguredModelMapping(config);
+  return catalog
+    .filter(({ id }) => {
+      const target = Object.hasOwn(configured, id) ? configured[id] : id;
+      return (
+        eligible.has(normalizeId(target)) &&
+        !isImageProxyExampleModel(id) &&
+        !isImageProxyExampleModel(target)
+      );
+    })
+    .map(({ id }) => id)
+    .sort();
 }
 
 export function isImageProxyExampleModel(modelId: string): boolean {
@@ -93,16 +140,9 @@ export function isProxyExampleModelVisible(
   modelId: string,
   visibilitySettings: Record<string, boolean>,
 ): boolean {
-  const normalizedModelId = modelId
-    .replace(/^models\//i, '')
-    .trim()
-    .toLowerCase();
+  const normalizedModelId = normalizeId(modelId);
   const visibilityEntry = Object.entries(visibilitySettings).find(
-    ([configuredModelId]) =>
-      configuredModelId
-        .replace(/^models\//i, '')
-        .trim()
-        .toLowerCase() === normalizedModelId,
+    ([configuredModelId]) => normalizeId(configuredModelId) === normalizedModelId,
   );
   return visibilityEntry?.[1] !== false;
 }

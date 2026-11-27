@@ -23,12 +23,13 @@ export function GatewayTools({
           <p className="text-muted-foreground text-sm">{t('client-config.quick-no-models')}</p>
         )}
         {!hasGatewayKey && (
-          <a
+          <Link
             className="text-primary w-fit text-sm underline-offset-4 hover:underline"
-            href="#gateway-api-key"
+            to="/proxy"
+            search={{ view: 'settings' }}
           >
             {t('client-config.config-key-missing')}
-          </a>
+          </Link>
         )}
       </CardHeader>
       <CardContent className="divide-border divide-y p-0">

@@ -9,7 +9,7 @@ before installing a client. Reopen the client after applying changes.
 
 In **Gateway → Coding tools**, choose **Connect** on a tool's row. Manager writes the
 current local gateway address and credentials, using models from eligible accounts with
-observed quota. Set the Manager key under **Manual setup** for tools that require it.
+observed quota. Set the API key under **Gateway settings** for tools that require it.
 OpenCode registers available models with its dedicated key and leaves account export off.
 DSH needs an initialized `web` profile. Manager asks for confirmation before replacing an
 existing Claude Code or Codex provider.
@@ -22,9 +22,9 @@ provides read-only configuration previews and backup recovery where the tool sup
 A saved configuration indicates that Manager wrote settings. Reopen the tool, send a
 request and check **Traffic** to verify that it uses the gateway.
 
-**Manual setup** contains the service address, API key and request examples. Edit listener
-settings, request policies and record retention in **Gateway settings**. Application settings
-links to the same page.
+**Gateway settings** contains the API key, listener settings, request policies, and record
+retention. Application settings links to the same page. For clients that accept a gateway user
+token, open [User tokens](user-tokens.md) for request examples.
 
 Claude uses the gateway root; Codex uses its `/v1` endpoint. Environment
 variables, command-line overrides and direct-login plugins can override client settings.

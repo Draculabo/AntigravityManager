@@ -22,6 +22,7 @@ import {
   type IssuedGatewayUserToken,
 } from '../user-tokens/gateway-user-token.schema';
 import { GatewayUserTokenForm } from './GatewayUserTokenForm';
+import { GatewayCallExamples } from './GatewayCallExamples';
 import { GatewayUserTokenRow } from './GatewayUserTokenRow';
 import type { ProxyExampleModel } from './proxy-example-models';
 
@@ -108,16 +109,19 @@ export function GatewayUserTokens({
     <section aria-label={t('proxy.user-tokens.title')} className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted-foreground max-w-xl text-sm">{t('proxy.user-tokens.intro')}</p>
-        <Button
-          disabled={!hasGatewayKey || busy}
-          onClick={() => {
-            setErrorCode(null);
-            setEditing({ kind: 'create' });
-          }}
-        >
-          <Plus aria-hidden="true" />
-          {t('proxy.user-tokens.create')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <GatewayCallExamples baseUrl={baseUrl} models={modelOptions} />
+          <Button
+            disabled={!hasGatewayKey || busy}
+            onClick={() => {
+              setErrorCode(null);
+              setEditing({ kind: 'create' });
+            }}
+          >
+            <Plus aria-hidden="true" />
+            {t('proxy.user-tokens.create')}
+          </Button>
+        </div>
       </div>
       {hasGatewayKey ? null : (
         <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
@@ -125,7 +129,7 @@ export function GatewayUserTokens({
             {t('proxy.user-tokens.error-gateway-key-required')}
           </p>
           <Button asChild size="sm" variant="outline">
-            <Link to="/proxy" search={{}}>
+            <Link to="/proxy" search={{ view: 'settings' }}>
               {t('proxy.user-tokens.open-setup')}
             </Link>
           </Button>

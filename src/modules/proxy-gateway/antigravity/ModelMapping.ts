@@ -1,45 +1,5 @@
 import { isEmpty, isString } from 'lodash-es';
 import { logger } from '@/shared/logging/logger';
-import { isRetiredModel } from './retired-models';
-
-const PUBLIC_MODEL_PRESET_DISPLAY_NAMES = {
-  'gemini-4-argon': 'Gemini 4 Argon',
-  'gemini-4-argon-low': 'Gemini 4 Argon (Low)',
-  'gemini-4-argon-medium': 'Gemini 4 Argon (Medium)',
-  'gemini-4-argon-high': 'Gemini 4 Argon (High)',
-  'gemini-3.8-flash-low': 'Gemini 3.8 Flash (Low)',
-  'gemini-3.8-flash-medium': 'Gemini 3.8 Flash (Medium)',
-  'gemini-3.8-flash-high': 'Gemini 3.8 Flash (High)',
-  'gemini-3.7-flash-low': 'Gemini 3.7 Flash (Low)',
-  'gemini-3.7-flash-medium': 'Gemini 3.7 Flash (Medium)',
-  'gemini-3.7-flash-high': 'Gemini 3.7 Flash (High)',
-  'gemini-3.5-flash-medium': 'Gemini 3.5 Flash (Medium)',
-  'gemini-3.5-flash-high': 'Gemini 3.5 Flash (High)',
-  'gemini-3.5-flash-low': 'Gemini 3.5 Flash (Low)',
-  'gemini-3.1-pro-low': 'Gemini 3.1 Pro (Low)',
-  'claude-sonnet-4-6-thinking': 'Claude Sonnet 4.6 (Thinking)',
-  'claude-opus-4-6-thinking': 'Claude Opus 4.6 (Thinking)',
-  'gpt-oss-120b-medium': 'GPT-OSS 120B (Medium)',
-} as const;
-
-const PUBLIC_MODEL_BY_DISPLAY_NAME = new Map(
-  Object.entries(PUBLIC_MODEL_PRESET_DISPLAY_NAMES).map(([modelId, displayName]) => [
-    displayName.toLowerCase(),
-    modelId,
-  ]),
-);
-
-const PUBLIC_SUPPORTED_MODELS = [
-  ...Object.keys(PUBLIC_MODEL_PRESET_DISPLAY_NAMES),
-  'gemini-3.7-flash',
-  'gemini-3.7-flash-tiered',
-  'gemini-3.6-flash',
-  'gemini-3.6-flash-tiered',
-  'gemini-3.6-flash-low',
-  'gemini-3.6-flash-medium',
-  'gemini-3.6-flash-high',
-  'gemini-3-flash',
-] as const;
 
 const CLAUDE_TO_GEMINI: Record<string, string> = {
   // Directly supported models
@@ -105,41 +65,7 @@ const CLAUDE_TO_GEMINI: Record<string, string> = {
   'internal-background-task': 'gemini-3-flash',
 };
 
-const DYNAMIC_IMAGE_BASE_MODEL = 'gemini-3-pro-image';
-const DYNAMIC_IMAGE_RESOLUTIONS = ['', '-2k', '-4k'];
-const DYNAMIC_IMAGE_RATIOS = ['', '-1x1', '-4x3', '-3x4', '-16x9', '-9x16', '-21x9'];
-const EXTRA_DYNAMIC_MODELS = [
-  'gemini-4-argon',
-  'gemini-4-argon-high',
-  'gemini-3.7-flash',
-  'gemini-3.7-flash-high',
-  'gemini-3.7-flash-medium',
-  'gemini-3.7-flash-low',
-  'gemini-3-flash',
-  'gemini-3.1-pro-low',
-  'gemini-3.1-flash-image',
-];
-
 const DYNAMIC_MODEL_FORWARDING_RULES = new Map<string, string>();
-
-export const MODEL_LIST_CREATED_AT = 1770652800;
-
-export const MODEL_LIST_OWNER = 'antigravity';
-
-function collectDynamicModelIds(dynamicModelIds?: Iterable<string>): Set<string> {
-  const modelIds = new Set<string>();
-  if (!dynamicModelIds) {
-    return modelIds;
-  }
-
-  for (const dynamicModelId of dynamicModelIds) {
-    if (isString(dynamicModelId) && !isEmpty(dynamicModelId.trim())) {
-      modelIds.add(dynamicModelId.trim());
-    }
-  }
-
-  return modelIds;
-}
 
 const GEMINI_MODEL_ALIASES: Record<string, string> = {
   'gemini-4-argon': 'gemini-4-argon-high',
@@ -148,17 +74,6 @@ const GEMINI_MODEL_ALIASES: Record<string, string> = {
   'gemini-3.1-flash-image-preview': 'gemini-3.1-flash-image',
   'gemini-3-flash-preview': 'gemini-3-flash',
 };
-
-export function getSupportedModels(): string[] {
-  return [...PUBLIC_SUPPORTED_MODELS];
-}
-
-export function getPublicModelIdForDisplayName(displayName: unknown): string | undefined {
-  if (!isString(displayName) || isEmpty(displayName.trim())) {
-    return undefined;
-  }
-  return PUBLIC_MODEL_BY_DISPLAY_NAME.get(displayName.trim().toLowerCase());
-}
 
 export function updateDynamicForwardingRules(oldModel: string, newModel: string): void {
   if (!isString(oldModel) || !isString(newModel)) {
@@ -179,54 +94,6 @@ export function updateDynamicForwardingRules(oldModel: string, newModel: string)
 
 export function getDynamicForwardingTarget(modelId: string): string | undefined {
   return DYNAMIC_MODEL_FORWARDING_RULES.get(modelId.trim().toLowerCase());
-}
-
-export function getAllDynamicModels(
-  customMapping: Record<string, string> = {},
-  dynamicModelIds?: Iterable<string>,
-  onlyRawQuotaModels = false,
-): string[] {
-  const modelIds = collectDynamicModelIds(dynamicModelIds);
-
-  if (onlyRawQuotaModels) {
-    return [...modelIds].filter((id) => !isRetiredModel(id)).sort();
-  }
-
-  if (modelIds.size === 0) {
-    for (const modelId of getSupportedModels()) {
-      modelIds.add(modelId);
-    }
-    for (const resolution of DYNAMIC_IMAGE_RESOLUTIONS) {
-      for (const ratio of DYNAMIC_IMAGE_RATIOS) {
-        modelIds.add(`${DYNAMIC_IMAGE_BASE_MODEL}${resolution}${ratio}`);
-      }
-    }
-
-    for (const modelId of EXTRA_DYNAMIC_MODELS) {
-      modelIds.add(modelId);
-    }
-  }
-
-  const published = new Set([...modelIds].filter((id) => !isRetiredModel(id)));
-  for (const [alias, target] of Object.entries(customMapping)) {
-    if (isRetiredModel(target)) {
-      published.delete(alias);
-    } else {
-      published.add(alias);
-    }
-  }
-  return [...published].sort();
-}
-
-export function getOpenAICompatibleModels(
-  customMapping: Record<string, string> = {},
-  dynamicModelIds?: Iterable<string>,
-  onlyRawQuotaModels = false,
-): string[] {
-  const modelIds = getAllDynamicModels(customMapping, dynamicModelIds, onlyRawQuotaModels);
-  return onlyRawQuotaModels
-    ? modelIds
-    : modelIds.filter((id) => !shouldHideNonChatModelFromOpenAIList(id));
 }
 
 export function mapClaudeModelToGemini(input: string): string {
@@ -384,9 +251,4 @@ export function resolveModelRoute(
 
   // 4. Fall through to system default mapping logic
   return mapClaudeModelToGemini(originalModel);
-}
-
-function shouldHideNonChatModelFromOpenAIList(modelId: string): boolean {
-  const normalized = modelId.toLowerCase();
-  return /(^|-)image($|-)/.test(normalized);
 }

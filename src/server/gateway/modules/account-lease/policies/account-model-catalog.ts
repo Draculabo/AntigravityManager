@@ -1,6 +1,6 @@
 import { isNumber } from 'lodash-es';
 import type { ModelThinkingTransport } from '../../../common/model-thinking-transport';
-import { getPublicModelIdForDisplayName } from '../../../../../modules/proxy-gateway/antigravity/ModelMapping';
+import { getPublicModelIdForDisplayName } from '../../../../../modules/proxy-gateway/antigravity/model-catalog';
 import { isRetiredModel } from '../../../../../modules/proxy-gateway/antigravity/retired-models';
 import {
   type AccountLeaseTokenData,

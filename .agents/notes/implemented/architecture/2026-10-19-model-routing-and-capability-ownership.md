@@ -45,6 +45,12 @@ Automatic targets default hidden and require an explicit rule. A public automati
 disappear while the eligible pool is empty. Independently advertised physical IDs survive a
 hidden-alias collision, retaining physical metadata if an automatic target cannot resolve.
 
+The gateway and desktop use the same model ID publication rules and built-in catalog. The desktop
+uses account quota views it already receives. This keeps model configuration available while the
+gateway is stopped and avoids adding another model snapshot. The gateway still uses lease-owner
+evidence to determine protocol metadata and request eligibility. The catalog only adds a newly
+observed provider model after account data supplies its ID.
+
 Automatic selection uses the existing lease owner's read-only eligibility evidence, not the
 directory or a refresh. It freezes a physical target once per generation/count request so retries
 cannot silently change model families or tiers. Opus strategies stay within Opus. Flash defaults

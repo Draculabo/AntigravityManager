@@ -39,9 +39,32 @@ test('gateway user tokens support editing and request filtering', async ({}, tes
     });
     const page = await app.firstWindow();
     await page.getByRole('link', { name: 'API 反代', exact: true }).click({ timeout: 60_000 });
+    await expect(page.getByText('手动接入', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('API 密钥', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '调用示例', exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: '网关设置', exact: true }).click();
+    const primaryKey = page.getByLabel('API 密钥', { exact: true });
+    await expect(primaryKey).toHaveAttribute('type', 'password');
+    await expect(primaryKey).toHaveValue('********');
+    await page.getByText('监听与访问', { exact: false }).first().click();
+    await expect(page.getByRole('switch', { name: '允许局域网访问' })).toBeVisible();
     await page.getByRole('link', { name: '用户 Token', exact: true }).click();
     const heading = page.getByRole('heading', { name: '用户 Token', exact: true });
     await expect(heading).toBeVisible();
+    const exampleTrigger = page.getByRole('button', { name: '调用示例', exact: true });
+    await exampleTrigger.click();
+    const examples = page.getByRole('dialog', { name: '调用示例' });
+    await expect(examples.locator('pre')).toContainText('Authorization: Bearer YOUR_USER_TOKEN');
+    await examples.getByRole('button', { name: 'Anthropic', exact: true }).click();
+    await examples.getByRole('button', { name: 'Python', exact: true }).click();
+    await expect(examples.locator('pre')).toContainText('client.messages.create(');
+    await expect(examples.locator('pre')).toContainText('api_key="YOUR_USER_TOKEN"');
+    await examples.screenshot({
+      path: testInfo.outputPath('gateway-token-call-examples.png'),
+      animations: 'disabled',
+    });
+    await page.keyboard.press('Escape');
+    await expect(exampleTrigger).toBeFocused();
     const table = page.getByRole('table', { name: '用户 Token' });
     await expect(table.getByRole('rowheader')).toHaveCount(3);
     await expect(table.getByText('620,000', { exact: false })).toBeVisible();
@@ -74,8 +97,11 @@ test('gateway user tokens support editing and request filtering', async ({}, tes
       editor.getByRole('region', { name: /允许的模型/ }).getByRole('textbox'),
     ).toHaveCount(0);
     await model.click();
-    await page.getByRole('option', { name: 'gemini-3-pro' }).click();
-    await expect(editor.getByRole('button', { name: '移除 gemini-3-pro' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'public-hydrogen' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'private-hydrogen' })).toHaveCount(0);
+    await expect(page.getByRole('option', { name: 'claude-haiku-4-5' })).toHaveCount(0);
+    await page.getByRole('option', { name: /gemini-4-hydrogen-high/ }).click();
+    await expect(editor.getByRole('button', { name: '移除 gemini-4-hydrogen-high' })).toBeVisible();
     await editor.screenshot({
       path: testInfo.outputPath('gateway-token-model-access.png'),
       animations: 'disabled',

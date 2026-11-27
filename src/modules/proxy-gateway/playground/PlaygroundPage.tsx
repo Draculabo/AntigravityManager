@@ -13,7 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
 import {
-  buildProxyExampleModels,
+  buildProxyModelOptions,
   isProxyExampleModelVisible,
 } from '@/modules/proxy-gateway/components/proxy-example-models';
 import { PlaygroundControls } from './components/PlaygroundControls';
@@ -49,7 +49,11 @@ export const PlaygroundPage: React.FC = () => {
     refetchInterval: 3000,
   });
 
-  const availableModels = useMemo(() => buildProxyExampleModels(cloudAccounts), [cloudAccounts]);
+  const proxyConfig = config?.proxy;
+  const availableModels = useMemo(
+    () => buildProxyModelOptions(cloudAccounts, proxyConfig),
+    [cloudAccounts, proxyConfig],
+  );
 
   const [onlyVisibleModels, setOnlyVisibleModels] = useState<boolean>(() => {
     try {

@@ -18,7 +18,8 @@ import {
   type PlaygroundExecuteResult,
 } from '../playground.schema';
 import { PlaygroundResponseCard } from './PlaygroundResponseCard';
-import { DEFAULT_PLAYGROUND_MODELS, PLAYGROUND_PRESETS, type PromptPreset } from '../types';
+import { PLAYGROUND_PRESETS, type PromptPreset } from '../types';
+import { buildProxyModelOptions } from '../../components/proxy-example-models';
 
 interface PlaygroundCompareViewProps {
   accounts: CloudAccountView[];
@@ -47,7 +48,7 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
   compareResults,
   baseUrl,
   apiKey,
-  availableModels = DEFAULT_PLAYGROUND_MODELS,
+  availableModels = buildProxyModelOptions(accounts),
 }) => {
   const { t } = useTranslation();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getAllDynamicModels,
   getOpenAICompatibleModels,
-} from '@/modules/proxy-gateway/antigravity/ModelMapping';
+} from '@/modules/proxy-gateway/antigravity/model-catalog';
 
 describe('raw quota model listing', () => {
   const customMapping = {

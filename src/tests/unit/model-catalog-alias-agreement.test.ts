@@ -5,7 +5,7 @@ import { DEFAULT_APP_CONFIG, type ProxyConfig } from '@/modules/config/types';
 import {
   getAllDynamicModels,
   getOpenAICompatibleModels,
-} from '@/modules/proxy-gateway/antigravity/ModelMapping';
+} from '@/modules/proxy-gateway/antigravity/model-catalog';
 import { ModelRoutingService } from '@/server/gateway/shared/services/model-routing.service';
 import { setServerConfig } from '@/server/server-config';
 

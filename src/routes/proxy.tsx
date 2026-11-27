@@ -6,7 +6,7 @@ import { SettingsSaveFeedback } from '@/modules/config/components/SettingsSaveFe
  */
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { z } from 'zod';
-import { GatewayManualSetup } from '@/modules/proxy-gateway/components/GatewayManualSetup';
+import { GatewayApiKeySettings } from '@/modules/proxy-gateway/components/GatewayApiKeySettings';
 import { GatewayAccessSettings } from '@/modules/proxy-gateway/components/GatewayAccessSettings';
 import { GatewayUserTokens } from '@/modules/proxy-gateway/components/GatewayUserTokens';
 import { GatewayModelSettings } from '@/modules/proxy-gateway/components/GatewayModelSettings';
@@ -23,12 +23,14 @@ import { Button } from '@/components/ui/button';
 import { FeedbackState } from '@/components/ui/feedback-state';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { quickClientModels } from '@/modules/proxy-gateway/components/quick-client-models';
 import { UpstreamProxySettings } from '@/modules/config/components/UpstreamProxySettings';
 import { ImageSendWindowSettings } from '@/modules/proxy-gateway/ui';
 import { AuditAndThoughtStoreCard } from '@/modules/proxy-gateway/components/AuditAndThoughtStoreCard';
 import { ProxyServiceControl } from '@/modules/proxy-gateway/components/ProxyServiceControl';
-import { buildProxyExampleModels } from '@/modules/proxy-gateway/components/proxy-example-models';
+import {
+  buildProxyModelOptions,
+  quickClientModels,
+} from '@/modules/proxy-gateway/components/proxy-example-models';
 
 function ProxyPage() {
   const view = Route.useSearch().view;
@@ -70,8 +72,14 @@ function ProxyPage() {
     }
   };
 
-  const exampleModels = useMemo(() => buildProxyExampleModels(cloudAccounts), [cloudAccounts]);
-  const quickModels = useMemo(() => quickClientModels(cloudAccounts), [cloudAccounts]);
+  const exampleModels = useMemo(
+    () => buildProxyModelOptions(cloudAccounts, sourceProxyConfig),
+    [cloudAccounts, sourceProxyConfig],
+  );
+  const quickModels = useMemo(
+    () => quickClientModels(cloudAccounts, exampleModels, sourceProxyConfig),
+    [cloudAccounts, exampleModels, sourceProxyConfig],
+  );
   const activePort = runtimeStatus.data?.running ? runtimeStatus.data.port : undefined;
   const baseUrl = `http://localhost:${activePort || proxyConfig?.port || 8045}`;
 
@@ -206,13 +214,18 @@ function ProxyPage() {
             hasGatewayKey={proxyConfig.api_key_configured}
           />
         )}
-        {showConnections && (
-          <GatewayManualSetup
-            proxyConfig={proxyConfig}
-            exampleModels={exampleModels}
-            baseUrl={baseUrl}
-            activePort={activePort}
-            running={runtimeStatus.data?.running === true}
+      </div>
+      {showTokens && (
+        <GatewayUserTokens
+          baseUrl={baseUrl}
+          hasGatewayKey={proxyConfig.api_key_configured}
+          modelOptions={exampleModels}
+        />
+      )}
+      <div hidden={!showSettings} className="space-y-4">
+        {showSettings && (
+          <GatewayApiKeySettings
+            configured={proxyConfig.api_key_configured}
             onKeyChanged={async (result) => {
               settings.recordServiceApplication(result);
               setProxyConfig(result.snapshot.proxy);
@@ -220,23 +233,6 @@ function ProxyPage() {
             }}
           />
         )}
-      </div>
-      {showTokens && (
-        <GatewayUserTokens
-          baseUrl={baseUrl}
-          hasGatewayKey={proxyConfig.api_key_configured}
-          modelOptions={[
-            ...exampleModels,
-            ...proxyConfig.model_aliases
-              .filter(
-                (route) =>
-                  route.enabled && !exampleModels.some((model) => model.id === route.alias),
-              )
-              .map((route) => ({ id: route.alias, name: route.alias })),
-          ]}
-        />
-      )}
-      <div hidden={!showSettings} className="space-y-4">
         <GatewayAccessSettings
           proxyConfig={proxyConfig}
           portEditable={runtimeStatus.data?.running === false}

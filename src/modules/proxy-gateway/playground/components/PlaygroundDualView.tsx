@@ -32,7 +32,8 @@ import { ipc } from '@/ipc/manager';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 import type { PlaygroundExecuteResult, PlaygroundReasoningEffort } from '../playground.schema';
 import { PlaygroundResponseCard } from './PlaygroundResponseCard';
-import { DEFAULT_PLAYGROUND_MODELS, PLAYGROUND_PRESETS, type PromptPreset } from '../types';
+import { PLAYGROUND_PRESETS, type PromptPreset } from '../types';
+import { buildProxyModelOptions } from '../../components/proxy-example-models';
 
 interface PlaygroundDualViewProps {
   accounts: CloudAccountView[];
@@ -43,7 +44,7 @@ interface PlaygroundDualViewProps {
 
 export const PlaygroundDualView: React.FC<PlaygroundDualViewProps> = ({
   accounts,
-  availableModels = DEFAULT_PLAYGROUND_MODELS,
+  availableModels = buildProxyModelOptions(accounts),
   baseUrl,
   apiKey,
 }) => {
@@ -60,17 +61,11 @@ export const PlaygroundDualView: React.FC<PlaygroundDualViewProps> = ({
 
   // Model A Configuration
   const [accountAId, setAccountAId] = useState<string>('auto');
-  const [modelAId, setModelAId] = useState<string>(
-    availableModels[0]?.id || 'gemini-3.8-flash-high',
-  );
+  const [modelAId, setModelAId] = useState(availableModels[0]?.id ?? '');
 
   // Model B Configuration
   const [accountBId, setAccountBId] = useState<string>('auto');
-  const [modelBId, setModelBId] = useState<string>(() => {
-    // Pick another model from different family if available
-    const other = availableModels.find((m) => m.id !== (availableModels[0]?.id || ''));
-    return other?.id || availableModels[1]?.id || 'claude-sonnet-4-6';
-  });
+  const [modelBId, setModelBId] = useState(availableModels[1]?.id ?? '');
   const effectiveModelAId = availableModels.some((model) => model.id === modelAId)
     ? modelAId
     : (availableModels[0]?.id ?? '');

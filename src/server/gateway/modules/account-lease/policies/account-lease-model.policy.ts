@@ -4,7 +4,7 @@ import {
   type AccountModelEvidence,
   type ModelDiscoveryCapabilities,
 } from './account-model-catalog';
-import { getPublicModelIdForDisplayName } from '../../../../../modules/proxy-gateway/antigravity/ModelMapping';
+import { getPublicModelIdForDisplayName } from '../../../../../modules/proxy-gateway/antigravity/model-catalog';
 import { isRetiredModel } from '../../../../../modules/proxy-gateway/antigravity/retired-models';
 import type { ModelThinkingTransport } from '../../../common/model-thinking-transport';
 import {

@@ -14,8 +14,11 @@ Only the name is required to issue a token. The optional settings show each poli
 while collapsed. Open the section you need to set an expiry, select models, add network rules, or cap
 requests and token usage. The expiry picker offers seven-day, 30-day, and custom expiration.
 
-Issuing or re-enabling a token requires a configured primary gateway API key. Disabling remains
-available when the primary key is unavailable so an exposed token can be stopped.
+Set a primary API key under **Gateway settings** before issuing or re-enabling a token. Disabling
+a token remains available when the primary key is unavailable.
+
+Open **Call examples** on the **User tokens** page for cURL and Python examples. Choose a protocol
+and model, then replace `YOUR_USER_TOKEN` in the copied example with an issued user token.
 
 ## Request policy
 

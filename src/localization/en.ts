@@ -2231,7 +2231,7 @@ const en = {
       'optional-settings': 'Optional settings',
       'usage-limits': 'Usage limits',
       'editor-description': 'Use a name that identifies who or what will use this token.',
-      'open-setup': 'Open gateway setup',
+      'open-setup': 'Open gateway settings',
       'empty-description': 'Issue a token for the first client you want to give access to.',
       'no-expiration': 'No expiration',
       'expires-on': 'Expires {{date}}',
@@ -2314,7 +2314,7 @@ const en = {
       'invalid-expiry': 'Select a future expiration date and time.',
       'error-invalid-input': 'Check the token settings and try again.',
       'error-gateway-key-required':
-        'Set the gateway API key in Manual setup before issuing or enabling user tokens.',
+        'Set the gateway API key in Gateway settings before issuing or enabling user tokens.',
       'error-capacity': 'The gateway has reached its user-token capacity.',
       'error-not-found': 'This user token could not be found. Refresh the list.',
       'error-operation-failed':
@@ -2327,7 +2327,8 @@ const en = {
       title: 'Gateway',
       settings: 'Gateway settings',
       back: 'Back to connections',
-      manual: 'Manual setup',
+      'generate-key': 'Generate API key',
+      'key-not-configured': 'No API key configured',
       listener: 'Listening and access',
       lan: 'Local network',
       local: 'This computer only',
@@ -2563,8 +2564,13 @@ const en = {
       'config-retry-description': 'Please retry. Your saved configuration has not been changed.',
     },
     examples: {
-      title: 'Usage Examples',
-      description: 'Example commands to call the local API proxy.',
+      title: 'Call examples',
+      description: 'Replace {{placeholder}} with an issued user token.',
+      protocol: 'Protocol',
+      language: 'Example format',
+      'model-placeholder': 'Enter a model ID in the example',
+      copy: 'Copy example',
+      'copy-failed': 'Could not copy the example.',
     },
     persistence: {
       title: 'Request history and reasoning',

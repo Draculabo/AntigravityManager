@@ -38,7 +38,7 @@ import { GeminiService } from './gemini.service';
 import { InvalidCountTokensRequestError } from './gemini-count-tokens';
 import { GeminiRequest, GeminiResponse } from '../../common/interfaces/request-interfaces';
 import { getServerConfig } from '../../../server-config';
-import { getAllDynamicModels } from '../../../../modules/proxy-gateway/antigravity/ModelMapping';
+import { getAllDynamicModels } from '../../../../modules/proxy-gateway/antigravity/model-catalog';
 import {
   type ModelDiscoveryMetadata,
   tryResolveModelDiscoveryMetadata,

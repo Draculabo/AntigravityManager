@@ -19,7 +19,9 @@ import {
   disambiguateModelList,
   isImageProxyExampleModel,
   isProxyExampleModelVisible,
+  readAccountQuotaModels,
 } from '../../components/proxy-example-models';
+import { isRetiredModel } from '../../antigravity/retired-models';
 import {
   PLAYGROUND_MAX_BENCHMARK_ITERATIONS,
   PlaygroundReasoningEffortSchema,
@@ -62,19 +64,21 @@ export function PlaygroundAccountBenchmark({
   const [accountId, setAccountId] = useState('');
   const account = accounts.find((entry) => entry.id === accountId) ?? accounts[0];
   const models = useMemo(() => {
-    const rawQuotaModels = Object.entries(account?.quota?.models ?? {}).map(([id, info]) => {
-      const cleanId = id.replace(/^models\//i, '').trim();
-      return {
-        id: cleanId,
-        name: info.display_name?.trim() || cleanId,
-        quotaPercentage: info.percentage,
-      };
-    });
+    const rawQuotaModels = readAccountQuotaModels(account).map(
+      ({ id, displayName, quotaPercentage }) => ({
+        id,
+        name: displayName || id,
+        quotaPercentage,
+      }),
+    );
     const list = rawQuotaModels.length
       ? disambiguateModelList(rawQuotaModels)
       : availableModels.map((model) => ({ ...model, quotaPercentage: undefined }));
     return list.filter((model) => {
-      if (isImageProxyExampleModel(model.id)) {
+      if (
+        (rawQuotaModels.length > 0 && isRetiredModel(model.id)) ||
+        isImageProxyExampleModel(model.id)
+      ) {
         return false;
       }
       if (onlyVisibleModels && !isProxyExampleModelVisible(model.id, modelVisibility)) {

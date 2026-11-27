@@ -132,7 +132,16 @@ export const accounts: CloudAccountView[] = Array.from(
     created_at: Math.floor(fixtureTime / 1000) - (100 - index) * 60,
     last_used: Math.floor(fixtureTime / 1000) - (100 - index) * 60,
     proxy_configured: false,
-    quota: { models: { 'gemini-3-pro': { percentage: 80, resetTime: '2099-01-01T00:00:00Z' } } },
+    quota: {
+      models: {
+        'gemini-3-pro': { percentage: 80, resetTime: '2099-01-01T00:00:00Z' },
+        ...(gatewayTokenFilters &&
+          index === 0 && {
+            'gemini-4-hydrogen-high': { percentage: 40, resetTime: '2099-01-01T00:00:00Z' },
+            'claude-haiku-4-5': { percentage: 40, resetTime: '2099-01-01T00:00:00Z' },
+          }),
+      },
+    },
   }),
 );
 export const trafficItems: TrafficAuditSummary[] = Array.from({ length: 50 }, (_, index) => ({
@@ -189,7 +198,21 @@ export const desktopPreferences = DesktopPreferencesSchema.strip().parse({
 const initialServiceConfig = serviceConfigPlaceholder();
 export const serviceConfig = {
   ...initialServiceConfig,
-  proxy: { ...initialServiceConfig.proxy, api_key_configured: true },
+  proxy: {
+    ...initialServiceConfig.proxy,
+    api_key_configured: true,
+    ...(gatewayTokenFilters && {
+      model_aliases: [
+        { alias: 'public-hydrogen', target: 'gemini-4-hydrogen-high', enabled: true },
+        {
+          alias: 'private-hydrogen',
+          target: 'gemini-4-hydrogen-high',
+          enabled: true,
+          published: false,
+        },
+      ],
+    }),
+  },
 };
 export const weeklyWarmupConfig = DEFAULT_WEEKLY_WARMUP_CONFIG;
 const bodyText = '{"message":"Synthetic response","model":"gemini-3-pro"}';

@@ -1,12 +1,11 @@
 import { getPublishedModelMapping } from '@/modules/config/model-aliases';
-import {
-  getOpenAICompatibleModels,
-  MODEL_LIST_CREATED_AT,
-  MODEL_LIST_OWNER,
-} from '@/modules/proxy-gateway/antigravity/ModelMapping';
+import { getOpenAICompatibleModels } from '@/modules/proxy-gateway/antigravity/model-catalog';
 import { getServerConfig } from '@/server/server-config';
 import type { AccountLeaseService } from '../account-lease/account-lease.service';
 import { tryResolveModelDiscoveryMetadata } from '../../shared/services/model-discovery-metadata';
+
+const MODEL_LIST_CREATED_AT = 1770652800;
+const MODEL_LIST_OWNER = 'antigravity';
 
 export interface OpenAIModelMetadata {
   id: string;

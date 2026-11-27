@@ -23,7 +23,8 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
-import { PLAYGROUND_PRESETS, DEFAULT_PLAYGROUND_MODELS, type PromptPreset } from '../types';
+import { PLAYGROUND_PRESETS, type PromptPreset } from '../types';
+import { buildProxyModelOptions } from '../../components/proxy-example-models';
 import type { PlaygroundReasoningEffort } from '../playground.schema';
 
 interface PlaygroundControlsProps {
@@ -67,7 +68,7 @@ export const PlaygroundControls: React.FC<PlaygroundControlsProps> = ({
   isLoading,
   onRun,
   onStop,
-  availableModels = DEFAULT_PLAYGROUND_MODELS,
+  availableModels = buildProxyModelOptions(accounts),
 }) => {
   const { t } = useTranslation();
   const [showSettings, setShowSettings] = useState(false);

@@ -17,6 +17,18 @@ that module; cross-cutting runtime and security contracts remain in the root-lev
   and local media access.
 - [Gateway user tokens](user-tokens.md): downstream credentials, model policy, limits and usage.
 
+## Model catalog
+
+Gateway model discovery and desktop model selectors share the built-in catalog, retirement rules,
+and alias publication rules. The desktop reads models from saved account quota snapshots. With no
+model snapshots, it uses the built-in list and omits Gemini 3.6 compatibility entries. Raw model
+mode shows physical account model IDs and omits aliases and the built-in list.
+
+Quick client setup offers text models with positive quota on a healthy proxy-enabled account.
+The gateway still checks account eligibility, capabilities, and the requested route when it
+handles a request. Account benchmarks use the selected account's quota models when available and
+fall back to the shared desktop choices otherwise.
+
 ## Acceptance and troubleshooting
 
 - [Gateway testing](testing.md): protocol selection, Schema/signature evidence, proxy configuration

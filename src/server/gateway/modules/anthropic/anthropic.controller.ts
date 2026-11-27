@@ -36,7 +36,7 @@ import { getPublishedModelMapping } from '@/modules/config/model-aliases';
 import { GenerationDeadlineScope } from '../../common/generation-deadline';
 import { awaitRequestOperation } from '../../common/request-cancellation';
 import { getServerConfig } from '@/server/server-config';
-import { getAllDynamicModels } from '@/modules/proxy-gateway/antigravity/ModelMapping';
+import { getAllDynamicModels } from '@/modules/proxy-gateway/antigravity/model-catalog';
 import { tryResolveModelDiscoveryMetadata } from '../../shared/services/model-discovery-metadata';
 import {
   CoworkCompactionControl,
