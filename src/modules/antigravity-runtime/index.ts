@@ -6,6 +6,7 @@ export {
   observeProcesses,
 } from './processObserver';
 export { startFromContext } from './launch';
+export { openAppConversation } from './openAppConversation';
 export { stopFromContext } from './stop';
 export { runProcessOperation, getProcessOperation, reserveSwitch } from './operation';
 export type {

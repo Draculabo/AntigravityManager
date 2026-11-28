@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { WorkspacesView } from '@/modules/workspace/components/WorkspacesView';
+import { SessionActivityView } from '@/modules/workspace/session-activity/SessionActivityView';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/use-toast';
 import { getLocalizedErrorMessage } from '@/shared/utils/errorMessages';
 import { RefreshCw } from 'lucide-react';
@@ -8,9 +10,21 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 function WorkspacesRoute() {
+  const { t } = useTranslation();
   return (
     <div className="container">
-      <WorkspacesView />
+      <Tabs defaultValue="activity" className="space-y-4">
+        <TabsList aria-label={t('workspace-profile.workspaces')}>
+          <TabsTrigger value="activity">{t('session-activity.title')}</TabsTrigger>
+          <TabsTrigger value="profiles">{t('session-activity.workspace-profiles')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="activity">
+          <SessionActivityView />
+        </TabsContent>
+        <TabsContent value="profiles">
+          <WorkspacesView />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

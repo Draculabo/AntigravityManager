@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import path from 'path';
+import { sessionActivityRecorder } from './vite.session-activity-recorder.mjs';
 
 export default defineConfig({
+  plugins: [sessionActivityRecorder()],
   resolve: {
     alias: {
       '@': path.resolve(process.cwd(), './src'),

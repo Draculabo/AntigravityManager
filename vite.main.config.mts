@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import path from 'path';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
+import { sessionActivityRecorder } from './vite.session-activity-recorder.mjs';
 import {
   createOpenTelemetryBuildConfig,
   type OpenTelemetryBuildEnv,
@@ -63,18 +64,21 @@ export default defineConfig(({ mode }) => {
   const openTelemetryBuildEnv = getOpenTelemetryBuildEnv(mode, env);
 
   return {
-    plugins: shouldEnableSentry
-      ? [
-          sentryVitePlugin({
-            org: process.env.SENTRY_ORG || env.SENTRY_ORG,
-            project: process.env.SENTRY_PROJECT || env.SENTRY_PROJECT,
-            authToken: sentryAuthToken,
-            release: {
-              name: `${process.env.npm_package_name}@${process.env.npm_package_version}`,
-            },
-          }),
-        ]
-      : [],
+    plugins: [
+      sessionActivityRecorder(),
+      ...(shouldEnableSentry
+        ? [
+            sentryVitePlugin({
+              org: process.env.SENTRY_ORG || env.SENTRY_ORG,
+              project: process.env.SENTRY_PROJECT || env.SENTRY_PROJECT,
+              authToken: sentryAuthToken,
+              release: {
+                name: `${process.env.npm_package_name}@${process.env.npm_package_version}`,
+              },
+            }),
+          ]
+        : []),
+    ],
     define: {
       'process.env.SENTRY_DSN': JSON.stringify(process.env.SENTRY_DSN || env.SENTRY_DSN),
       OPEN_TELEMETRY_BUILD_CONFIG: JSON.stringify(

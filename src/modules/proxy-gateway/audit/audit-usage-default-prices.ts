@@ -10,13 +10,15 @@ function forModels(
 }
 
 /** Standard public API reference rates in USD per million tokens, verified November 25, 2026. */
-export function resolveUsagePrices(overrides: UsagePrice[], asOf: number): UsagePrice[] {
-  const defaults = [
+function referencePrices(asOf?: number): Required<UsagePrice>[] {
+  const introductoryPro = asOf !== undefined && asOf < Date.UTC(2026, 11, 1);
+  const introductoryFlash = asOf !== undefined && asOf < Date.UTC(2027, 0, 1);
+  return [
     // No prefix matching. These gateway variants have the same public model and differ in thinking.
     // https://aistudio.google.com/docs/pricing#gemini-4-argon
     ...forModels(
       ['gemini-4-argon', 'gemini-4-argon-low', 'gemini-4-argon-medium', 'gemini-4-argon-high'],
-      asOf < Date.UTC(2026, 11, 1) ? [2, 10, 0.1] : [4, 20, 0.2],
+      introductoryPro ? [2, 10, 0.1] : [4, 20, 0.2],
     ),
     // https://aistudio.google.com/docs/pricing#gemini-3.8-flash
     // https://cloud.google.com/model-garden/pricing
@@ -38,7 +40,7 @@ export function resolveUsagePrices(overrides: UsagePrice[], asOf: number): Usage
         'gemini-3.6-flash-high',
         'gemini-3.6-flash-tiered',
       ],
-      asOf < Date.UTC(2027, 0, 1) ? [0.75, 3.75, 0.075] : [1.5, 7.5, 0.15],
+      introductoryFlash ? [0.75, 3.75, 0.075] : [1.5, 7.5, 0.15],
     ),
     ...forModels(
       [
@@ -75,6 +77,17 @@ export function resolveUsagePrices(overrides: UsagePrice[], asOf: number): Usage
     ),
     ...forModels(['claude-haiku-4-5', 'claude-haiku-4-5-20251001'], [1, 5, 0.1]),
   ];
+
+const standardPrices = new Map(referencePrices().map((price) => [price.model, price]));
+
+/** Session estimates use standard rates regardless of introductory price periods. */
+export function getStandardUsagePrice(model: string): Readonly<Required<UsagePrice>> | undefined {
+  return standardPrices.get(model);
+}
+
+/** Public API reference rates in USD per million tokens at the selected date. */
+export function resolveUsagePrices(overrides: UsagePrice[], asOf: number): UsagePrice[] {
+  const defaults = referencePrices(asOf);
   const overridden = new Set(overrides.map(({ model }) => model));
   return [...defaults.filter(({ model }) => !overridden.has(model)), ...overrides];
 }

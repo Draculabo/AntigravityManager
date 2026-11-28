@@ -518,6 +518,11 @@ const config: ForgeConfig = {
           config: 'vite.worker.config.mts',
           target: 'main',
         },
+        {
+          entry: 'src/modules/workspace/session-activity/native-traffic/native-usage.worker.ts',
+          config: 'vite.worker.config.mts',
+          target: 'main',
+        },
       ],
       renderer: [
         {

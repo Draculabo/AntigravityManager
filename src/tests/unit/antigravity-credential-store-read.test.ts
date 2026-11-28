@@ -94,6 +94,36 @@ describe('readAntigravityCredentialStoreToken', () => {
     await expect(readClientAccountToken('agy')).resolves.toEqual({ refreshToken: 'file-account' });
   });
 
+  it('keeps the Windows CLI login email even when there is no ID token', async () => {
+    const { readClientAccountToken } =
+      await import('@/modules/antigravity-runtime/credentials/antigravityCredentialStore');
+    mocks.readWindowsCredential.mockResolvedValueOnce(
+      JSON.stringify({
+        token: { access_token: 'fixture-access', refresh_token: 'fixture-refresh' },
+        id_token_email: 'cli@example.test',
+      }),
+    );
+
+    await expect(readClientAccountToken('agy')).resolves.toMatchObject({
+      accountEmail: 'cli@example.test',
+    });
+  });
+
+  it('ignores an invalid account label without dropping the credential', async () => {
+    const { readClientAccountToken } =
+      await import('@/modules/antigravity-runtime/credentials/antigravityCredentialStore');
+    mocks.readWindowsCredential.mockResolvedValueOnce(
+      JSON.stringify({
+        token: { refresh_token: 'fixture-refresh' },
+        id_token_email: 'not-an-email',
+      }),
+    );
+
+    await expect(readClientAccountToken('agy')).resolves.toEqual({
+      refreshToken: 'fixture-refresh',
+    });
+  });
+
   it('parses the nested credential payload from native keyring bytes', async () => {
     mocks.getSecret.mockReturnValue(
       Array.from(

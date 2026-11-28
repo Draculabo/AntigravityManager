@@ -1,0 +1,453 @@
+import { homedir } from 'node:os';
+import { setImmediate } from 'node:timers/promises';
+import { uniqBy } from 'lodash-es';
+import { readLastClientLoginEmails } from '@/modules/cloud-account/client-login';
+import { WorkspaceProfileRepo } from '../persistence/workspace-profile-repo';
+import type {
+  SessionActivityContext,
+  SessionActivityDetail,
+  SessionActivityList,
+  SessionActivityRef,
+  SessionActivityRow,
+  SessionActivityStorage,
+  SessionActivityStepFilter,
+  SessionActivityTimeline,
+  SessionActivityToolPreview,
+  SessionActivityWorkspaceClient,
+} from './contracts';
+import { matchesSessionActivityStep } from './contracts';
+import {
+  readSessionActivityLiveObservations,
+  type SessionActivityLiveObservation,
+} from './live-observations';
+import { prepareSessionActivityLiveSources } from './live-registration';
+import {
+  findActivityRoots,
+  findLocalActivitySession,
+  listLocalActivitySessions,
+  readLocalActivityMetadata,
+  type ActivityRoot,
+  type ActivityWorkspace,
+  type LocalActivitySession,
+} from './local-sessions';
+import { canResumeCliSession, openActivitySession } from './open-session';
+import { readNativeTrafficSnapshot } from './native-traffic/scan-snapshot';
+import { readNativeTrafficInWorker } from './native-traffic/snapshot-worker-client';
+import { readActivityIndex, type IndexedSession } from './session-index';
+import { readClientActivitySummary, readClientActivityDetail } from './session-details';
+import { readClientActivitySteps } from './session-execution-steps';
+import { readClientToolPreview } from './tool-preview';
+import {
+  childIsActive,
+  collectSessionCandidates,
+  sessionRetentionMs,
+  observationFor,
+  projectSessionRow,
+  rankSessionCandidates,
+  sessionActiveWindowMs,
+  type SessionCandidate,
+  type SessionRowOptions,
+} from './session-rows';
+import { summarizeSubagents } from './subagent-metrics';
+
+function subagentName({ title, agent, id }: IndexedSession): string {
+  return title ?? agent ?? id.slice(0, 8);
+}
+
+function accountForTurn(
+  observations: SessionActivityLiveObservation['accountObservations'],
+  begin: number | null,
+  end: number | null,
+): string | null {
+  if (begin === null || end === null || end < begin) {
+    return null;
+  }
+  const before = observations.findLast((event) => event.observedAt <= begin);
+  const after = observations.find((event) => event.observedAt >= end);
+  if (
+    !before ||
+    !after ||
+    begin - before.observedAt > sessionActiveWindowMs ||
+    after.observedAt - end > sessionActiveWindowMs ||
+    before.accountEmail !== after.accountEmail
+  ) {
+    return null;
+  }
+  const changed = observations.some(
+    (event) =>
+      event.observedAt > before.observedAt &&
+      event.observedAt < after.observedAt &&
+      event.accountEmail !== before.accountEmail,
+  );
+  return changed ? null : before.accountEmail;
+}
+
+interface SessionActivityDependencies {
+  home: () => string;
+  workspaces: () => Promise<readonly ActivityWorkspace[]>;
+  prepareLive: () => Promise<void>;
+  observations: () => Promise<SessionActivityLiveObservation[]>;
+  lastLoginEmails: () => Promise<Record<SessionActivityStorage, string | null>>;
+  canResume: () => boolean;
+  open: (
+    row: SessionActivityRow,
+    workspaceClient?: SessionActivityWorkspaceClient,
+  ) => Promise<void>;
+  now: () => number;
+}
+
+export function createSessionActivityService(
+  deps: SessionActivityDependencies,
+  readTraffic = readNativeTrafficSnapshot,
+) {
+  const clientSummaryCache = new Map<
+    string,
+    { expiresAt: number; updatedAt: number; summary: ReturnType<typeof readClientActivitySummary> }
+  >();
+
+  function cachedClientSummary(
+    local: LocalActivitySession,
+    now: number,
+    includeAgentMetrics = false,
+  ) {
+    const key = `${local.dataDir}:${local.id}:${includeAgentMetrics}`;
+    const cached = clientSummaryCache.get(key);
+    if (cached && cached.updatedAt === local.updatedAt && cached.expiresAt > now) {
+      return cached.summary;
+    }
+    if (clientSummaryCache.size >= 250 && !cached) {
+      const oldest = clientSummaryCache.keys().next().value;
+      if (oldest !== undefined) {
+        clientSummaryCache.delete(oldest);
+      }
+    }
+    const summary = readClientActivitySummary(local.dataDir, local.id, includeAgentMetrics);
+    clientSummaryCache.set(key, { summary, updatedAt: local.updatedAt, expiresAt: now + 5000 });
+    return summary;
+  }
+
+  async function loadSessionRow(
+    candidate: SessionCandidate,
+    options: SessionRowOptions & { includeMetrics: boolean },
+  ): Promise<SessionActivityRow> {
+    const { local } = candidate;
+    const metadata = local ? await readLocalActivityMetadata(local) : null;
+    const metrics =
+      local?.transcriptPath && options.includeMetrics
+        ? cachedClientSummary(local, options.now)
+        : null;
+    return projectSessionRow(candidate, options, metadata, metrics);
+  }
+
+  async function loadSubagentMetrics(children: readonly IndexedSession[], now: number) {
+    return (
+      await Promise.all(
+        children.slice(0, 16).map(async (child) => {
+          const localChild = await findLocalActivitySession(child.root, child.id);
+          const summary = localChild?.transcriptPath
+            ? cachedClientSummary(localChild, now, true)
+            : undefined;
+          const metrics = summary?.agentMetrics;
+          const active = childIsActive(child, now);
+          const action = active ? summary?.currentAction : null;
+          return metrics
+            ? {
+                id: child.id,
+                name: subagentName(child),
+                status:
+                  child.state === 'finished'
+                    ? ('completed' as const)
+                    : active
+                      ? ('running' as const)
+                      : null,
+                ...(action && { currentAction: action }),
+                ...metrics,
+              }
+            : null;
+        }),
+      )
+    ).filter((item) => item !== null);
+  }
+
+  async function loginEmails(observations: readonly SessionActivityLiveObservation[]) {
+    const emails = await deps.lastLoginEmails();
+    const latestCli = observations
+      .filter((event) => event.storage === 'cli' && event.accountEmail)
+      .sort((left, right) => (right.accountObservedAt ?? 0) - (left.accountObservedAt ?? 0))
+      .at(0);
+    return { ...emails, cli: emails.cli ?? latestCli?.accountEmail ?? null };
+  }
+
+  async function sources() {
+    await deps.prepareLive();
+    const [workspaces, observations] = await Promise.all([deps.workspaces(), deps.observations()]);
+    return { workspaces, observations, roots: await findActivityRoots(deps.home(), workspaces) };
+  }
+
+  async function lookup(roots: ActivityRoot[], ref: SessionActivityRef) {
+    const paths = await Promise.all(
+      roots
+        .filter((root) => root.storage === ref.storage)
+        .map((root) => findLocalActivitySession(root, ref.id)),
+    );
+    return (
+      paths
+        .filter((item) => item !== null)
+        .sort((left, right) => right.updatedAt - left.updatedAt)
+        .at(0) ?? null
+    );
+  }
+
+  async function indexedRecords(roots: ActivityRoot[], id: string) {
+    const indexes = await Promise.all(roots.map((root) => readActivityIndex(root, 0, id)));
+    return indexes.flat().sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async function forRef(ref: SessionActivityRef) {
+    const { workspaces, observations, roots } = await sources();
+    const matchingRoots = roots.filter((root) => root.storage === ref.storage);
+    const [local, records] = await Promise.all([
+      lookup(matchingRoots, ref),
+      indexedRecords(matchingRoots, ref.id),
+    ]);
+    const live = observationFor(ref, observations);
+    const indexed = records.find((item) => item.id === ref.id);
+    const children = records.filter((item) => item.parent === ref.id && item.id !== ref.id);
+    return {
+      ref,
+      local,
+      live,
+      indexed,
+      children,
+      observations,
+      workspaces,
+      now: deps.now(),
+      canResume: deps.canResume(),
+    };
+  }
+
+  return {
+    async nativeTraffic() {
+      const roots = await findActivityRoots(deps.home(), await deps.workspaces());
+      return readTraffic(roots, deps.now());
+    },
+
+    async list(): Promise<SessionActivityList> {
+      const { workspaces, observations, roots } = await sources();
+      const now = deps.now();
+      const canResume = deps.canResume();
+      const [localRecords, rootIndexes] = await Promise.all([
+        listLocalActivitySessions(roots),
+        Promise.all(roots.map((root) => readActivityIndex(root, now - sessionRetentionMs))),
+      ]);
+      const candidates = rankSessionCandidates(
+        collectSessionCandidates(localRecords, rootIndexes.flat(), observations, now),
+        now,
+      );
+      const sessions: SessionActivityRow[] = [];
+      const accounts = candidates.some(({ live }) => !live?.accountEmail)
+        ? await loginEmails(observations)
+        : null;
+      for (let offset = 0; offset < candidates.length; offset += 12) {
+        const group = candidates.slice(offset, offset + 12);
+        sessions.push(
+          ...(await Promise.all(
+            group.map((item, index) =>
+              loadSessionRow(item, {
+                workspaces,
+                now,
+                canResume,
+                includeMetrics: offset + index < 24,
+                lastLoginEmail: accounts?.[item.ref.storage] ?? null,
+              }),
+            ),
+          )),
+        );
+      }
+      return { sessions };
+    },
+
+    async detail(ref: SessionActivityRef): Promise<SessionActivityDetail | null> {
+      const info = await forRef(ref);
+      const { local, live, indexed, children, now } = info;
+      if (!local && !live && !indexed) {
+        return null;
+      }
+      const lastLoginEmail = live?.accountEmail
+        ? null
+        : (await loginEmails(info.observations))[ref.storage];
+      const session = await loadSessionRow(info, { ...info, includeMetrics: true, lastLoginEmail });
+      const uniqueChildren = uniqBy(children, 'id');
+      const subagentMetrics = await loadSubagentMetrics(uniqueChildren, now);
+      const subagentTotals = summarizeSubagents(subagentMetrics);
+      return {
+        session,
+        ...(live?.state &&
+          live.action !== 'tool' && {
+            liveTool:
+              live.state === 'running' &&
+              live.stateObservedAt !== null &&
+              live.action &&
+              !['model', 'background'].includes(live.action)
+                ? { label: live.action, observedAt: live.stateObservedAt }
+                : null,
+          }),
+        subagentMetrics,
+        subagentTotals,
+        ...(local?.transcriptPath
+          ? readClientActivityDetail(
+              local.dataDir,
+              local.id,
+              (begin, end) => accountForTurn(live?.accountObservations ?? [], begin, end),
+              session.status === 'finished' && live?.state === 'completed'
+                ? live.stateObservedAt
+                : null,
+            )
+          : { turns: [], overview: null }),
+        contextAgents: uniqueChildren.map((child) => ({ id: child.id, name: subagentName(child) })),
+        subagents:
+          live?.subagents ??
+          (children.length
+            ? uniqueChildren.flatMap(({ id, agent, title, state, updatedAt }) =>
+                state === 'finished' ||
+                (state === 'running' && now - updatedAt <= sessionActiveWindowMs)
+                  ? [
+                      {
+                        id,
+                        name: title ?? id.slice(0, 8),
+                        role: agent,
+                        status:
+                          state === 'finished' ? ('completed' as const) : ('running' as const),
+                      },
+                    ]
+                  : [],
+              )
+            : null),
+      };
+    },
+
+    async agentContext(
+      ref: SessionActivityRef,
+      agentId: string,
+    ): Promise<SessionActivityContext | null> {
+      const roots = await findActivityRoots(deps.home(), await deps.workspaces());
+      const records = await indexedRecords(
+        roots.filter((root) => root.storage === ref.storage),
+        ref.id,
+      );
+      const child = records.find(
+        ({ id, parent }) => id === agentId && id !== ref.id && parent === ref.id,
+      );
+      if (!child) {
+        return null;
+      }
+      const local = await findLocalActivitySession(child.root, child.id);
+      // The global CLI status line has no workspace profile ID. Keep isolated
+      // profiles on their indexed data source.
+      const persisted = local?.transcriptPath
+        ? cachedClientSummary(local, deps.now()).context
+        : null;
+      if (persisted || ref.storage !== 'cli' || child.root.workspacePath !== null) {
+        return persisted;
+      }
+      const observations = await deps.observations();
+      return observationFor({ storage: ref.storage, id: child.id }, observations)?.context ?? null;
+    },
+
+    async timeline(
+      ref: SessionActivityRef,
+      agent?: string,
+      kind?: SessionActivityStepFilter,
+    ): Promise<SessionActivityTimeline> {
+      const roots = (await findActivityRoots(deps.home(), await deps.workspaces())).filter(
+        (root) => root.storage === ref.storage,
+      );
+      const records = agent === 'main' ? [] : await indexedRecords(roots, ref.id);
+      const children = uniqBy(
+        records.filter(
+          ({ id, parent }) => id !== ref.id && parent === ref.id && (!agent || agent === id),
+        ),
+        'id',
+      );
+      const steps: SessionActivityTimeline['steps'] = [];
+      let incomplete = children.length > 12;
+      const main = !agent || agent === 'main' ? await lookup(roots, ref) : null;
+      if (main) {
+        const entries = readClientActivitySteps(main.dataDir, main.id);
+        if (entries) {
+          for (const step of entries) {
+            if (matchesSessionActivityStep(step, kind)) {
+              steps.push({ ref, agent: null, step });
+            }
+          }
+        } else {
+          incomplete = true;
+        }
+      }
+      for (const child of children.slice(0, 12)) {
+        await setImmediate();
+        const entries = readClientActivitySteps(child.root.dataDir, child.id);
+        if (!entries) {
+          incomplete = true;
+          continue;
+        }
+        for (const step of entries) {
+          if (!matchesSessionActivityStep(step, kind)) {
+            continue;
+          }
+          steps.push({
+            ref: { storage: ref.storage, id: child.id },
+            agent: subagentName(child),
+            step,
+          });
+        }
+      }
+      steps.sort((left, right) => (right.step.occurredAt ?? -1) - (left.step.occurredAt ?? -1));
+      return { steps: steps.slice(0, 500), incomplete: incomplete || steps.length > 500 };
+    },
+
+    async toolPreview(
+      ref: SessionActivityRef,
+      toolId: string,
+    ): Promise<SessionActivityToolPreview> {
+      const roots = await findActivityRoots(deps.home(), await deps.workspaces());
+      const local = await lookup(roots, ref);
+      return local?.transcriptPath
+        ? readClientToolPreview(local.dataDir, local.id, toolId)
+        : { state: 'unavailable' };
+    },
+
+    async open(
+      ref: SessionActivityRef,
+      workspaceClient?: SessionActivityWorkspaceClient,
+    ): Promise<void> {
+      const info = await forRef(ref);
+      const row = await loadSessionRow(info, { ...info, includeMetrics: false });
+      if (!row.openAction) {
+        throw new Error('This session has no supported open action.');
+      }
+      if (workspaceClient && (row.openAction !== 'open-workspace' || row.client !== 'app-or-ide')) {
+        throw new Error('A workspace client can only be selected for a shared App / IDE session.');
+      }
+      if (workspaceClient) {
+        await deps.open(row, workspaceClient);
+      } else {
+        await deps.open(row);
+      }
+    },
+  };
+}
+
+export const sessionActivityService = createSessionActivityService(
+  {
+    home: homedir,
+    workspaces: () => WorkspaceProfileRepo.listProfiles(),
+    prepareLive: prepareSessionActivityLiveSources,
+    observations: readSessionActivityLiveObservations,
+    lastLoginEmails: readLastClientLoginEmails,
+    canResume: canResumeCliSession,
+    open: openActivitySession,
+    now: Date.now,
+  },
+  readNativeTrafficInWorker,
+);

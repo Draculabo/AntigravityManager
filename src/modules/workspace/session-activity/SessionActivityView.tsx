@@ -1,0 +1,147 @@
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
+import { ipc } from '@/ipc/manager';
+import {
+  sessionActivityRefreshIntervalMs,
+  SessionActivityDetailSchema,
+  type SessionActivityOpenInput,
+} from './contracts';
+import { filterSessionActivity, initialSessionFilters, referenceKey } from './session-list-model';
+import { SessionActivityList } from './components/SessionActivityList';
+import { SelectedSessionPane } from './components/SelectedSessionPane';
+import { SessionActivityStatus } from './components/SessionActivityStatus';
+
+export function SessionActivityView() {
+  const { t, i18n } = useTranslation();
+  const [filters, setFilters] = useState(initialSessionFilters);
+  const [selectedKey, setSelectedKey] = useState<string>();
+  const [compactDetailOpen, setCompactDetailOpen] = useState(false);
+  const compactBack = useRef<HTMLButtonElement>(null);
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  const { number, percent, date } = useMemo(() => {
+    const language = i18n.resolvedLanguage;
+    return {
+      number: new Intl.NumberFormat(language),
+      percent: new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 }),
+      date: new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'short' }),
+    };
+  }, [i18n.resolvedLanguage]);
+
+  const activity = useQuery({
+    queryKey: ['workspace-session-activity'],
+    queryFn: () => ipc.client.workspace.sessionActivity.list(),
+    refetchInterval: sessionActivityRefreshIntervalMs,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: 'always',
+  });
+  const sessions = activity.data?.sessions ?? [];
+  const filtered = filterSessionActivity(sessions, filters);
+  const { visible } = filtered;
+  const selected = visible.find(({ ref }) => referenceKey(ref) === selectedKey) ?? visible[0];
+  const detail = useQuery({
+    queryKey: ['workspace-session-activity', selected?.ref],
+    queryFn: selected
+      ? async () =>
+          SessionActivityDetailSchema.nullable().parse(
+            await ipc.client.workspace.sessionActivity.detail(selected.ref),
+          )
+      : skipToken,
+    refetchInterval: sessionActivityRefreshIntervalMs,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: 'always',
+    gcTime: 0,
+  });
+  const open = useMutation({
+    mutationFn: (input: SessionActivityOpenInput) =>
+      ipc.client.workspace.sessionActivity.open(input),
+  });
+  const selectedOpen =
+    selected && open.variables && referenceKey(open.variables) === referenceKey(selected.ref);
+  const waiting = sessions.filter(({ status }) => status === 'awaiting-confirmation').length;
+  const running = sessions.filter(({ status }) => status === 'running').length;
+
+  useEffect(() => {
+    if (compactDetailOpen && compactBack.current?.getClientRects().length) {
+      compactBack.current.focus();
+    }
+  }, [compactDetailOpen]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <h1 className="text-page-title">{t('session-activity.title')}</h1>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+          {waiting > 0 && <SessionActivityStatus status="awaiting-confirmation" count={waiting} />}
+          {running > 0 && <SessionActivityStatus status="running" count={running} />}
+        </div>
+      </div>
+
+      {activity.isError && (
+        <div
+          role="status"
+          className="border-warning-border bg-warning-soft text-warning flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2 text-sm"
+        >
+          {t('session-activity.list-error')}
+          <Button type="button" size="sm" variant="outline" onClick={() => activity.refetch()}>
+            {t('action.retry')}
+          </Button>
+        </div>
+      )}
+      {activity.isPending && (
+        <div role="status" className="bg-card rounded-xl border px-5 py-6 text-sm">
+          <span className="text-muted-foreground">{t('session-activity.loading')}</span>
+          <div aria-hidden="true" className="mt-5 grid gap-3">
+            <div className="bg-muted h-3 w-40 rounded" />
+            <div className="bg-muted h-3 w-24 rounded" />
+          </div>
+        </div>
+      )}
+      {activity.isSuccess && sessions.length === 0 && (
+        <p className="bg-card text-muted-foreground rounded-xl border px-5 py-8 text-sm">
+          {t('session-activity.empty')}
+        </p>
+      )}
+
+      {sessions.length > 0 && (
+        <div className="bg-card grid min-w-0 overflow-hidden rounded-xl border shadow-sm lg:h-[max(27rem,calc(100vh-11rem))] lg:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
+          <SessionActivityList
+            compactDetailOpen={compactDetailOpen}
+            filtered={filtered}
+            filters={filters}
+            onFiltersChange={setFilters}
+            onSelect={(key) => {
+              setSelectedKey(key);
+              setCompactDetailOpen(true);
+            }}
+            selectedKey={selected && referenceKey(selected.ref)}
+            selectedRow={selectedRow}
+            number={number}
+            percent={percent}
+          />
+          <SelectedSessionPane
+            compactDetailOpen={compactDetailOpen}
+            compactBack={compactBack}
+            onBack={() => {
+              setCompactDetailOpen(false);
+              requestAnimationFrame(() => selectedRow.current?.focus());
+            }}
+            selected={selected}
+            detail={detail.data}
+            detailStatus={detail.status}
+            onRetryDetails={() => {
+              detail.refetch();
+            }}
+            onOpen={open.mutate}
+            openPending={open.isPending}
+            openResult={selectedOpen ? open.status : null}
+            number={number}
+            percent={percent}
+            date={date}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

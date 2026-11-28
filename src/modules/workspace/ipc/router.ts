@@ -22,6 +22,7 @@ import {
   WorkspaceRestartError,
 } from '../types';
 import { WorkspaceProfileService } from '../services/workspace-profile.service';
+import { createSessionActivityRouter } from '../session-activity/router';
 
 export function toWorkspaceORPCError(error: unknown) {
   if (error instanceof ORPCError) {
@@ -70,6 +71,8 @@ export function createWorkspaceRouter(
   service: typeof WorkspaceProfileService = WorkspaceProfileService,
 ) {
   return os.router({
+    sessionActivity: createSessionActivityRouter(),
+
     list: os.output(z.array(WorkspaceProfileViewSchema)).handler(async () => {
       try {
         return await service.listViews();

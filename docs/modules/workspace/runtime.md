@@ -4,6 +4,128 @@ The workspace module binds an account and project to an IDE data directory. The 
 owns executable selection, credential preparation, process observation, launch and exit confirmation.
 Workspace profiles reuse these boundaries rather than introducing another credential authority.
 
+## Session activity
+
+The Workspaces page opens on the Session activity tab. It lists local Antigravity
+sessions from the desktop, IDE and CLI data directories, including sessions for
+projects outside Manager's workspace profiles. It shows waiting and running
+sessions first and retains completed sessions for 24 hours after their last
+activity. Shared desktop and IDE records can appear with an App / IDE label.
+
+While the tab is open, the list, selected session, and open execution log poll
+every three seconds, including when the window is unfocused. They refresh when
+the window regains focus. An agy CLI conversation can appear
+from its local database before the summary or transcript exists. A database
+write is evidence of recent activity. Waiting and running states require
+evidence from the client index or life cycle events. Generation metrics update
+as the client writes generation records. The overview shows the latest recorded
+input split by cache reads and new input, and expandable session totals for token
+categories, requests, errors, and tool calls. Reference costs are estimates in
+USD based on the bundled standard API rates. The overview identifies context estimates after
+compaction and shows separate planning and execution windows when the
+generation records identify them. The subagent summary counts children with
+readable metrics among the 16 most recently updated indexed children.
+
+The overview uses the interface language for context categories and recognized
+retry reasons. It shows unrecognized client categories with their recorded labels.
+The conversation displays a user prompt only when the transcript contains one.
+
+Task progress shows the latest turn's phase, recent tool calls, and recorded
+durations. A session can show recent steps without a task checklist.
+Running sessions expand by default. Finished sessions show a fixed duration
+when the transcript or a client lifecycle event establishes the end time.
+Previous steps stop showing as running. While active, the displayed timer
+advances each second from recorded timestamps. The panel includes available
+retry information and current checklist completion.
+When a tool starts, the progress card can show the hook's tool name before the
+transcript contains a step. Once a matching step arrives, the card uses its
+recorded command or file label when available. Subagent status appears alongside
+the task progress, with an action when the child trajectory reports one.
+
+Manager reads the client summaries, transcripts and generation metadata on
+demand. The session list groups by the last observed account for
+each session. When a session has no account observation, Manager uses the
+client's last known login and labels it in the details. For a shared App / IDE
+record with two distinct known logins, a matching last confirmed Manager
+switch resolves the ambiguity. On Windows, the CLI fallback uses the account
+label from the native Antigravity credential store. Sessions without usable
+identity evidence remain visible under Account unknown. Per-turn usage
+attribution requires matching observations on both sides of the turn.
+
+Manager assembles conversation turns and identifies AGY replies from the client
+transcript. It pairs compact and full records by step, type and occurrence and
+uses the longer message text when available. The transcript remains readable
+when auxiliary metadata is unavailable.
+The session activity service admits transcript and database paths under the local
+client roots. It validates transcript entries and database rows before projecting
+turns, progress, and usage for the renderer. The service collects local records,
+indexes, and live observations before it ranks sessions and builds list rows.
+The native traffic worker reads generation records directly from SQLite. The
+worker and session detail use the same generation request projection.
+The Conversation tab indicates when a turn has no recorded reply. Its search
+matches prompts and replies in the loaded turns, shows excerpts with the matched
+text, and locates the selected turn. The session list search also
+accepts a conversation ID.
+
+The Execution log combines model generations, tool and MCP calls, and context
+compaction for the selected conversation and indexed child agents. It shows
+the most recent 500 steps matching the selected type, with untimed steps after
+dated entries. The combined view reads up to 12 child conversations. Selecting
+an individual agent reads only that conversation.
+In development, renderer hot updates can expose the execution log before the
+running Electron main process has loaded its RPC route. If Manager prompts
+for a restart, quit Manager completely and start it again.
+
+Overview shows a collapsible task list when the client records one, context
+usage and session statistics. Missing timing and cache metrics have no numeric value.
+The Model requests view lists individual model calls. Expand a call to compare
+time to first token, recorded streaming time and total request time. Generation
+speed uses the streaming duration for calls with reliable streaming timings.
+End-to-end speed uses the whole request duration.
+
+The Context window initially shows the main agent. When the client index links
+subagents to the selected session, the context selector can show each one's
+own token usage and window limit. Manager reads only the selected subagent and
+refreshes its metrics on the same schedule as the session. An indexed subagent
+without recorded metrics appears as Unavailable.
+When the recorded chat-message breakdown identifies user messages, model replies,
+tool results or checkpoints, the card shows those categories separately.
+Unclassified tokens remain under Chat Messages. The breakdown keeps the same
+total and window limit as the context snapshot.
+
+Tool and MCP calls expand individually. The detail shows the available target,
+summary and timing. Expanding a call with recorded output loads a bounded,
+credential-masked preview of that call. Ordinary output, including email
+addresses and local paths, is displayed as recorded. Environment templates
+can be previewed. Credential files and private key results stay in the client.
+
+On first use, Manager adds its own entry to the official global hooks
+configuration. An existing Manager group gains the `PreToolUse` handler if
+that entry is absent. The selected session can show the upcoming tool name
+before the transcript contains its result, and `PostToolUse` ends that action.
+Model response text and generation metrics still depend on client writes.
+Manager adds a CLI status line when the key is absent. Existing keys
+and comments are preserved. These integrations capture bounded lifecycle,
+identity and context data in Manager's profile. The original clients continue
+to own the transcripts. When live observations expire, a recent transcript
+update appears as Recent activity. A missing metrics field appears as
+Unavailable.
+Manager compiles the TypeScript recorder into a self-contained file for the
+client hook. The hook validates incoming events and Manager validates the
+observation records when it reads them.
+
+On Windows, the Antigravity App action navigates to the selected conversation
+ID using an existing local debugging connection on the running App. The action
+checks the App's local window route before reporting success. The Antigravity
+IDE action opens the workspace. The CLI action resumes an eligible session by
+conversation ID in a new terminal. Shared App / IDE records offer both clients.
+CLI resume uses the executable configured in Manager, with the existing
+automatic discovery used when no configured executable is available.
+On Windows, PowerShell starts AGY directly in a visible console in the session's
+workspace. A successful open reports that Windows accepted the launch. The CLI
+owns the console and reports any errors while loading the conversation.
+Approvals remain in the original client.
+
 ## Credentials
 
 A prepared writer receives the resolved executable and directory from its launch context and an

@@ -26,6 +26,7 @@ export interface CredentialStoreToken {
   accessToken?: string;
   refreshToken: string;
   idToken?: string;
+  accountEmail?: string;
   projectId?: string;
   expiryTimestamp?: number;
 }
@@ -72,6 +73,10 @@ const NestedCredentialPayloadSchema = z
     id_token: z.string().trim().min(1).optional(),
   })
   .passthrough();
+
+const StoredAccountLabelSchema = z.object({
+  id_token_email: z.string().trim().max(254).pipe(z.email()),
+});
 
 function decodeCredentialStoreText(secret: Uint8Array): string {
   let payload: string;
@@ -141,10 +146,14 @@ function parseCredentialStorePayload(payload: string): CredentialStoreToken {
 
   const idToken =
     token.id_token || (nestedPayload.success ? nestedPayload.data.id_token : undefined);
+  // The envelope can identify the account without an ID token. An invalid label
+  // must not make an otherwise valid credential unreadable.
+  const accountEmail = StoredAccountLabelSchema.safeParse(parsedJson).data?.id_token_email;
   return {
     refreshToken: token.refresh_token,
     ...(token.access_token ? { accessToken: token.access_token } : {}),
     ...(idToken ? { idToken } : {}),
+    ...(accountEmail ? { accountEmail } : {}),
     ...(token.project_id ? { projectId: token.project_id } : {}),
     ...(expiryTimestamp !== undefined ? { expiryTimestamp } : {}),
   };
