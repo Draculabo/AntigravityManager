@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { AuditClientSchema } from './audit-client-identity';
-import { TrafficAuditListInputSchema } from './traffic-audit.types';
+import { AuditOutcomeSchema, TrafficAuditListInputSchema } from './traffic-audit.types';
 
 const count = z.number().int().nonnegative().safe();
 const id = z.string().min(1).max(256);
 const session = z.string().min(1).max(512);
 export const USAGE_OVERVIEW_LIMIT = 30;
+export const USAGE_SESSION_ATTEMPTS_LIMIT = 48;
 export const USAGE_SESSION_MAX_OFFSET = 3000;
 export const AUDIT_SESSION_TITLE_LIMIT = 120;
 export const USAGE_OVERVIEW_MAX_MS = 32 * 86_400_000;
@@ -38,6 +39,7 @@ const range = z.strictObject({
   sessionSearch: session.optional(),
   sessionOffset: z.number().int().min(0).max(USAGE_SESSION_MAX_OFFSET).optional(),
   includeAnalytics: z.boolean().optional(),
+  includeSessionAttempts: z.boolean().optional(),
   observedThrough: count.optional(),
   requestFilters: TrafficAuditListInputSchema.pick({
     accountId: true,
@@ -58,8 +60,17 @@ function validRange({
   from,
   to,
   allRetained,
-}: Pick<z.infer<typeof range>, 'from' | 'to' | 'allRetained'>) {
-  return from <= to && (allRetained || to - from <= USAGE_OVERVIEW_MAX_MS);
+  includeSessionAttempts,
+  sessionId,
+}: Pick<
+  z.infer<typeof range>,
+  'from' | 'to' | 'allRetained' | 'includeSessionAttempts' | 'sessionId'
+>) {
+  return (
+    from <= to &&
+    (allRetained || to - from <= USAGE_OVERVIEW_MAX_MS) &&
+    (!includeSessionAttempts || sessionId !== undefined)
+  );
 }
 
 export const UsageOverviewInputSchema = range.refine(validRange);
@@ -153,6 +164,19 @@ export const UsageAnalyticsSchema = z.strictObject({
     .optional(),
 });
 
+export const UsageSessionAttemptSchema = z.strictObject({
+  requestId: id,
+  attemptId: id,
+  attemptIndex: count,
+  timestamp: count,
+  model: id.nullable(),
+  outcome: AuditOutcomeSchema,
+  inputTokens: count.nullable(),
+  cachedTokens: count.nullable(),
+  local: z.boolean().optional(),
+});
+export type UsageSessionAttempt = z.infer<typeof UsageSessionAttemptSchema>;
+
 export const UsageOverviewResultSchema = z.strictObject({
   from: count,
   to: count,
@@ -166,6 +190,12 @@ export const UsageOverviewResultSchema = z.strictObject({
     title: z.string().min(1).max(AUDIT_SESSION_TITLE_LIMIT).optional(),
   }),
   analytics: UsageAnalyticsSchema.optional(),
+  sessionAttempts: z
+    .strictObject({
+      rows: z.array(UsageSessionAttemptSchema).max(USAGE_SESSION_ATTEMPTS_LIMIT),
+      truncated: z.boolean(),
+    })
+    .optional(),
   series: z
     .array(
       z.strictObject({

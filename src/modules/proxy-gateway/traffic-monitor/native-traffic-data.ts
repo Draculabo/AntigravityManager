@@ -9,6 +9,7 @@ import type {
 } from '../audit/traffic-audit.types';
 import {
   USAGE_OVERVIEW_LIMIT,
+  USAGE_SESSION_ATTEMPTS_LIMIT,
   type UsageOverviewInput,
   type UsageOverviewMetrics,
   type UsageOverviewResult,
@@ -131,7 +132,6 @@ export function localTrafficDetail(
   const {
     attemptCount: _attemptCount,
     failedAttemptCount: _failedAttemptCount,
-    recordKind,
     localClient: _localClient,
     ...request
   } = summary(record);
@@ -361,6 +361,25 @@ export function localUsageOverview(
           responseBodies: 0,
         },
         transport: { uploadBytes: 0, downloadBytes: 0, uploadSamples: 0, downloadSamples: 0 },
+      },
+    }),
+    ...(input.includeSessionAttempts && {
+      sessionAttempts: {
+        rows: sorted
+          .slice(0, USAGE_SESSION_ATTEMPTS_LIMIT)
+          .reverse()
+          .map((record) => ({
+            requestId: record.id,
+            attemptId: record.id,
+            attemptIndex: 1,
+            timestamp: record.timestamp,
+            model: record.model,
+            outcome: outcome(record),
+            inputTokens: record.input,
+            cachedTokens: record.cache,
+            local: true as const,
+          })),
+        truncated: sorted.length > USAGE_SESSION_ATTEMPTS_LIMIT,
       },
     }),
   };

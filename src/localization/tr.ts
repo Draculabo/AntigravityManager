@@ -1981,6 +1981,16 @@ const tr = {
       'Antigravity App, IDE ve CLI tarafından kaydedilen model istekleri.',
     'usage-native-partial':
       'Yerel kullanım verileri eksik. Bazı kayıtlar kullanılamıyor veya yüklenen verilerin dışında.',
+    'usage-session-input-by-call': 'Çağrı başına girdi',
+    'usage-session-input-help':
+      'Tamamlanan sağlayıcı çağrıları sırayla gösterilir. Değişim, aynı modeli kullanan ardışık başarılı çağrıları karşılaştırır. Pencere boyutu yerel model kataloğundan alınır.',
+    'usage-session-input-recent': 'Bu seçimdeki son {{count}} çağrı gösteriliyor.',
+    'usage-session-input-empty': 'Bu oturumda tamamlanan sağlayıcı çağrısı yok.',
+    'usage-session-input-change': 'Değişim',
+    'usage-session-input-cache': 'Önbellek girdisi',
+    'usage-session-input-window': 'Bağlam kullanımı',
+    'usage-session-input-open': '{{time}} tarihli {{model}} çağrısını aç',
+    'usage-session-input-attempt-unavailable': 'Bu sağlayıcı çağrısı artık saklanmıyor.',
     'usage-reasoning': 'Düşünme tokenları',
     'usage-reasoning-source': 'Sağlayıcının bildirdiği değer',
     'export-har': 'HAR dışa aktar',

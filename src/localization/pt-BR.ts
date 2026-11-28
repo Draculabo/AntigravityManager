@@ -767,6 +767,16 @@ const ptBR = {
       'Conta as solicitações registradas pelo Antigravity App, IDE e CLI.',
     'usage-native-partial':
       'O uso local está incompleto. Alguns registros estão indisponíveis ou fora dos dados carregados.',
+    'usage-session-input-by-call': 'Entrada por chamada',
+    'usage-session-input-help':
+      'Chamadas ao provedor encerradas, em ordem cronológica. A variação compara duas chamadas consecutivas bem-sucedidas que usam o mesmo modelo. O tamanho da janela vem do catálogo local de modelos.',
+    'usage-session-input-recent': 'Exibindo as {{count}} chamadas mais recentes desta seleção.',
+    'usage-session-input-empty': 'Nenhuma chamada ao provedor foi encerrada nesta sessão.',
+    'usage-session-input-change': 'Variação',
+    'usage-session-input-cache': 'Entrada em cache',
+    'usage-session-input-window': 'Contexto usado',
+    'usage-session-input-open': 'Abrir chamada de {{model}} em {{time}}',
+    'usage-session-input-attempt-unavailable': 'Esta chamada ao provedor não está mais armazenada.',
     'usage-reasoning': 'Tokens de raciocínio',
     'usage-reasoning-source': 'Informados pelo provedor',
     'export-har': 'Exportar HAR',

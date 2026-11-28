@@ -606,6 +606,16 @@ const fr = {
     'usage-native-description': 'Requêtes enregistrées par Antigravity App, IDE et CLI.',
     'usage-native-partial':
       'Les données locales sont incomplètes. Certaines requêtes sont indisponibles ou hors du relevé chargé.',
+    'usage-session-input-by-call': 'Entrée par appel',
+    'usage-session-input-help':
+      'Appels au fournisseur terminés, dans l’ordre chronologique. L’écart compare deux appels réussis consécutifs utilisant le même modèle. La taille de la fenêtre provient du catalogue local de modèles.',
+    'usage-session-input-recent': 'Affiche les {{count}} derniers appels de cette sélection.',
+    'usage-session-input-empty': 'Aucun appel au fournisseur terminé dans cette session.',
+    'usage-session-input-change': 'Écart',
+    'usage-session-input-cache': 'Entrée en cache',
+    'usage-session-input-window': 'Contexte utilisé',
+    'usage-session-input-open': 'Ouvrir l’appel {{model}} de {{time}}',
+    'usage-session-input-attempt-unavailable': 'Cet appel au fournisseur n’est plus conservé.',
     'usage-reasoning': 'Tokens de raisonnement',
     'usage-reasoning-source': 'Indiqués par le fournisseur',
     'export-har': 'Exporter en HAR',

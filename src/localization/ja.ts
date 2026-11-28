@@ -689,6 +689,16 @@ const ja = {
       'Antigravity App、IDE、CLI が記録したモデルリクエストを表示します。',
     'usage-native-partial':
       'ローカル使用量は一部のみです。読み込めない記録や、表示範囲外の記録があります。',
+    'usage-session-input-by-call': '呼び出しごとの入力',
+    'usage-session-input-help':
+      '完了した上流呼び出しを時系列で表示します。変化量は同じモデルを使った連続する成功呼び出しを比較します。ウィンドウサイズはローカルモデルカタログから取得します。',
+    'usage-session-input-recent': 'この選択範囲の最新 {{count}} 件を表示しています。',
+    'usage-session-input-empty': 'このセッションには完了した上流呼び出しがありません。',
+    'usage-session-input-change': '変化量',
+    'usage-session-input-cache': 'キャッシュ入力',
+    'usage-session-input-window': 'コンテキスト使用率',
+    'usage-session-input-open': '{{time}} の {{model}} 呼び出しを開く',
+    'usage-session-input-attempt-unavailable': 'この上流呼び出しは保存されていません。',
     'usage-reasoning': '推論トークン',
     'usage-reasoning-source': 'モデル提供元の報告値',
     'detail-load-failed': 'このリクエストを読み込めませんでした。もう一度お試しください。',

@@ -2,8 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrafficAuditRepository } from '@/modules/proxy-gateway/audit/traffic-audit.repository';
+import { requestLogs, upstreamAttempts } from '@/modules/proxy-gateway/audit/traffic-audit.schema';
 import { UsageActivityDaysSchema, UsageTrendsResultSchema } from '@/modules/proxy-gateway/audit/usage-trends.schema';
 import { AuditSessionOptionsResultSchema, type AuditSessionOptionsResult } from '@/modules/proxy-gateway/audit/audit-session-options.schema';
 import {
@@ -123,6 +126,118 @@ function read(input = range) {
     payload: { range: input, asOf, ...identity },
   });
 }
+
+it('projects the saved session by actual attempt and preserves unknown counts and the cutoff', () => {
+  const db = drizzle(raw);
+  const sessionId = 'scope:attempt-sequence';
+  function inSession(row: Row) {
+    const id = insert(row);
+    db.update(requestLogs).set({ sessionId }).where(eq(requestLogs.id, id)).run();
+    return id;
+  }
+  const parent = inSession({
+    input: 999,
+    attempts: [
+      { accountId: 'account-a', model: 'original' },
+      { accountId: 'account-b', model: 'fallback' },
+      { accountId: 'account-b', model: 'fallback', completedAt: asOf + 1 },
+    ],
+  });
+  db.update(upstreamAttempts)
+    .set({ inputTokens: 120, cachedTokens: 60, outcome: 'upstream_error' })
+    .where(eq(upstreamAttempts.id, `${parent}-0`))
+    .run();
+  db.update(upstreamAttempts)
+    .set({ inputTokens: 320, cachedTokens: 321, timestamp: 1550 })
+    .where(eq(upstreamAttempts.id, `${parent}-1`))
+    .run();
+  const partial = inSession({ timestamp: 1600 });
+  db.update(upstreamAttempts)
+    .set({ responsePartial: true })
+    .where(eq(upstreamAttempts.parentId, partial))
+    .run();
+  const helper = inSession({ timestamp: 1620 });
+  db.update(upstreamAttempts)
+    .set({ usageScope: 'non-generation' })
+    .where(eq(upstreamAttempts.parentId, helper))
+    .run();
+  insert();
+
+  const inspect = (filters: Partial<UsageOverviewInput> = {}) =>
+    UsageOverviewResultSchema.parse(
+      repository.execute({
+        operation: 'usageOverview',
+        payload: { from, to, asOf, sessionId, includeSessionAttempts: true, ...filters },
+      }),
+    ).sessionAttempts;
+  const first = {
+    requestId: parent,
+    attemptId: `${parent}-0`,
+    attemptIndex: 1,
+    timestamp: 1500,
+    model: 'original',
+    outcome: 'upstream_error',
+    inputTokens: 120,
+    cachedTokens: 60,
+  };
+  expect(inspect()).toEqual({
+    rows: [
+      first,
+      {
+        requestId: parent,
+        attemptId: `${parent}-1`,
+        attemptIndex: 2,
+        timestamp: 1550,
+        model: 'fallback',
+        outcome: 'completed',
+        inputTokens: 320,
+        cachedTokens: null,
+      },
+      {
+        requestId: partial,
+        attemptId: `${partial}-0`,
+        attemptIndex: 1,
+        timestamp: 1600,
+        model: range.modelIds[0],
+        outcome: 'completed',
+        inputTokens: null,
+        cachedTokens: null,
+      },
+    ],
+    truncated: false,
+  });
+  expect(inspect({ accountId: 'account-a', model: 'original' })).toEqual({
+    rows: [first],
+    truncated: false,
+  });
+  expect(inspect({ accountId: 'account-a', model: 'fallback' })).toEqual({
+    rows: [],
+    truncated: false,
+  });
+  expect(inspect({ observedThrough: 1599 })).toEqual({ rows: [], truncated: false });
+  expect(inspect({ includeSessionAttempts: false })).toBeUndefined();
+  expect(
+    UsageOverviewInputSchema.safeParse({ from, to, includeSessionAttempts: true }).success,
+  ).toBe(false);
+});
+
+it('returns the latest 48 ended calls in chronological order within a saved session', () => {
+  const db = drizzle(raw);
+  const sessionId = 'bounded-sequence';
+  const ids = Array.from({ length: 50 }, (_, index) => {
+    const id = insert({ timestamp: 1500 + index });
+    db.update(requestLogs).set({ sessionId }).where(eq(requestLogs.id, id)).run();
+    return id;
+  });
+  const result = UsageOverviewResultSchema.parse(
+    repository.execute({
+      operation: 'usageOverview',
+      payload: { from, to, asOf, sessionId, includeSessionAttempts: true },
+    }),
+  ).sessionAttempts;
+  expect(result?.truncated).toBe(true);
+  expect(result?.rows.map((row) => row.requestId)).toEqual(ids.slice(2));
+});
 
 it('labels saved session groups only when the retained requests identify one client', () => {
   const known = `session:store:v2:0123456789ab${'c'.repeat(52)}`;

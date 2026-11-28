@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TrafficMonitorPage } from '@/modules/proxy-gateway/traffic-monitor/TrafficMonitorPage';
 import { TrafficActivityHeatmap } from '@/modules/proxy-gateway/traffic-monitor/components/TrafficActivityHeatmap';
+import { TrafficSessionInspector } from '@/modules/proxy-gateway/traffic-monitor/components/TrafficSessionInspector';
 import { TrafficUsageWorkspace } from '@/modules/proxy-gateway/traffic-monitor/components/TrafficUsageWorkspace';
 import type {
   UsageOverviewInput,
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   activity: vi.fn(),
   overview: vi.fn<(input: UsageOverviewInput) => Promise<UsageOverviewResult>>(),
+  openedDetail: vi.fn(),
   accounts: [
     {
       id: 'private-account-id',
@@ -54,7 +56,10 @@ vi.mock('@/modules/proxy-gateway/traffic-monitor/components/TrafficTable', () =>
   TrafficTable: () => createElement('div', null, 'Previously loaded requests'),
 }));
 vi.mock('@/modules/proxy-gateway/traffic-monitor/TrafficDetailDialog', () => ({
-  TrafficDetailDialog: () => null,
+  TrafficDetailDialog: (props: unknown) => {
+    mocks.openedDetail(props);
+    return null;
+  },
 }));
 vi.mock('@/modules/cloud-account/hooks/useCloudAccounts', () => ({
   useCloudAccounts: () => ({ data: mocks.accounts }),
@@ -64,6 +69,7 @@ beforeEach(() => {
   mocks.read.mockReset();
   mocks.activity.mockReset().mockResolvedValue([]);
   mocks.overview.mockReset();
+  mocks.openedDetail.mockClear();
   vi.stubGlobal('electron', { onTrafficAuditEvent: () => () => undefined });
 });
 afterEach(() => {
@@ -143,6 +149,87 @@ it('explains missing model records and exposes all saved history and unfiltered 
     expect(mocks.overview).toHaveBeenLastCalledWith(
       expect.objectContaining({ from: 0, allRetained: true }),
     ),
+  );
+});
+
+it('compares comparable session calls and opens the physical attempt behind a row', async () => {
+  const input = { from: 0, to: 4000, sessionId: 'saved-session' };
+  const ranked = { rows: [], truncated: false };
+  const attempt = {
+    requestId: 'parent',
+    attemptId: 'first',
+    attemptIndex: 1,
+    model: 'gemini-3-flash',
+    timestamp: 1000,
+    outcome: 'completed' as const,
+    inputTokens: 1000,
+    cachedTokens: null,
+  };
+  mocks.overview.mockResolvedValue({
+    from: input.from,
+    to: input.to,
+    bucketMs: 3600000,
+    totals: {
+      requests: 2,
+      attempts: 3,
+      retriedRequests: 1,
+      failedRequests: 0,
+      incompleteRequests: 0,
+      inputTokens: 4000,
+      peakInputTokens: 2000,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheInputTokens: 0,
+      cacheMeasuredAttempts: 0,
+      reasoningTokens: 0,
+      reasoningMeasuredAttempts: 0,
+    },
+    models: ranked,
+    accounts: ranked,
+    sessions: ranked,
+    buckets: [],
+    sessionAttempts: {
+      truncated: false,
+      rows: [
+        attempt,
+        { ...attempt, attemptId: 'second', attemptIndex: 2, timestamp: 2000, inputTokens: 2000 },
+        {
+          ...attempt,
+          requestId: 'other',
+          attemptId: 'third',
+          model: 'other-model',
+          timestamp: 3000,
+        },
+      ],
+    },
+  });
+  mocks.read.mockResolvedValue({ items: [], total: 0 });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(client);
+  render(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(TrafficSessionInspector, {
+        input,
+        sessionLabel: 'Saved session',
+        context: true,
+        close: vi.fn(),
+        openRequests: vi.fn(),
+      }),
+    ),
+  );
+  fireEvent.click(await screen.findByText('traffic.usage-session-input-by-call'));
+  expect(mocks.overview).toHaveBeenCalledWith({ ...input, includeSessionAttempts: true });
+  expect(screen.getAllByText('+1,000')).toHaveLength(1);
+  const calls = screen.getAllByRole('button', { name: 'traffic.usage-session-input-open' });
+  expect(calls).toHaveLength(3);
+  fireEvent.click(calls[1]);
+  expect(mocks.openedDetail).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: 'parent',
+      initialAttempt: expect.objectContaining({ attemptId: 'second', inputTokens: 2000 }),
+    }),
   );
 });
 

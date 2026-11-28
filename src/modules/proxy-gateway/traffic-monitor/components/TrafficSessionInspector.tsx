@@ -4,11 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { FeedbackState } from '@/components/ui/feedback-state';
 import { ipc } from '@/ipc/manager';
-import type { UsageOverviewInput } from '../../audit/usage-overview.schema';
+import type { UsageOverviewInput, UsageSessionAttempt } from '../../audit/usage-overview.schema';
 import { TrafficDetailDialog } from '../TrafficDetailDialog';
+import { TrafficSessionAttempts } from './TrafficSessionAttempts';
 import { TrafficUsageChart } from './TrafficUsageChart';
 import { formatTrafficTime } from '../format-traffic-time';
-import { useTrafficSource } from '../traffic-source';
+import { TrafficSourceContext, type TrafficOrigin, useTrafficSource } from '../traffic-source';
 import { LocalTrafficBadge } from './LocalTrafficBadge';
 
 const pageSize = 20;
@@ -33,11 +34,15 @@ export function TrafficSessionInspector({
     heading.current?.focus();
   }, [input.sessionId]);
   const [page, setPage] = useState(0);
-  const [selectedRequest, setSelectedRequest] = useState<string | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<{
+    id: string;
+    attempt?: UsageSessionAttempt;
+    origin: TrafficOrigin | 'combined';
+  } | null>(null);
   const [copyFeedback, setCopyFeedback] = useState('');
   const report = useQuery({
-    queryKey: [traffic.source, 'usage-overview', input],
-    queryFn: () => traffic.overview(input),
+    queryKey: [traffic.source, 'usage-overview', input, 'session-attempts'],
+    queryFn: () => traffic.overview({ ...input, includeSessionAttempts: true }),
   });
   const requests = useQuery({
     queryKey: [traffic.source, 'traffic-session-requests', input, page],
@@ -107,13 +112,34 @@ export function TrafficSessionInspector({
               openBucket={openRequests}
               openAll={() => openRequests(input.from, input.to)}
             />
+            {report.data.sessionAttempts && (
+              <TrafficSessionAttempts
+                {...report.data.sessionAttempts}
+                openAttempt={(attempt) =>
+                  setSelectedRequest({
+                    id: attempt.requestId,
+                    attempt,
+                    origin: attempt.local ? 'native' : 'gateway',
+                  })
+                }
+              />
+            )}
             {requests.data.items.length > 0 ? (
               <ol className="divide-y rounded-md border text-xs">
                 {requests.data.items.map((request) => (
                   <li key={request.id}>
                     <button
                       type="button"
-                      onClick={() => setSelectedRequest(request.id)}
+                      onClick={() =>
+                        setSelectedRequest({
+                          id: request.id,
+                          origin: request.localClient
+                            ? 'native'
+                            : traffic.source === 'combined'
+                              ? 'gateway'
+                              : traffic.source,
+                        })
+                      }
                       className="hover:bg-muted focus-visible:outline-ring flex w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-sm px-3 py-2 text-start tabular-nums focus-visible:outline-2"
                     >
                       <span className="text-muted-foreground">
@@ -163,18 +189,21 @@ export function TrafficSessionInspector({
         )}
       </div>
       {selectedRequest && (
-        <TrafficDetailDialog
-          id={selectedRequest}
-          includeCredentials={false}
-          onCopyCurl={(id, attemptId) => {
-            copy(id, attemptId);
-          }}
-          onOpenChange={(open) => {
-            if (!open) {
-              setSelectedRequest(null);
-            }
-          }}
-        />
+        <TrafficSourceContext.Provider value={selectedRequest.origin}>
+          <TrafficDetailDialog
+            id={selectedRequest.id}
+            initialAttempt={selectedRequest.attempt}
+            includeCredentials={false}
+            onCopyCurl={(id, attemptId) => {
+              copy(id, attemptId);
+            }}
+            onOpenChange={(open) => {
+              if (!open) {
+                setSelectedRequest(null);
+              }
+            }}
+          />
+        </TrafficSourceContext.Provider>
       )}
     </section>
   );

@@ -3,6 +3,7 @@ import type { TrafficAuditListInput, TrafficAuditListResult } from '../audit/tra
 import type { UsageActivityDay } from '../audit/usage-trends.schema';
 import {
   USAGE_OVERVIEW_LIMIT,
+  USAGE_SESSION_ATTEMPTS_LIMIT,
   type UsageOverviewInput,
   type UsageOverviewMetrics,
   type UsageOverviewResult,
@@ -171,6 +172,7 @@ export async function combinedUsageOverview(
   }
   const models = rankRows(gateway.models.rows, native.models.rows, input.sort);
   const sessions = rankRows(gatewaySessions, nativeSessions, input.sort);
+  const sessionAttempts = mergeSessionAttempts(gateway.sessionAttempts, native.sessionAttempts);
   const byTime = new Map(native.buckets.map((bucket) => [bucket.timestamp, bucket]));
   const series = [
     ...(gateway.series ?? []),
@@ -197,6 +199,7 @@ export async function combinedUsageOverview(
       rows: sessions.slice(offset, offset + USAGE_OVERVIEW_LIMIT),
       truncated: gatewayMore || nativeMore || sessions.length > offset + USAGE_OVERVIEW_LIMIT,
     },
+    ...(sessionAttempts && { sessionAttempts }),
     series: series.slice(0, 6),
     analytics:
       gatewayAnalytics && localAnalytics
@@ -220,6 +223,28 @@ export async function combinedUsageOverview(
               rows: localAnalytics.clients.rows.map((row) => ({ ...row, local: true as const })),
             },
           })),
+  };
+}
+
+function mergeSessionAttempts(
+  gateway: UsageOverviewResult['sessionAttempts'],
+  native: UsageOverviewResult['sessionAttempts'],
+) {
+  if (!gateway && !native) {
+    return undefined;
+  }
+  const rows = [...(gateway?.rows ?? []), ...(native?.rows ?? [])]
+    .sort(
+      (left, right) =>
+        right.timestamp - left.timestamp || right.attemptId.localeCompare(left.attemptId),
+    )
+    .slice(0, USAGE_SESSION_ATTEMPTS_LIMIT)
+    .reverse();
+  return {
+    rows,
+    truncated:
+      Boolean(gateway?.truncated || native?.truncated) ||
+      (gateway?.rows.length ?? 0) + (native?.rows.length ?? 0) > USAGE_SESSION_ATTEMPTS_LIMIT,
   };
 }
 

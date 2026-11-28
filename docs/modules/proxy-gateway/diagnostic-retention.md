@@ -110,7 +110,16 @@ observations remain absent, and interrupted downloads can report a measured
 prefix. These counters exclude headers and network framing.
 
 Session inspection fixes the selected request-start range and observation cutoff.
-It shows the session trend and paginated requests. An individual request with a
+It shows the session trend and paginated requests. **Input by call** shows up to the
+latest 48 ended generation attempts for that exact saved session, in upstream start
+order. Account and model filters apply to each attempt. An attempt completed after
+the observation cutoff stays outside the view. Unknown input and cache counts stay
+blank. The change compares adjacent successful calls with the same known model, and
+window percentages use the declared local model catalog. Open a row to inspect its
+exact upstream attempt. A complete, recognized JSON request capture can show that
+attempt's byte composition under **Upstream attempts**.
+
+An individual request with a
 complete recognized JSON representation up to 128 KiB can show the relative
 JSON bytes of its system instructions, tools, attachments, tool results, and
 conversation. Explicit skills and memory sections appear when provided. Provider

@@ -11,6 +11,7 @@ import {
   isNotNull,
   lte,
   min,
+  ne,
   or,
   sql,
   sum,
@@ -36,8 +37,10 @@ import {
 import { readAuditSessionTitles } from './audit-session-titles';
 import {
   USAGE_OVERVIEW_LIMIT,
+  USAGE_SESSION_ATTEMPTS_LIMIT,
   UsageAnalyticsSchema,
   UsageOverviewResultSchema,
+  UsageSessionAttemptSchema,
   type UsageOverviewMetrics,
   type UsageOverviewWorkerInput,
 } from './usage-overview.schema';
@@ -205,6 +208,9 @@ export function readUsageOverview(raw: Database.Database, input: UsageOverviewWo
       accounts: ranked('accounts'),
       models: ranked('models'),
       sessions,
+      ...(input.includeSessionAttempts && {
+        sessionAttempts: readSessionAttempts(db, queries, observedThrough),
+      }),
       ...(input.seriesGroup && {
         series: readSeries(db, queries, grouping[input.seriesGroup], starts),
       }),
@@ -217,6 +223,49 @@ export function readUsageOverview(raw: Database.Database, input: UsageOverviewWo
       }),
     });
   });
+}
+
+function readSessionAttempts(
+  db: UsageOverviewDatabase,
+  { selected, measured }: UsageOverviewQueries,
+  observedThrough: number,
+) {
+  const rows = UsageSessionAttemptSchema.array().parse(
+    db
+      .with(selected, measured)
+      .select({
+        requestId: measured.id,
+        attemptId: measured.attemptId,
+        attemptIndex: measured.attemptIndex,
+        timestamp: measured.attemptTimestamp,
+        model: groupUsageText(measured.model, 256),
+        outcome: measured.attemptOutcome,
+        inputTokens: measured.input,
+        cachedTokens: sql<
+          number | null
+        >`case when ${lte(measured.cache, measured.input)} then ${measured.cache} end`,
+      })
+      .from(measured)
+      .where(
+        and(
+          isNotNull(measured.attemptId),
+          lte(measured.attemptCompletedAt, observedThrough),
+          ne(measured.attemptOutcome, 'in_progress'),
+        ),
+      )
+      .orderBy(
+        desc(measured.attemptTimestamp),
+        desc(measured.id),
+        desc(measured.attemptIndex),
+        desc(measured.attemptId),
+      )
+      .limit(USAGE_SESSION_ATTEMPTS_LIMIT + 1)
+      .all(),
+  );
+  return {
+    rows: rows.slice(0, USAGE_SESSION_ATTEMPTS_LIMIT).reverse(),
+    truncated: rows.length > USAGE_SESSION_ATTEMPTS_LIMIT,
+  };
 }
 
 function findMatchingSessions(

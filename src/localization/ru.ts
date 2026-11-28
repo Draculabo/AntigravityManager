@@ -2051,6 +2051,16 @@ const ru = {
     'usage-native-description': 'Запросы к моделям, записанные Antigravity App, IDE и CLI.',
     'usage-native-partial':
       'Показаны неполные данные. Некоторые локальные записи недоступны или не вошли в выборку.',
+    'usage-session-input-by-call': 'Ввод по вызовам',
+    'usage-session-input-help':
+      'Завершённые вызовы поставщику по порядку. Изменение сравнивает соседние успешные вызовы одной модели. Размер окна берётся из локального каталога моделей.',
+    'usage-session-input-recent': 'Показаны последние {{count}} вызовов в этой выборке.',
+    'usage-session-input-empty': 'В этом сеансе нет завершённых вызовов поставщику.',
+    'usage-session-input-change': 'Изменение',
+    'usage-session-input-cache': 'Ввод из кэша',
+    'usage-session-input-window': 'Использование контекста',
+    'usage-session-input-open': 'Открыть вызов {{model}} от {{time}}',
+    'usage-session-input-attempt-unavailable': 'Этот вызов поставщику больше не хранится.',
     'usage-reasoning': 'Токены рассуждения',
     'usage-reasoning-source': 'По данным поставщика модели',
     'export-har': 'Экспорт HAR',

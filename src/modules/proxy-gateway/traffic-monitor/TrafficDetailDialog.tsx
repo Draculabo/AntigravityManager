@@ -20,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { ipc } from '@/ipc/manager';
 import { useTrafficSource } from './traffic-source';
 import type { TrafficAuditBodyDescriptor } from '@/modules/proxy-gateway/audit/traffic-audit.types';
+import type { UsageSessionAttempt } from '../audit/usage-overview.schema';
 import { useCloudAccounts } from '@/modules/cloud-account/hooks/useCloudAccounts';
 
 import { getFallbackDiagnosticsSummary } from './traffic-fallback-diagnostics';
@@ -33,23 +34,34 @@ const AuditBodyViewer = lazy(async () => ({
 
 interface TrafficDetailDialogProps {
   id: string | null;
+  initialAttempt?: Pick<
+    UsageSessionAttempt,
+    'attemptId' | 'model' | 'inputTokens' | 'cachedTokens'
+  >;
   onOpenChange: (open: boolean) => void;
   onCopyCurl: (id: string, attemptId?: string) => void;
   includeCredentials: boolean;
 }
 
 export function TrafficDetailDialog(props: TrafficDetailDialogProps) {
-  return <TrafficDetailDialogContent key={props.id ?? 'none'} {...props} />;
+  return (
+    <TrafficDetailDialogContent
+      key={JSON.stringify([props.id, props.initialAttempt?.attemptId])}
+      {...props}
+    />
+  );
 }
 
 function TrafficDetailDialogContent({
   id,
+  initialAttempt,
   onOpenChange,
   onCopyCurl,
   includeCredentials,
 }: TrafficDetailDialogProps) {
   const { t } = useTranslation();
   const traffic = useTrafficSource();
+  const initialAttemptId = initialAttempt?.attemptId;
   const opener = useRef(
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
@@ -59,7 +71,9 @@ function TrafficDetailDialogContent({
     queryFn: () => (id ? traffic.detail(id) : null),
   });
   const { data: cloudAccounts } = useCloudAccounts();
-  const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(null);
+  const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(
+    initialAttemptId ?? null,
+  );
   const [selectedBodyId, setSelectedBodyId] = useState<string | null>(null);
 
   const requestDetail = detail.data?.recordKind === 'request' ? detail.data : null;
@@ -69,6 +83,29 @@ function TrafficDetailDialogContent({
           ?.email ?? null)
       : null;
   const effectiveAttemptId = selectedAttemptId ?? requestDetail?.attempts.at(-1)?.id ?? null;
+  const selectedAttemptMissing =
+    !traffic.local &&
+    requestDetail &&
+    selectedAttemptId &&
+    !requestDetail.attempts.some((attempt) => attempt.id === selectedAttemptId);
+  const initialRequestBody =
+    initialAttemptId && selectedAttemptId === initialAttemptId
+      ? requestDetail?.bodies.find(
+          (body) =>
+            body.ownerKind === 'attempt' &&
+            body.ownerId === initialAttemptId &&
+            body.direction === 'request',
+        )
+      : undefined;
+  const attemptContext =
+    initialAttempt && selectedAttemptId === initialAttemptId && !selectedAttemptMissing ? (
+      <TrafficRequestContext
+        body={initialRequestBody}
+        model={initialAttempt.model}
+        inputTokens={initialAttempt.inputTokens}
+        cachedTokens={initialAttempt.cachedTokens}
+      />
+    ) : null;
   const preferredBody =
     requestDetail?.bodies.find(
       (body) => body.ownerId === effectiveAttemptId && body.direction === 'response',
@@ -79,7 +116,8 @@ function TrafficDetailDialogContent({
   const effectiveBodyId =
     selectedBodyId ??
     (selectedAttemptId
-      ? (requestDetail?.bodies.find(
+      ? (initialRequestBody?.id ??
+        requestDetail?.bodies.find(
           (body) => body.ownerId === selectedAttemptId && body.direction === 'response',
         )?.id ??
         requestDetail?.bodies.find((body) => body.ownerId === selectedAttemptId)?.id ??
@@ -141,6 +179,11 @@ function TrafficDetailDialogContent({
           )}
         </DialogHeader>
 
+        {selectedAttemptMissing && (
+          <p role="status" className="text-muted-foreground border-b px-5 py-2 text-sm">
+            {t('traffic.usage-session-input-attempt-unavailable')}
+          </p>
+        )}
         {detail.isLoading && (
           <div
             role="status"
@@ -220,7 +263,9 @@ function TrafficDetailDialogContent({
                   setSelectedAttemptId(attemptId);
                   setSelectedBodyId(null);
                 }}
-              />
+              >
+                {attemptContext}
+              </AttemptPane>
               <PayloadPane
                 attempts={requestDetail.attempts}
                 bodies={requestDetail.bodies}
@@ -228,7 +273,10 @@ function TrafficDetailDialogContent({
                 onSelect={setSelectedBodyId}
               />
             </div>
-            <Tabs defaultValue="metadata" className="flex min-h-0 flex-1 flex-col xl:hidden">
+            <Tabs
+              defaultValue={initialAttemptId ? 'attempts' : 'metadata'}
+              className="flex min-h-0 flex-1 flex-col xl:hidden"
+            >
               <TabsList
                 aria-label={t('traffic.detail-title')}
                 className="mx-4 mt-3 max-w-[calc(100%-2rem)] justify-start overflow-x-auto"
@@ -255,7 +303,9 @@ function TrafficDetailDialogContent({
                     setSelectedBodyId(null);
                   }}
                   borderless
-                />
+                >
+                  {attemptContext}
+                </AttemptPane>
               </TabsContent>
               <TabsContent value="payloads" className="min-h-0 flex-1 overflow-hidden">
                 <PayloadPane

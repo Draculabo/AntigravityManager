@@ -33,6 +33,7 @@ vi.mock('@tanstack/react-query', async (original) => {
           },
         ],
         bodies: [
+          { id: 'first-request', ownerId: 'first', ownerKind: 'attempt', direction: 'request' },
           { id: 'first-body', ownerId: 'first', ownerKind: 'attempt', direction: 'response' },
           { id: 'parent-body', ownerId: 'parent', ownerKind: 'parent', direction: 'response' },
         ],
@@ -70,5 +71,33 @@ describe('traffic attempt capture selection', () => {
     expect(screen.getByRole('button', { name: 'traffic.attempt 1 traffic.response' })).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /traffic.attempt 2/ })[0]);
     expect(screen.getByTestId('selected-capture')).toHaveProperty('textContent', 'missing');
+  });
+
+  it('opens the exact attempt and its request capture from the session timeline', async () => {
+    render(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(TrafficDetailDialog, {
+          id: 'parent',
+          initialAttempt: {
+            attemptId: 'first',
+            model: 'first-model',
+            inputTokens: 50,
+            cachedTokens: 20,
+          },
+          onOpenChange: vi.fn(),
+          onCopyCurl: vi.fn(),
+          includeCredentials: false,
+        }),
+      ),
+    );
+    expect(
+      screen.getAllByRole('button', { name: /traffic.attempt 1.*https/, pressed: true }),
+    ).not.toHaveLength(0);
+    expect(await screen.findByTestId('selected-capture')).toHaveProperty(
+      'textContent',
+      'first-request',
+    );
   });
 });

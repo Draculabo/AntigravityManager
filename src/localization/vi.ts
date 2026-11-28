@@ -1967,6 +1967,16 @@ const vi = {
     'usage-native-description': 'Thống kê yêu cầu mô hình do Antigravity App, IDE và CLI ghi lại.',
     'usage-native-partial':
       'Dữ liệu sử dụng cục bộ chưa đầy đủ. Một số bản ghi không khả dụng hoặc chưa được tải.',
+    'usage-session-input-by-call': 'Đầu vào theo lượt gọi',
+    'usage-session-input-help':
+      'Các lượt gọi đến nhà cung cấp đã hoàn tất theo thứ tự. Mức thay đổi so sánh các lượt gọi thành công liên tiếp dùng cùng một mô hình. Kích thước cửa sổ lấy từ danh mục mô hình cục bộ.',
+    'usage-session-input-recent': 'Đang hiển thị {{count}} lượt gọi gần nhất trong lựa chọn này.',
+    'usage-session-input-empty': 'Không có lượt gọi đến nhà cung cấp đã hoàn tất trong phiên này.',
+    'usage-session-input-change': 'Thay đổi',
+    'usage-session-input-cache': 'Đầu vào bộ nhớ đệm',
+    'usage-session-input-window': 'Mức sử dụng ngữ cảnh',
+    'usage-session-input-open': 'Mở lượt gọi {{model}} lúc {{time}}',
+    'usage-session-input-attempt-unavailable': 'Lượt gọi đến nhà cung cấp này không còn được lưu.',
     'usage-reasoning': 'Token suy luận',
     'usage-reasoning-source': 'Do nhà cung cấp báo cáo',
     'export-har': 'Xuất HAR',

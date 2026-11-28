@@ -5,7 +5,7 @@ Target version: next
 ## Affected users
 
 Users who start the core independently through the CLI or a service manager must upgrade that
-core with the desktop. Owner compatibility `25` includes the gateway user-token filter lookup.
+core with the desktop. Owner compatibility `26` includes per-call inputs for a saved traffic session.
 A desktop and an externally managed core with different compatibility versions cannot attach.
 See the [audit upgrade guide](audit-storage-budget.md) for earlier audit storage and recovery
 effects.

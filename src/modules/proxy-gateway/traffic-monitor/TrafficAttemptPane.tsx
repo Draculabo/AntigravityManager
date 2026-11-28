@@ -1,4 +1,5 @@
 import * as ContextMenu from '@radix-ui/react-context-menu';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TrafficAuditDetail } from '../audit/traffic-audit.types';
 import { OutcomeBadge } from './AuditOutcomeBadge';
@@ -13,6 +14,7 @@ export function AttemptPane({
   selectedAttemptId,
   onSelect,
   borderless = false,
+  children,
 }: {
   attempts: RequestDetail['attempts'];
   parentId: string;
@@ -20,6 +22,7 @@ export function AttemptPane({
   selectedAttemptId: string | null;
   onSelect: (id: string) => void;
   borderless?: boolean;
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -93,6 +96,7 @@ export function AttemptPane({
           </ContextMenu.Root>
         ))}
       </div>
+      {children}
     </section>
   );
 }
