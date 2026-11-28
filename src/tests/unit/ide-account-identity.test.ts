@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -30,11 +31,20 @@ let headersValid: boolean;
 let requests: string[];
 let home: string;
 
-function writeDiscovery(contents: unknown): void {
+function writeDiscovery(contents: unknown): string {
   const directory = path.join(home, '.gemini', 'antigravity', 'daemon');
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(path.join(directory, `hub_${port}.json`), JSON.stringify(contents));
+  const file = path.join(directory, `hub_${port}.json`);
+  fs.writeFileSync(file, JSON.stringify(contents));
+  return file;
 }
+
+function writeSizedDiscovery(size: number): void {
+  const discovery = { pid: 12, httpPort: port, csrfToken: 'synthetic-csrf', metadata: 'é' };
+  discovery.metadata += 'x'.repeat(size - Buffer.byteLength(JSON.stringify(discovery)));
+  writeDiscovery(discovery);
+}
+
 /** CLI 1.5.2+ receives its CSRF token through the environment, not argv. */
 function envTokenHub(overrides: Partial<ProcessInfo> = {}): ProcessInfo {
   const base = hub(overrides);
@@ -213,6 +223,63 @@ describe('IDE Agent identity confirmation', () => {
 
     expect(headersValid).toBe(true);
     expect(requests).toHaveLength(2);
+  });
+  it('accepts a UTF-8 discovery file of exactly 4096 bytes', async () => {
+    mocks.read.mockImplementation(async () => [root, host, envTokenHub()]);
+    writeSizedDiscovery(4096);
+
+    await confirmIdeAccountIdentity(context, root.pid, 'target@example.org', 1500);
+
+    expect(headersValid).toBe(true);
+    expect(requests).toHaveLength(2);
+  });
+  it('rejects a 4097-byte discovery file even when it fits in 4096 characters', async () => {
+    mocks.read.mockImplementation(async () => [root, host, envTokenHub()]);
+    writeSizedDiscovery(4097);
+
+    await expect(
+      confirmIdeAccountIdentity(context, root.pid, 'target@example.org', 500),
+    ).rejects.toMatchObject({ messageKey: 'process-runtime.switched-identity-unconfirmed' });
+    expect(requests).toEqual([]);
+  });
+  it('ends confirmation and closes a stalled discovery read at the deadline', async () => {
+    mocks.read.mockImplementation(async () => [root, host, envTokenHub()]);
+    const file = writeDiscovery({ pid: 12, httpPort: port, csrfToken: 'synthetic-csrf' });
+    const stream = fs.createReadStream(file);
+    const closed = once(stream, 'close');
+    const readStarted = Promise.withResolvers<void>();
+    vi.spyOn(stream, '_read').mockImplementation(() => readStarted.resolve());
+    vi.spyOn(fs, 'createReadStream').mockReturnValueOnce(stream);
+    vi.useFakeTimers();
+    const settled = vi.fn();
+    const confirmation = confirmIdeAccountIdentity(
+      context,
+      root.pid,
+      'target@example.org',
+      1000,
+    ).then(
+      () => settled(),
+      (error: unknown) => settled(error),
+    );
+
+    try {
+      await Promise.race([readStarted.promise, confirmation]);
+      await vi.advanceTimersByTimeAsync(999);
+      expect(settled).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledWith(
+        expect.objectContaining({ messageKey: 'process-runtime.switched-identity-unconfirmed' }),
+      );
+      expect(requests).toEqual([]);
+      expect(stream.destroyed).toBe(true);
+      await closed;
+    } finally {
+      vi.useRealTimers();
+      stream.destroy();
+      await closed;
+      await confirmation;
+    }
   });
   it.each([
     [

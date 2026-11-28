@@ -1,7 +1,8 @@
-import { readFile } from 'node:fs/promises';
+import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { buffer } from 'node:stream/consumers';
 import { z } from 'zod';
 import type { ProcessInfo } from '@draculabo/sysinfo-process-enhanced';
 import { readNativeProcessSnapshot } from '@/shared/platform/nativeProcessQuery';
@@ -88,31 +89,42 @@ function argument(args: readonly string[], flag: string): string | null {
  * CLI 1.5.2+ receives the token through its environment and publishes it in a per-port
  * discovery file. Accept it only when the file names this exact hub process and port.
  */
-async function readHubCsrfToken(hub: ProcessInfo, port: number): Promise<string | null> {
+async function readHubCsrfToken(
+  hub: ProcessInfo,
+  port: number,
+  deadline: number,
+): Promise<string | null> {
   const fromArguments = argument(hub.cmd, '--csrf_token');
   if (fromArguments) {
     return fromArguments;
   }
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    return null;
+  }
   const file = path.join(os.homedir(), '.gemini', 'antigravity', 'daemon', `hub_${port}.json`);
-  let text: string;
+  // The end offset is inclusive, allowing one extra byte to detect oversized files.
+  const stream = fs.createReadStream(file, { start: 0, end: HUB_DISCOVERY_MAX_BYTES });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    text = await readFile(file, 'utf8');
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), remaining);
+    });
+    const contents = await Promise.race([buffer(stream), timeout]);
+    if (!contents || contents.length > HUB_DISCOVERY_MAX_BYTES) {
+      return null;
+    }
+    const value: unknown = JSON.parse(contents.toString('utf8'));
+    const discovery = HubDiscoverySchema.safeParse(value);
+    return discovery.success && discovery.data.pid === hub.pid && discovery.data.httpPort === port
+      ? discovery.data.csrfToken
+      : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
+    stream.destroy();
   }
-  if (text.length > HUB_DISCOVERY_MAX_BYTES) {
-    return null;
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const discovery = HubDiscoverySchema.safeParse(value);
-  return discovery.success && discovery.data.pid === hub.pid && discovery.data.httpPort === port
-    ? discovery.data.csrfToken
-    : null;
 }
 
 function descendants(rows: ProcessInfo[], root: ProcessInfo): ProcessInfo[] {
@@ -174,9 +186,9 @@ export async function confirmIdeAccountIdentity(
           const port = portText && /^\d+$/.test(portText) ? Number(portText) : 0;
           const csrf =
             Number.isInteger(port) && port >= 1 && port <= 65535
-              ? await readHubCsrfToken(hub, port)
+              ? await readHubCsrfToken(hub, port, deadline)
               : null;
-          if (!csrf) {
+          if (!csrf || Date.now() >= deadline) {
             confirmed = false;
             break;
           }
