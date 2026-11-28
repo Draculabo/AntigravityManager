@@ -18,6 +18,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ipc } from '@/ipc/manager';
+import { useTrafficSource } from './traffic-source';
 import type { TrafficAuditBodyDescriptor } from '@/modules/proxy-gateway/audit/traffic-audit.types';
 import { useCloudAccounts } from '@/modules/cloud-account/hooks/useCloudAccounts';
 
@@ -48,13 +49,14 @@ function TrafficDetailDialogContent({
   includeCredentials,
 }: TrafficDetailDialogProps) {
   const { t } = useTranslation();
+  const traffic = useTrafficSource();
   const opener = useRef(
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
   const detail = useQuery({
     enabled: Boolean(id),
-    queryKey: ['gateway', 'traffic-detail', id],
-    queryFn: () => ipc.client.gateway.auditDetail({ id: id! }),
+    queryKey: [traffic.source, 'traffic-detail', id],
+    queryFn: () => (id ? traffic.detail(id) : null),
   });
   const { data: cloudAccounts } = useCloudAccounts();
   const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(null);
@@ -110,7 +112,7 @@ function TrafficDetailDialogContent({
           <DialogDescription className="truncate font-mono text-xs">
             {requestDetail?.request.id ?? id}
           </DialogDescription>
-          {requestDetail && requestDetail.request.trafficClass !== 'ipc' && (
+          {!traffic.local && requestDetail && requestDetail.request.trafficClass !== 'ipc' && (
             <TooltipProvider delayDuration={150}>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -131,7 +133,7 @@ function TrafficDetailDialogContent({
               </Tooltip>
             </TooltipProvider>
           )}
-          {requestDetail && requestDetail.request.trafficClass !== 'ipc' && (
+          {!traffic.local && requestDetail && requestDetail.request.trafficClass !== 'ipc' && (
             <AuditHarExportAction
               requestId={requestDetail.request.id}
               disabled={requestDetail.request.outcome === 'in_progress'}
@@ -212,7 +214,7 @@ function TrafficDetailDialogContent({
               <AttemptPane
                 attempts={requestDetail.attempts}
                 parentId={requestDetail.request.id}
-                onCopyCurl={onCopyCurl}
+                onCopyCurl={traffic.local ? undefined : onCopyCurl}
                 selectedAttemptId={effectiveAttemptId}
                 onSelect={(attemptId) => {
                   setSelectedAttemptId(attemptId);
@@ -246,7 +248,7 @@ function TrafficDetailDialogContent({
                 <AttemptPane
                   attempts={requestDetail.attempts}
                   parentId={requestDetail.request.id}
-                  onCopyCurl={onCopyCurl}
+                  onCopyCurl={traffic.local ? undefined : onCopyCurl}
                   selectedAttemptId={effectiveAttemptId}
                   onSelect={(attemptId) => {
                     setSelectedAttemptId(attemptId);

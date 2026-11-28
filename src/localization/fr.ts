@@ -598,6 +598,14 @@ const fr = {
   },
   traffic: {
     ...en.traffic,
+    'usage-source': 'Source',
+    'usage-source-gateway': 'Proxy',
+    'usage-source-combined': 'Vue d’ensemble',
+    'local-traffic-badge': 'Trafic local',
+    'usage-source-native': 'Local',
+    'usage-native-description': 'Requêtes enregistrées par Antigravity App, IDE et CLI.',
+    'usage-native-partial':
+      'Les données locales sont incomplètes. Certaines requêtes sont indisponibles ou hors du relevé chargé.',
     'usage-reasoning': 'Tokens de raisonnement',
     'usage-reasoning-source': 'Indiqués par le fournisseur',
     'export-har': 'Exporter en HAR',

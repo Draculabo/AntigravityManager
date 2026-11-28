@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { TrafficClass } from '@/modules/proxy-gateway/audit/traffic-classifier';
+import { useTrafficSource } from '../traffic-source';
 
 interface TrafficRefreshControlsProps {
   tab: TrafficClass;
@@ -14,14 +15,18 @@ interface TrafficRefreshControlsProps {
 export function TrafficRefreshControls({ tab, page, selectedId }: TrafficRefreshControlsProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const traffic = useTrafficSource();
   const [newCount, setNewCount] = useState(0);
   useEffect(() => {
+    if (traffic.local) {
+      return;
+    }
     return window.electron.onTrafficAuditEvent((event) => {
       if (event.trafficClass && event.trafficClass !== tab) {
         return;
       }
       if (page === 0 && !selectedId) {
-        queryClient.invalidateQueries({ queryKey: ['gateway', 'traffic-list', tab] });
+        queryClient.invalidateQueries({ queryKey: [traffic.source, 'traffic-list', tab] });
       } else {
         setNewCount((current) => current + 1);
       }
@@ -29,11 +34,14 @@ export function TrafficRefreshControls({ tab, page, selectedId }: TrafficRefresh
         queryClient.invalidateQueries({ queryKey: ['gateway', 'traffic-detail', selectedId] });
       }
     });
-  }, [page, queryClient, selectedId, tab]);
+  }, [page, queryClient, selectedId, tab, traffic.local, traffic.source]);
 
   const refresh = async () => {
     setNewCount(0);
-    await queryClient.invalidateQueries({ queryKey: ['gateway'] });
+    if (traffic.source !== 'gateway') {
+      await traffic.invalidateLocal();
+    }
+    await queryClient.invalidateQueries({ queryKey: [traffic.source] });
   };
   return (
     <>

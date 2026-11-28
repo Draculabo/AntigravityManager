@@ -1,16 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { ipc } from '@/ipc/manager';
+import { useTrafficSource } from '../traffic-source';
+import type { LocalClient } from '../native-traffic-data';
 import type { UsageActivityInput } from '../../audit/usage-trends.schema';
 import { TrafficActivityHeatmap } from './TrafficActivityHeatmap';
 
-export function TrafficRequestActivity({ filters }: { filters: UsageActivityInput['filters'] }) {
+export function TrafficRequestActivity({
+  filters,
+  localClient,
+}: {
+  filters: UsageActivityInput['filters'];
+  localClient?: LocalClient;
+}) {
   const { t } = useTranslation();
+  const traffic = useTrafficSource();
   const input = { filters };
   const activity = useQuery({
-    queryKey: ['gateway', 'usage-activity', input],
-    queryFn: ({ signal }) => ipc.client.gateway.auditUsageActivity(input, { signal }),
+    queryKey: [traffic.source, 'usage-activity', input, localClient],
+    queryFn: ({ signal }) => traffic.activity(input, localClient, signal),
     staleTime: 30_000,
     refetchInterval: filters.usageAsOf === undefined ? 60_000 : false,
   });

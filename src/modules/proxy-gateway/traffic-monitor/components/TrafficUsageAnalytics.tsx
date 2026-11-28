@@ -1,6 +1,8 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UsageOverviewResult } from '../../audit/usage-overview.schema';
+import { LocalTrafficBadge } from './LocalTrafficBadge';
+import type { TrafficUsageResult } from '../combined-traffic-data';
 
 type Analytics = NonNullable<UsageOverviewResult['analytics']>;
 const shades = ['bg-muted', 'bg-primary/25', 'bg-primary/45', 'bg-primary/70', 'bg-primary'];
@@ -106,11 +108,15 @@ export function TrafficUsageAnalytics({
   onOpenBucket,
   onOpenProtocol,
   onOpenClient,
+  clientLabel,
+  local = false,
 }: {
-  data: Analytics;
+  data: NonNullable<TrafficUsageResult['analytics']>;
   onOpenBucket: (from: number, to: number) => void;
   onOpenProtocol?: (protocol: string) => void;
-  onOpenClient?: (client: string) => void;
+  onOpenClient?: (client: string, local: boolean) => void;
+  clientLabel?: (client: string, local: boolean) => string;
+  local?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
@@ -241,20 +247,24 @@ export function TrafficUsageAnalytics({
                 {t(`traffic.usage-${dimension}`)}
               </h3>
               <ul className="space-y-2 text-xs tabular-nums">
-                {data[dimension].rows.map(({ key, requests }) => {
+                {data[dimension].rows.map((row) => {
+                  const { key, requests } = row;
+                  const native =
+                    dimension === 'clients' && (local || ('local' in row && row.local === true));
                   const open = dimension === 'protocols' ? onOpenProtocol : onOpenClient;
                   return (
                     <li
-                      key={key === null ? 'unknown' : `key:${key}`}
+                      key={`${native ? 'native' : 'gateway'}:${key ?? ''}`}
                       className="flex justify-between gap-2"
                     >
                       {open && key ? (
                         <button
                           type="button"
-                          className="text-primary hover:underline"
-                          onClick={() => open(key)}
+                          className="text-primary flex min-w-0 items-center gap-1.5 hover:underline"
+                          onClick={() => open(key, native)}
                         >
-                          {key}
+                          {dimension === 'clients' && clientLabel ? clientLabel(key, native) : key}
+                          {native && <LocalTrafficBadge />}
                         </button>
                       ) : (
                         <span className="truncate">{key ?? t('traffic.unknown')}</span>

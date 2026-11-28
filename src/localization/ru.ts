@@ -2043,6 +2043,14 @@ const ru = {
     },
   },
   traffic: {
+    'usage-source': 'Источник',
+    'usage-source-gateway': 'Прокси',
+    'usage-source-combined': 'Общий обзор',
+    'local-traffic-badge': 'Локальный трафик',
+    'usage-source-native': 'Локально',
+    'usage-native-description': 'Запросы к моделям, записанные Antigravity App, IDE и CLI.',
+    'usage-native-partial':
+      'Показаны неполные данные. Некоторые локальные записи недоступны или не вошли в выборку.',
     'usage-reasoning': 'Токены рассуждения',
     'usage-reasoning-source': 'По данным поставщика модели',
     'export-har': 'Экспорт HAR',

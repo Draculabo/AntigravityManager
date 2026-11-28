@@ -16,7 +16,7 @@ export function AttemptPane({
 }: {
   attempts: RequestDetail['attempts'];
   parentId: string;
-  onCopyCurl: (id: string, attemptId?: string) => void;
+  onCopyCurl?: (id: string, attemptId?: string) => void;
   selectedAttemptId: string | null;
   onSelect: (id: string) => void;
   borderless?: boolean;
@@ -78,16 +78,18 @@ export function AttemptPane({
                 )}
               </button>
             </ContextMenu.Trigger>
-            <ContextMenu.Portal>
-              <ContextMenu.Content className="bg-popover text-popover-foreground z-50 min-w-48 rounded-md border p-1 shadow-md">
-                <ContextMenu.Item
-                  className="hover:bg-accent focus:bg-accent cursor-default rounded px-2 py-1.5 text-xs outline-none"
-                  onSelect={() => onCopyCurl(parentId, attempt.id)}
-                >
-                  {t('traffic.copy-upstream-curl')}
-                </ContextMenu.Item>
-              </ContextMenu.Content>
-            </ContextMenu.Portal>
+            {onCopyCurl && (
+              <ContextMenu.Portal>
+                <ContextMenu.Content className="bg-popover text-popover-foreground z-50 min-w-48 rounded-md border p-1 shadow-md">
+                  <ContextMenu.Item
+                    className="hover:bg-accent focus:bg-accent cursor-default rounded px-2 py-1.5 text-xs outline-none"
+                    onSelect={() => onCopyCurl(parentId, attempt.id)}
+                  >
+                    {t('traffic.copy-upstream-curl')}
+                  </ContextMenu.Item>
+                </ContextMenu.Content>
+              </ContextMenu.Portal>
+            )}
           </ContextMenu.Root>
         ))}
       </div>

@@ -1,8 +1,5 @@
-import type {
-  TrafficAuditListInput,
-  TrafficAuditListResult,
-  TrafficAuditSummary,
-} from '../audit/traffic-audit.types';
+import type { TrafficAuditListInput, TrafficAuditSummary } from '../audit/traffic-audit.types';
+import type { TrafficRequestRow } from './native-traffic-data';
 
 const header =
   'request_id,started_at,method,protocol,requested_model,actual_model,account_id,http_status,outcome,duration_ms,attempts,input_tokens,output_tokens\r\n';
@@ -43,7 +40,7 @@ function csvRow(row: TrafficAuditSummary) {
 }
 
 export async function readTrafficRequestCsv(
-  read: (input: TrafficAuditListInput) => Promise<TrafficAuditListResult>,
+  read: (input: TrafficAuditListInput) => Promise<{ items: TrafficRequestRow[]; total: number }>,
   input: TrafficAuditListInput,
   signal: AbortSignal,
 ): Promise<string[]> {
@@ -62,10 +59,11 @@ export async function readTrafficRequestCsv(
       throw new Error('traffic-change');
     }
     for (const row of page.items) {
-      if (seen.has(row.id)) {
+      const identity = `${row.localClient ? 'native' : 'gateway'}:${row.id}`;
+      if (seen.has(identity)) {
         throw new Error('traffic-change');
       }
-      seen.add(row.id);
+      seen.add(identity);
       const line = csvRow(row);
       size += encoder.encode(line).byteLength;
       if (size > maxBytes) {

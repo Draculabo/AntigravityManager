@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { LocalTrafficBadge } from './LocalTrafficBadge';
+import type { TrafficUsageResult } from '../combined-traffic-data';
 import { AuditClientSchema } from '../../audit/audit-client-identity';
 import type { TrafficAuditListInput } from '../../audit/traffic-audit.types';
-import {
-  UsageSeriesGroupSchema,
-  type UsageOverviewInput,
-  type UsageOverviewResult,
-} from '../../audit/usage-overview.schema';
+import { UsageSeriesGroupSchema, type UsageOverviewInput } from '../../audit/usage-overview.schema';
 
 type Group = NonNullable<UsageOverviewInput['seriesGroup']>;
 export type SeriesScope = Pick<
@@ -46,13 +44,15 @@ export function TrafficUsageSeries({
   labelFor,
   open,
   pending = false,
+  local = false,
 }: {
   group: Group;
   setGroup: (group: Group) => void;
-  data: UsageOverviewResult;
-  labelFor: (key: string) => string;
-  open: (key: string | null, from: number, to: number) => void;
+  data: TrafficUsageResult;
+  labelFor: (key: string, local: boolean) => string;
+  open: (key: string | null, from: number, to: number, local: boolean) => void;
   pending?: boolean;
+  local?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [measure, setMeasure] = useState<'tokens' | 'calls'>('tokens');
@@ -91,11 +91,13 @@ export function TrafficUsageSeries({
               }
             }}
           >
-            {UsageSeriesGroupSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {t(`traffic.usage-series-${value}`)}
-              </option>
-            ))}
+            {UsageSeriesGroupSchema.options
+              .filter((value) => !local || value === 'models' || value === 'clients')
+              .map((value) => (
+                <option key={value} value={value}>
+                  {t(`traffic.usage-series-${value}`)}
+                </option>
+              ))}
           </select>
           {(['tokens', 'calls'] as const).map((value) => (
             <Button
@@ -118,13 +120,16 @@ export function TrafficUsageSeries({
         ) : series.length ? (
           <>
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-              {series.map(({ key }, index) => (
+              {series.map(({ key, local: native }, index) => (
                 <li
-                  key={key === null ? 'none' : `id:${key}`}
+                  key={`${native ? 'native' : 'gateway'}:${key ?? ''}`}
                   className="flex min-w-0 items-center gap-1.5"
                 >
                   <span aria-hidden="true" className={`size-2.5 rounded-sm ${fills[index]}`} />
-                  {key === null ? t('traffic.usage-unattributed') : labelFor(key)}
+                  {key === null
+                    ? t('traffic.usage-unattributed')
+                    : labelFor(key, local || Boolean(native))}
+                  {(local || native) && <LocalTrafficBadge />}
                 </li>
               ))}
             </ul>
@@ -141,9 +146,11 @@ export function TrafficUsageSeries({
                         return null;
                       }
                       const key = series[seriesIndex].key;
+                      const native = local || Boolean(series[seriesIndex].local);
                       const label = t('traffic.usage-series-value', {
                         date: time.format(timestamp),
-                        group: key === null ? t('traffic.usage-unattributed') : labelFor(key),
+                        group:
+                          key === null ? t('traffic.usage-unattributed') : labelFor(key, native),
                         value: number.format(value),
                       });
                       const end = (data.buckets[index + 1]?.timestamp ?? data.to + 1) - 1;
@@ -154,7 +161,7 @@ export function TrafficUsageSeries({
                           aria-label={label}
                           title={label}
                           disabled={key === null}
-                          onClick={() => open(key, timestamp, end)}
+                          onClick={() => open(key, timestamp, end, native)}
                           className={`focus-visible:outline-ring min-h-0 hover:brightness-125 focus-visible:z-10 focus-visible:outline-2 ${fills[seriesIndex]}`}
                           style={{ height: `${(100 * value) / maximum}%` }}
                         />

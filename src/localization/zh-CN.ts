@@ -659,6 +659,13 @@ const zhCn = {
     'dual-ttft-diff': '{{winner}} 首字响应提前了 {{diff}} 秒',
   },
   traffic: {
+    'usage-source': '来源',
+    'usage-source-gateway': '代理',
+    'usage-source-combined': '总览',
+    'local-traffic-badge': '本机流量',
+    'usage-source-native': '本机',
+    'usage-native-description': '统计 Antigravity App、IDE 和 CLI 在本机记录的模型请求。',
+    'usage-native-partial': '本机用量不完整。部分记录不可读取或未纳入当前数据。',
     'usage-sessions-intro':
       '按会话归集已保存的模型请求，可以看到哪些会话消耗了最多 Token，并逐条查看请求。',
     'usage-context-intro':

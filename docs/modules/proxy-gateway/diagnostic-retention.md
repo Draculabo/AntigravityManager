@@ -27,6 +27,20 @@ byte was observed, not the sum of retries.
 
 ## Usage views
 
+The Combined, Proxy, and Local tabs share Overview, Requests, Sessions, and Context.
+Combined shows the selected period across both sources and orders requests by timestamp.
+Local traffic labels identify local requests, sessions, and model rankings even when
+the same name appears in proxy traffic. A call observed by both sources contributes
+one record per source.
+Proxy uses gateway observations. Local reads model generation records from App,
+IDE, and CLI databases. Shared desktop records appear as App / IDE.
+A background worker reads local database metadata and returns a read-only snapshot
+of up to 100,000 requests or 24 MiB. The header indicates partial coverage
+when a database or request timestamp is unavailable or the snapshot reaches its
+limit. Matching conversation and generation IDs count once.
+Local input totals include cached input. Gateway-only HTTP and capture fields
+display as unavailable for local generations.
+
 Traffic Monitor opens to Overview. Requests presents the existing request list and
 details. Sessions ranks retained gateway session keys with search and pagination.
 The usage views initially select seven calendar days. The empty state offers

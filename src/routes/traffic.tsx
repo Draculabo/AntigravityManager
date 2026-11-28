@@ -1,9 +1,9 @@
-import { useCallback } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
 
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { TrafficUsageRequestStateSchema } from '@/modules/proxy-gateway/audit/traffic-audit.types';
 import { AuditClientSchema } from '@/modules/proxy-gateway/audit/audit-client-identity';
 import {
@@ -16,6 +16,10 @@ import {
   TrafficUsageWorkspace,
   type UsageDrilldown,
 } from '@/modules/proxy-gateway/traffic-monitor/components/TrafficUsageWorkspace';
+import { TrafficSourceContext } from '@/modules/proxy-gateway/traffic-monitor/traffic-source';
+import { localClients } from '@/modules/proxy-gateway/traffic-monitor/native-traffic-data';
+
+const trafficSource = z.enum(['combined', 'gateway', 'native']);
 
 export const TrafficSearchSchema = z.object({
   sessionId: z.string().trim().min(1).max(512).optional().catch(undefined),
@@ -25,7 +29,12 @@ export const TrafficSearchSchema = z.object({
   attemptModel: z.string().min(1).max(256).optional().catch(undefined),
   client: AuditClientSchema.optional().catch(undefined),
   protocol: z.string().min(1).max(64).optional().catch(undefined),
-  view: z.enum(TRAFFIC_VIEWS).optional().catch(undefined),
+  source: trafficSource.optional().catch(undefined),
+  localClient: z.enum(localClients).optional().catch(undefined),
+  view: z
+    .enum([...TRAFFIC_VIEWS, 'native'])
+    .optional()
+    .catch(undefined),
   usageAsOf: z.number().int().nonnegative().safe().optional().catch(undefined),
   usageState: TrafficUsageRequestStateSchema.optional().catch(undefined),
   page: z.coerce.number().int().nonnegative().catch(0),
@@ -46,8 +55,10 @@ function TrafficRoute() {
   const { t } = useTranslation();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const source = search.source ?? (search.view === 'native' ? 'native' : 'gateway');
+  const local = source === 'native';
   const view =
-    search.view ??
+    (search.view === 'native' ? undefined : search.view) ??
     (search.tab !== 'model' ||
     search.page ||
     search.search ||
@@ -57,6 +68,7 @@ function TrafficRoute() {
     search.attemptAccountId ||
     search.attemptModel ||
     search.client ||
+    search.localClient ||
     search.protocol ||
     search.modelFamily ||
     search.modality ||
@@ -67,120 +79,141 @@ function TrafficRoute() {
     search.to !== undefined
       ? 'requests'
       : 'overview');
-  const onFiltersChange = useCallback(
-    (filters: TrafficFilters) => {
-      if (
-        filters.sessionId === search.sessionId &&
-        filters.tokenId === search.tokenId &&
-        filters.accountId === search.accountId &&
-        filters.attemptAccountId === search.attemptAccountId &&
-        filters.attemptModel === search.attemptModel &&
-        filters.client === search.client &&
-        filters.protocol === search.protocol &&
-        filters.page === search.page &&
-        filters.search === search.search &&
-        filters.tab === search.tab &&
-        filters.modelFamily === search.modelFamily &&
-        filters.modality === search.modality &&
-        filters.statusMode === search.statusMode &&
-        filters.status === search.status &&
-        filters.from === search.from &&
-        filters.to === search.to &&
-        filters.usageAsOf === search.usageAsOf &&
-        filters.usageState === search.usageState
-      ) {
-        return;
-      }
-      navigate({ replace: true, search: { ...filters, view: 'requests' } });
-    },
-    [
-      navigate,
-      search.sessionId,
-      search.tokenId,
-      search.accountId,
-      search.attemptAccountId,
-      search.attemptModel,
-      search.client,
-      search.protocol,
-      search.page,
-      search.search,
-      search.tab,
-      search.modelFamily,
-      search.modality,
-      search.statusMode,
-      search.status,
-      search.from,
-      search.to,
-      search.usageAsOf,
-      search.usageState,
-    ],
-  );
-  const openRequests = (drilldown: UsageDrilldown) => {
+  const sourceParam = source === 'gateway' ? undefined : source;
+  const onFiltersChange = (filters: TrafficFilters) => {
     navigate({
-      search: { ...drilldown, view: 'requests', page: 0, search: '', tab: 'model' },
+      replace: true,
+      search: {
+        ...filters,
+        ...(local
+          ? {
+              tab: search.tab,
+              tokenId: search.tokenId,
+              accountId: search.accountId,
+              attemptAccountId: search.attemptAccountId,
+              client: search.client,
+              protocol: search.protocol,
+              modality: search.modality,
+              statusMode: search.statusMode,
+              status: search.status,
+            }
+          : { localClient: source === 'combined' ? filters.localClient : search.localClient }),
+        source: sourceParam,
+        view: 'requests',
+      },
+    });
+  };
+  const openRequests = ({ origin, ...drilldown }: UsageDrilldown) => {
+    navigate({
+      search: {
+        ...drilldown,
+        source: origin === 'gateway' ? undefined : (origin ?? sourceParam),
+        view: 'requests',
+        page: 0,
+        search: '',
+        tab: 'model',
+      },
     });
   };
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[color-mix(in_oklab,var(--background)_40%,#f2f2f4)] dark:bg-[color-mix(in_oklab,var(--background)_94%,var(--card))]">
-      <TrafficMonitorHeader
-        navigation={
-          <nav
-            aria-label={t('traffic.title')}
-            className="bg-foreground/[0.045] mx-auto flex w-max max-w-full flex-wrap justify-center gap-0.5 rounded-xl p-1 md:flex-nowrap"
-          >
-            {TRAFFIC_VIEWS.map((value) => (
-              <Button
-                key={value}
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-pressed={view === value}
-                className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground h-8 min-h-8 px-3 font-medium aria-pressed:shadow-sm md:px-4"
-                onClick={() => {
-                  if (view !== value) {
-                    navigate({ search: { ...search, view: value } });
-                  }
-                }}
-              >
-                {t(`traffic.usage-${value}`)}
-              </Button>
-            ))}
-          </nav>
-        }
-      />
-      <TrafficUsageWorkspace
-        view={view}
-        openRequests={openRequests}
-        openRequestHistory={() => {
-          navigate({ search: { view: 'requests', page: 0, search: '', tab: 'model' } });
+    <TrafficSourceContext.Provider value={source}>
+      <Tabs
+        value={source}
+        onValueChange={(value) => {
+          const next = trafficSource.parse(value);
+          navigate({
+            search: { ...search, source: next === 'gateway' ? undefined : next, view, page: 0 },
+          });
         }}
-      />
-      {view === 'requests' && (
-        <TrafficMonitorPage
-          key={JSON.stringify(search)}
-          showHeader={false}
-          initialSessionId={search.sessionId}
-          initialTokenId={search.tokenId}
-          initialAccountId={search.accountId}
-          initialAttemptAccountId={search.attemptAccountId}
-          initialAttemptModel={search.attemptModel}
-          initialClient={search.client}
-          initialProtocol={search.protocol}
-          initialPage={search.page}
-          initialSearch={search.search}
-          initialTab={search.tab}
-          initialModelFamily={search.modelFamily}
-          initialModality={search.modality}
-          initialStatusMode={search.statusMode}
-          initialStatus={search.status}
-          initialFrom={search.from}
-          initialTo={search.to}
-          initialUsageAsOf={search.usageAsOf}
-          initialUsageState={search.usageState}
-          onFiltersChange={onFiltersChange}
+        className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[color-mix(in_oklab,var(--background)_40%,#f2f2f4)] dark:bg-[color-mix(in_oklab,var(--background)_94%,var(--card))]"
+      >
+        <TrafficMonitorHeader
+          navigation={
+            <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
+              <TabsList aria-label={t('traffic.usage-source')} className="h-10 rounded-xl">
+                {trafficSource.options.map((value) => (
+                  <TabsTrigger key={value} value={value} className="h-8">
+                    {t(`traffic.usage-source-${value}`)}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <nav
+                aria-label={t('traffic.title')}
+                className="bg-foreground/[0.045] flex max-w-full flex-wrap justify-center gap-0.5 rounded-xl p-1 md:flex-nowrap"
+              >
+                {TRAFFIC_VIEWS.map((value) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={view === value}
+                    className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground h-8 min-h-8 px-3 font-medium aria-pressed:shadow-sm md:px-4"
+                    onClick={() => {
+                      if (view !== value) {
+                        navigate({ search: { ...search, view: value } });
+                      }
+                    }}
+                  >
+                    {t(`traffic.usage-${value}`)}
+                  </Button>
+                ))}
+              </nav>
+            </div>
+          }
         />
-      )}
-    </div>
+        <TabsContent
+          value={source}
+          className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        >
+          <TrafficUsageWorkspace
+            view={view}
+            openRequests={openRequests}
+            openRequestHistory={() => {
+              navigate({
+                search: {
+                  source: sourceParam,
+                  view: 'requests',
+                  page: 0,
+                  search: '',
+                  tab: 'model',
+                },
+              });
+            }}
+          />
+          {view === 'requests' && (
+            <TrafficMonitorPage
+              key={JSON.stringify(search)}
+              showHeader={false}
+              initialSessionId={search.sessionId}
+              initialTokenId={local ? undefined : search.tokenId}
+              initialAccountId={local ? undefined : search.accountId}
+              initialAttemptAccountId={local ? undefined : search.attemptAccountId}
+              initialAttemptModel={search.attemptModel}
+              initialClient={
+                local || (source === 'combined' && search.localClient) ? undefined : search.client
+              }
+              initialLocalClient={source !== 'gateway' ? search.localClient : undefined}
+              initialProtocol={local ? undefined : search.protocol}
+              initialPage={search.page}
+              initialSearch={search.search}
+              initialTab={local ? 'model' : search.tab}
+              initialModelFamily={search.modelFamily}
+              initialModality={local ? undefined : search.modality}
+              initialStatusMode={local ? undefined : search.statusMode}
+              initialStatus={local ? undefined : search.status}
+              initialFrom={search.from}
+              initialTo={search.to}
+              initialUsageAsOf={search.usageAsOf}
+              initialUsageState={
+                local && search.usageState === 'retried' ? undefined : search.usageState
+              }
+              onFiltersChange={onFiltersChange}
+            />
+          )}
+        </TabsContent>
+      </Tabs>
+    </TrafficSourceContext.Provider>
   );
 }
 

@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 
 import type { TrafficClass } from '@/modules/proxy-gateway/audit/traffic-classifier';
 import type { TrafficAuditSummary } from '@/modules/proxy-gateway/audit/traffic-audit.types';
+import { localClientLabel, type TrafficRequestRow } from '../native-traffic-data';
+import { LocalTrafficBadge } from './LocalTrafficBadge';
 
 import { formatTrafficTime } from '../format-traffic-time';
 import { useTrafficColumnWidths } from './use-traffic-column-widths';
@@ -18,11 +20,11 @@ export function TrafficTable({
   onOpen,
   onCopyCurl,
 }: {
-  items: TrafficAuditSummary[];
+  items: TrafficRequestRow[];
   loading: boolean;
   tab: TrafficClass;
-  onOpen: (id: string) => void;
-  onCopyCurl: (id: string) => void;
+  onOpen: (id: string, local?: boolean) => void;
+  onCopyCurl?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const parentRef = useRef<HTMLDivElement>(null);
@@ -122,7 +124,8 @@ export function TrafficTable({
               virtualizer.scrollToIndex(next);
             } else if (event.key === 'Enter' && items[focusedIndex]) {
               event.preventDefault();
-              onOpen(items[focusedIndex].id);
+              const row = items[focusedIndex];
+              onOpen(row.id, Boolean(row.localClient));
             }
           }}
         >
@@ -156,7 +159,7 @@ export function TrafficTable({
               {virtualizer.getVirtualItems().map((virtualRow) => {
                 const item = items[virtualRow.index];
                 return (
-                  <ContextMenu.Root key={item.id}>
+                  <ContextMenu.Root key={`${item.localClient ? 'native' : 'gateway'}:${item.id}`}>
                     <ContextMenu.Trigger asChild>
                       <button
                         type="button"
@@ -167,23 +170,26 @@ export function TrafficTable({
                           gridTemplateColumns: template,
                         }}
                         onFocus={() => setFocusedIndex(virtualRow.index)}
-                        onClick={() => onOpen(item.id)}
+                        onClick={() => onOpen(item.id, Boolean(item.localClient))}
                       >
                         {renderCells(item, tab, (key, options) => t(key, options))}
                       </button>
                     </ContextMenu.Trigger>
-                    {item.recordKind === 'request' && tab !== 'ipc' && (
-                      <ContextMenu.Portal>
-                        <ContextMenu.Content className="bg-popover text-popover-foreground z-50 min-w-48 rounded-md border p-1 shadow-md">
-                          <ContextMenu.Item
-                            className="hover:bg-accent focus:bg-accent cursor-default rounded px-2 py-1.5 text-xs outline-none"
-                            onSelect={() => onCopyCurl(item.id)}
-                          >
-                            {t('traffic.copy-request-curl')}
-                          </ContextMenu.Item>
-                        </ContextMenu.Content>
-                      </ContextMenu.Portal>
-                    )}
+                    {onCopyCurl &&
+                      !item.localClient &&
+                      item.recordKind === 'request' &&
+                      tab !== 'ipc' && (
+                        <ContextMenu.Portal>
+                          <ContextMenu.Content className="bg-popover text-popover-foreground z-50 min-w-48 rounded-md border p-1 shadow-md">
+                            <ContextMenu.Item
+                              className="hover:bg-accent focus:bg-accent cursor-default rounded px-2 py-1.5 text-xs outline-none"
+                              onSelect={() => onCopyCurl(item.id)}
+                            >
+                              {t('traffic.copy-request-curl')}
+                            </ContextMenu.Item>
+                          </ContextMenu.Content>
+                        </ContextMenu.Portal>
+                      )}
                   </ContextMenu.Root>
                 );
               })}
@@ -268,7 +274,7 @@ function columnsFor(tab: TrafficClass, t: (key: string) => string): ColumnLayout
 }
 
 function renderCells(
-  item: TrafficAuditSummary,
+  item: TrafficRequestRow,
   tab: TrafficClass,
   t: (key: string, options?: Record<string, unknown>) => string,
 ) {
@@ -316,11 +322,15 @@ function renderCells(
   return [
     ...common,
     <span key="model" className="min-w-0 truncate" title={item.physicalModel ?? undefined}>
-      <span className="block truncate font-medium">
-        {item.physicalModel ?? item.mappedModel ?? item.model ?? t('traffic.unknown')}
+      <span className="flex min-w-0 items-center gap-1.5 font-medium">
+        <span className="truncate">
+          {item.physicalModel ?? item.mappedModel ?? item.model ?? t('traffic.unknown')}
+        </span>
+        {item.localClient && <LocalTrafficBadge />}
       </span>
       <span className="text-muted-foreground block truncate text-[10px]">
-        {item.physicalModelFamily ?? t('traffic.unknown')} · {item.protocol}
+        {item.physicalModelFamily ?? t('traffic.unknown')} ·{' '}
+        {item.localClient ? t(localClientLabel(item.localClient)) : item.protocol}
       </span>
     </span>,
     <span

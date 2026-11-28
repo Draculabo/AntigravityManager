@@ -1959,6 +1959,14 @@ const vi = {
     },
   },
   traffic: {
+    'usage-source': 'Nguồn',
+    'usage-source-gateway': 'Proxy',
+    'usage-source-combined': 'Tổng quan',
+    'local-traffic-badge': 'Lưu lượng cục bộ',
+    'usage-source-native': 'Cục bộ',
+    'usage-native-description': 'Thống kê yêu cầu mô hình do Antigravity App, IDE và CLI ghi lại.',
+    'usage-native-partial':
+      'Dữ liệu sử dụng cục bộ chưa đầy đủ. Một số bản ghi không khả dụng hoặc chưa được tải.',
     'usage-reasoning': 'Token suy luận',
     'usage-reasoning-source': 'Do nhà cung cấp báo cáo',
     'export-har': 'Xuất HAR',

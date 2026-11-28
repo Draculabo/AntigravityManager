@@ -705,6 +705,14 @@ const en = {
     'dual-ttft-diff': '{{winner}} responded {{diff}}s earlier (TTFT)',
   },
   traffic: {
+    'usage-source': 'Source',
+    'usage-source-gateway': 'Proxy',
+    'usage-source-combined': 'Combined',
+    'local-traffic-badge': 'Local traffic',
+    'usage-source-native': 'Local',
+    'usage-native-description': 'Counts model requests recorded by Antigravity App, IDE and CLI.',
+    'usage-native-partial':
+      'Local usage is incomplete. Some records are unavailable or outside the loaded snapshot.',
     'usage-sessions-intro':
       'Group saved model requests by conversation to see which sessions used the most tokens and inspect each timeline.',
     'usage-context-intro':

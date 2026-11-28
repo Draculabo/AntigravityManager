@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ipc } from '@/ipc/manager';
+import { useTrafficSource } from '../traffic-source';
 import type { AuditSessionOptionsResult } from '../../audit/audit-session-options.schema';
 import { AUDIT_SESSION_TITLE_LIMIT } from '../../audit/usage-overview.schema';
 import { shortGatewaySessionId } from '../format-audit-session-id';
@@ -22,13 +22,12 @@ export function TrafficSessionFilter({
   onApply: (value?: string) => void;
 }) {
   const { t } = useTranslation();
+  const traffic = useTrafficSource();
   const [open, setOpen] = useState(false);
   const selected = useQuery({
-    queryKey: ['gateway', 'audit-session-selected', sessionId],
+    queryKey: [traffic.source, 'audit-session-selected', sessionId],
     queryFn: ({ signal }) =>
-      sessionId
-        ? ipc.client.gateway.auditSessionOptions({ kind: 'selected', sessionId }, { signal })
-        : undefined,
+      sessionId ? traffic.sessions({ kind: 'selected', sessionId }, signal) : undefined,
     enabled: Boolean(sessionId),
     staleTime: 30_000,
   });
@@ -65,10 +64,11 @@ function SessionChoices({
   onApply: (value?: string) => void;
 }) {
   const { t } = useTranslation();
+  const traffic = useTrafficSource();
   const [draft, setDraft] = useState('');
   const [text, setText] = useState('');
   const results = useInfiniteQuery({
-    queryKey: ['gateway', 'audit-session-options', from, to, text],
+    queryKey: [traffic.source, 'audit-session-options', from, to, text],
     queryFn: async ({
       pageParam,
       signal,
@@ -79,9 +79,9 @@ function SessionChoices({
       let cursor = pageParam;
       for (;;) {
         signal.throwIfAborted();
-        const page = await ipc.client.gateway.auditSessionOptions(
+        const page = await traffic.sessions(
           { kind: 'search', from, to, text: text || undefined, cursor },
-          { signal },
+          signal,
         );
         if (page.rows.length || !page.next) {
           return page;
@@ -106,8 +106,12 @@ function SessionChoices({
       >
         <Input
           type="search"
-          aria-label={t('traffic.session-title-search')}
-          placeholder={t('traffic.session-title-search')}
+          aria-label={t(
+            traffic.local ? 'traffic.usage-session-id' : 'traffic.session-title-search',
+          )}
+          placeholder={t(
+            traffic.local ? 'traffic.usage-session-id' : 'traffic.session-title-search',
+          )}
           className="h-8 min-w-0 text-xs"
           maxLength={AUDIT_SESSION_TITLE_LIMIT}
           value={draft}

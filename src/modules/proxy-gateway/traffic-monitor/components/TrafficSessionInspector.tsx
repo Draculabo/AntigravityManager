@@ -8,6 +8,8 @@ import type { UsageOverviewInput } from '../../audit/usage-overview.schema';
 import { TrafficDetailDialog } from '../TrafficDetailDialog';
 import { TrafficUsageChart } from './TrafficUsageChart';
 import { formatTrafficTime } from '../format-traffic-time';
+import { useTrafficSource } from '../traffic-source';
+import { LocalTrafficBadge } from './LocalTrafficBadge';
 
 const pageSize = 20;
 
@@ -25,6 +27,7 @@ export function TrafficSessionInspector({
   openRequests: (from: number, to: number) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const traffic = useTrafficSource();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -33,13 +36,13 @@ export function TrafficSessionInspector({
   const [selectedRequest, setSelectedRequest] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState('');
   const report = useQuery({
-    queryKey: ['gateway', 'usage-overview', input],
-    queryFn: () => ipc.client.gateway.auditUsageOverview(input),
+    queryKey: [traffic.source, 'usage-overview', input],
+    queryFn: () => traffic.overview(input),
   });
   const requests = useQuery({
-    queryKey: ['gateway', 'traffic-session-requests', input, page],
+    queryKey: [traffic.source, 'traffic-session-requests', input, page],
     queryFn: () =>
-      ipc.client.gateway.auditList({
+      traffic.list({
         sessionId: input.sessionId,
         from: input.from,
         to: input.to,
@@ -119,6 +122,7 @@ export function TrafficSessionInspector({
                       <span className="min-w-0 truncate font-medium">
                         {request.physicalModel ?? request.model ?? t('traffic.unknown')}
                       </span>
+                      {request.localClient && <LocalTrafficBadge />}
                       <span className="ms-auto">
                         {request.inputTokens === null ? '—' : number.format(request.inputTokens)}
                       </span>

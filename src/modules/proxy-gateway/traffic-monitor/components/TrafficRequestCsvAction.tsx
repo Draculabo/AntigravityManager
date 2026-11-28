@@ -2,18 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { ipc } from '@/ipc/manager';
 import type { TrafficAuditListInput } from '../../audit/traffic-audit.types';
 import { readTrafficRequestCsv } from '../traffic-request-csv';
+import { useTrafficSource } from '../traffic-source';
+import type { LocalClient } from '../native-traffic-data';
 
 export function TrafficRequestCsvAction({
   input,
   disabled,
+  localClient,
 }: {
   input: TrafficAuditListInput;
   disabled: boolean;
+  localClient?: LocalClient;
 }) {
   const { t } = useTranslation();
+  const traffic = useTrafficSource();
   const active = useRef<AbortController | null>(null);
   const [state, setState] = useState<
     'idle' | 'exporting' | 'ready' | 'failed' | 'large' | 'changed'
@@ -30,7 +34,7 @@ export function TrafficRequestCsvAction({
     setState('exporting');
     try {
       const parts = await readTrafficRequestCsv(
-        (value) => ipc.client.gateway.auditList(value),
+        await traffic.requestReader(localClient),
         input,
         controller.signal,
       );

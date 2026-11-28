@@ -32,6 +32,8 @@ import { TrafficSessionFilter } from './components/TrafficSessionFilter';
 import { TrafficUserTokenFilter } from './components/TrafficUserTokenFilter';
 import { TrafficDetailDialog } from './TrafficDetailDialog';
 import { dateBoundary, toLocalDate } from './traffic-date-range';
+import { localClientLabel, localClients, type LocalClient } from './native-traffic-data';
+import { TrafficSourceContext, useTrafficSource, type TrafficOrigin } from './traffic-source';
 
 const PAGE_SIZE = 50;
 type MonitorTab = TrafficClass;
@@ -69,6 +71,7 @@ export interface TrafficFilters {
   attemptAccountId?: string;
   attemptModel?: string;
   client?: TrafficAuditListInput['client'];
+  localClient?: LocalClient;
   protocol?: string;
   from?: number;
   modelFamily?: string;
@@ -92,6 +95,7 @@ interface TrafficMonitorPageProps {
   initialAttemptAccountId?: string;
   initialAttemptModel?: string;
   initialClient?: TrafficAuditListInput['client'];
+  initialLocalClient?: LocalClient;
   initialProtocol?: string;
   initialModelFamily?: string;
   initialModality?: Modality;
@@ -114,6 +118,7 @@ export function TrafficMonitorPage({
   initialAttemptAccountId: attemptAccountId,
   initialAttemptModel: attemptModel,
   initialClient: client,
+  initialLocalClient: localClient,
   initialProtocol: protocol,
   initialModelFamily: modelFamily,
   initialModality: modality,
@@ -129,8 +134,10 @@ export function TrafficMonitorPage({
   onFiltersChange,
 }: TrafficMonitorPageProps) {
   const { t } = useTranslation();
+  const traffic = useTrafficSource();
   const { data: cloudAccounts = [] } = useCloudAccounts();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ id: string; origin: TrafficOrigin } | null>(null);
+  const selectedId = selected?.id ?? null;
   const [refreshControlsKey, setRefreshControlsKey] = useState(0);
   const [includeCredentials, setIncludeCredentials] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState('');
@@ -156,6 +163,7 @@ export function TrafficMonitorPage({
       attemptAccountId,
       attemptModel,
       client,
+      localClient,
       protocol,
       from,
       modelFamily,
@@ -199,7 +207,7 @@ export function TrafficMonitorPage({
   };
   const list = useQuery({
     queryKey: [
-      'gateway',
+      traffic.source,
       'traffic-list',
       tab,
       page,
@@ -210,6 +218,7 @@ export function TrafficMonitorPage({
       attemptAccountId,
       attemptModel,
       client,
+      localClient,
       protocol,
       usageAsOf,
       usageState,
@@ -220,13 +229,13 @@ export function TrafficMonitorPage({
       sessionId,
       tokenId,
     ],
-    queryFn: () => ipc.client.gateway.auditList(listInput),
-    refetchInterval: page === 0 && !selectedId ? 5_000 : false,
+    queryFn: () => traffic.list(listInput, localClient),
+    refetchInterval: page === 0 && !selectedId ? (traffic.local ? 30_000 : 5_000) : false,
   });
   const filterOptions = useQuery({
     enabled: tab === 'model',
-    queryKey: ['gateway', 'audit-filter-options'],
-    queryFn: () => ipc.client.gateway.auditFilterOptions(),
+    queryKey: [traffic.source, 'audit-filter-options'],
+    queryFn: traffic.filterOptions,
     refetchInterval: 30_000,
   });
 
@@ -247,6 +256,7 @@ export function TrafficMonitorPage({
             <button
               key={value}
               type="button"
+              disabled={traffic.local && value !== 'model'}
               aria-pressed={tab === value}
               className={`focus-visible:ring-ring cursor-default rounded-lg px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 ${tab === value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               onClick={() => {
@@ -303,32 +313,34 @@ export function TrafficMonitorPage({
           page={page}
           selectedId={selectedId}
         />
-        <details className="group relative">
-          <summary className="hover:bg-card focus-visible:outline-ring text-muted-foreground flex h-9 list-none items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium">
-            {t('traffic.usage-request-actions')}{' '}
-            <ChevronDown className="size-3 group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          <div className="bg-popover relative z-20 mt-1 flex flex-wrap items-center gap-3 rounded-xl border p-3 lg:absolute lg:end-0 lg:w-80">
-            {tab !== 'ipc' && (
-              <label
-                className="flex items-center gap-2 text-xs"
-                title={t('traffic.credential-warning')}
-              >
-                <input
-                  type="checkbox"
-                  checked={includeCredentials}
-                  onChange={(event) => setIncludeCredentials(event.target.checked)}
-                />
-                {t('traffic.include-current-credential')}
-              </label>
-            )}
-            <TrafficClearControls tab={tab} />
-          </div>
-        </details>
+        {traffic.source === 'gateway' && (
+          <details className="group relative">
+            <summary className="hover:bg-card focus-visible:outline-ring text-muted-foreground flex h-9 list-none items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium">
+              {t('traffic.usage-request-actions')}{' '}
+              <ChevronDown className="size-3 group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="bg-popover relative z-20 mt-1 flex flex-wrap items-center gap-3 rounded-xl border p-3 lg:absolute lg:end-0 lg:w-80">
+              {tab !== 'ipc' && (
+                <label
+                  className="flex items-center gap-2 text-xs"
+                  title={t('traffic.credential-warning')}
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeCredentials}
+                    onChange={(event) => setIncludeCredentials(event.target.checked)}
+                  />
+                  {t('traffic.include-current-credential')}
+                </label>
+              )}
+              <TrafficClearControls tab={tab} />
+            </div>
+          </details>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs lg:px-6">
-        {tab === 'model' && (
+        {!traffic.local && tab === 'model' && (
           <TrafficUserTokenFilter
             tokenId={tokenId}
             onApply={(value) => updateFilters({ page: 0, tokenId: value })}
@@ -339,16 +351,25 @@ export function TrafficMonitorPage({
             {t('traffic.usage-client')}
             <select
               className="bg-background text-foreground h-8 rounded-md border px-2"
-              value={client ?? ''}
+              value={localClient ?? client ?? ''}
               onChange={(event) => {
-                const selection = AuditClientSchema.safeParse(event.target.value);
-                updateFilters({ page: 0, client: selection.data });
+                const value = event.target.value;
+                updateFilters({
+                  page: 0,
+                  localClient: localClients.find((item) => item === value),
+                  client: AuditClientSchema.safeParse(value).data,
+                });
               }}
             >
               <option value="">{t('traffic.usage-all-clients')}</option>
-              {AuditClientSchema.options.map((name) => (
+              {(!traffic.local ? AuditClientSchema.options : []).map((name) => (
                 <option key={name} value={name}>
                   {name}
+                </option>
+              ))}
+              {(traffic.source !== 'gateway' ? localClients : []).map((name) => (
+                <option key={name} value={name}>
+                  {t(localClientLabel(name))}
                 </option>
               ))}
             </select>
@@ -410,6 +431,7 @@ export function TrafficMonitorPage({
             <div className="text-muted-foreground flex items-center gap-1.5">
               <span>{t('traffic.account')}</span>
               <Select
+                disabled={traffic.local}
                 value={accountId ?? 'all'}
                 onValueChange={(value) =>
                   updateFilters({ accountId: value === 'all' ? undefined : value, page: 0 })
@@ -474,6 +496,7 @@ export function TrafficMonitorPage({
               {t('traffic.output-type')}
               <select
                 aria-label={t('traffic.output-type')}
+                disabled={traffic.local}
                 className="bg-background text-foreground h-8 rounded-md border px-2"
                 value={modality ?? ''}
                 onChange={(event) =>
@@ -496,6 +519,7 @@ export function TrafficMonitorPage({
           {t('traffic.status')}
           <select
             aria-label={t('traffic.status')}
+            disabled={traffic.local}
             className="bg-background text-foreground h-8 rounded-md border px-2"
             value={statusMode ?? 'all'}
             onChange={(event) =>
@@ -542,7 +566,7 @@ export function TrafficMonitorPage({
 
       {tab === 'model' && (
         <div className="px-4 pb-2 lg:px-6">
-          <TrafficRequestActivity filters={requestFilters} />
+          <TrafficRequestActivity filters={requestFilters} localClient={localClient} />
         </div>
       )}
 
@@ -598,16 +622,26 @@ export function TrafficMonitorPage({
           items={list.data?.items ?? []}
           loading={list.isLoading}
           tab={tab}
-          onOpen={setSelectedId}
-          onCopyCurl={(id) => {
-            copyCurl(id);
-          }}
+          onOpen={(id, native = traffic.local) =>
+            setSelected({ id, origin: native ? 'native' : 'gateway' })
+          }
+          onCopyCurl={
+            traffic.local
+              ? undefined
+              : (id) => {
+                  copyCurl(id);
+                }
+          }
         />
       )}
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 px-4 py-2 lg:px-6">
         {tab !== 'system' && (
-          <TrafficRequestCsvAction input={listInput} disabled={!list.data?.total} />
+          <TrafficRequestCsvAction
+            input={listInput}
+            disabled={!list.data?.total}
+            localClient={localClient}
+          />
         )}
         <span className="text-muted-foreground text-xs">
           {t('traffic.total', { count: list.data?.total ?? 0, page: page + 1 })}
@@ -634,14 +668,16 @@ export function TrafficMonitorPage({
         </div>
       </footer>
 
-      <TrafficDetailDialog
-        id={selectedId}
-        onOpenChange={(open) => !open && setSelectedId(null)}
-        onCopyCurl={(id, attemptId) => {
-          copyCurl(id, attemptId);
-        }}
-        includeCredentials={includeCredentials}
-      />
+      <TrafficSourceContext.Provider value={selected?.origin ?? traffic.source}>
+        <TrafficDetailDialog
+          id={selectedId}
+          onOpenChange={(open) => !open && setSelected(null)}
+          onCopyCurl={(id, attemptId) => {
+            copyCurl(id, attemptId);
+          }}
+          includeCredentials={includeCredentials}
+        />
+      </TrafficSourceContext.Provider>
     </div>
   );
 }

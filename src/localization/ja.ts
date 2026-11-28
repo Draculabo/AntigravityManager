@@ -680,6 +680,15 @@ const ja = {
     'dual-ttft-diff': '{{winner}} の応答が {{diff}} 秒早い (TTFT)',
   },
   traffic: {
+    'usage-source': 'データソース',
+    'usage-source-gateway': 'プロキシ',
+    'usage-source-combined': '全体',
+    'local-traffic-badge': 'ローカルトラフィック',
+    'usage-source-native': 'ローカル',
+    'usage-native-description':
+      'Antigravity App、IDE、CLI が記録したモデルリクエストを表示します。',
+    'usage-native-partial':
+      'ローカル使用量は一部のみです。読み込めない記録や、表示範囲外の記録があります。',
     'usage-reasoning': '推論トークン',
     'usage-reasoning-source': 'モデル提供元の報告値',
     'detail-load-failed': 'このリクエストを読み込めませんでした。もう一度お試しください。',

@@ -6,7 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { FeedbackState } from '@/components/ui/feedback-state';
 import { Input } from '@/components/ui/input';
-import { ipc } from '@/ipc/manager';
+import { localClientLabel, localClients, type LocalClient } from '../native-traffic-data';
+import { TrafficSourceContext, useTrafficSource, type TrafficOrigin } from '../traffic-source';
+import type { TrafficUsageResult } from '../combined-traffic-data';
+import { LocalTrafficBadge } from './LocalTrafficBadge';
 import { useCloudAccounts } from '@/modules/cloud-account/renderer';
 import type { TrafficAuditListInput } from '../../audit/traffic-audit.types';
 import {
@@ -16,7 +19,6 @@ import {
   UsageRankingSortSchema,
   UsageSeriesGroupSchema,
   type UsageOverviewInput,
-  type UsageOverviewResult,
 } from '../../audit/usage-overview.schema';
 import { dateBoundary, toLocalDate } from '../traffic-date-range';
 import { shortGatewaySessionId } from '../format-audit-session-id';
@@ -37,12 +39,14 @@ export interface UsageDrilldown {
   sessionId?: string;
   protocol?: string;
   client?: TrafficAuditListInput['client'];
+  localClient?: LocalClient;
+  origin?: TrafficOrigin;
   usageAsOf: number;
   usageState: NonNullable<TrafficAuditListInput['usageState']>;
 }
 
 type Period = 'today' | 'yesterday' | 'week' | 'month' | 'all' | 'custom';
-type Ranking = 'accounts' | 'models' | 'sessions';
+type Ranking = 'accounts' | 'models' | 'sessions' | 'clients';
 
 const periods: Period[] = ['today', 'yesterday', 'week', 'month', 'all', 'custom'];
 const clientNames = {
@@ -79,6 +83,7 @@ export function TrafficUsageWorkspace({
   openRequestHistory: () => void;
 }) {
   const { t } = useTranslation();
+  const traffic = useTrafficSource();
   const [todayStart, setTodayStart] = useState(() => startOfDay(Date.now()).getTime());
   useEffect(() => {
     const delay = Math.max(0, startOfDay(addDays(todayStart, 1)).getTime() - Date.now());
@@ -95,11 +100,14 @@ export function TrafficUsageWorkspace({
   const [inspectedSession, setInspectedSession] = useState<{
     input: UsageOverviewInput & { sessionId: string };
     label: string;
+    source: typeof traffic.source;
+    origin?: TrafficOrigin;
   }>();
   const [sort, setSort] = useState<UsageOverviewInput['sort']>('tokens');
   const [seriesGroup, setSeriesGroup] = useState<NonNullable<UsageOverviewInput['seriesGroup']>>(
     UsageSeriesGroupSchema.options[0],
   );
+  const activeGroup = traffic.local && seriesGroup !== 'clients' ? 'models' : seriesGroup;
   const { data: accounts = [] } = useCloudAccounts();
   const range = rangeFor(period, start, end, todayStart);
   const validCalendarRange =
@@ -108,12 +116,12 @@ export function TrafficUsageWorkspace({
     (period === 'all' || differenceInCalendarDays(range.to, range.from) < 31);
   const selected = UsageOverviewInputSchema.safeParse({
     ...(validCalendarRange && range),
-    accountId: accountId || undefined,
+    accountId: traffic.local ? undefined : accountId || undefined,
     prices: [],
     includeAnalytics: true,
     allRetained: period === 'all',
     sort,
-    ...(view === 'overview' && { seriesGroup }),
+    ...(view === 'overview' && { seriesGroup: activeGroup }),
     ...(view === 'sessions' && {
       sessionSearch: sessionSearch || undefined,
       sessionOffset,
@@ -122,15 +130,17 @@ export function TrafficUsageWorkspace({
   });
   const usage = useQuery({
     enabled: view !== 'requests' && selected.success,
-    queryKey: ['gateway', 'usage-overview', selected.data],
-    queryFn: () =>
-      ipc.client.gateway.auditUsageOverview(UsageOverviewInputSchema.parse(selected.data)),
+    queryKey: [traffic.source, 'usage-overview', selected.data],
+    queryFn: () => traffic.overview(UsageOverviewInputSchema.parse(selected.data)),
     refetchInterval:
       period !== 'yesterday' && period !== 'custom' && !(view === 'sessions' && sessionSearch)
         ? 30_000
         : false,
     placeholderData: (previous, query) => {
-      const previousInput = UsageOverviewInputSchema.safeParse(query?.queryKey[2]).data;
+      const previousInput =
+        query?.queryKey[0] === traffic.source
+          ? UsageOverviewInputSchema.safeParse(query.queryKey[2]).data
+          : undefined;
       if (!previousInput || !selected.data) {
         return undefined;
       }
@@ -156,13 +166,16 @@ export function TrafficUsageWorkspace({
         to: data.to,
         usageAsOf: data.to,
         usageState: 'all',
-        attemptAccountId: accountId || undefined,
+        attemptAccountId: traffic.local ? undefined : accountId || undefined,
         ...scope,
       });
     }
   };
   const context = view === 'context';
   const totals = data?.totals;
+  const clientScope = (key: string | null) => ({
+    localClient: localClients.find((client) => client === key),
+  });
   const tabIntro =
     view === 'sessions'
       ? t('traffic.usage-sessions-intro')
@@ -182,7 +195,7 @@ export function TrafficUsageWorkspace({
           {t('traffic.usage-show-all-history')}
         </Button>
       )}
-      {accountId && (
+      {!traffic.local && accountId && (
         <Button
           variant="outline"
           onClick={() => {
@@ -208,11 +221,16 @@ export function TrafficUsageWorkspace({
     data && (
       <TrafficUsageRanking
         kind={kind}
-        group={data[kind]}
+        group={
+          kind === 'clients'
+            ? (data.analytics?.clients ?? { rows: [], truncated: false })
+            : data[kind]
+        }
         context={context}
+        local={traffic.local}
         inspect={
           kind === 'sessions'
-            ? (sessionId, label) =>
+            ? (sessionId, label, native) =>
                 setInspectedSession({
                   input: {
                     from: data.from,
@@ -220,21 +238,36 @@ export function TrafficUsageWorkspace({
                     observedThrough: data.to,
                     allRetained: period === 'all',
                     sessionId,
-                    accountId: accountId || undefined,
+                    accountId: traffic.local ? undefined : accountId || undefined,
                     prices: [],
                   },
                   label,
+                  source: traffic.source,
+                  origin: traffic.combined ? (native ? 'native' : 'gateway') : undefined,
                 })
             : undefined
         }
-        labelFor={(key) => (kind === 'accounts' ? accountName(key) : key)}
-        open={(key) => {
+        labelFor={(key, native) =>
+          kind === 'accounts'
+            ? accountName(key)
+            : kind === 'clients' && native
+              ? t(localClientLabel(key))
+              : key
+        }
+        open={(key, native) => {
+          const origin: TrafficOrigin | undefined = traffic.combined
+            ? native
+              ? 'native'
+              : 'gateway'
+            : undefined;
           if (kind === 'accounts') {
             drill({ attemptAccountId: key });
+          } else if (kind === 'clients') {
+            drill(clientScope(key));
           } else if (kind === 'models') {
-            drill({ attemptModel: key });
+            drill({ attemptModel: key, origin });
           } else {
-            drill({ sessionId: key });
+            drill({ sessionId: key, origin });
           }
         }}
       />
@@ -325,7 +358,7 @@ export function TrafficUsageWorkspace({
             </label>
           </div>
         )}
-        {accounts.length > 0 && (
+        {!traffic.local && accounts.length > 0 && (
           <label className="flex min-w-0 items-center gap-2 text-xs">
             <span className="sr-only">{t('traffic.usage-account')}</span>
             <select
@@ -353,7 +386,10 @@ export function TrafficUsageWorkspace({
           aria-label={t('traffic.usage-refresh')}
           title={t('traffic.usage-refresh')}
           disabled={!selected.success || usage.isFetching}
-          onClick={() => {
+          onClick={async () => {
+            if (traffic.source !== 'gateway') {
+              await traffic.invalidateLocal();
+            }
             usage.refetch();
           }}
         >
@@ -379,8 +415,12 @@ export function TrafficUsageWorkspace({
             className="h-8 max-w-72"
             value={sessionDraft}
             maxLength={512}
-            aria-label={t('traffic.usage-search-sessions')}
-            placeholder={t('traffic.usage-search-sessions')}
+            aria-label={t(
+              traffic.local ? 'traffic.usage-session-id' : 'traffic.usage-search-sessions',
+            )}
+            placeholder={t(
+              traffic.local ? 'traffic.usage-session-id' : 'traffic.usage-search-sessions',
+            )}
             onChange={(event) => setSessionDraft(event.target.value)}
           />
           <Button type="submit" variant="outline" size="xs">
@@ -408,7 +448,9 @@ export function TrafficUsageWorkspace({
         <FeedbackState
           kind="empty"
           title={t('traffic.usage-no-saved-model-requests')}
-          description={t('traffic.usage-empty-period-help')}
+          description={t(
+            traffic.local ? 'traffic.usage-native-description' : 'traffic.usage-empty-period-help',
+          )}
         >
           {rangeActions}
         </FeedbackState>
@@ -422,11 +464,13 @@ export function TrafficUsageWorkspace({
                 <FeedbackState
                   kind="empty"
                   title={t('traffic.usage-no-matching-sessions')}
-                  description={t(
+                  description={
                     sessionSearch
-                      ? 'traffic.usage-session-search-empty'
-                      : 'traffic.usage-session-id-missing',
-                  )}
+                      ? traffic.local
+                        ? undefined
+                        : t('traffic.usage-session-search-empty')
+                      : t('traffic.usage-session-id-missing')
+                  }
                 >
                   {sessionSearch ? (
                     <Button
@@ -504,17 +548,31 @@ export function TrafficUsageWorkspace({
               {!context && <div className="flex justify-end pt-2">{rankControl}</div>}
               <div className="grid min-w-0 gap-3 lg:grid-cols-2">
                 {ranking('models')}
-                {context ? ranking('sessions') : ranking('accounts')}
+                {context ? ranking('sessions') : ranking(traffic.local ? 'clients' : 'accounts')}
               </div>
               {!context && (
                 <TrafficUsageSeries
-                  group={seriesGroup}
+                  group={activeGroup}
+                  local={traffic.local}
                   setGroup={setSeriesGroup}
                   data={data}
                   pending={usage.isPlaceholderData}
-                  labelFor={seriesGroup === 'accounts' ? accountName : (key) => key}
-                  open={(key, from, to) => {
-                    drill({ from, to, ...scopeForSeries(seriesGroup, key) });
+                  labelFor={(key, native) =>
+                    activeGroup === 'accounts'
+                      ? accountName(key)
+                      : native && activeGroup === 'clients'
+                        ? t(localClientLabel(key))
+                        : key
+                  }
+                  open={(key, from, to, native) => {
+                    drill({
+                      from,
+                      to,
+                      ...(traffic.combined && { origin: native ? 'native' : 'gateway' }),
+                      ...(native && activeGroup === 'clients'
+                        ? clientScope(key)
+                        : scopeForSeries(activeGroup, key)),
+                    });
                   }}
                 />
               )}
@@ -525,35 +583,48 @@ export function TrafficUsageWorkspace({
                     drill({ from: Math.max(from, data.from), to: Math.min(to, data.to) })
                   }
                   onOpenProtocol={(protocol) => drill({ protocol })}
-                  onOpenClient={(key) => {
-                    const client = AuditClientSchema.safeParse(key);
-                    if (client.success) {
-                      drill({ client: client.data });
+                  onOpenClient={(key, native) => {
+                    if (traffic.local || native) {
+                      drill({ ...clientScope(key), ...(traffic.combined && { origin: 'native' }) });
+                    } else {
+                      const client = AuditClientSchema.safeParse(key);
+                      if (client.success) {
+                        drill({ client: client.data });
+                      }
                     }
                   }}
+                  clientLabel={(key, native) =>
+                    traffic.local || native ? t(localClientLabel(key)) : key
+                  }
+                  local={traffic.local}
                 />
               )}
             </>
           )}
-          {view !== 'overview' && inspectedSession && (
-            <TrafficSessionInspector
-              key={`${inspectedSession.input.sessionId}:${inspectedSession.input.from}:${inspectedSession.input.to}:${view}`}
-              input={inspectedSession.input}
-              sessionLabel={inspectedSession.label}
-              context={context}
-              close={() => setInspectedSession(undefined)}
-              openRequests={(from, to) =>
-                drill({
-                  from,
-                  to,
-                  sessionId: inspectedSession.input.sessionId,
-                  attemptAccountId: inspectedSession.input.accountId,
-                  usageAsOf: inspectedSession.input.observedThrough,
-                })
-              }
-            />
+          {view !== 'overview' && inspectedSession?.source === traffic.source && (
+            <TrafficSourceContext.Provider value={inspectedSession.origin ?? traffic.source}>
+              <TrafficSessionInspector
+                key={`${inspectedSession.origin ?? traffic.source}:${inspectedSession.input.sessionId}:${inspectedSession.input.from}:${inspectedSession.input.to}:${view}`}
+                input={inspectedSession.input}
+                sessionLabel={inspectedSession.label}
+                context={context}
+                close={() => setInspectedSession(undefined)}
+                openRequests={(from, to) =>
+                  drill({
+                    from,
+                    to,
+                    sessionId: inspectedSession.input.sessionId,
+                    origin: inspectedSession.origin,
+                    attemptAccountId: inspectedSession.input.accountId,
+                    usageAsOf: inspectedSession.input.observedThrough,
+                  })
+                }
+              />
+            </TrafficSourceContext.Provider>
           )}
-          <p className="text-muted-foreground text-xs">{t('traffic.usage-retained')}</p>
+          <p className="text-muted-foreground text-xs">
+            {t(traffic.local ? 'traffic.usage-native-description' : 'traffic.usage-retained')}
+          </p>
         </div>
       )}
     </section>
@@ -567,13 +638,15 @@ function TrafficUsageRanking({
   open,
   context,
   inspect,
+  local = false,
 }: {
   kind: Ranking;
-  group: UsageOverviewResult['sessions'];
-  labelFor: (key: string) => string;
-  open: (key: string) => void;
+  group: TrafficUsageResult['sessions'];
+  labelFor: (key: string, local: boolean) => string;
+  local?: boolean;
+  open: (key: string, local: boolean) => void;
   context: boolean;
-  inspect?: (key: string, label: string) => void;
+  inspect?: (key: string, label: string, local: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -586,6 +659,7 @@ function TrafficUsageRanking({
     accounts: t('traffic.usage-by-account'),
     models: t('traffic.usage-by-model'),
     sessions: t('traffic.usage-by-session'),
+    clients: t('traffic.usage-series-clients'),
   };
   const showWindow = context && kind === 'models';
   const showSessionTitle = kind === 'sessions';
@@ -629,8 +703,9 @@ function TrafficUsageRanking({
           <tbody>
             {group.rows.map((row) => {
               const key = row.key;
+              const native = local || row.local === true;
               const shortId = kind === 'sessions' && key ? shortGatewaySessionId(key) : undefined;
-              let label = key === null ? t('traffic.usage-unattributed') : labelFor(key);
+              let label = key === null ? t('traffic.usage-unattributed') : labelFor(key, native);
               if (shortId) {
                 label = row.client
                   ? `${clientNames[row.client]} · ${shortId}`
@@ -642,7 +717,10 @@ function TrafficUsageRanking({
                 ? (row.title ?? t('traffic.usage-session-title-unavailable'))
                 : label;
               return (
-                <tr key={key === null ? 'null' : `id:${key}`} className="border-border/60 border-t">
+                <tr
+                  key={`${native ? 'native' : 'gateway'}:${key ?? ''}`}
+                  className="border-border/60 border-t"
+                >
                   <th
                     scope="row"
                     className={
@@ -652,7 +730,10 @@ function TrafficUsageRanking({
                     }
                   >
                     {key === null ? (
-                      label
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {label}
+                        {native && <LocalTrafficBadge />}
+                      </span>
                     ) : (
                       <button
                         type="button"
@@ -664,9 +745,10 @@ function TrafficUsageRanking({
                               ? key
                               : label
                         }
-                        onClick={() => open(key)}
+                        onClick={() => open(key, native)}
                       >
                         <span className="truncate">{primary}</span>
+                        {native && <LocalTrafficBadge />}
                         <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
                       </button>
                     )}
@@ -710,7 +792,7 @@ function TrafficUsageRanking({
                         <Button
                           variant="ghost"
                           size="xs"
-                          onClick={() => inspect(key, row.title ?? label)}
+                          onClick={() => inspect(key, row.title ?? label, native)}
                         >
                           {t('traffic.usage-inspect-session')}
                         </Button>

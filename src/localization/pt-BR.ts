@@ -758,6 +758,15 @@ const ptBR = {
   },
   traffic: {
     ...en.traffic,
+    'usage-source': 'Origem',
+    'usage-source-gateway': 'Proxy',
+    'usage-source-combined': 'Visão geral',
+    'local-traffic-badge': 'Tráfego local',
+    'usage-source-native': 'Local',
+    'usage-native-description':
+      'Conta as solicitações registradas pelo Antigravity App, IDE e CLI.',
+    'usage-native-partial':
+      'O uso local está incompleto. Alguns registros estão indisponíveis ou fora dos dados carregados.',
     'usage-reasoning': 'Tokens de raciocínio',
     'usage-reasoning-source': 'Informados pelo provedor',
     'export-har': 'Exportar HAR',

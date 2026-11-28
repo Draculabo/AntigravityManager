@@ -1972,6 +1972,15 @@ const tr = {
     },
   },
   traffic: {
+    'usage-source': 'Kaynak',
+    'usage-source-gateway': 'Proxy',
+    'usage-source-combined': 'Genel bakış',
+    'local-traffic-badge': 'Yerel trafik',
+    'usage-source-native': 'Yerel',
+    'usage-native-description':
+      'Antigravity App, IDE ve CLI tarafından kaydedilen model istekleri.',
+    'usage-native-partial':
+      'Yerel kullanım verileri eksik. Bazı kayıtlar kullanılamıyor veya yüklenen verilerin dışında.',
     'usage-reasoning': 'Düşünme tokenları',
     'usage-reasoning-source': 'Sağlayıcının bildirdiği değer',
     'export-har': 'HAR dışa aktar',
