@@ -9,18 +9,18 @@ function forModels(
   return models.map((model) => ({ model, inputPerMillion, outputPerMillion, cachedPerMillion }));
 }
 
-/** Standard public API reference rates in USD per million tokens, verified November 25, 2026. */
 function referencePrices(asOf?: number): Required<UsagePrice>[] {
   const introductoryPro = asOf !== undefined && asOf < Date.UTC(2026, 11, 1);
   const introductoryFlash = asOf !== undefined && asOf < Date.UTC(2027, 0, 1);
   return [
-    // No prefix matching. These gateway variants have the same public model and differ in thinking.
-    // https://aistudio.google.com/docs/pricing#gemini-4-argon
+    // Standard rates. These gateway variants have the same public model and differ in thinking.
+    // https://cloud.google.com/model-garden/pricing#gemini-4
     ...forModels(
       ['gemini-4-argon', 'gemini-4-argon-low', 'gemini-4-argon-medium', 'gemini-4-argon-high'],
       introductoryPro ? [2, 10, 0.1] : [4, 20, 0.2],
     ),
-    // https://aistudio.google.com/docs/pricing#gemini-3.8-flash
+    // Introductory rates through December 31, 2026, then standard rates.
+    // https://cloud.google.com/model-garden/pricing#gemini-3
     // https://cloud.google.com/model-garden/pricing
     ...forModels(
       [
@@ -42,10 +42,33 @@ function referencePrices(asOf?: number): Required<UsagePrice>[] {
       ],
       introductoryFlash ? [0.75, 3.75, 0.075] : [1.5, 7.5, 0.15],
     ),
+    // Gemini 3 Flash Preview is a separate model from Gemini 3.5 Flash.
+    // https://aistudio.google.com/docs/pricing#gemini-3-flash-preview
     ...forModels(
       [
         'gemini-3-flash',
+        'gemini-3-flash-preview',
         'gemini-3-flash-agent',
+        'internal-background-task',
+      ],
+      [0.5, 3, 0.05],
+    ),
+    // Standard tier for prompts up to 200K tokens. Larger prompt tiers are not
+    // representable by the fixed per-model catalog shape used by this view.
+    // https://aistudio.google.com/docs/pricing#gemini-3.1-pro-preview
+    ...forModels(
+      [
+        'gemini-3.1-pro',
+        'gemini-3.1-pro-preview',
+        'gemini-3.1-pro-low',
+        'gemini-3.1-pro-high',
+        'gemini-3-pro-preview',
+        'gemini-3-pro-low',
+      ],
+      [2, 12, 0.2],
+    ),
+    ...forModels(
+      [
         'gemini-3.5-flash',
         'gemini-3.5-flash-extra-low',
         'gemini-3.5-flash-low',
@@ -79,6 +102,7 @@ function referencePrices(asOf?: number): Required<UsagePrice>[] {
     ),
     ...forModels(['claude-haiku-4-5', 'claude-haiku-4-5-20251001'], [1, 5, 0.1]),
   ];
+}
 
 const standardPrices = new Map(referencePrices().map((price) => [price.model, price]));
 

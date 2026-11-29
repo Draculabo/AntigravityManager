@@ -172,6 +172,6 @@ it('merges gateway and local session attempts in chronological order', async () 
     ],
     truncated: false,
   });
-  expect(result.totals.estimatedCostUsd).toBeCloseTo(0.000345, 10);
+  expect(result.totals.estimatedCostUsd).toBeCloseTo(0.000115, 10);
   expect(result.totals.pricedAttempts).toBe(1);
 });
