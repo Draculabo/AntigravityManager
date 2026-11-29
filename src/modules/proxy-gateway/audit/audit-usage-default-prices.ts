@@ -16,8 +16,22 @@ function referencePrices(asOf?: number): Required<UsagePrice>[] {
     // Standard rates. These gateway variants have the same public model and differ in thinking.
     // https://cloud.google.com/model-garden/pricing#gemini-4
     ...forModels(
-      ['gemini-4-argon', 'gemini-4-argon-low', 'gemini-4-argon-medium', 'gemini-4-argon-high'],
+      [
+        'gemini-4-carbon',
+        'gemini-4-argon',
+        'gemini-4-argon-low',
+        'gemini-4-argon-medium',
+        'gemini-4-argon-high',
+      ],
       introductoryPro ? [2, 10, 0.1] : [4, 20, 0.2],
+    ),
+    ...forModels(
+      ['gemini-4-neon', 'gemini-4-neon-low', 'gemini-4-neon-medium', 'gemini-4-neon-high'],
+      [3, 15, 0.15],
+    ),
+    ...forModels(
+      ['gemini-4-hydrogen', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high'],
+      [1.5, 7.5, 0.075],
     ),
     // Introductory rates through December 31, 2026, then standard rates.
     // https://cloud.google.com/model-garden/pricing#gemini-3
@@ -80,6 +94,14 @@ function referencePrices(asOf?: number): Required<UsagePrice>[] {
     // Text and image input reference. Audio input has its own tariff.
     ...forModels(['gemini-3.1-flash-lite'], [0.25, 1.5, 0.025]),
     // https://platform.claude.com/docs/en/about-claude/pricing#model-pricing
+    ...forModels(
+      ['claude-opus-5-5', 'claude-opus-5-5-medium', 'claude-opus-5-5-high'],
+      [4, 20, 0.2],
+    ),
+    ...forModels(
+      ['claude-sonnet-5-5', 'claude-sonnet-5-5-low', 'claude-sonnet-5-5-high'],
+      [2, 10, 0.1],
+    ),
     ...forModels(
       [
         'claude-opus-4-6',

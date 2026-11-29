@@ -175,3 +175,53 @@ it('merges gateway and local session attempts in chronological order', async () 
   expect(result.totals.estimatedCostUsd).toBeCloseTo(0.000115, 10);
   expect(result.totals.pricedAttempts).toBe(1);
 });
+
+it('prices native display names alongside gateway attempts in the combined overview', async () => {
+  const from = Date.UTC(2026, 10, 23);
+  const to = Date.UTC(2026, 10, 29);
+  const models = [
+    'Gemini 4 Neon (Low)',
+    'Gemini 4 Hydrogen (High)',
+    'Gemini 4 Argon (High)',
+    'Gemini 3.8 Flash (Low)',
+    'Claude Sonnet 5.5 (Low)',
+    'Gemini 4 Neon (Preview)',
+  ];
+  const snapshot: NativeTrafficSnapshot = {
+    asOf: to,
+    incomplete: false,
+    records: models.map((model, index) => ({
+      id: String(index).repeat(64),
+      sessionId: 'saved-session',
+      storage: 'cli',
+      timestamp: from + index,
+      model,
+      input: 1_000_000,
+      cache: 800_000,
+      output: 100_000,
+      thinking: 20_000,
+      duration: null,
+      status: 'success',
+    })),
+  };
+  const result = await combinedUsageOverview(snapshot, { from, to, prices: [] }, async () => ({
+    ...emptyOverview(),
+    from,
+    to,
+    totals: {
+      ...emptyMetrics(),
+      requests: 1,
+      attempts: 1,
+      estimatedCostUsd: 0.00188925,
+      pricedAttempts: 1,
+    },
+  }));
+
+  expect(result.totals.attempts).toBe(7);
+  expect(result.totals.pricedAttempts).toBe(6);
+  expect(result.totals.estimatedCostUsd).toBeCloseTo(6.87688925, 8);
+  expect(result.models.rows.find(({ key }) => key === 'Gemini 4 Neon (Preview)')).toMatchObject({
+    key: 'Gemini 4 Neon (Preview)',
+    pricedAttempts: 0,
+  });
+});

@@ -1,6 +1,7 @@
 import { addDays, startOfDay } from 'date-fns';
 import { getQuotaModelFamilyId } from '@/modules/cloud-account/public';
 import type { NativeTrafficSnapshot } from '@/modules/workspace/session-activity/contracts';
+import { getPublicModelDisplayName } from '../antigravity/model-catalog';
 import { getDeclaredContextWindow } from '../antigravity/ModelSpecs';
 import type {
   TrafficAuditDetail,
@@ -237,6 +238,21 @@ function grouped<K>(
   return byKey;
 }
 
+function nativeUsagePrices(prices: UsagePrice[], asOf: number) {
+  const resolved = resolveUsagePrices(prices, asOf);
+  const byName = new Map<string, UsagePrice>();
+  for (const price of resolved) {
+    const name = getPublicModelDisplayName(price.model);
+    if (name) {
+      byName.set(name, price);
+    }
+  }
+  for (const price of resolved) {
+    byName.set(price.model, price);
+  }
+  return byName;
+}
+
 function nativeRecordCost(record: Record, prices?: Map<string, UsagePrice>) {
   if (!prices || !record.model) {
     return null;
@@ -287,10 +303,7 @@ export function localUsageOverview(
     protocol: input.protocol,
     ...input.requestFilters,
   });
-  const prices =
-    input.prices === undefined
-      ? undefined
-      : new Map(resolveUsagePrices(input.prices, input.to).map((price) => [price.model, price]));
+  const prices = input.prices === undefined ? undefined : nativeUsagePrices(input.prices, input.to);
   const totals = metrics(prices !== undefined);
   const days = Math.max(1, Math.ceil((to - from) / (40 * day)));
   const bucketMs = input.to - from <= 2 * day ? hour : days * day;

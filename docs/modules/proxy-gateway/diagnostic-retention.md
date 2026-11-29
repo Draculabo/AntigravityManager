@@ -70,10 +70,12 @@ reports observed input and cache usage. It compares the largest reported input f
 each actual model with the declared local catalog context window where available.
 Overview and the Requests heatmap estimate USD cost using a bundled public API
 reference catalog for exact actual model IDs and explicitly mapped variants.
+The Local and Combined overviews also match known native client display names
+to their catalog entries, including thinking presets.
 The catalog uses [Google AI Studio pricing](https://aistudio.google.com/docs/pricing),
 [Google Cloud global standard pricing](https://cloud.google.com/model-garden/pricing),
 and [Claude API pricing](https://platform.claude.com/docs/en/about-claude/pricing)
-as checked on November 28, 2026. Published rate changes in the catalog take
+as checked on November 29, 2026. Published rate changes in the catalog take
 effect at the start of the listed date in UTC. Estimates use the reference rates
 effective at calculation time for all requests in the view.
 

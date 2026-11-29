@@ -43,10 +43,20 @@ const compatibilityNames: ReadonlyMap<string, string> = new Map([
 
 const observedModelNames: ReadonlyMap<string, string> = new Map([
   ['claude-sonnet-4-6', 'Claude Sonnet 4.6'],
+  ['claude-opus-5-5', 'Claude Opus 5.5'],
   ['claude-opus-5-5-high', 'Claude Opus 5.5 (High)'],
   ['claude-opus-5-5-medium', 'Claude Opus 5.5 (Medium)'],
+  ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+  ['claude-sonnet-5-5-low', 'Claude Sonnet 5.5 (Low)'],
   ['claude-sonnet-5-5-high', 'Claude Sonnet 5.5 (High)'],
+  ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
+  ['gemini-4-carbon', 'Gemini 4 Carbon'],
+  ['gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+  ['gemini-4-hydrogen-medium', 'Gemini 4 Hydrogen (Medium)'],
   ['gemini-4-hydrogen-high', 'Gemini 4 Hydrogen (High)'],
+  ['gemini-4-neon', 'Gemini 4 Neon'],
+  ['gemini-4-neon-low', 'Gemini 4 Neon (Low)'],
+  ['gemini-4-neon-medium', 'Gemini 4 Neon (Medium)'],
   ['gemini-4-neon-high', 'Gemini 4 Neon (High)'],
 ]);
 
