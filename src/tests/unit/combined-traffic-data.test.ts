@@ -145,7 +145,13 @@ it('merges gateway and local session attempts in chronological order', async () 
   };
   const result = await combinedUsageOverview(
     snapshot,
-    { from: 0, to: 5_000, sessionId: 'saved-session', includeSessionAttempts: true },
+    {
+      from: 0,
+      to: 5_000,
+      sessionId: 'saved-session',
+      includeSessionAttempts: true,
+      prices: [],
+    },
     async () => emptyOverview({ rows: [gatewayAttempt], truncated: false }),
   );
 
@@ -166,4 +172,6 @@ it('merges gateway and local session attempts in chronological order', async () 
     ],
     truncated: false,
   });
+  expect(result.totals.estimatedCostUsd).toBeCloseTo(0.000345, 10);
+  expect(result.totals.pricedAttempts).toBe(1);
 });

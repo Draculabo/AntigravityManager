@@ -20,6 +20,8 @@ import {
   type AuditSessionOptionsInput,
   type AuditSessionOptionsResult,
 } from '../audit/audit-session-options.schema';
+import { resolveUsagePrices } from '../audit/audit-usage-default-prices';
+import type { UsagePrice } from '../audit/usage-overview.schema';
 
 type Record = NativeTrafficSnapshot['records'][number];
 export type LocalClient = Record['storage'];
@@ -180,7 +182,7 @@ function latestFirst(a: Record, b: Record) {
   return b.timestamp - a.timestamp || a.id.localeCompare(b.id);
 }
 
-function metrics(): UsageOverviewMetrics {
+function metrics(pricingEnabled = false): UsageOverviewMetrics {
   return {
     requests: 0,
     attempts: 0,
@@ -195,10 +197,11 @@ function metrics(): UsageOverviewMetrics {
     cacheMeasuredAttempts: 0,
     reasoningTokens: 0,
     reasoningMeasuredAttempts: 0,
+    ...(pricingEnabled && { estimatedCostUsd: 0, pricedAttempts: 0 }),
   };
 }
 
-function add(totals: UsageOverviewMetrics, record: Record) {
+function add(totals: UsageOverviewMetrics, record: Record, prices?: Map<string, UsagePrice>) {
   totals.requests++;
   totals.attempts++;
   totals.failedRequests += Number(record.status === 'error');
@@ -212,17 +215,56 @@ function add(totals: UsageOverviewMetrics, record: Record) {
     totals.reasoningTokens += record.thinking;
     totals.reasoningMeasuredAttempts++;
   }
+  const cost = nativeRecordCost(record, prices);
+  if (cost !== null) {
+    totals.estimatedCostUsd = (totals.estimatedCostUsd ?? 0) + cost;
+    totals.pricedAttempts = (totals.pricedAttempts ?? 0) + 1;
+  }
 }
 
-function grouped<K>(records: Record[], keyFor: (record: Record) => K) {
+function grouped<K>(
+  records: Record[],
+  keyFor: (record: Record) => K,
+  prices?: Map<string, UsagePrice>,
+) {
   const byKey = new Map<K, UsageOverviewMetrics>();
   for (const record of records) {
     const key = keyFor(record);
-    const totals = byKey.get(key) ?? metrics();
-    add(totals, record);
+    const totals = byKey.get(key) ?? metrics(prices !== undefined);
+    add(totals, record, prices);
     byKey.set(key, totals);
   }
   return byKey;
+}
+
+function nativeRecordCost(record: Record, prices?: Map<string, UsagePrice>) {
+  if (!prices || !record.model) {
+    return null;
+  }
+  const price = prices.get(record.model);
+  if (!price) {
+    return null;
+  }
+  const cachedRate = price.cachedPerMillion;
+  if (
+    cachedRate !== undefined &&
+    cachedRate !== price.inputPerMillion &&
+    record.cache > record.input
+  ) {
+    return null;
+  }
+  const inputTokens =
+    cachedRate === undefined || cachedRate === price.inputPerMillion
+      ? record.input
+      : record.input - record.cache;
+  const cachedTokens =
+    cachedRate === undefined || cachedRate === price.inputPerMillion ? 0 : record.cache;
+  return (
+    (inputTokens * price.inputPerMillion +
+      cachedTokens * (cachedRate ?? price.inputPerMillion) +
+      record.output * price.outputPerMillion) /
+    1_000_000
+  );
 }
 
 export function localUsageOverview(
@@ -245,18 +287,22 @@ export function localUsageOverview(
     protocol: input.protocol,
     ...input.requestFilters,
   });
-  const totals = metrics();
+  const prices =
+    input.prices === undefined
+      ? undefined
+      : new Map(resolveUsagePrices(input.prices, input.to).map((price) => [price.model, price]));
+  const totals = metrics(prices !== undefined);
   const days = Math.max(1, Math.ceil((to - from) / (40 * day)));
   const bucketMs = input.to - from <= 2 * day ? hour : days * day;
   const buckets: UsageOverviewResult['buckets'] = [];
   for (let timestamp = from; timestamp <= to; ) {
-    buckets.push({ timestamp, ...metrics() });
+    buckets.push({ timestamp, ...metrics(prices !== undefined) });
     timestamp =
       bucketMs === hour ? timestamp + hour : addDays(startOfDay(timestamp), days).getTime();
   }
-  const models = grouped(records, ({ model }) => model);
-  const clients = grouped(records, ({ storage }) => storage);
-  const sessions = grouped(records, ({ sessionId }) => sessionId);
+  const models = grouped(records, ({ model }) => model, prices);
+  const clients = grouped(records, ({ storage }) => storage, prices);
+  const sessions = grouped(records, ({ sessionId }) => sessionId, prices);
   const sort = input.sort;
   const rank = (groups: Map<string | null, UsageOverviewMetrics>, offset = 0) => {
     const rows = Array.from(groups, ([key, value]) => ({ key, ...value })).sort((a, b) => {
@@ -303,7 +349,7 @@ export function localUsageOverview(
   const sorted = records.sort(latestFirst);
   let bucketIndex = buckets.length - 1;
   for (const record of sorted) {
-    add(totals, record);
+    add(totals, record, prices);
     while (bucketIndex > 0 && buckets[bucketIndex].timestamp > record.timestamp) {
       bucketIndex--;
     }

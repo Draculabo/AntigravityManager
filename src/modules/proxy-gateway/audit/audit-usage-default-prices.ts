@@ -44,6 +44,8 @@ function referencePrices(asOf?: number): Required<UsagePrice>[] {
     ),
     ...forModels(
       [
+        'gemini-3-flash',
+        'gemini-3-flash-agent',
         'gemini-3.5-flash',
         'gemini-3.5-flash-extra-low',
         'gemini-3.5-flash-low',

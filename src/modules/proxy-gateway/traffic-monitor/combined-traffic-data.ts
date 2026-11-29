@@ -76,7 +76,7 @@ function sumMetrics(
   native: UsageOverviewMetrics,
 ): UsageOverviewMetrics {
   const peak = gateway.peakInputTokens ?? native.peakInputTokens;
-  return {
+  const combined: UsageOverviewMetrics = {
     ...gateway,
     requests: gateway.requests + native.requests,
     attempts: gateway.attempts + native.attempts,
@@ -92,6 +92,13 @@ function sumMetrics(
     reasoningTokens: gateway.reasoningTokens + native.reasoningTokens,
     reasoningMeasuredAttempts: gateway.reasoningMeasuredAttempts + native.reasoningMeasuredAttempts,
   };
+  if (gateway.estimatedCostUsd !== undefined || native.estimatedCostUsd !== undefined) {
+    combined.estimatedCostUsd = (gateway.estimatedCostUsd ?? 0) + (native.estimatedCostUsd ?? 0);
+  }
+  if (gateway.pricedAttempts !== undefined || native.pricedAttempts !== undefined) {
+    combined.pricedAttempts = (gateway.pricedAttempts ?? 0) + (native.pricedAttempts ?? 0);
+  }
+  return combined;
 }
 
 function rankRows<T extends Ranked['rows'][number]>(
