@@ -26,6 +26,7 @@ import {
 } from '@/modules/config/service-config.schema';
 import { DEFAULT_APP_CONFIG } from '@/modules/config/types';
 import en from '@/localization/en';
+import zhCN from '@/localization/zh-CN';
 
 const api = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn() }));
 vi.mock('@/ipc/manager', () => ({ ipc: { client: { config: { desktop: api } } } }));
@@ -66,7 +67,12 @@ async function fixture(initial: DesktopPreferencesUpdate = {}, i18n = createInst
     await i18n.init({
       lng: 'en',
       fallbackLng: 'en',
-      resources: { en: { translation: en }, fr: { translation: {} }, vi: { translation: {} } },
+      resources: {
+        en: { translation: en },
+        fr: { translation: {} },
+        vi: { translation: {} },
+        'zh-CN': { translation: zhCN },
+      },
     });
   }
   const client = new QueryClient({
@@ -97,6 +103,20 @@ async function initializeRendererTranslations(languages: string[]) {
 }
 
 describe('desktop appearance', () => {
+  it('lets users switch to English from Chinese settings by its native name', async () => {
+    const { wrapper, i18n } = await fixture({ language: 'zh-CN' });
+    render(<DesktopAppearanceSettings />, { wrapper });
+
+    const picker = await screen.findByRole('combobox', { name: '语言' });
+    fireEvent.keyDown(picker, { key: 'ArrowDown' });
+    const english = await screen.findByRole('option', { name: 'English' });
+    fireEvent.keyDown(english, { key: 'Enter' });
+
+    await screen.findByRole('combobox', { name: 'Language' });
+    expect(i18n.language).toBe('en');
+    expect(api.save).toHaveBeenCalledWith({ language: 'en' });
+  });
+
   it('applies the saved profile instead of the stale renderer cache and renders labelled controls', async () => {
     localStorage.setItem('lang', 'en');
     const { wrapper, i18n, setDesktopZoom } = await fixture({
@@ -183,7 +203,7 @@ describe('desktop appearance', () => {
 
   it.each([
     { languages: ['en-US', 'zh-CN'], cached: null, label: 'Language' },
-    { languages: ['de-DE', 'fr-CA', 'en'], cached: null, label: 'Langue' },
+    { languages: ['de-DE', 'fr-CA', 'en'], cached: null, label: 'Language' },
     { languages: ['en-US'], cached: 'pt-BR', label: 'Idioma' },
   ])(
     'uses the expected startup translation for $languages with cache $cached',

@@ -20,7 +20,7 @@ i18n
   .init({
     fallbackLng: 'en',
     detection: {
-      order: ['localStorage', 'navigator'],
+      order: ['localStorage'],
       caches: [],
       lookupLocalStorage: LOCAL_STORAGE_KEYS.LANGUAGE,
       convertDetectedLanguage: (code) => matchDesktopLanguage(code) ?? code,

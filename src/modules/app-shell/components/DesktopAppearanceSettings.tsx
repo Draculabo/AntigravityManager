@@ -81,7 +81,7 @@ export function DesktopAppearanceSettings() {
             <SelectContent>
               {DESKTOP_LANGUAGES.map((language) => (
                 <SelectItem key={language} value={language}>
-                  {languageNames[language]}
+                  <span lang={language}>{languageNames[language]}</span>
                 </SelectItem>
               ))}
             </SelectContent>
