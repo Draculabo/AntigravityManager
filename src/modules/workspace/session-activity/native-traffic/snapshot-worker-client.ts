@@ -4,13 +4,39 @@ import { NativeTrafficSnapshotSchema, type NativeTrafficSnapshot } from '../cont
 import type { ActivityRoot } from '../local-sessions';
 
 const scanTimeoutMs = 90_000;
-let trafficInProgress: Promise<NativeTrafficSnapshot> | undefined;
+let trafficInProgress: { key: string; promise: Promise<NativeTrafficSnapshot> } | undefined;
+let trafficCache: { key: string; snapshot: NativeTrafficSnapshot } | undefined;
 
 export function readNativeTrafficInWorker(roots: ActivityRoot[], now: number) {
-  trafficInProgress ??= scan(roots, now).finally(() => {
-    trafficInProgress = undefined;
-  });
-  return trafficInProgress;
+  const key = roots
+    .map(({ storage, dataDir, workspacePath }) => `${storage}:${dataDir}:${workspacePath ?? ''}`)
+    .sort()
+    .join('|');
+  if (trafficCache?.key === key) {
+    refresh(roots, now, key).catch(() => undefined);
+    return Promise.resolve({ ...trafficCache.snapshot, asOf: now });
+  }
+  return refresh(roots, now, key);
+}
+
+function refresh(roots: ActivityRoot[], now: number, key: string) {
+  if (trafficInProgress?.key === key) {
+    return trafficInProgress.promise;
+  }
+  const promise = scan(roots, now)
+    .then((snapshot) => {
+      if (!snapshot.incomplete || snapshot.records.length > 0) {
+        trafficCache = { key, snapshot };
+      }
+      return snapshot;
+    })
+    .finally(() => {
+      if (trafficInProgress?.key === key) {
+        trafficInProgress = undefined;
+      }
+    });
+  trafficInProgress = { key, promise };
+  return promise;
 }
 
 function scan(roots: ActivityRoot[], now: number) {

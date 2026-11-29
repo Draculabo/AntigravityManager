@@ -1,5 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
+import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -16,7 +18,10 @@ import {
   TrafficUsageWorkspace,
   type UsageDrilldown,
 } from '@/modules/proxy-gateway/traffic-monitor/components/TrafficUsageWorkspace';
-import { TrafficSourceContext } from '@/modules/proxy-gateway/traffic-monitor/traffic-source';
+import {
+  localTrafficSnapshot,
+  TrafficSourceContext,
+} from '@/modules/proxy-gateway/traffic-monitor/traffic-source';
 import { localClients } from '@/modules/proxy-gateway/traffic-monitor/native-traffic-data';
 
 const trafficSource = z.enum(['combined', 'gateway', 'native']);
@@ -53,6 +58,7 @@ export const TrafficSearchSchema = z.object({
 
 function TrafficRoute() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const source = search.source ?? (search.view === 'native' ? 'native' : 'gateway');
@@ -80,6 +86,12 @@ function TrafficRoute() {
       ? 'requests'
       : 'overview');
   const sourceParam = source === 'gateway' ? undefined : source;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      queryClient.prefetchQuery(localTrafficSnapshot()).catch(() => undefined);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [queryClient]);
   const onFiltersChange = (filters: TrafficFilters) => {
     navigate({
       replace: true,
