@@ -26,7 +26,6 @@ i18n
     },
     supportedLngs: [...DESKTOP_LANGUAGES],
     nonExplicitSupportedLngs: true,
-    load: 'currentOnly', // Only load the exact language code, not variants
     resources: {
       en: {
         translation: en,

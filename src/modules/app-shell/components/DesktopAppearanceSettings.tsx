@@ -24,7 +24,7 @@ const languageNames: Record<DesktopLanguage, string> = {
   vi: 'Tiếng Việt (Vietnamese)',
   tr: 'Türkçe (Turkish)',
   fr: 'Français (French)',
-  'pt-BR': 'Português (Brasil)',
+  'pt-BR': 'Português (Brazil)',
   ja: '日本語 (Japanese)',
 };
 

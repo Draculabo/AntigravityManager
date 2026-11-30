@@ -18,7 +18,10 @@ import {
   useDesktopAppearance,
 } from '@/modules/app-shell/components/DesktopAppearanceProvider';
 import { DesktopAppearanceSettings } from '@/modules/app-shell/components/DesktopAppearanceSettings';
-import type { DesktopZoomCommand } from '@/modules/app-shell/desktop-appearance';
+import {
+  normalizeDesktopLanguage,
+  type DesktopZoomCommand,
+} from '@/modules/app-shell/desktop-appearance';
 import {
   DesktopPreferencesSchema,
   type DesktopPreferencesUpdate,
@@ -168,5 +171,20 @@ describe('desktop appearance', () => {
     await newest;
     expect(document.documentElement.lang).toBe('fr');
     expect(localStorage.getItem('lang')).toBe('fr');
+  });
+
+  it('normalizes regional language variants to supported desktop languages', () => {
+    expect(normalizeDesktopLanguage('en-US')).toBe('en');
+    expect(normalizeDesktopLanguage('en-GB')).toBe('en');
+    expect(normalizeDesktopLanguage('fr-FR')).toBe('fr');
+    expect(normalizeDesktopLanguage('fr-CA')).toBe('fr');
+    expect(normalizeDesktopLanguage('ru-RU')).toBe('ru');
+    expect(normalizeDesktopLanguage('vi-VN')).toBe('vi');
+    expect(normalizeDesktopLanguage('tr-TR')).toBe('tr');
+    expect(normalizeDesktopLanguage('ja-JP')).toBe('ja');
+    expect(normalizeDesktopLanguage('pt-BR')).toBe('pt-BR');
+    expect(normalizeDesktopLanguage('zh-CN')).toBe('zh-CN');
+    expect(normalizeDesktopLanguage('de-DE')).toBe('en');
+    expect(normalizeDesktopLanguage('')).toBe('en');
   });
 });
