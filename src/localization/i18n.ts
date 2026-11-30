@@ -25,6 +25,7 @@ i18n
       lookupLocalStorage: LOCAL_STORAGE_KEYS.LANGUAGE,
     },
     supportedLngs: [...DESKTOP_LANGUAGES],
+    nonExplicitSupportedLngs: true,
     load: 'currentOnly', // Only load the exact language code, not variants
     resources: {
       en: {

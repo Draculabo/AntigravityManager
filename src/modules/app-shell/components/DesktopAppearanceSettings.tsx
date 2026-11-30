@@ -13,19 +13,20 @@ import {
   DESKTOP_ZOOM_LEVELS,
   isDesktopZoom,
   normalizeDesktopLanguage,
+  type DesktopLanguage,
 } from '../desktop-appearance';
 import { useDesktopAppearance } from './DesktopAppearanceProvider';
 
-const languageLabel = {
-  en: 'english',
-  'zh-CN': 'chinese',
-  ru: 'russian',
-  vi: 'vietnamese',
-  tr: 'turkish',
-  fr: 'french',
-  'pt-BR': 'portuguese',
-  ja: 'japanese',
-} as const;
+const languageNames: Record<DesktopLanguage, string> = {
+  en: 'English',
+  'zh-CN': '简体中文 (Chinese)',
+  ru: 'Русский (Russian)',
+  vi: 'Tiếng Việt (Vietnamese)',
+  tr: 'Türkçe (Turkish)',
+  fr: 'Français (French)',
+  'pt-BR': 'Português (Brasil)',
+  ja: '日本語 (Japanese)',
+};
 
 function PreferenceFeedback({
   status,
@@ -80,7 +81,7 @@ export function DesktopAppearanceSettings() {
             <SelectContent>
               {DESKTOP_LANGUAGES.map((language) => (
                 <SelectItem key={language} value={language}>
-                  {t(`settings.language.${languageLabel[language]}`)}
+                  {languageNames[language]}
                 </SelectItem>
               ))}
             </SelectContent>
