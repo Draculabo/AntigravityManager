@@ -24,6 +24,7 @@ so it remains reachable.
 Use **Settings → General** to choose the desktop language or interface zoom. The desktop saves
 both preferences before applying them. A failed save leaves the last saved value active and offers
 a retry for the failed selection. The window and tray use the saved language after restart.
+Language names in the selector stay the same when the interface language changes.
 
 The zoom choices are 75%, 90%, 100%, 110%, 125%, and 150%. Use the **View** menu, or press
 Ctrl or Command with `+`, `-`, or `0` to zoom in, zoom out, or restore 100% in the focused window.
