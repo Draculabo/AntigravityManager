@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
-import type { NativeTrafficSnapshot } from '../contracts';
-import { type ActivityRoot, listLocalActivityDatabases } from '../local-sessions';
+import { nativeTrafficSessionTitleLimit, type NativeTrafficSnapshot } from '../contracts';
+import {
+  type ActivityRoot,
+  listLocalActivityDatabases,
+  readLocalActivityPromptTitle,
+} from '../local-sessions';
 import { readClientNativeRequests } from './request-reader';
+
+const maxSnapshotBytes = 24 * 1024 * 1024;
 
 export async function readNativeTrafficSnapshot(
   roots: ActivityRoot[],
@@ -9,10 +15,11 @@ export async function readNativeTrafficSnapshot(
 ): Promise<NativeTrafficSnapshot> {
   const candidates = await listLocalActivityDatabases(roots, 0);
   const records: NativeTrafficSnapshot['records'] = [];
+  const sessionIds = new Set<string>();
   const seen = new Set<string>();
   let incomplete = false;
   let bytes = 128;
-  for (const { root, id } of candidates) {
+  scan: for (const { root, id } of candidates) {
     const requests = readClientNativeRequests(root.dataDir, id);
     if (!requests) {
       incomplete = true;
@@ -48,13 +55,54 @@ export async function readNativeTrafficSnapshot(
         duration: request.durationMs === null ? null : Math.round(request.durationMs),
         status: request.status,
       };
-      bytes += Buffer.byteLength(JSON.stringify(record)) + 1;
-      if (records.length === 100_000 || bytes > 24 * 1024 * 1024) {
-        return { records, incomplete: true, asOf: now };
+      const recordBytes = Buffer.byteLength(JSON.stringify(record)) + 1;
+      if (records.length === 100_000 || bytes + recordBytes > maxSnapshotBytes) {
+        incomplete = true;
+        break scan;
       }
+      bytes += recordBytes;
       seen.add(recordId);
+      sessionIds.add(sessionId);
       records.push(record);
     }
   }
-  return { records, incomplete, asOf: now };
+  const sessionTitles: Record<string, string> = {};
+  const titleSources = candidates.filter(({ id }) => sessionIds.has(id.toLowerCase()));
+  for (let offset = 0; offset < titleSources.length && bytes < maxSnapshotBytes; offset += 16) {
+    const titles = await Promise.all(
+      titleSources.slice(offset, offset + 16).map(async ({ root, id }) => {
+        const sessionId = id.toLowerCase();
+        if (sessionTitles[sessionId]) {
+          return null;
+        }
+        try {
+          const prompt = await readLocalActivityPromptTitle(root, id);
+          return prompt ? { sessionId, prompt } : null;
+        } catch {
+          incomplete = true;
+          return null;
+        }
+      }),
+    );
+    for (const entry of titles) {
+      if (!entry || sessionTitles[entry.sessionId]) {
+        continue;
+      }
+      const { sessionId, prompt } = entry;
+      let title = prompt;
+      if (prompt.length > nativeTrafficSessionTitleLimit) {
+        const prefix = prompt.slice(0, nativeTrafficSessionTitleLimit - 1);
+        const last = [...prefix].at(-1)?.codePointAt(0);
+        const completePrefix =
+          last !== undefined && last >= 0xd800 && last <= 0xdfff ? prefix.slice(0, -1) : prefix;
+        title = `${completePrefix.trimEnd()}…`;
+      }
+      const titleBytes = Buffer.byteLength(JSON.stringify({ [sessionId]: title }));
+      if (bytes + titleBytes <= maxSnapshotBytes) {
+        sessionTitles[sessionId] = title;
+        bytes += titleBytes;
+      }
+    }
+  }
+  return { records, sessionTitles, incomplete, asOf: now };
 }

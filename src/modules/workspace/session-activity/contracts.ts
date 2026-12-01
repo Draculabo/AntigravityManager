@@ -158,6 +158,8 @@ export const SessionActivityTimelineInputSchema = z.object({
   kind: SessionActivityStepFilterSchema.optional(),
 });
 
+export const nativeTrafficSessionTitleLimit = 120;
+
 export const NativeTrafficSnapshotSchema = z.object({
   records: z
     .array(
@@ -176,6 +178,13 @@ export const NativeTrafficSnapshotSchema = z.object({
       }),
     )
     .max(100_000),
+  sessionTitles: z
+    .record(
+      SessionActivityRefSchema.shape.id,
+      z.string().min(1).max(nativeTrafficSessionTitleLimit),
+    )
+    .refine((titles) => Object.keys(titles).length <= 100_000)
+    .optional(),
   incomplete: z.boolean(),
   asOf: z.number().int().nonnegative().safe(),
 });

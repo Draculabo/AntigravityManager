@@ -204,7 +204,7 @@ describe('workspace session activity', () => {
     ).resolves.toEqual({ steps: [], incomplete: false });
   });
 
-  it('reads native usage without a transcript and counts mirrored requests once', async () => {
+  it('reads usage without transcripts and uses a redacted title from a mirrored transcript', async () => {
     const fixture = 'src/tests/fixtures/workspace-session-activity.db';
     const scanTime = Date.parse('2025-01-03T00:00:00Z');
     const timestamp = new Date(scanTime);
@@ -216,6 +216,12 @@ describe('workspace session activity', () => {
       await copyFile(fixture, file);
       await utimes(file, timestamp, timestamp);
     }
+    await transcript(
+      'antigravity-cli',
+      finishedId,
+      scanTime,
+      '<USER_REQUEST>\nReview the current release. Bearer synthetic-secret\nMore private detail.\n</USER_REQUEST>',
+    );
     const router = createSessionActivityRouter(
       createSessionActivityService({
         home: () => home,
@@ -231,6 +237,9 @@ describe('workspace session activity', () => {
     const snapshot = await call(router.nativeTraffic, undefined);
     expect(snapshot.asOf).toBe(scanTime);
     expect(snapshot.incomplete).toBe(false);
+    expect(snapshot.sessionTitles).toEqual({
+      [finishedId]: 'Review the current release. Bearer [REDACTED]',
+    });
     expect(
       snapshot.records.map(({ storage, input, cache, output }) => ({
         storage,

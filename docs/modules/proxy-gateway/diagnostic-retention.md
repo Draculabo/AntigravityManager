@@ -127,16 +127,20 @@ JSON bytes of its system instructions, tools, attachments, tool results, and
 conversation. Explicit skills and memory sections appear when provided. Provider
 token counters remain request totals.
 
-The Sessions and Context tables use the first available user text from the session's earliest retained
-gateway requests as the display title. The title is a bounded, redacted excerpt
-from a complete captured JSON request. It can come from before the selected usage
-period. Sessions without eligible text show that no prompt was retained.
+The Sessions and Context tables use the first available user text as the display
+title. Gateway titles come from the earliest retained, complete JSON requests.
+Local titles come from the Antigravity conversation transcript, the same
+source Session Activity uses for its prompt preview. Titles are bounded,
+redacted excerpts and can come from before the selected usage period. Local
+usage remains available when a snapshot has no titles. Sessions without eligible
+text show that no prompt was retained.
 The second line shows the saved session ID and any recognized client. For generated
 IDs it shows the short form. Hover over that line for the full ID. Opening a row
 uses the full ID to select the exact request group. Sessions search matches user
 messages and assistant replies in the selected date and account range before
-ranking and pagination. It reads complete captured JSON bodies and reconstructed
-stream responses up to 1 MiB per body. Search reads existing captures on demand.
+ranking and pagination. For gateway traffic, it reads complete captured JSON
+bodies and reconstructed stream responses up to 1 MiB per body on demand. For
+local traffic, it matches the session ID or the title excerpt.
 
 The Requests session filter searches saved titles within the selected date range.
 Each choice includes the last request time and identifier to distinguish sessions

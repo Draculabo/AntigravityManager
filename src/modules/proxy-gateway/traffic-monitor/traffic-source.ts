@@ -115,23 +115,25 @@ export function useTrafficSource() {
         const rows = [...gateway.rows, ...native.rows].sort(
           (a, b) => b.lastSeen - a.lastSeen || a.sessionId.localeCompare(b.sessionId),
         );
-        const seen = new Set<string>();
-        const unique = rows.filter(({ sessionId }) => {
-          if (seen.has(sessionId)) {
-            return false;
+        const unique = new Map<string, (typeof rows)[number]>();
+        for (const row of rows) {
+          const existing = unique.get(row.sessionId);
+          if (!existing) {
+            unique.set(row.sessionId, row);
+          } else if (!existing.title && row.title) {
+            unique.set(row.sessionId, { ...existing, title: row.title });
           }
-          seen.add(sessionId);
-          return true;
-        });
-        const page = unique.slice(0, AUDIT_SESSION_OPTIONS_LIMIT);
+        }
+        const page = [...unique.values()].slice(0, AUDIT_SESSION_OPTIONS_LIMIT);
         const last = page.at(-1);
         return {
           rows: page,
           ...(input.kind === 'search' &&
             last &&
-            (gateway.next || native.next || unique.length > page.length) && {
+            (gateway.next || native.next || unique.size > page.length) && {
               next: {
-                ...last,
+                sessionId: last.sessionId,
+                lastSeen: last.lastSeen,
                 through:
                   input.cursor?.through ?? Math.max(gateway.next?.through ?? 0, records.asOf),
               },

@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import type { NativeTrafficSnapshot } from '@/modules/workspace/session-activity/contracts';
+import {
+  NativeTrafficSnapshotSchema,
+  type NativeTrafficSnapshot,
+} from '@/modules/workspace/session-activity/contracts';
 import type { TrafficAuditSummary } from '@/modules/proxy-gateway/audit/traffic-audit.types';
 import type {
   UsageOverviewMetrics,
@@ -9,6 +12,10 @@ import {
   combinedTrafficList,
   combinedUsageOverview,
 } from '@/modules/proxy-gateway/traffic-monitor/combined-traffic-data';
+import {
+  localTrafficSessions,
+  localUsageOverview,
+} from '@/modules/proxy-gateway/traffic-monitor/native-traffic-data';
 
 function emptyMetrics(): UsageOverviewMetrics {
   return {
@@ -62,6 +69,7 @@ it('pages the requests in global time order and retains same-ID observations fro
   };
   const snapshot: NativeTrafficSnapshot = {
     records: [{ ...record, id: 'b'.repeat(64), timestamp: 5_000 }, record],
+    sessionTitles: {},
     incomplete: false,
     asOf: 7_000,
   };
@@ -112,13 +120,14 @@ it('pages the requests in global time order and retains same-ID observations fro
   });
 });
 
-it('merges gateway and local session attempts in chronological order', async () => {
+it('merges gateway and local attempts from an older snapshot without session titles', async () => {
   const localId = 'l'.repeat(64);
-  const snapshot: NativeTrafficSnapshot = {
+  const sessionId = '11111111-1111-4111-8111-111111111111';
+  const snapshot = NativeTrafficSnapshotSchema.parse({
     records: [
       {
         id: localId,
-        sessionId: 'saved-session',
+        sessionId,
         storage: 'cli',
         timestamp: 3_000,
         model: 'gemini-3-flash',
@@ -132,7 +141,7 @@ it('merges gateway and local session attempts in chronological order', async () 
     ],
     incomplete: false,
     asOf: 5_000,
-  };
+  });
   const gatewayAttempt = {
     requestId: 'gateway-request',
     attemptId: 'gateway-attempt',
@@ -148,7 +157,7 @@ it('merges gateway and local session attempts in chronological order', async () 
     {
       from: 0,
       to: 5_000,
-      sessionId: 'saved-session',
+      sessionId,
       includeSessionAttempts: true,
       prices: [],
     },
@@ -174,6 +183,47 @@ it('merges gateway and local session attempts in chronological order', async () 
   });
   expect(result.totals.estimatedCostUsd).toBeCloseTo(0.000115, 10);
   expect(result.totals.pricedAttempts).toBe(1);
+  expect(result.sessions.rows).toMatchObject([{ key: sessionId, local: true }]);
+});
+
+it('uses the native prompt title in usage tables and the request session filter', async () => {
+  const sessionId = '11111111-1111-4111-8111-111111111111';
+  const title = 'Review the current release.';
+  const snapshot = {
+    asOf: 5_000,
+    incomplete: false,
+    records: [
+      {
+        id: 'a'.repeat(64),
+        sessionId,
+        storage: 'cli',
+        timestamp: 3_000,
+        model: 'gemini-3-flash',
+        input: 200,
+        output: 20,
+        cache: 100,
+        thinking: null,
+        duration: null,
+        status: 'success',
+      },
+    ],
+    sessionTitles: { [sessionId]: title },
+  } satisfies NativeTrafficSnapshot;
+  const range = { from: 0, to: 5_000, sessionSearch: 'CURRENT RELEASE' };
+
+  expect(localUsageOverview(snapshot, range).sessions.rows).toMatchObject([
+    { key: sessionId, title },
+  ]);
+  expect(
+    (await combinedUsageOverview(snapshot, range, async () => emptyOverview())).sessions.rows,
+  ).toMatchObject([{ key: sessionId, title, local: true }]);
+  const option = { sessionId, lastSeen: 3_000, title };
+  expect(localTrafficSessions(snapshot, { kind: 'search', text: 'current release' })).toEqual({
+    rows: [option],
+  });
+  expect(localTrafficSessions(snapshot, { kind: 'selected', sessionId })).toEqual({
+    rows: [option],
+  });
 });
 
 it('prices native display names alongside gateway attempts in the combined overview', async () => {
@@ -190,6 +240,7 @@ it('prices native display names alongside gateway attempts in the combined overv
   const snapshot: NativeTrafficSnapshot = {
     asOf: to,
     incomplete: false,
+    sessionTitles: {},
     records: models.map((model, index) => ({
       id: String(index).repeat(64),
       sessionId: 'saved-session',

@@ -383,8 +383,14 @@ export function localUsageOverview(
   }
   const needle = input.sessionSearch?.toLowerCase();
   const sessionGroups = needle
-    ? new Map([...sessions].filter(([key]) => key.includes(needle)))
+    ? new Map(
+        [...sessions].filter(
+          ([key]) =>
+            key.includes(needle) || snapshot.sessionTitles?.[key]?.toLowerCase().includes(needle),
+        ),
+      )
     : sessions;
+  const sessionRank = rank(sessionGroups, input.sessionOffset);
   const modelRank = rank(models);
   return {
     from,
@@ -401,7 +407,13 @@ export function localUsageOverview(
         contextWindow: row.key ? getDeclaredContextWindow(row.key) : undefined,
       })),
     },
-    sessions: rank(sessionGroups, input.sessionOffset),
+    sessions: {
+      ...sessionRank,
+      rows: sessionRank.rows.map((row) => {
+        const title = row.key && snapshot.sessionTitles?.[row.key];
+        return title ? { ...row, title } : row;
+      }),
+    },
     ...(input.includeAnalytics && {
       analytics: {
         clients: rank(clients),
@@ -494,8 +506,13 @@ export function localTrafficSessions(
       ? { sessionId: input.sessionId }
       : { from: input.from, to: input.to, usageAsOf: input.cursor?.through };
   const sessions = new Map<string, number>();
+  const needle = input.kind === 'search' ? input.text?.toLowerCase() : undefined;
   for (const { sessionId, timestamp } of filter(snapshot, limits)) {
-    if (input.kind === 'search' && input.text && !sessionId.includes(input.text.toLowerCase())) {
+    if (
+      needle &&
+      !sessionId.includes(needle) &&
+      !snapshot.sessionTitles?.[sessionId]?.toLowerCase().includes(needle)
+    ) {
       continue;
     }
     sessions.set(sessionId, Math.max(sessions.get(sessionId) ?? 0, timestamp));
@@ -513,7 +530,10 @@ export function localTrafficSessions(
   const page = rows.slice(0, AUDIT_SESSION_OPTIONS_LIMIT);
   const last = page.at(-1);
   return {
-    rows: page,
+    rows: page.map((row) => {
+      const title = snapshot.sessionTitles?.[row.sessionId];
+      return title ? { ...row, title } : row;
+    }),
     ...(last &&
       rows.length > page.length && {
         next: { ...last, through: cursor?.through ?? snapshot.asOf },

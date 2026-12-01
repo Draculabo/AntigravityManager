@@ -57,13 +57,16 @@ async function renderActivity(view: ReactNode) {
 it('combines proxy and local totals while marking only the local model row', async () => {
   const timestamp = Date.now() - 1000;
   const model = 'gemini-3-flash';
+  const sessionId = '11111111-1111-4111-8111-111111111111';
+  const title = 'Review the current release.';
   transport.nativeTraffic.mockResolvedValue({
     asOf: Date.now(),
     incomplete: false,
+    sessionTitles: { [sessionId]: title },
     records: [
       {
         id: 'a'.repeat(64),
-        sessionId: '11111111-1111-4111-8111-111111111111',
+        sessionId,
         storage: 'cli',
         timestamp,
         model,
@@ -125,6 +128,8 @@ it('combines proxy and local totals while marking only the local model row', asy
   const proxy = within(models).getByRole('rowheader', { name: model });
   expect(within(native).getByText('Local traffic')).toHaveClass('border-violet-300');
   expect(within(proxy).queryByText('Local traffic')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Sessions' }));
+  expect(await screen.findByText(title)).toBeVisible();
 });
 
 it('shares all four Traffic views and their date range when switching source tabs', async () => {
@@ -134,6 +139,7 @@ it('shares all four Traffic views and their date range when switching source tab
   transport.nativeTraffic.mockResolvedValue({
     asOf: Date.now(),
     incomplete: false,
+    sessionTitles: { [sessionId]: 'Review the current release.' },
     records: ['desktop', 'ide', 'cli'].map((storage, index) => ({
       id: index.toString().repeat(64),
       sessionId,
@@ -181,6 +187,7 @@ it('shares all four Traffic views and their date range when switching source tab
   expect(
     await screen.findByRole('heading', { name: en.traffic['usage-by-session'] }),
   ).toBeVisible();
+  expect(screen.getByText('Review the current release.')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: en.traffic['usage-inspect-session'] }));
   const timeline = await screen.findByRole('region', {
     name: en.traffic['usage-session-inspector'],

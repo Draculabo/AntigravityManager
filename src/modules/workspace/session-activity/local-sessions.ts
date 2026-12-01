@@ -121,12 +121,12 @@ export async function findActivityRoots(
   return [...unique.values()];
 }
 
-async function findTranscript(root: ActivityRoot, id: string) {
+async function findTranscripts(root: ActivityRoot, id: string) {
   let path = root.dataDir;
   for (const component of ['brain', id, '.system_generated', 'logs']) {
     path = join(path, component);
     if (!(await directChild(path, true))) {
-      return null;
+      return [];
     }
   }
   const transcriptPaths = ['transcript.jsonl', 'transcript_full.jsonl'].map((name) =>
@@ -141,7 +141,7 @@ async function findTranscript(root: ActivityRoot, id: string) {
   const transcripts = entries.flatMap(({ transcriptPath, info }) =>
     info && info.size > 0 ? [{ transcriptPath, updatedAt: Math.floor(info.mtimeMs) }] : [],
   );
-  return transcripts.sort((left, right) => right.updatedAt - left.updatedAt).at(0) ?? null;
+  return transcripts.sort((left, right) => right.updatedAt - left.updatedAt);
 }
 
 async function cliDatabaseUpdatedAt(root: ActivityRoot, id: string) {
@@ -170,8 +170,8 @@ export async function findLocalActivitySession(
   if (!SessionActivityRefSchema.shape.id.safeParse(id).success) {
     return null;
   }
-  const [transcript, databaseUpdatedAt] = await Promise.all([
-    findTranscript(root, id),
+  const [[transcript], databaseUpdatedAt] = await Promise.all([
+    findTranscripts(root, id),
     cliDatabaseUpdatedAt(root, id),
   ]);
   if (!transcript && !databaseUpdatedAt) {
@@ -282,6 +282,13 @@ function titleText(value: string): string | null {
   return redactDiagnosticText(firstLine).slice(0, 160) || null;
 }
 
+function titleFromPrompt(value: unknown) {
+  const prompt = promptSchema.safeParse(value);
+  return prompt.success ? titleText(prompt.data.content) : null;
+}
+
+const transcriptPrefixBytes = 32 * 1024;
+
 function annotationTitle(annotation: string): string | null {
   const field = 'title:';
   const lineBreaks = '\r\n\u2028\u2029';
@@ -312,24 +319,32 @@ function annotationTitle(annotation: string): string | null {
   return null;
 }
 
+export async function readLocalActivityPromptTitle(root: ActivityRoot, id: string) {
+  for (const { transcriptPath } of await findTranscripts(root, id)) {
+    const transcript = await readPrefix(transcriptPath, transcriptPrefixBytes);
+    for (const line of transcript.split('\n')) {
+      const title = titleFromPrompt(jsonValue(line));
+      if (title) {
+        return title;
+      }
+    }
+  }
+  return null;
+}
+
 export async function readLocalActivityMetadata(session: LocalActivitySession) {
   const annotationDir = join(session.dataDir, 'annotations');
   const annotation = (await directChild(annotationDir, true))
     ? await readPrefix(join(annotationDir, `${session.id}.pbtxt`), 4096)
     : '';
   const transcript = session.transcriptPath
-    ? await readPrefix(session.transcriptPath, 32 * 1024)
+    ? await readPrefix(session.transcriptPath, transcriptPrefixBytes)
     : '';
   let promptTitle: string | null = null;
   let workspacePath = session.workspacePath;
   for (const line of transcript.split('\n')) {
     const value = jsonValue(line);
-    if (!promptTitle) {
-      const prompt = promptSchema.safeParse(value);
-      if (prompt.success) {
-        promptTitle = titleText(prompt.data.content);
-      }
-    }
+    promptTitle ??= titleFromPrompt(value);
     if (!workspacePath) {
       const workspace = pathUriSchema.safeParse(value);
       if (workspace.success) {
