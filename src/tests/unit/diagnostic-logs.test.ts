@@ -34,8 +34,8 @@ async function directory() {
   return result;
 }
 const until = Date.parse('2026-10-10T12:00:00.000Z');
-const line = (time: number, message: string) =>
-  `[${new Date(time).toISOString()}] [ERROR] ${message}\n`;
+const line = (time: number, message: string, level = 'ERROR') =>
+  `[${new Date(time).toISOString()}] [${level}] ${message}\n`;
 const source: LogSource = {
   role: 'app',
   text: line(until, '[Content removed]'),
@@ -141,6 +141,65 @@ describe('sanitized log attachments', () => {
       truncated: false,
       removed: 3,
       records: 4,
+    });
+    expect(await readFile(filename, 'utf8')).toBe(original);
+  });
+
+  it('keeps routine monitoring and quota diagnostics readable in an existing mixed app log', async () => {
+    const dir = await directory();
+    const day = new Date(until);
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    const focus = 'Monitor: App focused, skipping poll (debounce active).';
+    const poll = 'CloudMonitor: Polling quotas...';
+    const quotaSuccess = '[GoogleAPIService] Quota API fallback succeeded at endpoint #2';
+    const records = [
+      ['INFO', focus, focus],
+      ['INFO', poll, poll],
+      [
+        'INFO',
+        'Monitor: Refreshing token for private@example.invalid',
+        'Monitor: Refreshing token for ***',
+      ],
+      [
+        'WARN',
+        'Monitor: Token expired without refresh token for private@example.invalid',
+        'Monitor: Token expired without refresh token for ***',
+      ],
+      [
+        'INFO',
+        'Account info from unified OAuth token: email=opaque-private-identity',
+        'Account info from unified OAuth token: email=***',
+      ],
+      [
+        'WARN',
+        '[GoogleAPIService] Quota API request failed at https://example.invalid/private: Bearer synthetic-secret\nprivate response. Falling back to next endpoint',
+        '[GoogleAPIService] Quota API request failed at ***: ***. Falling back to next endpoint',
+      ],
+      ['INFO', quotaSuccess, quotaSuccess],
+      ['INFO', `${quotaSuccess} private suffix`, '[Content removed]'],
+      [
+        'INFO',
+        '[Renderer Console][error] private renderer text (private path:12)',
+        '[Renderer Console][error] ***',
+      ],
+      ['INFO', '[Renderer Console][private-level] private renderer text', '[Content removed]'],
+      ['INFO', 'Unknown log {"body":"private prompt"}', '[Content removed]'],
+    ];
+    const filename = path.join(dir, `app-${date}.log`);
+    const original = records
+      .map(([level, message], index) => line(until - records.length + index, message, level))
+      .join('');
+    await writeFile(filename, original);
+
+    expect(await readDiagnosticLogs('app', until, dir)).toEqual({
+      role: 'app',
+      text: records
+        .map(([level, , expected], index) => line(until - records.length + index, expected, level))
+        .join(''),
+      missing: false,
+      truncated: false,
+      removed: 8,
+      records: records.length,
     });
     expect(await readFile(filename, 'utf8')).toBe(original);
   });

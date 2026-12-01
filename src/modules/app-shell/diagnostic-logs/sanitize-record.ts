@@ -56,7 +56,20 @@ const SAFE_MESSAGES = [
   'Failed to refresh token before IDE injection',
   'Cloud account switch stopped before completion',
   'AppImageUpdater: verified download failed',
+  'Monitor: App focused, but polling is already in progress. Skipping.',
+  'Monitor: App focused, skipping poll (debounce active).',
+  'Monitor: App focused, triggering immediate poll...',
+  'CloudMonitor: Polling quotas...',
 ];
+const MASKED_MESSAGE_PREFIXES = [
+  'Monitor: Refreshing token for ',
+  'Monitor: Token expired without refresh token for ',
+  'Account info from unified OAuth token: email=',
+];
+const QUOTA_FALLBACK_FAILURE = '[GoogleAPIService] Quota API request failed at ';
+const QUOTA_FALLBACK_SUCCESS =
+  /^\[GoogleAPIService\] Quota API fallback succeeded at endpoint #([23])$/;
+const RENDERER_CONSOLE = /^\[Renderer Console\]\[(debug|info|warning|error)\] /;
 const PRIVATE_FIELD_NAME =
   /^(?:e[_-]?mail|account[_-]?id|(?:access|refresh|id|bearer)[_-]?token|token|(?:x[_-](?:goog[_-])?)?api[_-]?key|authorization|cookie|password|private[_-]?key|client[_-]?secret|secret|session[_-]?id|auth[_-]?code)$/i;
 
@@ -101,6 +114,33 @@ export function sanitizeLogRecord(message: string): { text: string; removed: boo
       // A marker alone cannot authorize arbitrary prose, fields or nested data.
     }
   }
+
+  // Mixed-log templates may carry arbitrary text. Emit fixed prose and closed values only.
+  const maskedPrefix = MASKED_MESSAGE_PREFIXES.find((prefix) => message.startsWith(prefix));
+  if (maskedPrefix) {
+    return { text: `${maskedPrefix}***`, removed: true };
+  }
+  if (
+    message.startsWith(QUOTA_FALLBACK_FAILURE) &&
+    message.endsWith('. Falling back to next endpoint')
+  ) {
+    return {
+      text: `${QUOTA_FALLBACK_FAILURE}***: ***. Falling back to next endpoint`,
+      removed: true,
+    };
+  }
+  const quotaFallback = QUOTA_FALLBACK_SUCCESS.exec(message);
+  if (quotaFallback) {
+    return {
+      text: `[GoogleAPIService] Quota API fallback succeeded at endpoint #${quotaFallback[1]}`,
+      removed: false,
+    };
+  }
+  const consoleMessage = RENDERER_CONSOLE.exec(message);
+  if (consoleMessage) {
+    return { text: `[Renderer Console][${consoleMessage[1]}] ***`, removed: true };
+  }
+
   const safeMessage = SAFE_MESSAGES.find(
     (candidate) => message === candidate || message.startsWith(`${candidate} `),
   );

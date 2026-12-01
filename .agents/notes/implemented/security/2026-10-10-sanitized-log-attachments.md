@@ -14,8 +14,11 @@ The app-shell owns a ten-minute diagnostic export with a 1 MiB aggregate ceiling
 reads its rotating mixed and dedicated diagnostic files. The shared logger writes selected
 application-owned diagnostic text to the dedicated files after masking recognized credentials and
 email addresses. A separate file family establishes provenance even if a line in a mixed file
-resembles a diagnostic record. Mixed records retain their existing validated projection and removal
-markers. Core raw logs stay inside the core. The desktop previews and retains the sanitized snapshot before
+resembles a diagnostic record. Mixed records use validated projections and removal markers.
+Account monitoring, quota fallback and renderer console records project fixed descriptions and
+closed values, with `***` standing in for private arguments and untrusted text. This projection
+also works on existing logs without migrating or rewriting the originals. Core raw logs stay inside
+the core. The desktop previews and retains the sanitized snapshot before
 the user chooses a save location and manually attaches the exported text file to GitHub.
 
 ## Alternatives considered

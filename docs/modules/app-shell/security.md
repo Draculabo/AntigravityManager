@@ -52,10 +52,12 @@ They exclude request bodies, prompts, tool arguments, and raw errors. The writer
 credentials and email addresses with `***` before writing and records each message on one line.
 Export retains the text from these files. A matching prefix in a mixed file follows the mixed-log rules.
 
-For mixed logs, export retains timestamps, levels, reviewed fixed diagnostic messages, closed error codes,
-bounded HTTP statuses, timing and retry fields, and specific Boolean diagnostics. For a reviewed
-message, recognized sensitive fields in a JSON argument appear as `***`. If no exportable fields
-are available, `***` stands in for the additional details. Unknown messages show
+For mixed logs, export retains timestamps, levels, reviewed diagnostic messages, closed error codes,
+bounded HTTP statuses, timing and retry fields, and specific Boolean diagnostics. Account monitoring
+and quota fallback records retain their event descriptions. The export replaces account identities,
+quota endpoint and error details, and renderer console text and source locations with `***`.
+For a reviewed message, recognized sensitive fields in a JSON argument appear as `***`. If no
+exportable fields are available, `***` stands in for the additional details. Unknown messages show
 `[Content removed]` alongside any validated diagnostics. Arbitrary text, prompts, tool arguments,
 request and response bodies, stacks, and nested values are withheld.
 
