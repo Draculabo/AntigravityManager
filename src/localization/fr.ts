@@ -1499,10 +1499,16 @@ const fr = {
         'Le service de modèles n’a pas fourni les informations d’utilisation hebdomadaire.',
       'weekly-bucket-unavailable':
         'L’utilisation hebdomadaire est absente des informations reçues.',
+      'weekly-cycle-comparison':
+        'Au moment du relevé : {{quota}} de quota restant · {{time}} du cycle restant',
     },
     recommendation: {
       badge: 'Prochain recommandé',
       description: 'Sélectionné automatiquement à partir du dernier quota {{context}} récupéré.',
+      'gemini-model-balance': 'Quota du modèle Gemini',
+      'claude-model-balance': 'Quota du modèle Claude',
+      'weekly-cutoff':
+        'Le quota hebdomadaire restant pour {{family}} ({{remaining}}) est inférieur ou égal au seuil de recommandation de {{threshold}}.',
       context: { overall: 'global', claude: 'Claude', pro3: 'Gemini Pro', flash: 'Gemini Flash' },
     },
     'add-flow': en.cloud['add-flow'],

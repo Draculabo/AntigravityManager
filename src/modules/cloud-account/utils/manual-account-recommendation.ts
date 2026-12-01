@@ -15,20 +15,38 @@ import {
 type RecommendationFamily = 'gemini' | 'claude';
 type AccountQuota = NonNullable<CloudAccountView['quota']>;
 
-export interface ManualAccountRecommendation {
+interface RecommendationBalance {
+  source: 'five-hour-pool' | 'model';
+  percentage: number;
+}
+
+interface ManualAccountRecommendation {
+  kind: 'recommended';
   family: RecommendationFamily;
-  fiveHourPercentage: number;
+  balance: RecommendationBalance;
   targets: AntigravityAppTarget[];
 }
 
+interface WeeklyRecommendationLimit {
+  kind: 'weekly-cutoff';
+  family: RecommendationFamily;
+  percentage: number;
+  threshold: number;
+  observedAt?: number;
+}
+
+export type ManualAccountRecommendationEvidence =
+  | ManualAccountRecommendation
+  | WeeklyRecommendationLimit;
+
 export type ManualAccountRecommendations = ReadonlyMap<
   string,
-  readonly ManualAccountRecommendation[]
+  readonly ManualAccountRecommendationEvidence[]
 >;
 
 interface RankedAccount {
   account: CloudAccountView;
-  fiveHourPercentage: number;
+  balance: RecommendationBalance;
   score: number;
 }
 
@@ -73,11 +91,11 @@ function findModelPercentage(
   return Array.from(models).find(([id]) => MODEL_PATTERNS[kind].test(id))?.[1];
 }
 
-function getFiveHourPercentage(
+function getRecommendationQuota(
   quota: AccountQuota,
   models: ReadonlyMap<string, number>,
   family: RecommendationFamily,
-): number | undefined {
+): RecommendationBalance | WeeklyRecommendationLimit | undefined {
   if (family === 'claude' && !Array.from(models.keys()).some((id) => /^(claude|gpt)/.test(id))) {
     return undefined;
   }
@@ -85,7 +103,13 @@ function getFiveHourPercentage(
   const tokens = QUOTA_TOKENS[family];
   const [weekly] = selectWeeklyQuotaItems(quota.quota_groups, tokens);
   if (weekly && weekly.percentage <= WEEKLY_MINIMUM_PERCENTAGE) {
-    return undefined;
+    return {
+      kind: 'weekly-cutoff',
+      family,
+      percentage: weekly.percentage,
+      threshold: WEEKLY_MINIMUM_PERCENTAGE,
+      observedAt: weekly.bucket.observed_at,
+    };
   }
 
   const fiveHourGroups = quota.quota_groups?.map((group) => ({
@@ -97,14 +121,16 @@ function getFiveHourPercentage(
   }));
   const [groupPercentage] = collectQuotaGroupBucketPercentages(fiveHourGroups, tokens);
   if (groupPercentage !== undefined) {
-    return groupPercentage;
+    return { source: 'five-hour-pool', percentage: groupPercentage };
   }
 
-  if (family === 'gemini') {
-    return findModelPercentage(models, 'pro') ?? findModelPercentage(models, 'flash');
-  }
-
-  return findModelPercentage(models, 'claude');
+  const modelPercentage =
+    family === 'gemini'
+      ? (findModelPercentage(models, 'pro') ?? findModelPercentage(models, 'flash'))
+      : findModelPercentage(models, 'claude');
+  return modelPercentage === undefined
+    ? undefined
+    : { source: 'model', percentage: modelPercentage };
 }
 
 function isCurrentForTarget(account: CloudAccountView, target: AntigravityAppTarget): boolean {
@@ -127,6 +153,7 @@ export function getManualAccountRecommendations(
   accounts: readonly CloudAccountView[],
 ): ManualAccountRecommendations {
   const rankings: Record<RecommendationFamily, RankedAccount[]> = { gemini: [], claude: [] };
+  const recommendations = new Map<string, ManualAccountRecommendationEvidence[]>();
 
   for (const account of accounts) {
     const quota = account.quota;
@@ -148,12 +175,19 @@ export function getManualAccountRecommendations(
         .filter(([id]) => !/[-_]disabled(?:$|[-_])/.test(id)),
     );
     for (const family of ['gemini', 'claude'] as const) {
-      const fiveHourPercentage = getFiveHourPercentage(quota, models, family);
-      if (fiveHourPercentage !== undefined && fiveHourPercentage > 0) {
+      const quotaEvidence = getRecommendationQuota(quota, models, family);
+      if (!quotaEvidence) {
+        continue;
+      }
+      if ('kind' in quotaEvidence) {
+        const entries = recommendations.get(account.id) ?? [];
+        entries.push(quotaEvidence);
+        recommendations.set(account.id, entries);
+      } else if (quotaEvidence.percentage > 0) {
         rankings[family].push({
           account,
-          fiveHourPercentage,
-          score: tierScore + fiveHourPercentage,
+          balance: quotaEvidence,
+          score: tierScore + quotaEvidence.percentage,
         });
       }
     }
@@ -162,7 +196,6 @@ export function getManualAccountRecommendations(
   rankings.gemini.sort((left, right) => right.score - left.score);
   rankings.claude.sort((left, right) => right.score - left.score);
 
-  const recommendations = new Map<string, ManualAccountRecommendation[]>();
   for (const target of AntigravityAppTargetSchema.options) {
     let [gemini, nextGemini] = rankings.gemini.filter(
       ({ account }) => !isCurrentForTarget(account, target),
@@ -191,13 +224,16 @@ export function getManualAccountRecommendations(
         continue;
       }
 
-      const { account, fiveHourPercentage } = candidate;
+      const { account, balance } = candidate;
       const entries = recommendations.get(account.id) ?? [];
-      const recommendation = entries.find((entry) => entry.family === family);
+      const recommendation = entries.find(
+        (entry): entry is ManualAccountRecommendation =>
+          entry.kind === 'recommended' && entry.family === family,
+      );
       if (recommendation) {
         recommendation.targets.push(target);
       } else {
-        entries.push({ family, fiveHourPercentage, targets: [target] });
+        entries.push({ kind: 'recommended', family, balance, targets: [target] });
         recommendations.set(account.id, entries);
       }
     }

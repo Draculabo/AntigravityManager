@@ -6,7 +6,9 @@ import { I18nextProvider } from 'react-i18next';
 import { AccountTierBadge } from '@/modules/cloud-account/components/AccountTierBadge';
 import { WeeklyQuotaDisplay } from '@/modules/cloud-account/components/WeeklyQuotaDisplay';
 import { DetailedQuotaDisplay } from '@/modules/cloud-account/components/DetailedQuotaDisplay';
+import { ManualRecommendationEvidence } from '@/modules/cloud-account/components/ManualRecommendationEvidence';
 import { AccountQuotaWindowSections } from '@/modules/cloud-account/components/AccountQuotaWindowSections';
+import { getManualAccountRecommendations } from '@/modules/cloud-account/utils/manual-account-recommendation';
 import { selectWeeklyQuotaItems } from '@/modules/cloud-account/utils/quota-groups';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 import en from '@/localization/en';
@@ -167,6 +169,109 @@ describe('account observation and restriction UI', () => {
     expect(screen.queryByRole('list', { name: 'Quota group restrictions' })).toBeNull();
     expect(screen.queryByText('0%')).toBeNull();
   });
+  it('labels the model fallback and the recorded weekly cutoff for different recommendations', () => {
+    const recommendationAccount: CloudAccountView = {
+      ...account,
+      status: 'active',
+      quota: {
+        models: {
+          'gemini-3.1-pro': { percentage: 80, resetTime: groups[0].buckets[0].reset_time },
+          'claude-sonnet-4-6': { percentage: 72, resetTime: groups[0].buckets[0].reset_time },
+        },
+        quota_groups: [
+          {
+            ...groups[0],
+            buckets: [groups[0].buckets[0], { ...groups[0].buckets[1], remaining_fraction: 0.04 }],
+          },
+        ],
+      },
+    };
+    const evidence = getManualAccountRecommendations([recommendationAccount]).get(account.id);
+    show(
+      createElement(
+        'div',
+        null,
+        evidence?.map((recommendation) =>
+          createElement(ManualRecommendationEvidence, {
+            key: recommendation.family,
+            recommendation,
+          }),
+        ),
+      ),
+    );
+    expect(screen.getByText(/Gemini model quota 80%/)).toBeTruthy();
+    expect(screen.queryByText(/Gemini 5-hour quota/)).toBeNull();
+    expect(screen.queryByText(/Claude 5-hour quota/)).toBeNull();
+    expect(
+      screen.getByText('Claude weekly quota 4% is at or below the 5% recommendation cutoff.'),
+    ).toBeTruthy();
+    expect(screen.getByText(/Last observed:/).textContent).toContain(
+      new Date(now - 2000).toLocaleString(),
+    );
+  });
+  it('compares the two weekly proportions at the recorded observation', () => {
+    const observedAt = Date.parse('2026-10-16T12:00:00Z');
+    const resetTime = '2026-10-20T00:00:00Z';
+    show(
+      createElement(WeeklyQuotaDisplay, {
+        items: selectWeeklyQuotaItems([
+          {
+            ...groups[0],
+            buckets: [
+              {
+                ...groups[0].buckets[1],
+                observed_at: observedAt,
+                reset_time: resetTime,
+                remaining_fraction: 0.3,
+              },
+            ],
+          },
+        ]),
+        hasQuotaSummary: true,
+      }),
+    );
+    expect(screen.getByText('At observation: 30% quota left · 50% of cycle left')).toBeTruthy();
+  });
+  it('shows a refreshed comparison before the scheduled reset', () => {
+    vi.restoreAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    const quotaRows = (observedAt: number) =>
+      createElement(WeeklyQuotaDisplay, {
+        items: selectWeeklyQuotaItems([
+          {
+            ...groups[0],
+            buckets: [
+              { ...groups[0].buckets[1], observed_at: observedAt, remaining_fraction: 0.3 },
+            ],
+          },
+        ]),
+        hasQuotaSummary: true,
+      });
+    const view = show(quotaRows(now - 2000));
+    expect(screen.getByText(/30% quota left/)).toBeTruthy();
+    vi.setSystemTime(now + 1000);
+    view.rerender(createElement(I18nextProvider, { i18n }, quotaRows(now + 1000)));
+    act(() => vi.advanceTimersByTime(0));
+    expect(screen.getByText(/30% quota left/)).toBeTruthy();
+    expect(screen.getByText(/Last observed:/).textContent).toContain(
+      new Date(now + 1000).toLocaleString(),
+    );
+  });
+  it.each([undefined, Date.parse('2026-10-10T00:00:00Z'), now + 1])(
+    'omits weekly proportions when the observation time is unsupported (%s)',
+    (observedAt) => {
+      show(
+        createElement(WeeklyQuotaDisplay, {
+          items: selectWeeklyQuotaItems([
+            { ...groups[0], buckets: [{ ...groups[0].buckets[1], observed_at: observedAt }] },
+          ]),
+          hasQuotaSummary: true,
+        }),
+      );
+      expect(screen.queryByText(/of cycle left/)).toBeNull();
+    },
+  );
   it('distinguishes a small positive balance displayed as zero from exhaustion', () => {
     const positive = [
       { ...groups[0], buckets: [{ ...groups[0].buckets[1], remaining_fraction: 0.004 }] },
@@ -200,6 +305,7 @@ describe('account observation and restriction UI', () => {
     fireEvent.focus(screen.getByRole('progressbar'));
     const tooltip = await screen.findByRole('tooltip');
     expect(tooltip.textContent).toContain('Last observed: Not recorded');
+    expect(tooltip.textContent).not.toContain('of cycle left');
     expect(tooltip.textContent).not.toContain('refresh is required to confirm recovery');
   });
   it('includes Chinese copy and matching evidence keys in every supported language', async () => {

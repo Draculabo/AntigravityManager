@@ -84,13 +84,43 @@ describe('manual account recommendations', () => {
 
     expect(getManualAccountRecommendations(accounts)).toEqual(
       new Map([
-        ['a', [{ family: 'gemini', fiveHourPercentage: 95, targets: ['ide', 'agy'] }]],
-        ['b', [{ family: 'claude', fiveHourPercentage: 90, targets: ['classic', 'agy'] }]],
+        [
+          'a',
+          [
+            {
+              kind: 'recommended',
+              family: 'gemini',
+              balance: { source: 'model', percentage: 95 },
+              targets: ['ide', 'agy'],
+            },
+          ],
+        ],
+        [
+          'b',
+          [
+            {
+              kind: 'recommended',
+              family: 'claude',
+              balance: { source: 'model', percentage: 90 },
+              targets: ['classic', 'agy'],
+            },
+          ],
+        ],
         [
           'c',
           [
-            { family: 'gemini', fiveHourPercentage: 70, targets: ['classic'] },
-            { family: 'claude', fiveHourPercentage: 75, targets: ['ide'] },
+            {
+              kind: 'recommended',
+              family: 'gemini',
+              balance: { source: 'model', percentage: 70 },
+              targets: ['classic'],
+            },
+            {
+              kind: 'recommended',
+              family: 'claude',
+              balance: { source: 'model', percentage: 75 },
+              targets: ['ide'],
+            },
           ],
         ],
       ]),
@@ -141,7 +171,20 @@ describe('manual account recommendations', () => {
     ];
 
     expect(getManualAccountRecommendations(accounts)).toEqual(
-      new Map([['paid', [{ family: 'gemini', fiveHourPercentage: 20, targets: ALL_CLIENTS }]]]),
+      new Map([
+        ['depleted', [{ kind: 'weekly-cutoff', family: 'gemini', percentage: 5, threshold: 5 }]],
+        [
+          'paid',
+          [
+            {
+              kind: 'recommended',
+              family: 'gemini',
+              balance: { source: 'five-hour-pool', percentage: 20 },
+              targets: ALL_CLIENTS,
+            },
+          ],
+        ],
+      ]),
     );
   });
 
@@ -159,7 +202,17 @@ describe('manual account recommendations', () => {
 
     expect(getManualAccountRecommendations(accounts)).toEqual(
       new Map([
-        ['flash-only', [{ family: 'gemini', fiveHourPercentage: 60, targets: ALL_CLIENTS }]],
+        [
+          'flash-only',
+          [
+            {
+              kind: 'recommended',
+              family: 'gemini',
+              balance: { source: 'model', percentage: 60 },
+              targets: ALL_CLIENTS,
+            },
+          ],
+        ],
       ]),
     );
   });
@@ -180,8 +233,18 @@ describe('manual account recommendations', () => {
         [
           'only',
           [
-            { family: 'gemini', fiveHourPercentage: 73, targets: ['ide', 'agy'] },
-            { family: 'claude', fiveHourPercentage: 42, targets: ['ide', 'agy'] },
+            {
+              kind: 'recommended',
+              family: 'gemini',
+              balance: { source: 'model', percentage: 73 },
+              targets: ['ide', 'agy'],
+            },
+            {
+              kind: 'recommended',
+              family: 'claude',
+              balance: { source: 'model', percentage: 42 },
+              targets: ['ide', 'agy'],
+            },
           ],
         ],
       ]),

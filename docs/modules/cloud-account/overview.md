@@ -195,17 +195,29 @@ remain unknown. Reasons distinguish exhaustion before a reset, missing resets,
 invalid fractions and small positive values that round to zero. Raw fractions use
 the same exhaustion helper as account scheduling.
 
+Manual recommendation badges identify whether the balance comes from a five-hour
+quota pool or the model quota used when that pool is unavailable. When a recorded
+weekly balance meets the recommendation cutoff of 5% or less, the card explains
+the affected model family and shows when the balance was observed. These messages
+describe recommendations for switching client accounts. Gateway account selection
+uses its own routing rules.
+
+An open weekly quota row compares quota left with the part of the cycle left at
+the same observation time. Compact rows expose the comparison in their quota
+tooltip. The comparison requires a valid balance and observation within the
+current weekly cycle. Unobserved, expired, and five-hour windows omit it.
+
 While the Accounts page is open, it requests a quota refresh after a known weekly
 reset if the latest snapshot predates that reset. Opening the page also catches up
 on known weekly resets that have already passed. Simultaneous resets for the same
 account share a refresh. Each reset gets one automatic attempt per renderer session,
 including across page navigation. Five-hour resets only update the display.
 
-Each rendered quota section owns at most one cancellable reset timer, shared by its
-rows. It wakes at known reset boundaries, handles distant deadlines and clock rollback,
-and cancels on unmount or boundary replacement. Display timers update the displayed
-reset state. Quota balances update from the refresh result. The UI uses local timestamp
-formatting.
+Each rendered quota section owns at most one cancellable timer, shared by its rows.
+It wakes at known reset boundaries, handles distant deadlines and clock rollback,
+and cancels on unmount or boundary replacement. Weekly rows also sample the clock
+when observations change. Display timers update the displayed reset state. Quota
+balances update from the refresh result. The UI uses local timestamp formatting.
 
 ## Current official-cycle usage foundation
 

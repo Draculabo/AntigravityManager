@@ -2219,10 +2219,16 @@ const ptBR = {
       'no-weekly-quota': 'Sem dados de cota semanal',
       'weekly-summary-unavailable': 'O serviço de modelos não forneceu informações de uso semanal.',
       'weekly-bucket-unavailable': 'O uso semanal não foi encontrado nas informações retornadas.',
+      'weekly-cycle-comparison':
+        'Na medição: {{quota}} de cota restante · {{time}} do ciclo restante',
     },
     recommendation: {
       badge: 'Próxima Recomendada',
       description: 'Selecionada automaticamente a partir da última cota obtida de {{context}}.',
+      'gemini-model-balance': 'Cota do modelo Gemini',
+      'claude-model-balance': 'Cota do modelo Claude',
+      'weekly-cutoff':
+        'A cota semanal restante de {{family}} ({{remaining}}) está no limite de {{threshold}} para recomendação ou abaixo dele.',
       context: {
         overall: 'geral',
         claude: 'Claude',

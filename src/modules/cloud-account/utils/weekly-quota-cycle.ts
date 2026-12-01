@@ -31,3 +31,24 @@ export function weeklyQuotaCycle(bucket: CloudQuotaBucket, now: number): WeeklyQ
   }
   return { state: 'available', from, to };
 }
+
+export function weeklyQuotaObservation(bucket: CloudQuotaBucket, now: number) {
+  const cycle = weeklyQuotaCycle(bucket, now);
+  const observedAt = bucket.observed_at;
+  if (
+    cycle.state === 'unavailable' ||
+    observedAt === undefined ||
+    !Number.isFinite(observedAt) ||
+    observedAt < cycle.from ||
+    observedAt > now ||
+    !Number.isFinite(bucket.remaining_fraction) ||
+    bucket.remaining_fraction < 0 ||
+    bucket.remaining_fraction > 1
+  ) {
+    return undefined;
+  }
+  return {
+    quotaRemaining: bucket.remaining_fraction,
+    cycleRemaining: (cycle.to - observedAt) / (cycle.to - cycle.from),
+  };
+}

@@ -75,8 +75,8 @@ import {
   CompactModelQuotaDisplay,
   type CompactModelQuotaItem,
 } from '@/modules/cloud-account/components/CompactModelQuotaDisplay';
-import { ManualRecommendationBadge } from '@/modules/cloud-account/components/ManualRecommendationBadge';
-import type { ManualAccountRecommendation } from '@/modules/cloud-account/utils/manual-account-recommendation';
+import { ManualRecommendationEvidence } from '@/modules/cloud-account/components/ManualRecommendationEvidence';
+import type { ManualAccountRecommendationEvidence } from '@/modules/cloud-account/utils/manual-account-recommendation';
 import { QUOTA_TEXT_COLOR_CLASS_BY_STATUS, QUOTA_BAR_COLOR_CLASS_BY_STATUS } from './quota-colors';
 import { isWeeklyQuotaBucket } from '@/modules/cloud-account/utils/quota-groups';
 import { useOpenAccountValidationLink } from '@/modules/cloud-account/hooks/useOpenAccountValidationLink';
@@ -247,7 +247,7 @@ interface CloudAccountCardProps {
   isRefreshing?: boolean;
   isDeleting?: boolean;
   isSwitching?: boolean;
-  recommendations?: readonly ManualAccountRecommendation[];
+  recommendations?: readonly ManualAccountRecommendationEvidence[];
 }
 
 export function CloudAccountCard({
@@ -721,7 +721,7 @@ export function CloudAccountCard({
               className="min-h-6 rounded-sm px-2 py-0 text-xs leading-[22px] font-medium tracking-normal"
             />
             {recommendations?.map((recommendation) => (
-              <ManualRecommendationBadge
+              <ManualRecommendationEvidence
                 key={recommendation.family}
                 recommendation={recommendation}
                 className="min-h-6 rounded-sm px-2 py-0 text-xs leading-[22px] font-medium tracking-normal"
@@ -1039,7 +1039,7 @@ interface CompactCloudAccountCardProps {
   isDeleting?: boolean;
   isSwitching?: boolean;
   switchingTarget?: AntigravityAppTarget;
-  recommendations?: readonly ManualAccountRecommendation[];
+  recommendations?: readonly ManualAccountRecommendationEvidence[];
 }
 
 export function CompactCloudAccountCard({
@@ -1427,7 +1427,7 @@ export function CompactCloudAccountCard({
       {recommendations?.length ? (
         <div className="flex min-w-0 basis-full flex-wrap gap-1.5">
           {recommendations.map((recommendation) => (
-            <ManualRecommendationBadge
+            <ManualRecommendationEvidence
               key={recommendation.family}
               recommendation={recommendation}
             />

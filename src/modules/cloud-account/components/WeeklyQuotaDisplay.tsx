@@ -30,7 +30,10 @@ export function WeeklyQuotaDisplay({
   variant = 'card',
 }: WeeklyQuotaDisplayProps) {
   const { t } = useTranslation();
-  const now = useQuotaResetClock(items.map((item) => item.resetTime));
+  const now = useQuotaResetClock(
+    items.map((item) => item.resetTime),
+    items.map((item) => item.bucket.observed_at ?? '').join(':'),
+  );
 
   if (items.length === 0) {
     return (

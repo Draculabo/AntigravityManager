@@ -1960,10 +1960,15 @@ const en = {
       'no-weekly-quota': 'No weekly quota data',
       'weekly-summary-unavailable': 'The model service did not provide weekly usage information.',
       'weekly-bucket-unavailable': 'Weekly usage could not be found in the information returned.',
+      'weekly-cycle-comparison': 'At observation: {{quota}} quota left · {{time}} of cycle left',
     },
     recommendation: {
       badge: 'Recommended Next',
       description: 'Automatically selected from the latest fetched {{context}} quota.',
+      'gemini-model-balance': 'Gemini model quota',
+      'claude-model-balance': 'Claude model quota',
+      'weekly-cutoff':
+        '{{family}} weekly quota {{remaining}} is at or below the {{threshold}} recommendation cutoff.',
       context: { overall: 'overall', claude: 'Claude', pro3: 'Gemini Pro', flash: 'Gemini Flash' },
     },
     'add-flow': {

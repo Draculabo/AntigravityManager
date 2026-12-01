@@ -1814,10 +1814,14 @@ const zhCn = {
       'no-weekly-quota': '暂无每周配额数据',
       'weekly-summary-unavailable': '模型服务暂未提供本周用量信息。',
       'weekly-bucket-unavailable': '返回的信息中未找到本周用量。',
+      'weekly-cycle-comparison': '观测时额度剩余 {{quota}} · 周期剩余 {{time}}',
     },
     recommendation: {
       badge: '推荐下一个',
       description: '根据最近一次获取的 {{context}} 配额自动推荐。',
+      'gemini-model-balance': 'Gemini 模型额度',
+      'claude-model-balance': 'Claude 模型额度',
+      'weekly-cutoff': '{{family}} 周额度剩余 {{remaining}}，低于或等于 {{threshold}} 的推荐门槛。',
       context: { overall: '综合', claude: 'Claude', pro3: 'Gemini Pro', flash: 'Gemini Flash' },
     },
     'add-flow': {
