@@ -10,15 +10,16 @@ export interface NativeToolStatus {
   available: boolean;
   replacement?: boolean;
   hasBackup?: boolean;
-  canView?: boolean;
   canRevoke?: boolean;
+  configPath?: string;
+  baseUrl?: string | null;
+  model?: string | null;
 }
 
 export interface NativeToolConnection {
   status(baseUrl: string): Promise<NativeToolStatus>;
   connect(baseUrl: string, model: string, models: readonly string[]): Promise<unknown>;
   disconnect(baseUrl: string): Promise<unknown>;
-  view?(): Promise<{ configPath: string; content: string }>;
   restore?(): Promise<unknown>;
   revoke?(): Promise<unknown>;
 }
@@ -32,12 +33,13 @@ function agentTool(tool: AgentTool): NativeToolConnection {
         available: true,
         replacement: !status.isConfigured && Boolean(status.currentBaseUrl),
         hasBackup: status.hasBackup,
-        canView: status.exists,
+        configPath: status.configPath,
+        baseUrl: status.currentBaseUrl,
+        model: status.model,
       };
     },
     connect: (baseUrl, model) => ipc.client.gateway.agentTools.configure({ tool, baseUrl, model }),
     disconnect: () => ipc.client.gateway.agentTools.remove({ tool }),
-    view: () => ipc.client.gateway.agentTools.preview({ tool }),
     restore: () => ipc.client.gateway.agentTools.restore({ tool }),
   };
 }
@@ -54,7 +56,11 @@ function clientConfig(client: 'hermes' | 'openclaw'): NativeToolConnection {
       const removal = status.exists
         ? await ipc.client.gateway.clientConfig.preview({ client, action: 'remove' })
         : undefined;
-      return { available: true, connected: removal?.changed === true };
+      return {
+        available: true,
+        connected: removal?.changed === true,
+        configPath: status.configPath,
+      };
     },
     connect(baseUrl, activateModel, models) {
       const common = {
@@ -84,9 +90,10 @@ export const nativeToolConnections: Partial<Record<Tool, NativeToolConnection>> 
       return {
         connected: status.isConfigured,
         available: true,
-        canView: status.exists,
         hasBackup: status.hasBackup,
         canRevoke: status.keyConfigured,
+        configPath: status.configPath,
+        baseUrl: status.currentBaseUrl,
       };
     },
     connect: (baseUrl, _model, models) =>
@@ -96,7 +103,6 @@ export const nativeToolConnections: Partial<Record<Tool, NativeToolConnection>> 
         syncAccounts: false,
       }),
     disconnect: (baseUrl) => ipc.client.gateway.clearOpenCode({ baseUrl, clearLegacy: false }),
-    view: () => ipc.client.gateway.readOpenCodeConfig(),
     restore: () => ipc.client.gateway.restoreOpenCode(),
     revoke: () => ipc.client.gateway.revokeOpenCodeKey(),
   },
@@ -108,7 +114,12 @@ export const nativeToolConnections: Partial<Record<Tool, NativeToolConnection>> 
       const removal = status.exists
         ? await ipc.client.gateway.dsh.preview({ profile: dshProfile, action: 'remove' })
         : undefined;
-      return { available: status.exists, connected: Boolean(removal?.baseUrl) };
+      return {
+        available: status.exists,
+        connected: Boolean(removal?.baseUrl),
+        configPath: status.patchPath,
+        baseUrl: removal?.baseUrl,
+      };
     },
     async connect(baseUrl, activateModel, models) {
       const plan = {

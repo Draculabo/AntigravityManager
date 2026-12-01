@@ -16,11 +16,21 @@ existing Claude Code or Codex provider.
 
 **Disconnect** removes the settings owned by Manager, including applied saved connections.
 Manager asks for confirmation if it finds multiple active connections for the tool. Saved
-profiles and their credential records remain available to the backend. The row's optional menu
-provides read-only configuration previews and backup recovery where the tool supports them.
+profiles and their credential records remain available to the backend.
 
-A saved configuration indicates that Manager wrote settings. Reopen the tool, send a
-request and check **Traffic** to verify that it uses the gateway.
+Every tool row offers **View connection settings** in its menu. The dialog displays the gateway
+address, default model, and configuration file in the same layout for each tool. Values are
+read-only and come from the client or applied connection profiles. For disconnected tools, the
+dialog identifies the settings Manager plans to use on the next connection. The menu also offers
+backup recovery and key revocation when those actions are available.
+
+A saved configuration confirms that Manager wrote the settings. Reopen the tool, send a
+short request, and select **View recent requests** on the tool's row. For a connection
+you just applied, Traffic starts at the time the write completed. For an existing
+connection, Traffic starts one hour before you open the link. Traffic filters by
+client when it recognizes the tool. Treat matches as candidates and open a request
+to check whether the model responded. If traffic recording is off, enable it in
+**Gateway settings** before sending a new request.
 
 **Gateway settings** contains the API key, listener settings, request policies, and record
 retention. Application settings links to the same page. For clients that accept a gateway user

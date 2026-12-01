@@ -8,10 +8,12 @@ export function GatewayTools({
   baseUrl,
   quickModels,
   hasGatewayKey,
+  trafficRecordingEnabled,
 }: {
   baseUrl: string;
   quickModels: readonly string[];
   hasGatewayKey: boolean;
+  trafficRecordingEnabled: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -40,19 +42,10 @@ export function GatewayTools({
             baseUrl={baseUrl}
             models={quickModels}
             hasGatewayKey={hasGatewayKey}
+            trafficRecordingEnabled={trafficRecordingEnabled}
           />
         ))}
       </CardContent>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-sm">
-        <p className="text-muted-foreground">{t('client-config.verify-in-traffic')}</p>
-        <Link
-          className="text-primary underline-offset-4 hover:underline"
-          to="/traffic"
-          search={{ page: 0, search: '', tab: 'model' }}
-        >
-          {t('client-config.open-traffic')}
-        </Link>
-      </div>
     </Card>
   );
 }

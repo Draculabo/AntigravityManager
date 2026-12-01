@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GatewayTools } from '@/modules/proxy-gateway/components/GatewayTools';
 
@@ -24,18 +25,47 @@ const gateway = vi.hoisted(() => ({
 }));
 vi.mock('@/ipc/manager', () => ({ ipc: { client: { gateway } } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('@tanstack/react-router', () => ({ Link: 'a' }));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({
+    to,
+    search,
+    children,
+  }: {
+    to: string;
+    search: TrafficLinkSearch | (() => TrafficLinkSearch);
+    children: ReactNode;
+  }) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(typeof search === 'function' ? search() : search)) {
+      if (value !== undefined) {
+        params.set(key, String(value));
+      }
+    }
+    return <a href={`${to}?${params}`}>{children}</a>;
+  },
+}));
+type TrafficLinkSearch = Record<string, string | number | undefined>;
 
 const baseUrl = 'http://localhost:8045';
 const model = 'gemini-3-flash';
 const hash = 'a'.repeat(64);
+const settingsFieldLabels = [
+  'agent-tools.address',
+  'client-config.default-model',
+  'client-config.tool-config-file',
+];
 
-function mount(hasGatewayKey = true) {
+function mount(hasGatewayKey = true, trafficRecordingEnabled = true) {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <GatewayTools baseUrl={baseUrl} quickModels={[model]} hasGatewayKey={hasGatewayKey} />
+      <GatewayTools
+        baseUrl={baseUrl}
+        quickModels={[model]}
+        hasGatewayKey={hasGatewayKey}
+        trafficRecordingEnabled={trafficRecordingEnabled}
+      />
     </QueryClientProvider>,
   );
 }
@@ -76,11 +106,120 @@ it('uses the same direct connection controls for every tool', async () => {
     for (const name of tools) {
       const button = row(name).getByRole('button', { name: 'client-config.tool-connect' });
       expect(button).toHaveProperty('disabled', false);
+      expect(row(name).getByRole('button', { name: 'client-config.tool-more' })).toBeTruthy();
     }
   });
   expect(screen.queryByText('client-config.manage-tool')).toBeNull();
   expect(screen.queryByText('client-config.edit-settings')).toBeNull();
   expect(screen.queryByText('client-config.connections-title')).toBeNull();
+});
+
+async function openSettings(name: string) {
+  fireEvent.keyDown(row(name).getByRole('button', { name: 'client-config.tool-more' }), {
+    key: 'Enter',
+  });
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: 'client-config.tool-view-settings' }),
+  );
+  return within(await screen.findByRole('dialog'));
+}
+
+it('shows proposed settings for an unconnected tool without writing its configuration', async () => {
+  mount();
+  const settings = await openSettings('Qwen Code');
+  await settings.findByText('client-config.tool-planned-config');
+  expect(settings.getByText(baseUrl)).toBeTruthy();
+  expect(settings.getByText(model)).toBeTruthy();
+  expect(settings.queryByText('client-config.tool-current-config')).toBeNull();
+  expect(settings.getAllByRole('term').map((term) => term.textContent)).toEqual(
+    settingsFieldLabels,
+  );
+  expect(settings.getByText('client-config.tool-field-unavailable')).toBeTruthy();
+  expect(gateway.connectionProfiles.save).not.toHaveBeenCalled();
+  expect(gateway.connectionProfiles.preview).not.toHaveBeenCalled();
+  expect(gateway.connectionProfiles.mutate).not.toHaveBeenCalled();
+});
+
+it('shows applied profile settings and locations from the owner', async () => {
+  const id = 'applied-gemini';
+  const profileUrl = 'https://gateway.example.test/gemini';
+  const profileModel = 'gemini-custom';
+  const configPath = '/test/gemini/.env';
+  const additionalConfigPath = '/test/gemini/settings.json';
+  gateway.connectionProfiles.list.mockResolvedValue([
+    {
+      id,
+      client: 'gemini-cli',
+      name: 'My Gemini connection',
+      baseUrl: profileUrl,
+      activateModel: profileModel,
+      applied: true,
+    },
+  ]);
+  gateway.connectionProfiles.preview.mockResolvedValue({ configPath, additionalConfigPath });
+  mount();
+  expect(gateway.connectionProfiles.preview).not.toHaveBeenCalled();
+  const settings = await openSettings('Gemini CLI');
+  await settings.findByText(configPath);
+  expect(settings.getByText('client-config.tool-current-config')).toBeTruthy();
+  expect(settings.queryByText('My Gemini connection')).toBeNull();
+  expect(settings.getByText(profileUrl)).toBeTruthy();
+  expect(settings.getByText(profileModel)).toBeTruthy();
+  expect(settings.getByText(additionalConfigPath)).toBeTruthy();
+  expect(settings.getAllByRole('term').map((term) => term.textContent)).toEqual(
+    settingsFieldLabels,
+  );
+  expect(settings.queryByText(baseUrl)).toBeNull();
+  expect(gateway.connectionProfiles.preview).toHaveBeenCalledExactlyOnceWith({
+    id,
+    action: 'remove',
+  });
+  expect(gateway.connectionProfiles.mutate).not.toHaveBeenCalled();
+});
+
+it('shows the same connection fields for native tools without loading raw settings', async () => {
+  const configPath = '/test/codex/config.toml';
+  const nativeModel = 'native-codex';
+  const nativeAddress = 'http://localhost:8045/v1';
+  gateway.agentTools.status.mockImplementation(async ({ tool }) => ({
+    isConfigured: tool === 'codex',
+    exists: tool === 'codex',
+    configPath,
+    currentBaseUrl: nativeAddress,
+    model: nativeModel,
+  }));
+  const content = 'raw-native-settings';
+  gateway.agentTools.preview.mockResolvedValue({ configPath, content });
+  mount();
+  const settings = await openSettings('Codex');
+  expect(await settings.findByText(nativeAddress)).toBeTruthy();
+  expect(settings.getByText(nativeModel)).toBeTruthy();
+  expect(settings.getByText(configPath)).toBeTruthy();
+  expect(settings.getAllByRole('term').map((term) => term.textContent)).toEqual(
+    settingsFieldLabels,
+  );
+  expect(settings.queryByText(content)).toBeNull();
+  expect(settings.queryByText('client-config.tool-planned-config')).toBeNull();
+  expect(gateway.agentTools.preview).not.toHaveBeenCalled();
+});
+
+it('keeps unavailable native values in the same layout without substituting gateway defaults', async () => {
+  const configPath = '/test/hermes/config.yaml';
+  gateway.clientConfig.status.mockImplementation(async ({ client }) => ({
+    exists: client === 'hermes',
+    configPath,
+  }));
+  gateway.clientConfig.preview.mockResolvedValue({ changed: true, baseUrl: null });
+  mount();
+  const settings = await openSettings('Hermes');
+  expect(await settings.findByText(configPath)).toBeTruthy();
+  expect(settings.getByText('client-config.tool-current-config')).toBeTruthy();
+  expect(settings.getAllByRole('term').map((term) => term.textContent)).toEqual(
+    settingsFieldLabels,
+  );
+  expect(settings.getAllByText('client-config.tool-field-unavailable')).toHaveLength(2);
+  expect(settings.queryByText(baseUrl)).toBeNull();
+  expect(settings.queryByText(model)).toBeNull();
 });
 
 async function connect(name: string) {
@@ -112,6 +251,65 @@ it('connects and disconnects OpenCode with the existing native owner', async () 
     expect(gateway.clearOpenCode).toHaveBeenCalledExactlyOnceWith({ baseUrl, clearLegacy: false }),
   );
   await row('OpenCode').findByRole('button', { name: 'client-config.tool-connect' });
+});
+
+it('opens model requests for the configured tool starting after the write', async () => {
+  let connected = false;
+  let finishedAt = 0;
+  gateway.agentTools.status.mockImplementation(async ({ tool }) => ({
+    isConfigured: tool === 'codex' && connected,
+  }));
+  gateway.agentTools.configure.mockImplementation(async () => {
+    connected = true;
+    finishedAt = Date.now();
+  });
+  mount();
+  expect(row('Codex').queryByRole('link', { name: 'client-config.tool-traffic-link' })).toBeNull();
+  const connectButton = row('Codex').getByRole('button', { name: 'client-config.tool-connect' });
+  await waitFor(() => expect(connectButton).toHaveProperty('disabled', false));
+  await act(async () => {
+    fireEvent.click(connectButton);
+  });
+  const link = await row('Codex').findByRole('link', { name: 'client-config.tool-traffic-link' });
+  const url = new URL(link.getAttribute('href') ?? '', baseUrl);
+  expect(url.pathname).toBe('/traffic');
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    view: 'requests',
+    tab: 'model',
+    page: '0',
+    search: '',
+    client: 'codex',
+    from: expect.any(String),
+  });
+  expect(Number(url.searchParams.get('from'))).toBeGreaterThanOrEqual(finishedAt);
+  expect(Number(url.searchParams.get('from'))).toBeLessThanOrEqual(Date.now());
+  expect(row('Codex').getByText('client-config.connection-unverified')).toBeTruthy();
+  expect(
+    row('Claude Code').queryByRole('link', { name: 'client-config.tool-traffic-link' }),
+  ).toBeNull();
+});
+
+it('shows recent traffic without guessing a client that audit does not recognize', async () => {
+  gateway.dsh.preview.mockResolvedValue({ sourceHash: hash, baseUrl });
+  const earliest = Date.now() - 60 * 60_000;
+  mount();
+  const link = await row('DSH').findByRole('link', { name: 'client-config.tool-traffic-link' });
+  const params = new URL(link.getAttribute('href') ?? '', baseUrl).searchParams;
+  expect(params.has('client')).toBe(false);
+  expect(Number(params.get('from'))).toBeGreaterThanOrEqual(earliest);
+  expect(Number(params.get('from'))).toBeLessThanOrEqual(Date.now() - 60 * 60_000);
+  expect(row('DSH').getByText('client-config.tool-traffic-client-unknown')).toBeTruthy();
+});
+
+it('directs a configured tool to Gateway settings when Traffic recording is off', async () => {
+  gateway.openCodeStatus.mockResolvedValue({ isConfigured: true, models: [] });
+  mount(true, false);
+  const tool = row('OpenCode');
+  expect(await tool.findByText('client-config.tool-traffic-audit-disabled')).toBeTruthy();
+  expect(tool.queryByRole('link', { name: 'client-config.tool-traffic-link' })).toBeNull();
+  expect(tool.getByRole('link', { name: 'proxy.workspace.settings' }).getAttribute('href')).toBe(
+    '/proxy?view=settings',
+  );
 });
 
 it('confirms before replacing a different Codex provider', async () => {

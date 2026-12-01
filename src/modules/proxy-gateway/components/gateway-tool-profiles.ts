@@ -11,8 +11,12 @@ export function useGatewayToolProfiles() {
   });
 }
 
+export function previewToolProfile(id: string, action: 'apply' | 'remove') {
+  return ipc.client.gateway.connectionProfiles.preview({ id, action });
+}
+
 export async function applyToolProfile(id: string, action: 'apply' | 'remove') {
-  const preview = await ipc.client.gateway.connectionProfiles.preview({ id, action });
+  const preview = await previewToolProfile(id, action);
   await ipc.client.gateway.connectionProfiles.mutate({
     id,
     action,

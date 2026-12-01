@@ -2003,6 +2003,13 @@ const ptBR = {
     'connections-empty': 'Nenhum perfil salvo.',
     'add-connection': 'Adicionar conexão',
     'connection-unverified': 'Configuração gerenciada · aguardando verificação',
+    'tool-traffic-link': 'Ver requisições recentes',
+    'tool-traffic-instructions':
+      'Reabra {{name}}, envie uma requisição curta e procure por ela em Tráfego.',
+    'tool-traffic-client-unknown':
+      'Tráfego não pode filtrar as requisições desta ferramenta por cliente.',
+    'tool-traffic-audit-disabled':
+      'O registro de tráfego está desativado. Ative-o nas configurações do gateway e envie uma nova requisição.',
     'save-and-preview': 'Salvar e visualizar',
     'connection-removed': 'Conexão removida do cliente.',
     'connection-saved': 'Salva · não aplicada',
@@ -2010,14 +2017,20 @@ const ptBR = {
     'connection-details-name': 'Detalhes de {{name}}',
     'connection-options': 'Opções avançadas de conexão',
     'optional-default': 'Deixe em branco para manter o modelo padrão do cliente.',
-    'verify-in-traffic': 'Envie uma requisição pelo cliente e confira o resultado em Tráfego.',
-    'open-traffic': 'Abrir Tráfego',
     'tools-title': 'Ferramentas de desenvolvimento',
     'tool-connect': 'Conectar',
     'tool-disconnect': 'Desconectar',
     'tool-disconnected': 'Desconectado',
     'tool-status-unavailable': 'Status da conexão indisponível',
     'tool-more': 'Mais ações para {{name}}',
+    'tool-view-settings': 'Ver configurações da conexão',
+    'tool-settings-title': 'Configurações da conexão de {{name}}',
+    'tool-settings-description': 'As configurações de conexão são somente leitura aqui.',
+    'tool-current-config': 'Configurações de conexão atuais',
+    'tool-field-unavailable': 'Indisponível',
+    'tool-planned-config': 'Configurações da próxima conexão',
+    'tool-config-file': 'Arquivo de configuração',
+    'tool-config-file-unavailable': 'Não foi possível ler o local do arquivo de configuração.',
     'tool-disconnect-description':
       'Desconecte todas as conexões gerenciadas de {{name}}. As configurações independentes são preservadas.',
     'tool-revoke-description':

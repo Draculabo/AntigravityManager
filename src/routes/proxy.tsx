@@ -212,6 +212,7 @@ function ProxyPage() {
             baseUrl={baseUrl}
             quickModels={quickModels}
             hasGatewayKey={proxyConfig.api_key_configured}
+            trafficRecordingEnabled={proxyConfig.traffic_audit.enabled}
           />
         )}
       </div>

@@ -1281,6 +1281,13 @@ const fr = {
     'connections-empty': 'Aucun profil enregistré.',
     'add-connection': 'Ajouter une connexion',
     'connection-unverified': 'Configuration gérée · à vérifier',
+    'tool-traffic-link': 'Voir les requêtes récentes',
+    'tool-traffic-instructions':
+      'Rouvrez {{name}}, envoyez une requête courte, puis recherchez-la dans Trafic.',
+    'tool-traffic-client-unknown':
+      'Trafic ne peut pas filtrer les requêtes de cet outil par client.',
+    'tool-traffic-audit-disabled':
+      'La journalisation du trafic est désactivée. Activez-la dans les paramètres de la passerelle, puis envoyez une nouvelle requête.',
     'save-and-preview': 'Enregistrer et prévisualiser',
     'connection-removed': 'Connexion supprimée du client.',
     'connection-saved': 'Enregistrée · non appliquée',
@@ -1288,15 +1295,20 @@ const fr = {
     'connection-details-name': 'Détails de {{name}}',
     'connection-options': 'Options avancées de connexion',
     'optional-default': 'Laissez vide pour conserver le modèle par défaut du client.',
-    'verify-in-traffic':
-      'Envoyez une requête depuis ce client, puis vérifiez le résultat dans Trafic.',
-    'open-traffic': 'Ouvrir Trafic',
     'tools-title': 'Outils de développement',
     'tool-connect': 'Connecter',
     'tool-disconnect': 'Déconnecter',
     'tool-disconnected': 'Non connecté',
     'tool-status-unavailable': 'État de la connexion indisponible',
     'tool-more': 'Autres actions pour {{name}}',
+    'tool-view-settings': 'Afficher les paramètres de connexion',
+    'tool-settings-title': 'Paramètres de connexion de {{name}}',
+    'tool-settings-description': 'Les paramètres de connexion sont en lecture seule ici.',
+    'tool-current-config': 'Paramètres de connexion actuels',
+    'tool-field-unavailable': 'Indisponible',
+    'tool-planned-config': 'Paramètres de la prochaine connexion',
+    'tool-config-file': 'Fichier de configuration',
+    'tool-config-file-unavailable': 'Impossible de lire le chemin du fichier de configuration.',
     'tool-disconnect-description':
       'Déconnecter toutes les connexions gérées de {{name}}. Les réglages indépendants restent en place.',
     'tool-revoke-description':
