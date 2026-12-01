@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { z } from 'zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -43,13 +44,15 @@ afterEach(async () => {
   setServerConfig(previous);
 });
 
-async function fixture() {
+async function fixture(upstreamOptions?: Parameters<typeof createUpstream>[0]) {
   const store = new OpenAIResponsesSessionService({});
   const lease = createLease([createAccount('owner-account')]);
-  const upstream = createUpstream({
-    generate: geminiTextResponse('Private answer'),
-    streamFrames: [geminiStreamFrame(geminiTextResponse('Private answer'))],
-  });
+  const upstream = createUpstream(
+    upstreamOptions ?? {
+      generate: geminiTextResponse('Private answer'),
+      streamFrames: [geminiStreamFrame(geminiTextResponse('Private answer'))],
+    },
+  );
   const gateway = createGateway(upstream, lease);
   const operations = new OpenAIOperations(gateway.openAIService, undefined, undefined, store);
   @Module({
@@ -81,6 +84,108 @@ function notFound(id: string, param = 'id') {
     },
   };
 }
+
+describe('Responses HTTP generation controls', () => {
+  it.each(['/v1/responses', '/responses'])(
+    'requires a model for a new response on %s',
+    async (url) => {
+      const { app, upstream } = await fixture();
+      const response = await app.inject({
+        method: 'POST',
+        url,
+        headers: a,
+        payload: { input: 'Reply with Hi.' },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.headers['content-type']).toContain('text/plain');
+      expect(response.body).toBe('Invalid request: missing field `model`');
+      expect(upstream.calls).toEqual([]);
+    },
+  );
+
+  it.each(['reasoning_effort', 'reasoningEffort', 'thinkingLevel', 'thinking_level'])(
+    'forwards candidate count and stop sequences and honors %s',
+    async (effort) => {
+      const { app, lease, upstream } = await fixture();
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/responses',
+        headers: a,
+        payload: {
+          model: 'gemini-3.8-flash',
+          input: 'Reply with Hi.',
+          n: 2,
+          stop: ['END'],
+          [effort]: 'low',
+        },
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(lease.resolveDynamicModelForAccount).toHaveBeenCalledWith(
+        'owner-account',
+        'gemini-3.8-flash',
+        'low',
+        false,
+      );
+      expect(upstream.calls[0]?.body.request.generationConfig).toMatchObject({
+        candidateCount: 2,
+        stopSequences: ['END'],
+      });
+      expect(upstream.calls[0]?.body.request.contents).toContainEqual({
+        role: 'user',
+        parts: [{ text: 'Reply with Hi.' }],
+      });
+    },
+  );
+
+  const terminal = (index: number, text: string) => ({
+    index,
+    content: { role: 'model', parts: [{ text }] },
+    finishReason: 'STOP',
+  });
+
+  it('uses candidate zero even if it is returned second in the upstream JSON', async () => {
+    const { app } = await fixture({
+      generate: { candidates: [terminal(1, 'Secondary answer'), terminal(0, 'Primary answer')] },
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/responses',
+      headers: a,
+      payload: { ...request, n: 2, store: false },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().output).toMatchObject([
+      { type: 'message', content: [{ type: 'output_text', text: 'Primary answer' }] },
+    ]);
+  });
+
+  it('streams only the primary candidate and keeps the final usage', async () => {
+    const { app, upstream } = await fixture({
+      streamFrames: [
+        geminiStreamFrame({ candidates: [terminal(1, 'Secondary answer')] }),
+        geminiStreamFrame({ candidates: [terminal(0, 'Primary answer')] }),
+        geminiStreamFrame({
+          usageMetadata: { promptTokenCount: 11, candidatesTokenCount: 7, totalTokenCount: 18 },
+        }),
+      ],
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/responses',
+      headers: a,
+      payload: { ...request, n: 2, stop: 'END', stream: true, store: false },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(upstream.calls[0]?.body.request.generationConfig).toMatchObject({
+      candidateCount: 2,
+      stopSequences: ['END'],
+    });
+    expect(response.body).not.toContain('Secondary answer');
+    expect(response.body).toContain('Primary answer');
+    expect(response.body).toContain('event: response.completed');
+    expect(response.body).toContain('"total_tokens":18');
+  });
+});
 
 describe('Responses history ownership at HTTP and WebSocket boundaries', () => {
   it('allows equivalent credential headers, rejects another accepted caller, and preserves the owner record', async () => {
@@ -128,6 +233,7 @@ describe('Responses history ownership at HTTP and WebSocket boundaries', () => {
       payload: { input: 'Continue', previous_response_id: id },
     });
     expect(child.statusCode).toBe(200);
+    expect(child.json()).toMatchObject({ model: request.model });
     const childId = identity.parse(child.json()).id;
     expect((await app.inject({ url: `/v1/responses/${childId}`, headers: b })).statusCode).toBe(
       404,
@@ -139,7 +245,7 @@ describe('Responses history ownership at HTTP and WebSocket boundaries', () => {
     });
     expect({ status: deleted.statusCode, body: deleted.json() }).toEqual({
       status: 200,
-      body: { id, object: 'response', deleted: true },
+      body: { id, object: 'response.deleted', deleted: true },
     });
   });
 
@@ -211,6 +317,111 @@ describe('Responses history ownership at HTTP and WebSocket boundaries', () => {
     expect(store.getHistoryOwner(id)).not.toBe('unknown');
     expect((await app.inject({ url: `/v1/responses/${id}`, headers: a })).statusCode).toBe(200);
     expect((await app.inject({ url: `/v1/responses/${id}`, headers: b })).statusCode).toBe(404);
+  });
+
+  it('authenticates a WebSocket query key as the HTTP owner and forwards generation controls', async () => {
+    const { app, operations, gateway, lease, upstream } = await fixture();
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/responses',
+      headers: a,
+      payload: { ...request, model: 'gemini-3.8-flash' },
+    });
+    expect(created.statusCode).toBe(200);
+    const { id } = identity.parse(created.json());
+    const server = createServer();
+    const guard = new ProxyGuard();
+    const audit = vi.fn((_payload: unknown, _context: { url?: string }) => ({
+      record: vi.fn(),
+      finish: async () => {},
+    }));
+    const detach = attachOpenAIResponsesWebSocketServer(server, {
+      ...createResponsesWebSocketOperations(operations, gateway.openAIService),
+      createAudit: audit,
+      isAuthorized: (incoming) => {
+        try {
+          guard.authorizeWebSocket(incoming);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    });
+    const sockets: WebSocket[] = [];
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const address = server.address();
+      if (!address || typeof address === 'string') {
+        throw new Error('Expected loopback listener');
+      }
+      const url = `ws://127.0.0.1:${address.port}/v1/responses`;
+      const connect = (suffix: string, headers?: { authorization: string }) => {
+        const socket = new WebSocket(url + suffix, { headers });
+        sockets.push(socket);
+        return socket;
+      };
+      const socket = connect('?%6bey=synthetic-owner-a&session_id=fixture');
+      await once(socket, 'open');
+      const terminal = new Promise<unknown>((resolve, reject) => {
+        socket.on('message', (data) => {
+          const event = z
+            .object({ type: z.string() })
+            .passthrough()
+            .parse(JSON.parse(data.toString()));
+          if (
+            event.type === 'response.completed' ||
+            event.type === 'error' ||
+            event.type === 'response.failed'
+          ) {
+            resolve(event);
+          }
+        });
+        socket.once('error', reject);
+      });
+      socket.send(
+        JSON.stringify({
+          type: 'response.create',
+          previous_response_id: id,
+          input: [{ role: 'user', content: 'Continue' }],
+          n: 2,
+          stop: 'END',
+          reasoningEffort: 'low',
+          store: false,
+        }),
+      );
+      expect(await terminal).toMatchObject({ type: 'response.completed' });
+      expect(audit.mock.calls[0]?.[1]).toMatchObject({ url: '/v1/responses?session_id=fixture' });
+      expect(lease.resolveDynamicModelForAccount).toHaveBeenCalledWith(
+        'owner-account',
+        'gemini-3.8-flash',
+        'low',
+        false,
+      );
+      expect(upstream.calls.at(-1)?.body.request.generationConfig).toMatchObject({
+        candidateCount: 2,
+        stopSequences: ['END'],
+      });
+
+      const badHeader = connect('?key=synthetic-owner-a', {
+        authorization: 'Bearer synthetic-wrong',
+      });
+      const [unauthorized] = await once(badHeader, 'error');
+      expect(unauthorized).toMatchObject({ message: 'Unexpected server response: 401' });
+
+      const repeated = connect('?key=synthetic-owner-a&%6bey=synthetic-owner-a');
+      const [invalid] = await once(repeated, 'error');
+      expect(invalid).toMatchObject({ message: 'Unexpected server response: 400' });
+
+      const headerOnly = connect('?key=synthetic-wrong&key=synthetic-wrong', a);
+      await once(headerOnly, 'open');
+    } finally {
+      for (const socket of sockets) {
+        socket.terminate();
+      }
+      detach();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it.each([true, false])(

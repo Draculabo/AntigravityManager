@@ -9,6 +9,8 @@ export interface ImageMonitoringInput {
 export interface ImageMonitoringRequest {
   model?: string;
   prompt?: string;
+  n?: number | null;
+  response_format?: string;
   size?: string;
   quality?: string;
   image_size?: string;

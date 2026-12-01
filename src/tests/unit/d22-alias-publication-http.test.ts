@@ -38,6 +38,8 @@ async function createSurface(
   const accounts = {
     getAllRawQuotaModels: () => new Set(['gemini-3-flash', 'physical-overlap']),
     getAllCollectedModels: () => new Set(['gemini-3-flash', 'physical-overlap']),
+    getModelDetailAvailability: () => 'available',
+    hasModelDirectoryEvidence: async () => false,
     ...(available ? { getAvailableAdaptiveModels: () => available } : {}),
   };
   @Module({

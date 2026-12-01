@@ -1,14 +1,9 @@
 import { getGenerationTimeoutMs } from '../../common/generation-timeout-policy';
 import { FlowControlledSseStream } from '../../common/flow-controlled-sse-stream';
-import { UpstreamGenerationError } from '../../../../modules/proxy-gateway/antigravity/UpstreamGenerationError';
-import { GeminiStreamCompletionError } from '../../common/collect-gemini-stream';
-import { UnsupportedGeminiFinishReasonError } from '../../../../modules/proxy-gateway/antigravity/GeminiFinishReason';
 import {
-  classifyMissingImage,
   IMAGE_OUTPUT_FAILURE_MESSAGES,
   type ImageOutputFailure,
 } from './media/image-output-failure';
-import { admitGenerationProjectRecovery } from '../../common/generation-project-recovery';
 import { resolveClientSessionHint } from '../../common/client-session-hint';
 import {
   HERMES_PROMPT_HEADER,
@@ -31,6 +26,7 @@ import {
 import {
   BadRequestException,
   GoneException,
+  HttpException,
   HttpStatus,
   Inject,
   Injectable,
@@ -41,16 +37,19 @@ import {
   getTrafficAuditRequestContext,
 } from '../../../../modules/proxy-gateway/audit/traffic-audit-context';
 import { FastifyReply, FastifyRequest } from 'fastify';
-import { isEmpty, isString, isEqual } from 'lodash-es';
+import { isString, isEqual } from 'lodash-es';
 import { isObservable, Observable, Subscriber } from 'rxjs';
 import {
+  parseLegacyCompletionRequest,
+  toLegacyCompletionResponse,
+  toLegacyCompletionStream,
+} from './openai-legacy-completions';
+import {
   OpenAIChatRequest,
-  OpenAIChatResponse,
   OpenAIContentPart,
-  GeminiRequest,
-  GeminiResponse,
 } from '@/server/gateway/common/interfaces/request-interfaces';
 import { modelNotFoundError, readOpenAIModelCatalog } from './openai-model-catalog';
+import { readModelDetailAvailability } from '../../shared/services/model-detail-availability';
 import {
   assertGatewayUserTokenModel,
   filterGatewayUserTokenModels,
@@ -61,9 +60,7 @@ import {
   normalizeStructuredOpenAIChoice,
 } from './openai-structured-output';
 import {
-  IMAGE_GENERATION_SAFETY_SETTINGS,
   normalizeExplicitImageSize,
-  resolveImageGenerationConfig,
   selectImageAspectRatioInput,
 } from '@/modules/proxy-gateway/antigravity/ImageGenerationConfig';
 import { FilesService } from '@/server/gateway/modules/files/files.service';
@@ -86,7 +83,11 @@ import {
   type SaveOpenAIResponsesSessionDelta,
 } from '@/server/gateway/modules/openai/responses/openai-responses-session.store';
 import { getServerConfig } from '@/server/server-config';
-import { GenerationDeadlineScope } from '../../common/generation-deadline';
+import { getConfiguredModelMapping } from '@/modules/config/model-aliases';
+import {
+  GenerationDeadlineScope,
+  runGenerationWithDeadline,
+} from '../../common/generation-deadline';
 import { awaitRequestOperation } from '../../common/request-cancellation';
 import { AccountLeaseService } from '@/server/gateway/modules/account-lease/account-lease.service';
 import {
@@ -96,17 +97,36 @@ import {
   summarizeImageRequest,
   summarizeImageResponse,
 } from '@/server/gateway/modules/openai/media/image-monitoring-summary';
+import { generateOpenAIImage } from './media/openai-image-generation';
 import { parseImageMultipartRequest } from '@/server/gateway/modules/openai/media/image-multipart-request';
-import { parseGenerationInputImages } from '@/server/gateway/modules/openai/media/image-input-validation';
+import {
+  parseGenerationInputImages,
+  validateImageOutputCount,
+} from '@/server/gateway/modules/openai/media/image-input-validation';
 import { safeStringifyPacket } from '@/shared/security/sensitiveDataMasking';
 import { BaseProxyController } from '@/server/gateway/common/base-proxy.controller';
 import { setProxyResponseTimingHeaders } from '@/server/gateway/common/proxy-response-timing';
+import { publicProxyErrorMessage } from '../../common/public-error-message';
+import { ProxyAccountUnavailableError } from '../../common/exceptions/proxy-account-unavailable.exception';
+import { UpstreamRequestError } from '../../common/exceptions/upstream-request.exception';
+import { resolveUpstreamErrorHttpStatus } from '../../common/upstream-error-http-status';
+import { parseAudioTranscriptionRequest } from './media/audio-transcription-request';
+import {
+  AUDIO_TRANSCRIPTION_ALIASES,
+  AudioTranscriptionInputError,
+  DEFAULT_AUDIO_TRANSCRIPTION_MODEL,
+  assertAudioTranscriptionModel,
+  readAudioTranscript,
+} from './media/audio-transcription-compat';
 import {
   getObservableFlowControl,
   inheritObservableFlowControl,
 } from '../../common/observable-flow-control';
 import { resolveOutputTokenLimit } from '@/server/gateway/common/output-token-limit';
-import { resolveOpenAIImageUrl } from './openai-image-url';
+import {
+  readOpenAIChatGenerationControls,
+  type OpenAIChatGenerationControlsInput,
+} from './chat/openai-chat-generation-controls';
 import { OpenAIService, type OpenAIResponsesExecutionContext } from './openai.service';
 export type { ResponsesRequestBody } from './responses/openai-responses-request';
 import {
@@ -144,15 +164,6 @@ export interface AudioRequestBody {
   prompt?: string;
 }
 
-export interface OpenAITextCompletionRequest {
-  model?: string;
-  prompt?: string | string[];
-  max_tokens?: number;
-  temperature?: number;
-  top_p?: number;
-  stream?: boolean;
-}
-
 export interface PreparedResponsesRequest {
   resolvedInput: unknown[];
   transient?: true;
@@ -163,6 +174,14 @@ export interface PreparedResponsesRequest {
   responseId: string;
   routingSessionId: string;
   session: OpenAIResponsesSession;
+}
+
+export type ResponsesHttpRequestBody = ResponsesRequestBody & OpenAIChatGenerationControlsInput;
+
+class ResponsesModelRequiredError extends BadRequestException {
+  constructor() {
+    super('Invalid request: missing field `model`');
+  }
 }
 
 /**
@@ -231,20 +250,46 @@ export class OpenAIOperations extends BaseProxyController {
   /**
    * `GET /v1/models/{id}`, what an OpenAI SDK calls through `client.models.retrieve()`.
    *
-   * Answers out of the same catalog `GET /v1/models` publishes, so a client that has just read
-   * the list gets the identical entry back for anything in it. No near match is ever
-   * substituted: an id this gateway does not serve is `model_not_found` rather than a
-   * silently different model, and that code rather than a bare 404 is how a client tells "this
-   * proxy has no such model" from "this proxy has no such endpoint".
+   * Check account admission and quota after finding an entry visible to the caller.
    */
   retrieveModel(model: string, res: FastifyReply) {
     try {
-      const entry = filterGatewayUserTokenModels(
-        readOpenAIModelCatalog(this.accountLeaseService),
-        (item) => item.id,
-      ).find((item) => item.id === model);
-      if (!entry) {
+      const catalog = readOpenAIModelCatalog(this.accountLeaseService, true);
+      const id = model
+        .trim()
+        .replace(/^models\//iu, '')
+        .trim();
+      const exact = catalog.find((item) => item.id === id);
+      const folded = exact
+        ? []
+        : catalog.filter((item) => item.id.toLowerCase() === id.toLowerCase());
+      const entry = exact ?? (folded.length === 1 ? folded[0] : undefined);
+      if (!entry || filterGatewayUserTokenModels([entry], (item) => item.id).length === 0) {
         res.status(HttpStatus.NOT_FOUND).send(modelNotFoundError(model));
+        return;
+      }
+
+      const availability = readModelDetailAvailability(entry.id, this.accountLeaseService);
+      if (availability === 'quota-exhausted') {
+        res.status(HttpStatus.BAD_GATEWAY).send({
+          error: {
+            code: 'no_quota_accounts',
+            message: `No accounts with remaining quota for model '${entry.id}'.`,
+            param: null,
+            type: 'rate_limit_error',
+          },
+        });
+        return;
+      }
+      if (availability === 'no-accounts') {
+        res.status(HttpStatus.SERVICE_UNAVAILABLE).send({
+          error: {
+            code: 'no_available_accounts',
+            message: `No available accounts for model '${entry.id}'.`,
+            param: null,
+            type: 'api_error',
+          },
+        });
         return;
       }
 
@@ -305,28 +350,16 @@ export class OpenAIOperations extends BaseProxyController {
     res.status(HttpStatus.OK).send(stored);
   }
 
-  async completions(body: OpenAITextCompletionRequest, res: FastifyReply, req?: FastifyRequest) {
-    const request: OpenAIChatRequest = {
-      model: body.model ?? 'gemini-3-flash',
-      messages: [
-        {
-          role: 'user',
-          content: this.normalizeCompletionPrompt(body.prompt),
-        },
-      ],
-      max_tokens: body.max_tokens,
-      temperature: body.temperature,
-      top_p: body.top_p,
-      stream: body.stream,
-    };
+  async completions(body: unknown, res: FastifyReply, req?: FastifyRequest) {
     const abortScope = this.createRequestAbortScope(req, res);
     const deadline = new GenerationDeadlineScope(getGenerationTimeoutMs(), abortScope.signal);
     try {
+      const request = parseLegacyCompletionRequest(body);
       assertGatewayUserTokenModel(request.model);
       const result = await awaitRequestOperation(
         this.proxyService.handleChatCompletions(
           request,
-          'chat-completions',
+          'text-completions',
           deadline.signal,
           undefined,
           undefined,
@@ -335,12 +368,16 @@ export class OpenAIOperations extends BaseProxyController {
         deadline.signal,
       );
       if (isObservable(result)) {
-        this.writeSseResponse(res, deadline.retainObservable(result), true);
+        this.writeSseResponse(
+          res,
+          deadline.retainObservable(toLegacyCompletionStream(result)),
+          true,
+        );
         return;
       }
 
       setProxyResponseTimingHeaders(res, req);
-      res.status(HttpStatus.OK).send(this.toLegacyTextCompletionsResponse(result));
+      res.status(HttpStatus.OK).send(toLegacyCompletionResponse(result));
     } catch (error) {
       this.sendOpenAIErrorResponse(res, '/v1/completions', error);
     } finally {
@@ -351,10 +388,11 @@ export class OpenAIOperations extends BaseProxyController {
     }
   }
 
-  async responses(body: ResponsesRequestBody, res: FastifyReply, req?: FastifyRequest) {
+  async responses(body: ResponsesHttpRequestBody, res: FastifyReply, req?: FastifyRequest) {
     const abortScope = this.createRequestAbortScope(req, res);
     const deadline = new GenerationDeadlineScope(getGenerationTimeoutMs(), abortScope.signal);
     try {
+      const controls = readOpenAIChatGenerationControls(body);
       let expanded: ResponsesRequestBody;
       try {
         expanded = await awaitRequestOperation(
@@ -371,7 +409,7 @@ export class OpenAIOperations extends BaseProxyController {
 
       const context = req ? { headers: req.headers, url: req.url } : undefined;
       const prepared = await awaitRequestOperation(
-        this.prepareResponsesRequest(expanded, context),
+        this.prepareResponsesRequest(expanded, context, 'required'),
         deadline.signal,
       );
       if (!prepared) {
@@ -383,7 +421,7 @@ export class OpenAIOperations extends BaseProxyController {
 
       const result = await awaitRequestOperation(
         this.proxyService.handleChatCompletions(
-          prepared.request,
+          { ...prepared.request, ...controls },
           'responses',
           deadline.signal,
           this.toResponsesExecutionContext(prepared),
@@ -413,6 +451,10 @@ export class OpenAIOperations extends BaseProxyController {
       setProxyResponseTimingHeaders(res, req);
       res.status(HttpStatus.OK).send(responsesResponse);
     } catch (error) {
+      if (error instanceof ResponsesModelRequiredError) {
+        res.status(HttpStatus.BAD_REQUEST).type('text/plain').send(error.message);
+        return;
+      }
       this.sendOpenAIErrorResponse(res, '/v1/responses', error);
     } finally {
       abortScope.dispose();
@@ -429,9 +471,11 @@ export class OpenAIOperations extends BaseProxyController {
       return;
     }
 
+    let count: number;
     let inputImages: ImageMonitoringInput[];
     let imageSize: string | undefined;
     try {
+      count = validateImageOutputCount(body.n ?? 1);
       inputImages = parseGenerationInputImages(body.image);
       imageSize = normalizeExplicitImageSize(body.image_size ?? body.imageSize);
     } catch (error) {
@@ -479,7 +523,10 @@ export class OpenAIOperations extends BaseProxyController {
       quality,
     };
 
-    await this.sendOpenAIImageGenerationResponse(request, prompt, path, res, req);
+    await this.sendOpenAIImageGenerationResponse(request, prompt, path, res, req, {
+      count,
+      format: body.response_format,
+    });
   }
 
   async imageEdits(req: FastifyRequest, res: FastifyReply) {
@@ -541,17 +588,90 @@ export class OpenAIOperations extends BaseProxyController {
       quality: body.quality,
     };
 
-    await this.sendOpenAIImageGenerationResponse(request, prompt, path, res, req);
+    await this.sendOpenAIImageGenerationResponse(request, prompt, path, res, req, {
+      count: body.n ?? 1,
+      format: body.response_format,
+    });
   }
 
-  async audioTranscriptions(body: AudioRequestBody, req: FastifyRequest, res: FastifyReply) {
-    await this.respondAudioText(
-      body,
-      req,
-      res,
-      '/v1/audio/transcriptions',
-      body.prompt ?? 'Please transcribe the provided speech audio accurately.',
-    );
+  async audioTranscriptions(req: FastifyRequest, res: FastifyReply) {
+    const path = '/v1/audio/transcriptions';
+    const abortScope = this.createRequestAbortScope(req, res);
+    try {
+      const { audio, model, prompt } = await parseAudioTranscriptionRequest(req);
+      const requestedModel = model?.trim() || DEFAULT_AUDIO_TRANSCRIPTION_MODEL;
+      const routedModel =
+        AUDIO_TRANSCRIPTION_ALIASES.has(requestedModel.toLowerCase()) &&
+        !Object.hasOwn(getConfiguredModelMapping(getServerConfig()), requestedModel)
+          ? DEFAULT_AUDIO_TRANSCRIPTION_MODEL
+          : requestedModel;
+      let text = '';
+      await this.proxyService.handleGeminiGenerateContent(
+        routedModel,
+        {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt ?? 'Generate a transcript of the speech.' },
+                { inlineData: audio },
+              ],
+            },
+          ],
+        },
+        'text',
+        abortScope.signal,
+        undefined,
+        { headers: req.headers, url: req.url },
+        {
+          model: (mapped) => {
+            assertAudioTranscriptionModel(mapped);
+            res.header('X-Mapped-Model', mapped);
+          },
+          response: (response) => {
+            text = readAudioTranscript(response);
+          },
+        },
+      );
+      const accountEmail = getTrafficAuditRequestContext()?.currentAccountEmail;
+      if (accountEmail) {
+        res.header('X-Account-Email', accountEmail);
+      }
+      res.status(HttpStatus.OK).send({ text });
+    } catch (error) {
+      const poolUnavailable =
+        error instanceof ProxyAccountUnavailableError ||
+        (error instanceof Error &&
+          error.message === 'No available accounts (all exhausted or rate limited)');
+      const upstreamStatus = resolveUpstreamErrorHttpStatus(error);
+      const providerStatus = error instanceof UpstreamRequestError ? error.status : undefined;
+      const status =
+        poolUnavailable || providerStatus === 529
+          ? HttpStatus.SERVICE_UNAVAILABLE
+          : error instanceof HttpException
+            ? error.getStatus()
+            : providerStatus !== undefined && ![400, 404, 413, 429, 503].includes(providerStatus)
+              ? HttpStatus.BAD_GATEWAY
+              : (upstreamStatus ?? HttpStatus.INTERNAL_SERVER_ERROR);
+      const message = error instanceof Error ? error.message : 'Audio transcription failed';
+      const accountEmail = getTrafficAuditRequestContext()?.currentAccountEmail;
+      if (accountEmail) {
+        res.header('X-Account-Email', accountEmail);
+      }
+      this.logProxyEndpointError(path, status, message, error);
+      res.status(status).send({
+        error: {
+          message: publicProxyErrorMessage(message),
+          type:
+            error instanceof AudioTranscriptionInputError
+              ? 'invalid_request_error'
+              : 'upstream_error',
+          code: error instanceof AudioTranscriptionInputError ? error.code : 'transcription_failed',
+        },
+      });
+    } finally {
+      abortScope.dispose();
+    }
   }
 
   /**
@@ -642,6 +762,7 @@ export class OpenAIOperations extends BaseProxyController {
     const abortScope = this.createRequestAbortScope(req, res);
     const deadline = new GenerationDeadlineScope(getGenerationTimeoutMs(), abortScope.signal);
     try {
+      const controls = readOpenAIChatGenerationControls(body);
       const compatibility = parseChatResponsesCompatibility(body);
       const chatMaxTokens = compatibility ? undefined : resolveOutputTokenLimit(body);
       let request: OpenAIChatRequest;
@@ -684,8 +805,11 @@ export class OpenAIOperations extends BaseProxyController {
         );
       }
       const maxTokens = compatibility ? request.max_tokens : chatMaxTokens;
-      const normalizedRequest =
-        maxTokens === undefined ? request : { ...request, max_tokens: maxTokens };
+      const normalizedRequest = {
+        ...request,
+        ...controls,
+        ...(maxTokens === undefined ? {} : { max_tokens: maxTokens }),
+      };
       const result = await awaitRequestOperation(
         this.proxyService.handleChatCompletions(
           normalizedRequest,
@@ -726,41 +850,10 @@ export class OpenAIOperations extends BaseProxyController {
     }
   }
 
-  private normalizeCompletionPrompt(prompt: string | string[] | undefined): string {
-    if (!prompt) {
-      return '';
-    }
-    if (Array.isArray(prompt)) {
-      return prompt.join('\n');
-    }
-    return prompt;
-  }
-
-  private toLegacyTextCompletionsResponse(response: OpenAIChatResponse) {
-    const choice = response.choices?.[0];
-    const content = choice?.message?.content;
-    const text = isString(content) ? content : '';
-
-    return {
-      id: response.id,
-      object: 'text_completion' as const,
-      created: response.created,
-      model: response.model,
-      choices: [
-        {
-          text,
-          index: choice?.index ?? 0,
-          logprobs: null,
-          finish_reason: choice?.finish_reason ?? null,
-        },
-      ],
-      usage: response.usage,
-    };
-  }
-
   public async prepareResponsesRequest(
     body: ResponsesRequestBody,
     context?: SignatureScopeContext,
+    modelPolicy: 'required' | 'default' = 'default',
   ): Promise<PreparedResponsesRequest | null> {
     const historyOwner = resolveResponsesHistoryOwner(context?.headers);
     const previousSession = body.previous_response_id
@@ -769,7 +862,11 @@ export class OpenAIOperations extends BaseProxyController {
     if (body.previous_response_id && !previousSession) {
       return null;
     }
-    const model = body.model ?? previousSession?.session.model ?? 'gemini-3-flash';
+    const requestedModel = body.model ?? previousSession?.session.model;
+    if (requestedModel === undefined && modelPolicy === 'required') {
+      throw new ResponsesModelRequiredError();
+    }
+    const model = requestedModel ?? 'gemini-3-flash';
     assertGatewayUserTokenModel(model);
     if (previousSession?.session.thoughtSessionKey) {
       bindCurrentThoughtRecoveryScope(previousSession.session.thoughtSessionKey);
@@ -1099,122 +1196,62 @@ export class OpenAIOperations extends BaseProxyController {
     prompt: string,
     path: '/v1/images/generations' | '/v1/images/edits',
     res: FastifyReply,
-    req?: FastifyRequest,
+    req: FastifyRequest | undefined,
+    output: { count: number; format?: string },
   ): Promise<void> {
     const abortScope = this.createRequestAbortScope(req, res);
-    const deadline = new GenerationDeadlineScope(getGenerationTimeoutMs(), abortScope.signal);
-    let upstreamImageFailure: ImageOutputFailure | undefined;
+    const timeoutMs = getGenerationTimeoutMs();
+    const context = req ? { headers: req.headers, url: req.url } : undefined;
+    const singleImageRequest: OpenAIChatRequest = { ...request, n: 1 };
     try {
-      const result = await awaitRequestOperation(
-        this.proxyService.handleChatCompletions(
-          request,
-          'chat-completions',
-          deadline.signal,
-          undefined,
-          undefined,
-          req ? { headers: req.headers, url: req.url } : undefined,
-          (failure) => {
-            upstreamImageFailure = failure;
-          },
+      // Each image owns its upstream deadlines and retries. Client cancellation applies to every image.
+      const results = await Promise.allSettled(
+        Array.from({ length: output.count }, () =>
+          runGenerationWithDeadline(timeoutMs, abortScope.signal, (signal) =>
+            generateOpenAIImage(this.proxyService, singleImageRequest, prompt, signal, context),
+          ),
         ),
-        deadline.signal,
       );
-      if (result instanceof Observable) {
-        this.logProxyEndpointError(
-          path,
-          HttpStatus.INTERNAL_SERVER_ERROR,
-          'Streaming image generation is not supported by this endpoint',
-        );
+      const data: OpenAIImageResponse['data'] = [];
+      for (const result of results) {
+        if (result.status === 'fulfilled' && result.value.kind === 'image') {
+          const { mimeType, data: base64 } = result.value.image;
+          data.push(
+            output.format === 'url'
+              ? { url: `data:${mimeType.toLowerCase()};base64,${base64}` }
+              : { b64_json: base64 },
+          );
+        }
+      }
+      if (data.length > 0) {
+        const response: OpenAIImageResponse = { created: Math.floor(Date.now() / 1000), data };
+        this.logImageMonitoringSummary('response', summarizeImageResponse(response));
+        this.scheduleImageQuotaRefresh();
+        res.status(HttpStatus.OK).send(response);
+        return;
+      }
+
+      const first = results[0];
+      if (first?.status === 'rejected') {
+        this.sendOpenAIErrorResponse(res, path, first.reason);
+        return;
+      }
+      if (first?.value.kind === 'unexpected-stream') {
+        const message = 'Streaming image generation is not supported by this endpoint';
+        this.logProxyEndpointError(path, HttpStatus.INTERNAL_SERVER_ERROR, message);
         res.status(HttpStatus.INTERNAL_SERVER_ERROR).send({
-          error: {
-            message: 'Streaming image generation is not supported by this endpoint',
-            type: 'invalid_request_error',
-          },
+          error: { message, type: 'invalid_request_error' },
         });
         return;
       }
 
-      const content = result.choices?.[0]?.message?.content;
-      const image = this.extractInlineBase64Image(isString(content) ? content : '');
-      if (!image) {
-        this.sendMissingImageResponse(res, path, upstreamImageFailure ?? 'image_missing_data');
-        return;
-      }
-
-      const response: OpenAIImageResponse = {
-        created: Math.floor(Date.now() / 1000),
-        data: [
-          {
-            b64_json: image.data,
-          },
-        ],
-      };
-      this.logImageMonitoringSummary('response', summarizeImageResponse(response));
-      this.scheduleImageQuotaRefresh();
-      res.status(HttpStatus.OK).send(response);
-    } catch (error) {
-      if (upstreamImageFailure && this.isMissingImageFailure(error, upstreamImageFailure)) {
-        this.sendMissingImageResponse(res, path, upstreamImageFailure);
-        return;
-      }
-      let message = error instanceof Error ? error.message : 'Internal Server Error';
-      let resolvedError = error;
-
-      if (admitGenerationProjectRecovery(error, deadline.signal)) {
-        try {
-          upstreamImageFailure = undefined;
-          const geminiRequest = this.buildGeminiImageRequest(request, prompt);
-          const { parsedBaseModel } = resolveImageGenerationConfig(request.model, {
-            imageSize: request.image_size,
-            quality: request.quality,
-            size: request.size,
-          });
-          const geminiResult = await awaitRequestOperation(
-            this.proxyService.handleGeminiGenerateContent(
-              parsedBaseModel,
-              geminiRequest,
-              'image_gen',
-              deadline.signal,
-              (response) => {
-                upstreamImageFailure = response && classifyMissingImage(response);
-              },
-            ),
-            deadline.signal,
-          );
-          const fallbackImage = this.extractInlineBase64ImageFromGeminiResponse(geminiResult);
-          if (fallbackImage) {
-            const response: OpenAIImageResponse = {
-              created: Math.floor(Date.now() / 1000),
-              data: [
-                {
-                  b64_json: fallbackImage.data,
-                },
-              ],
-            };
-            this.logImageMonitoringSummary('response', summarizeImageResponse(response));
-            this.scheduleImageQuotaRefresh();
-            res.status(HttpStatus.OK).send(response);
-            return;
-          }
-          this.sendMissingImageResponse(res, path, classifyMissingImage(geminiResult));
-          return;
-        } catch (fallbackError) {
-          if (
-            upstreamImageFailure &&
-            this.isMissingImageFailure(fallbackError, upstreamImageFailure)
-          ) {
-            this.sendMissingImageResponse(res, path, upstreamImageFailure);
-            return;
-          }
-          resolvedError = fallbackError;
-          message = fallbackError instanceof Error ? fallbackError.message : message;
-        }
-      }
-
-      this.sendOpenAIErrorResponse(res, path, resolvedError, message);
+      this.sendMissingImageResponse(
+        res,
+        path,
+        first?.value.kind === 'missing' ? first.value.code : 'image_missing_data',
+      );
     } finally {
       abortScope.dispose();
-      deadline.dispose();
     }
   }
 
@@ -1237,15 +1274,6 @@ export class OpenAIOperations extends BaseProxyController {
     });
   }
 
-  private isMissingImageFailure(error: unknown, failure: ImageOutputFailure): boolean {
-    return (
-      (error instanceof UpstreamGenerationError &&
-        (error.code === 'empty_upstream_response' || error.code === 'empty_thinking_response')) ||
-      (failure === 'image_policy_blocked' && error instanceof UnsupportedGeminiFinishReasonError) ||
-      (failure === 'image_empty_response' && error instanceof GeminiStreamCompletionError)
-    );
-  }
-
   private logImageMonitoringSummary(direction: 'request' | 'response', summary: unknown): void {
     this.logger.log(`[ImageMonitor] ${direction} ${safeStringifyPacket(summary)}`);
   }
@@ -1262,114 +1290,6 @@ export class OpenAIOperations extends BaseProxyController {
     this.imageQuotaRefresh().catch((error: unknown) => {
       this.logger.warn('Failed to refresh quotas after image generation', error);
     });
-  }
-
-  private extractInlineBase64Image(content: string): {
-    mimeType: string;
-    data: string;
-  } | null {
-    const pattern = /data:(?<mime>image\/[\w+.-]+);base64,(?<data>[A-Za-z0-9+/=]+)/i;
-    const matched = content.match(pattern);
-    if (!matched || !matched.groups) {
-      return null;
-    }
-
-    return {
-      mimeType: matched.groups.mime,
-      data: matched.groups.data,
-    };
-  }
-
-  private extractInlineBase64ImageFromGeminiResponse(response: GeminiResponse): {
-    mimeType: string;
-    data: string;
-  } | null {
-    const parts = response.candidates?.[0]?.content?.parts ?? [];
-    for (const part of parts) {
-      const mimeType = part.inlineData?.mimeType;
-      if (
-        part.inlineData?.data &&
-        (!mimeType || (typeof mimeType === 'string' && mimeType.toLowerCase().startsWith('image/')))
-      ) {
-        return {
-          mimeType: mimeType ?? 'image/jpeg',
-          data: part.inlineData.data,
-        };
-      }
-      if (part.text) {
-        const parsed = this.extractInlineBase64Image(part.text);
-        if (parsed) {
-          return parsed;
-        }
-      }
-    }
-    return null;
-  }
-
-  private buildGeminiImageRequest(
-    request: OpenAIChatRequest,
-    fallbackPrompt: string,
-  ): GeminiRequest {
-    const userMessage = request.messages.find((message) => message.role === 'user');
-    const textParts: string[] = [];
-    const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
-
-    if (!userMessage) {
-      parts.push({ text: fallbackPrompt || 'Please generate an image based on this request.' });
-    } else if (isString(userMessage.content)) {
-      parts.push({
-        text:
-          userMessage.content ||
-          fallbackPrompt ||
-          'Please generate an image based on this request.',
-      });
-    } else if (Array.isArray(userMessage.content)) {
-      for (const block of userMessage.content) {
-        if (block.type === 'text' && isString(block.text) && !isEmpty(block.text.trim())) {
-          textParts.push(block.text);
-        }
-        if (block.type === 'image_url') {
-          const imageUrl = resolveOpenAIImageUrl(block.image_url);
-          const inlineData = resolveInlineData(imageUrl, 'image/png');
-          if (inlineData) {
-            parts.push({
-              inlineData: {
-                mimeType: inlineData.mimeType,
-                data: inlineData.data,
-              },
-            });
-          }
-        }
-      }
-      if (textParts.length > 0) {
-        parts.unshift({ text: textParts.join('\n') });
-      }
-    } else {
-      parts.push({ text: fallbackPrompt || 'Please generate an image based on this request.' });
-    }
-
-    if (parts.length === 0) {
-      parts.push({ text: fallbackPrompt || 'Please generate an image based on this request.' });
-    }
-
-    const { imageConfig } = resolveImageGenerationConfig(request.model, {
-      imageSize: request.image_size,
-      quality: request.quality,
-      size: request.size,
-    });
-
-    return {
-      contents: [
-        {
-          role: 'user',
-          parts,
-        },
-      ],
-      safetySettings: [...IMAGE_GENERATION_SAFETY_SETTINGS],
-      generationConfig: {
-        imageConfig,
-      },
-    };
   }
 
   private hasMultipartBoundary(req: FastifyRequest): boolean {

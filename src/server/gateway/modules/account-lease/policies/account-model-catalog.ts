@@ -1,4 +1,4 @@
-import { isNumber } from 'lodash-es';
+import { isEqual, isNumber } from 'lodash-es';
 import type { ModelThinkingTransport } from '../../../common/model-thinking-transport';
 import { getPublicModelIdForDisplayName } from '../../../../../modules/proxy-gateway/antigravity/model-catalog';
 import { isRetiredModel } from '../../../../../modules/proxy-gateway/antigravity/retired-models';
@@ -20,16 +20,21 @@ export interface AccountModelEvidence {
   details?: ProviderModelDetails;
 }
 
-/** Only facts that agree across accounts eligible for a public route are published. */
+/** Optional provider facts resolved across accounts eligible for a public route. */
 export interface ModelDiscoveryCapabilities {
+  display_name?: string;
   supports_images?: boolean;
   supports_thinking?: boolean;
+  thinking_budget?: number;
+  recommended?: boolean;
+  supported_mime_types?: Readonly<Record<string, boolean>>;
+  max_input_tokens?: number;
   max_output_tokens?: number;
 }
 
 export function consistentCapability<T>(values: readonly (T | undefined)[]): T | undefined {
   const first = values[0];
-  return first !== undefined && values.every((value) => value === first) ? first : undefined;
+  return first !== undefined && values.every((value) => isEqual(value, first)) ? first : undefined;
 }
 
 /** Reads advertised model metadata; request failure state remains with the lease policy. */

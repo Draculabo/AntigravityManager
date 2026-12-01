@@ -1,5 +1,8 @@
 import type { GeminiPart } from '../../../modules/proxy-gateway/antigravity/types';
-import { decodeInternalSseData, IncrementalSseDataParser } from '../../../modules/proxy-gateway/antigravity/internal-sse';
+import {
+  decodeInternalSseData,
+  IncrementalSseDataParser,
+} from '../../../modules/proxy-gateway/antigravity/internal-sse';
 import type { GeminiResponse } from './interfaces/request-interfaces';
 import { clearImmediate, setImmediate } from 'node:timers';
 import { performance } from 'node:perf_hooks';
@@ -9,13 +12,17 @@ import { estimateParsedJsonBytes } from './retained-json-size';
 import { upstreamGenerationFailure } from './upstream-generation-failure';
 import { UpstreamGenerationError } from '../../../modules/proxy-gateway/antigravity/UpstreamGenerationError';
 import { GenerationOutputState } from '../../../modules/proxy-gateway/antigravity/GenerationOutputState';
+import { readGeminiCandidateIndex } from '../../../modules/proxy-gateway/antigravity/gemini-response-shape';
 
 interface CollectionHooks {
   signal?: AbortSignal;
+  preserveCandidates?: boolean;
   createIdleTimer: (onTimeout: () => void) => { reset: () => void; clear: () => void };
   /** Pure predicate: parsed trees must remain free of aliases/cycles during accounting. */
   isPart: (value: unknown) => value is GeminiPart;
 }
+
+type CollectedCandidate = { parts: GeminiPart[]; finishReason?: string };
 
 export class GeminiStreamCompletionError extends Error {
   constructor(message: 'Empty response stream' | 'Gemini stream ended without a finish reason') {
@@ -39,8 +46,8 @@ export function collectGeminiStream(
     let turnLines = 0;
     let turnBytes = 0;
     let turnWorkMs = 0;
-    let parts: GeminiPart[] = [];
-    let finishReason: string | undefined;
+    const primary: CollectedCandidate = { parts: [] };
+    const candidates = new Map<number, CollectedCandidate>([[0, primary]]);
     let usageMetadata: GeminiResponse['usageMetadata'];
     let promptFeedback: GeminiResponse['promptFeedback'];
     const timer = hooks.createIdleTimer(() => fail(new Error('Stream idle timeout')));
@@ -59,9 +66,8 @@ export function collectGeminiStream(
       }
       input.clear();
       eventParser.clear();
-      parts = [];
+      candidates.clear();
       usageMetadata = undefined;
-      finishReason = undefined;
       account.close();
       upstream.removeListener('data', onData);
       upstream.removeListener('end', onEnd);
@@ -120,23 +126,37 @@ export function collectGeminiStream(
           'transientBytes',
           chunkBytes + lineBytes + estimateParsedJsonBytes(decoded.response),
         );
-        const candidate = decoded.response.candidates?.[0];
         if (decoded.response.promptFeedback) {
           promptFeedback = decoded.response.promptFeedback;
         }
-        if (Array.isArray(candidate?.content?.parts)) {
-          for (const part of candidate.content.parts) {
+        for (const [ordinal, candidate] of (decoded.response.candidates ?? []).entries()) {
+          const index = hooks.preserveCandidates
+            ? readGeminiCandidateIndex(candidate.index, ordinal)
+            : 0;
+          let collected = candidates.get(index);
+          if (!collected) {
+            collected = { parts: [] };
+            candidates.set(index, collected);
+            partBytes += 128;
+          }
+          for (const part of candidate.content?.parts ?? []) {
             if (hooks.isPart(part)) {
-              parts.push(part);
+              collected.parts.push(part);
               partBytes += estimateParsedJsonBytes(part);
             }
           }
+          if (candidate.finishReason) {
+            finishBytes += estimateParsedJsonBytes(candidate.finishReason);
+            if (collected.finishReason) {
+              finishBytes -= estimateParsedJsonBytes(collected.finishReason);
+            }
+            collected.finishReason = candidate.finishReason;
+          }
+          if (!hooks.preserveCandidates) {
+            break;
+          }
         }
         account.set('partBytes', partBytes);
-        if (candidate?.finishReason) {
-          finishReason = candidate.finishReason;
-          finishBytes = estimateParsedJsonBytes(finishReason);
-        }
         if (decoded.response.usageMetadata) {
           usageMetadata = decoded.response.usageMetadata;
           usageBytes = estimateParsedJsonBytes(usageMetadata);
@@ -251,12 +271,18 @@ export function collectGeminiStream(
         fail(new GeminiStreamCompletionError('Empty response stream'));
         return;
       }
-      if (!finishReason && !promptFeedback?.blockReason) {
+      if (!primary.finishReason && !promptFeedback?.blockReason) {
         fail(new GeminiStreamCompletionError('Gemini stream ended without a finish reason'));
         return;
       }
       const response: GeminiResponse = {
-        candidates: [{ content: { role: 'model', parts }, finishReason }],
+        candidates: [...candidates]
+          .sort(([a], [b]) => a - b)
+          .map(([index, { parts, finishReason }]) => ({
+            ...(hooks.preserveCandidates ? { index } : {}),
+            content: { role: 'model', parts },
+            finishReason,
+          })),
         usageMetadata,
         ...(promptFeedback ? { promptFeedback } : {}),
       };

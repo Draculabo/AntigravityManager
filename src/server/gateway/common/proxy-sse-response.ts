@@ -22,6 +22,7 @@ import { publicProxyRequestId } from './public-request-id';
 
 interface SseResponseOptions {
   includeTiming?: boolean;
+  disableProxyBuffering?: boolean;
   request?: FastifyRequest;
   formatUnstartedError?: (error: unknown) => { status: HttpStatus; body: object } | undefined;
 }
@@ -38,6 +39,7 @@ function writeHeadersOnce(
   request: FastifyRequest | undefined,
   includeTiming: boolean,
   state: HeaderState,
+  disableProxyBuffering?: boolean,
 ): void {
   if (state.written) {
     return;
@@ -48,6 +50,7 @@ function writeHeadersOnce(
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive',
+    ...(disableProxyBuffering ? { 'X-Accel-Buffering': 'no' } : {}),
     ...(includeTiming ? buildProxyResponseTimingHeaders(request) : {}),
   });
 }
@@ -72,6 +75,9 @@ export function writeProxySseResponse(
     reply.header('Content-Type', 'text/event-stream');
     reply.header('Cache-Control', 'no-cache');
     reply.header('Connection', 'keep-alive');
+    if (options.disableProxyBuffering) {
+      reply.header('X-Accel-Buffering', 'no');
+    }
     reply.send(stream);
     return;
   }
@@ -81,11 +87,13 @@ export function writeProxySseResponse(
   }
 
   const headerState: HeaderState = { written: false };
+  const writeHeaders = () =>
+    writeHeadersOnce(reply, request, includeTiming, headerState, options.disableProxyBuffering);
   let terminal = false;
   let sourceError: unknown;
   let hasSourceError = false;
   if (!includeTiming) {
-    writeHeadersOnce(reply, request, false, headerState);
+    writeHeaders();
   }
 
   const flow =
@@ -96,7 +104,7 @@ export function writeProxySseResponse(
           if (includeTiming) {
             markProxyUpstreamFirstByte(getProxyResponseTimingContext(request)?.proxyTiming);
           }
-          writeHeadersOnce(reply, request, includeTiming, headerState);
+          writeHeaders();
           captureHijackedHttpResponseChunk(request, text);
           // Copy small slices so Node's socket does not retain the whole parent event string.
           return reply.raw.write(Buffer.from(text, 'utf8'));
@@ -112,7 +120,7 @@ export function writeProxySseResponse(
             return;
           }
           terminal = true;
-          writeHeadersOnce(reply, request, includeTiming, headerState);
+          writeHeaders();
           completeHijackedHttpResponse(
             request,
             reply,
@@ -159,7 +167,7 @@ export function writeProxySseResponse(
       }
       if (includeTiming) {
         markProxyUpstreamFirstByte(getProxyResponseTimingContext(request)?.proxyTiming);
-        writeHeadersOnce(reply, request, true, headerState);
+        writeHeaders();
       }
       writeChunk(reply, request, text);
     },
@@ -183,7 +191,7 @@ export function writeProxySseResponse(
         reply.raw.end(JSON.stringify(response.body));
         return;
       }
-      writeHeadersOnce(reply, request, includeTiming, headerState);
+      writeHeaders();
       const message = publicProxyErrorMessage(
         error instanceof Error ? error.message : String(error),
       );
@@ -220,7 +228,7 @@ export function writeProxySseResponse(
       }
       if (!terminal && !reply.raw.writableEnded && !reply.raw.destroyed) {
         terminal = true;
-        writeHeadersOnce(reply, request, includeTiming, headerState);
+        writeHeaders();
         completeHijackedHttpResponse(request, reply);
         reply.raw.end();
       }

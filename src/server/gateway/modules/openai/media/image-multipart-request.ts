@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import type { ImageMonitoringInput, ImageMonitoringRequest } from './image-monitoring-summary';
-import { validateInputImageLimits } from './image-input-validation';
+import { validateImageOutputCount, validateInputImageLimits } from './image-input-validation';
 import { validatedImageMimeType } from '../../../common/image-content-validation';
 
 const IMAGE_FIELD_PATTERN = /^image\d+$/u;
@@ -68,6 +68,12 @@ export async function parseImageMultipartRequest(
         break;
       case 'prompt':
         body.prompt = value;
+        break;
+      case 'n':
+        body.n = validateImageOutputCount(/^\d+$/u.test(value) ? Number(value) : Number.NaN);
+        break;
+      case 'response_format':
+        body.response_format = value;
         break;
       case 'size':
         body.size = value;

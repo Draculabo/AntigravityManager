@@ -828,11 +828,8 @@ remain explicit in the Files controllers. Gemini model-entry batch submission
 keeps its existing adapter. Retry, account leases, cancellation and cleanup remain
 in their owning execution paths.
 
-The non-streaming Anthropic `/v1/complete` entry assigns its `request-id` header
-explicitly with a passthrough reply. Its error mapper reads that header to keep
-the error body's `request_id` correlated with the same response. Prompt conversion
-and stream refusal stay in the handler. Gemini model list/detail entries return
-their existing objects, including HTTP 200 fallback metadata for unknown models.
+Gemini model list/detail entries return their existing objects, including HTTP 200 fallback
+metadata for unknown models.
 
 Stored Responses read/delete handlers return their existing protocol objects and
 use Nest's not-found exception with the OpenAI error body for missing records.

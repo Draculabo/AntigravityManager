@@ -17,6 +17,8 @@ import {
 import { tryResolveModelDiscoveryMetadata } from '@/server/gateway/shared/services/model-discovery-metadata';
 import { ModelAvailabilityService } from '@/server/gateway/shared/services/model-availability.service';
 import { UpstreamRequestError } from '@/server/gateway/common/exceptions/upstream-request.exception';
+import { readOpenAIModelCatalog } from '@/server/gateway/modules/openai/openai-model-catalog';
+import { readModelDetailAvailability } from '@/server/gateway/shared/services/model-detail-availability';
 import {
   collect,
   createAccount,
@@ -212,6 +214,19 @@ describe('opt-in adaptive routing', () => {
     );
     lease.markAsRateLimited('healthy');
     expect(lease.getAvailableAdaptiveModels()).toEqual(new Set());
+  });
+
+  it('recognizes a published adaptive model with exhausted quota in detail but not listing', async () => {
+    setServerConfig({
+      ...DEFAULT_APP_CONFIG.proxy,
+      model_aliases: [
+        { alias: 'd22-client', target: 'auto:gemini-flash-low', enabled: true, published: true },
+      ],
+    });
+    const { lease } = await fixture([account('exhausted', ['gemini-3.7-flash-low'], 0)]);
+    expect(readOpenAIModelCatalog(lease).map(({ id }) => id)).not.toContain('d22-client');
+    expect(readOpenAIModelCatalog(lease, true).map(({ id }) => id)).toContain('d22-client');
+    expect(readModelDetailAvailability('d22-client', lease)).toBe('quota-exhausted');
   });
 
   it('fails empty-pool generation and count requests before selection or upstream dispatch', async () => {

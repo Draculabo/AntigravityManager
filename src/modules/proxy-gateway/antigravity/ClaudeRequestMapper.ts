@@ -19,7 +19,9 @@ export function transformClaudeRequestIn(
   projectId?: string,
   userAgent?: string,
   resolvedModel?: string,
-  options?: Omit<AntigravityRequestOptions, 'projectId' | 'userAgent' | 'resolvedModel'>,
+  options?: Omit<AntigravityRequestOptions, 'projectId' | 'userAgent' | 'resolvedModel'> & {
+    omitDefaultStops?: boolean;
+  },
 ) {
   const { thinking, metadata } = request;
   const signatureSessionKey = metadata?.signature_session_key;
@@ -40,7 +42,7 @@ export function transformClaudeRequestIn(
         topP: request.top_p,
         topK: request.top_k,
         maxOutputTokens: request.max_tokens,
-        stopSequences: [...ANTHROPIC_STOP_SEQUENCES],
+        stopSequences: options?.omitDefaultStops ? undefined : [...ANTHROPIC_STOP_SEQUENCES],
       };
 
   return buildAntigravityGenerationRequest(
@@ -61,6 +63,12 @@ export function transformClaudeRequestIn(
       parameters,
       thinkingAfterParameters: useOpenAIDefaults || undefined,
     },
-    { ...options, projectId, userAgent, resolvedModel },
+    {
+      ...options,
+      projectId,
+      userAgent,
+      resolvedModel,
+      imageRequest: options?.imageRequest ?? { size: request.size, quality: request.quality },
+    },
   );
 }

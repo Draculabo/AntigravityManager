@@ -4,6 +4,10 @@ function record(value: unknown): value is { [key: string]: unknown } {
   return isPlainObject(value);
 }
 
+export function readGeminiCandidateIndex(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
 /** Validate only fields the generation consumers interpret; retain provider extensions. */
 export function isGeminiGenerationShape(value: unknown): boolean {
   if (!record(value)) {

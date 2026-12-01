@@ -14,6 +14,10 @@ import {
   type GatewayUserTokenPolicy,
 } from '@/modules/proxy-gateway/user-tokens/gateway-user-token.store';
 import { buildAuthErrorBody, resolveAuthErrorSurface } from '../common/auth-error-envelope';
+import { isGeminiGenerationPath } from '../common/gemini-generation-route';
+import { OUTPUT_TOKEN_LIMIT_FIELDS } from '../common/output-token-limit';
+import { unwrapGeminiGenerateRequest } from '../modules/gemini/gemini-generate-request';
+import { openAIChatCandidateCount } from '../modules/openai/chat/openai-chat-generation-controls';
 import type { RequestHeaders } from './api-key-auth.util';
 
 export interface GatewayUserTokenEntry {
@@ -41,14 +45,21 @@ const requestTokenIds = new WeakMap<object, string>();
 const context = new AsyncLocalStorage<GatewayUserTokenRequest>();
 const logger = new Logger('GatewayUserTokens');
 const DEFAULT_RESERVED_OUTPUT_TOKENS = 4_096;
+const RESPONSES_GENERATION_ROUTE = /^\/(?:v1\/responses|responses(?:\/compact)?)$/u;
+
+function gatewayRoutePath(url?: string): string {
+  return (url?.split('?')[0] ?? '').replace(/\/$/u, '');
+}
 
 export function resolveGatewayUserTokenRoute(entry: GatewayUserTokenEntry): RouteAccess | null {
-  const path = (entry.url?.split('?')[0] ?? '').replace(/\/$/u, '');
+  const path = gatewayRoutePath(entry.url);
   if (entry.method === 'GET') {
     if (
+      /^\/responses\/models(?:\/[^/]+)?$/u.test(path) ||
       /^\/v1\/models(?:\/[^/]+|\/claude\/[^/]+)?$/u.test(path) ||
+      /^\/v1\/model\/[^/]+$/u.test(path) ||
       /^\/v1beta\/models(?:\/[^/]+)?$/u.test(path) ||
-      /^\/v1\/responses\/[^/]+$/u.test(path)
+      /^\/v1\/responses\/(?:models\/)?[^/]+$/u.test(path)
     ) {
       return 'read';
     }
@@ -58,9 +69,9 @@ export function resolveGatewayUserTokenRoute(entry: GatewayUserTokenEntry): Rout
   }
   if (entry.method === 'POST') {
     if (
-      /^\/(?:v1\/)?responses$/u.test(path) ||
+      RESPONSES_GENERATION_ROUTE.test(path) ||
       /^\/v1\/(?:chat\/completions|completions|messages)$/u.test(path) ||
-      /^\/v1beta\/models\/[^/:]+:(?:generateContent|streamGenerateContent)$/u.test(path)
+      isGeminiGenerationPath(path)
     ) {
       return 'generate';
     }
@@ -141,7 +152,7 @@ export function createGatewayUserTokenRequest(
       tokenId: policy.id,
       credentialGeneration: policy.credentialGeneration,
       reserveTokens:
-        access === 'generate' && policy.tokenBudget ? estimateGenerationTokens(body) : 0,
+        access === 'generate' && policy.tokenBudget ? estimateGenerationTokens(body, entry.url) : 0,
     }),
   );
   if (decision.kind === 'accepted') {
@@ -196,9 +207,9 @@ export function filterGatewayUserTokenModels<T>(
   return allowed ? models.filter((model) => allowed.includes(readId(model))) : [...models];
 }
 
-export function assertGatewayUserTokenModel(model: string): void {
+export function assertGatewayUserTokenModel(model: string | undefined): void {
   const allowed = context.getStore()?.policy.models;
-  if (allowed && !allowed.includes(model)) {
+  if (allowed && (model === undefined || !allowed.includes(model))) {
     throw new ForbiddenException('Gateway token cannot use this model');
   }
 }
@@ -262,17 +273,30 @@ function runWithGatewayUserTokenStore<T>(work: () => T): T {
   }
 }
 
-function estimateGenerationTokens(body: unknown): number {
+function estimateGenerationTokens(body: unknown, url?: string): number {
+  const path = gatewayRoutePath(url);
+  const request = isGeminiGenerationPath(path) ? unwrapGeminiGenerateRequest(body) : body;
   const content = JSON.stringify(body) ?? '';
   const inputTokens = Math.ceil(Buffer.byteLength(content, 'utf8') / 4);
-  return inputTokens + (readOutputTokenLimit(body) ?? DEFAULT_RESERVED_OUTPUT_TOKENS);
+  const outputTokens = readOutputTokenLimit(request) ?? DEFAULT_RESERVED_OUTPUT_TOKENS;
+  if (
+    (path === '/v1/chat/completions' || RESPONSES_GENERATION_ROUTE.test(path)) &&
+    typeof body === 'object' &&
+    body
+  ) {
+    const count = openAIChatCandidateCount.safeParse(Reflect.get(body, 'n'));
+    if (count.success) {
+      return inputTokens + outputTokens * count.data;
+    }
+  }
+  return inputTokens + outputTokens;
 }
 
 function readOutputTokenLimit(body: unknown): number | undefined {
   if (typeof body !== 'object' || body === null) {
     return undefined;
   }
-  for (const key of ['max_output_tokens', 'max_completion_tokens', 'max_tokens']) {
+  for (const key of OUTPUT_TOKEN_LIMIT_FIELDS) {
     const value: unknown = Reflect.get(body, key);
     if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
       return Math.min(value, 1_000_000);

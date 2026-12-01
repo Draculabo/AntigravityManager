@@ -98,8 +98,8 @@ export function createGeminiRequestEnvelope(
   const internalRequest = toInternalGeminiRequest(request, !isImageRequest, globalSystemPrompt);
   internalRequest.contents = prepareGoogleGenerationContents(internalRequest.contents, model);
   const providerRequestType =
-    requestType === 'image_gen'
-      ? 'image_gen'
+    requestType === 'image_gen' || requestType === 'text'
+      ? requestType
       : requiresToolQuotaRoute({ tools: internalRequest.tools, contents: internalRequest.contents })
         ? 'agent'
         : undefined;

@@ -5,7 +5,10 @@ import {
 import { createStreamIdleTimer } from '../../common/stream-idle-timer';
 import { getGenerationTimeoutMs } from '../../common/generation-timeout-policy';
 import { AggregationAdmissionError } from '../../common/aggregation-admission';
-import { captureCurrentAuditSession } from '../../../../modules/proxy-gateway/audit/traffic-audit-context';
+import {
+  captureCurrentAuditSession,
+  setCurrentProxyModelRoute,
+} from '../../../../modules/proxy-gateway/audit/traffic-audit-context';
 import { runGenerationWithDeadline, generationDeadlineAt } from '../../common/generation-deadline';
 import { assertAnthropicGenerationHistory } from '../../common/generation-history';
 import { publicProxyErrorMessage } from '../../common/public-error-message';
@@ -141,8 +144,9 @@ export class AnthropicService extends BaseProxyService {
 
   async handleAnthropicCountTokensWithSource(
     request: AnthropicChatRequest,
+    purpose: 'generation' | 'count' = 'generation',
   ): Promise<CountTokensResult> {
-    request = admitAnthropicInlineMedia(request);
+    request = admitAnthropicInlineMedia(request, purpose);
     const batch = new SchemaConversionBatch();
     let prepared: ClaudeRequest;
     try {
@@ -171,7 +175,7 @@ export class AnthropicService extends BaseProxyService {
 
   async handleAnthropicMessages(
     request: AnthropicChatRequest,
-    requestContext?: SignatureScopeContext,
+    requestContext?: SignatureScopeContext & { messagesHttp?: true },
     signal?: AbortSignal,
   ): Promise<AnthropicChatResponse | Observable<string>> {
     return runGenerationWithDeadline(
@@ -212,7 +216,7 @@ export class AnthropicService extends BaseProxyService {
 
   private async executeAnthropicMessages(
     request: AnthropicChatRequest,
-    requestContext: SignatureScopeContext | undefined,
+    requestContext: (SignatureScopeContext & { messagesHttp?: true }) | undefined,
     signal: AbortSignal,
     compaction?: CoworkCompactionRequest,
   ): Promise<AnthropicChatResponse | Observable<string>> {
@@ -262,6 +266,7 @@ export class AnthropicService extends BaseProxyService {
     ).length;
 
     const targetModel = routedRequest.model;
+    const messagesHttp = requestContext?.messagesHttp === true;
     const extraHeaders = this.modelRoutingPolicy.createModelSpecificHeaders(
       targetModel,
       requestContext?.headers['anthropic-beta'],
@@ -320,9 +325,13 @@ export class AnthropicService extends BaseProxyService {
           signatureSessionKey: sessionKey,
           stream: request.stream === true,
           cacheSchemas: !batch.degraded,
+          messagesHttp,
           variant: effectiveVariantRequest.variant ?? undefined,
         });
         this.commitUpstreamSession(token, signal);
+        if (messagesHttp) {
+          setCurrentProxyModelRoute(targetModel, execution.body.model);
+        }
         if (execution.stream) {
           const preparedStream = await this.prepareAnthropicInternalStream(
             execution.stream,
@@ -379,9 +388,13 @@ export class AnthropicService extends BaseProxyService {
               signatureSessionKey: sessionKey,
               stream: request.stream === true,
               cacheSchemas: !batch.degraded,
+              messagesHttp,
               variant: effectiveVariantRequest.variant ?? undefined,
             });
             this.commitUpstreamSession(token, signal);
+            if (messagesHttp) {
+              setCurrentProxyModelRoute(targetModel, execution.body.model);
+            }
             if (execution.stream) {
               const preparedStream = await this.prepareAnthropicInternalStream(
                 execution.stream,
@@ -467,9 +480,13 @@ export class AnthropicService extends BaseProxyService {
               signatureSessionKey: sessionKey,
               stream: request.stream === true,
               cacheSchemas: !batch.degraded,
+              messagesHttp,
               variant: downgradedVariant.variant ?? undefined,
             });
             this.commitUpstreamSession(token, signal);
+            if (messagesHttp) {
+              setCurrentProxyModelRoute(targetModel, execution.body.model);
+            }
             if (execution.stream) {
               const preparedStream = await this.prepareAnthropicInternalStream(
                 execution.stream,
@@ -539,6 +556,7 @@ export class AnthropicService extends BaseProxyService {
     signatureSessionKey?: string;
     stream: boolean;
     cacheSchemas: boolean;
+    messagesHttp: boolean;
     variant?: ResolvedModelVariant;
   }): Promise<AnthropicUpstreamResult> {
     try {
@@ -555,6 +573,7 @@ export class AnthropicService extends BaseProxyService {
           cacheSchemas: params.cacheSchemas,
           signatureTargetFamily: params.signatureFamily,
           signatureTargetFamilyModel: params.targetModel,
+          omitDefaultStops: params.messagesHttp,
         },
       );
       this.applyInternalGenerationConstraints(
@@ -1060,6 +1079,8 @@ export class AnthropicService extends BaseProxyService {
       temperature: request.temperature,
       top_p: request.top_p,
       top_k: request.top_k,
+      size: request.size,
+      quality: request.quality,
       thinking: request.thinking,
       output_config: request.output_config,
       metadata: {

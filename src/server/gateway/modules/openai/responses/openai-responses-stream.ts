@@ -25,6 +25,7 @@ import { UpstreamGenerationError } from '../../../../../modules/proxy-gateway/an
 
 interface ResponsesStreamHooks {
   requiresCleanImageEnd: boolean;
+  primaryCandidateOnly?: boolean;
   markImageSuccess(): void;
   release(): void;
   logError(error: Error): void;
@@ -139,6 +140,7 @@ export function createResponsesStream(
               data,
               outputState,
               hooks.requiresCleanImageEnd,
+              hooks.primaryCandidateOnly,
             );
             if (decoded.kind === 'error') {
               streamFailed ||= hooks.requiresCleanImageEnd;
@@ -168,6 +170,9 @@ export function createResponsesStream(
               complete('SAFETY');
               return;
             }
+            if (hooks.primaryCandidateOnly && pendingFinishReason) {
+              continue;
+            }
             const primary = decoded.candidates.next();
             if (primary.done) {
               continue;
@@ -188,7 +193,7 @@ export function createResponsesStream(
                 fail(failure.code, failure.message);
                 return;
               }
-              if (hooks.requiresCleanImageEnd) {
+              if (hooks.requiresCleanImageEnd || hooks.primaryCandidateOnly) {
                 pendingFinishReason = candidate.finishReason;
                 continue;
               }

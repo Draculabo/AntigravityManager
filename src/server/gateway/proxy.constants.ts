@@ -19,11 +19,11 @@ export function isModelPayloadRoute(url: string): boolean {
   return (
     url === '/v1/chat/completions' ||
     url === '/v1/completions' ||
-    url === '/v1/complete' ||
     url === '/v1/messages' ||
     url === '/v1/messages/count_tokens' ||
     url === '/v1/responses' ||
     url === '/responses' ||
+    url === '/responses/compact' ||
     url === '/v1/batches' ||
     url === '/v1/messages/batches' ||
     url.startsWith('/v1beta/models/') ||

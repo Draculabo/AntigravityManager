@@ -17,10 +17,14 @@ export interface OpenAIChatRequest {
   presence_penalty?: number;
   frequency_penalty?: number;
   seed?: number;
+  n?: number;
+  stop?: string[];
   max_tokens?: number;
   max_completion_tokens?: number;
   maxCompletionTokens?: number;
   maxTokens?: number;
+  max_output_tokens?: number;
+  maxOutputTokens?: number;
   stream?: boolean;
   stream_options?: { include_usage?: boolean } | null;
   /** Ask the gateway to keep the completion so its GET route can replay it. */
@@ -144,6 +148,8 @@ export interface AnthropicChatRequest {
   temperature?: number;
   top_p?: number;
   top_k?: number;
+  size?: string;
+  quality?: string;
   tool_choice?: string | { type: string; name?: string; function?: { name: string } };
   presence_penalty?: number;
   frequency_penalty?: number;

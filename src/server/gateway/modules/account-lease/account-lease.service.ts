@@ -1243,8 +1243,59 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
     return this.modelPolicy.getAllRawQuotaModels();
   }
 
+  /** Disabled and recovery-blocked accounts can still establish a previously synced directory. */
+  async hasModelDirectoryEvidence(): Promise<boolean> {
+    if (this.getAllRawQuotaModels().size > 0) {
+      return true;
+    }
+    const accounts = await this.accountStore.getAccounts();
+    return accounts.some((account) => Object.keys(account.quota?.models ?? {}).length > 0);
+  }
+
+  /** Inspect the same capability candidates as generation without leasing or refreshing an account. */
+  getModelDetailAvailability(
+    model: string,
+    physicalTarget: boolean,
+  ): 'available' | 'no-accounts' | 'quota-exhausted' {
+    const now = Date.now();
+    const accounts = this.getLeaseCandidates(now).filter(
+      ([id, token]) =>
+        !token.oauth_health?.refresh_blocked && (this.accountCooldowns.get(id) ?? 0) <= now,
+    );
+    const candidates = this.selectModelCapableAccounts(accounts, model, undefined, physicalTarget);
+    if (candidates.length === 0) {
+      return 'no-accounts';
+    }
+    const exhausted = candidates.every(([id, token]) => {
+      const route = this.modelPolicy.resolveDynamicModelForAccount(
+        id,
+        model,
+        undefined,
+        physicalTarget,
+      );
+      return (
+        this.isModelQuotaExhausted(id, token, route, now) ||
+        (route !== model && this.rateLimitTracker.hasActiveQuotaLock(id, model))
+      );
+    });
+    return exhausted ? 'quota-exhausted' : 'available';
+  }
+
+  private isModelQuotaExhausted(id: string, token: TokenData, model: string, now: number): boolean {
+    const quota = token.model_quotas?.[normalizeModelId(model) ?? model];
+    return (
+      this.rateLimitTracker.hasActiveQuotaLock(id, model) ||
+      quotaWindowWaitSeconds(token.quota, model, now) > 0 ||
+      needsQuotaWindowRefresh(token.quota, model, now) ||
+      (quota !== undefined && Number.isFinite(quota) && quota <= 0)
+    );
+  }
+
   /** Positive physical evidence only; discovery never leases, refreshes or clears locks. */
-  getAvailableAdaptiveModels(targetAccountId?: string): ReadonlySet<string> {
+  getAvailableAdaptiveModels(
+    targetAccountId?: string,
+    includeUnavailable = false,
+  ): ReadonlySet<string> {
     const now = Date.now();
     const models = new Set<string>();
     const target = targetAccountId?.trim().toLowerCase();
@@ -1260,7 +1311,6 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
         continue;
       }
       for (const { modelId } of this.modelPolicy.getPositiveModelEvidenceFromToken(token)) {
-        const quota = token.model_quotas?.[modelId];
         if (
           this.modelPolicy.getExactModelAvailabilityForAccount(
             accountId,
@@ -1268,9 +1318,9 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
             undefined,
             true,
           ) !== 'available' ||
-          this.isRateLimited(accountId, modelId, undefined, true) ||
-          this.rateLimitTracker.hasActiveQuotaLock(accountId, modelId) ||
-          (quota !== undefined && Number.isFinite(quota) && quota <= 0)
+          (!includeUnavailable &&
+            (this.isModelQuotaExhausted(accountId, token, modelId, now) ||
+              this.isRateLimited(accountId, modelId, undefined, true)))
         ) {
           continue;
         }

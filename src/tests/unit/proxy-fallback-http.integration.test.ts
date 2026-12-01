@@ -116,6 +116,30 @@ async function createApp(failed: boolean, upstreamMessage = 'Agent Platform API 
 }
 
 describe('fallback diagnostics through HTTP entry points', () => {
+  it.each([
+    { messages: [{ role: 'user', content: 'hello' }] },
+    { model: 'test', messages: 'wrong' },
+    { model: 'test', messages: [{ role: 'user', content: [{ type: 'text' }] }] },
+    {
+      model: 'test',
+      messages: [{ role: 'user', content: 'hello' }],
+      max_tokens: 16,
+      maxTokens: 16,
+    },
+  ])(
+    'returns the Anthropic invalid-request envelope for malformed Messages payloads (%o)',
+    async (payload) => {
+      const app = await createApp(false);
+      const reply = await app.inject({ method: 'POST', url: '/v1/messages', headers, payload });
+
+      expect(reply.statusCode).toBe(400);
+      expect(reply.json()).toMatchObject({
+        type: 'error',
+        error: { type: 'invalid_request_error', message: expect.any(String) },
+      });
+    },
+  );
+
   it.each([false, true])('returns Anthropic recovery headers (stream: %s)', async (stream) => {
     const app = await createApp(true);
     const reply = await app.inject({

@@ -1,11 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 
-const OUTPUT_TOKEN_LIMIT_FIELDS = [
+export const OUTPUT_TOKEN_LIMIT_FIELDS = [
   'max_tokens',
   'max_completion_tokens',
   'maxCompletionTokens',
   'maxTokens',
   'max_output_tokens',
+  'maxOutputTokens',
 ] as const;
 
 type OutputTokenLimitField = (typeof OUTPUT_TOKEN_LIMIT_FIELDS)[number];

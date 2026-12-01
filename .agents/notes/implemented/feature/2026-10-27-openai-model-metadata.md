@@ -18,45 +18,58 @@ windows. Neither reached the public model listing.
 
 `GET /v1/models` and `GET /v1/models/{id}` add context and output metadata to
 the existing entry. The OpenAI module's request-local model catalog serves both
-routes and the service probes, so retrieve returns exactly the object the list
-published. The catalog preserves existing membership, raw-only filtering and
+routes and the service probes, so a successful retrieve returns exactly the
+object the list published. The catalog preserves existing membership, raw-only filtering and
 configured alias-target resolution. Context/output field aliases carry the same
 values for clients that recognize different metadata names.
 
+The literal `GET /v1/responses/models` and `GET /responses/models` paths share the list
+handler and its permission-filtered catalog. `GET /v1/responses/{id}` retrieves stored
+responses. The unversioned list and detail routes accept a query key through the shared HTTP
+credential ingress. Header credentials take precedence, and the normalized request goes through
+ordinary Gateway Token admission and audit redaction.
+
 Discovery now resolves alias targets through the generation router, including
 runtime replacements and normalized exact aliases. A common gateway projection
-serves the OpenAI and Gemini limit fields. Provider-declared image and thinking
-support is published when eligible account evidence agrees. Missing or conflicting
-facts stay omitted. An agreed provider output cap can lower the local published
-ceiling. These facts describe the current model evidence and do not grant an
+serves the OpenAI and Gemini limit fields. Optional provider capability metadata
+is published when eligible account evidence agrees. Missing or conflicting facts
+stay omitted. These facts describe the current model evidence and do not grant an
 account permission to generate.
 
-`context_length` comes from a `context_window` field added to `model-specs.ts`, the catalog that
-already owns output limits and thinking budgets. An id the catalog does not register falls back
-to its family width (Gemini 1,048,576 and Claude 200,000 input tokens), then to 128,000 for an
-unknown family. The fallback keeps newer provider routes useful without borrowing another
-family's window.
+All OpenAI detail paths share catalog lookup and account admission. The Responses
+model detail alias uses the same read-only Gateway Token policy as the catalog.
+The caller must be authorized for the matched canonical ID before receiving an
+account or quota error.
+The read-only distinction between unavailable accounts and depleted quota uses the
+resolved route and current pool evidence. A general rate-limit wait alone does not prove
+quota exhaustion. Listing remains useful for discovery during either condition.
+See the [upgrade guide](../../../../docs/upgrade-guides/next/openai-model-detail-availability.md).
 
-`max_completion_tokens` reuses `getMaxOutputTokens`, the same value the gateway enforces when it
-clamps a request, including its 65,535 default.
+The provider's input and output bounds take precedence per account. Discovery reports
+the lowest eligible account bound for each dimension, with local specs filling gaps.
+This makes the published limit independent of account order and avoids overpromising
+when a later request is routed to a more constrained account. The request uses the
+selected account's output limit. Keeping input and output separate prevents an input-only
+provider descriptor from inflating the generation allowance.
 
 A user alias advertises the limits of the model it routes to rather than the alias name's
 unknown family. A client that sizes its budget from the listing therefore matches the upstream
 call the alias produces.
 
-Gemini list and retrieve use that same spec owner for `inputTokenLimit` and
-`outputTokenLimit`, replacing universal 128,000/8,192 placeholders. These are local
-gateway specs/family fallbacks, not a measured upstream entitlement or token count.
+Gemini list and retrieve use the same discovery bounds for `inputTokenLimit` and
+`outputTokenLimit`. These are catalog-derived limits with local fallbacks.
+Gemini detail shares the read-only account and quota check and keeps its native error
+envelope with a diagnostic code. Its list remains usable during account and quota outages.
 Lookup on Gemini and Anthropic routes selects an exact ID first, then a single
 case-folded match. Multiple folded candidates return the existing protocol 404.
 
 The existing `/v1/models/claude` route emits one complete Anthropic-shaped directory
-page with `data`, `first_id`, `last_id` and `has_more: false`. Items and retrieve share
-the same `type`, `id`, `display_name` and `created_at` projection. Provider release
-dates are unknown, so creation time is the epoch sentinel rather than an invented
-release date. The route remains a gateway directory; it does not claim the current
-upstream Models API's additional capability/lifecycle fields, cursor filtering or
-provider account eligibility. OpenAI model identity output is unchanged.
+page with `data`, `first_id`, `last_id` and `has_more: false`. Claude detail uses the
+shared model limits, capability metadata and read-only account availability check.
+Stored model records distinguish an uninitialized profile from a synchronized pool
+whose accounts are currently unavailable. Provider release dates are unknown, so
+creation time uses the epoch sentinel. The list remains usable for catalog discovery
+during account and quota outages.
 
 The D06 follow-up keeps root and `/v1` props/version routes under the proxy guard.
 Props reads the same catalog and does not guess capacity for an unpublished model.

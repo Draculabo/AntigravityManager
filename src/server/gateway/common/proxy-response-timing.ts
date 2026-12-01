@@ -64,6 +64,13 @@ export function buildProxyResponseTimingHeaders(request?: FastifyRequest): Recor
   }
   if (context?.currentAccountEmail) {
     headers['x-antigravity-account-email'] = context.currentAccountEmail;
+    if (context.proxyModelRoute) {
+      headers['x-account-email'] = context.currentAccountEmail;
+    }
+  }
+  if (context?.proxyModelRoute) {
+    headers['x-mapped-model'] = context.proxyModelRoute.mappedModel;
+    headers['x-upstream-model'] = context.proxyModelRoute.upstreamModel;
   }
 
   if (

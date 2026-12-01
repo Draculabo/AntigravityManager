@@ -25,6 +25,7 @@ import {
 } from '@/server/gateway/common/signature-session-scope';
 import { resolveThoughtSession } from '@/modules/proxy-gateway/audit/traffic-audit-http-metadata';
 import { attachOpenAIResponsesWebSocketServer } from '@/server/gateway/modules/openai/responses/openai-responses-websocket.server';
+import type { GeminiResponse } from '@/server/gateway/common/interfaces/request-interfaces';
 
 vi.mock('@/modules/proxy-gateway/opencode-sync/opencode-credentials', () => ({
   openCodeCredentialService: { matches: () => false },
@@ -61,7 +62,8 @@ async function createSurface() {
       { content: { role: 'model', parts: [{ text: 'accepted' }] }, finishReason: 'STOP' },
     ],
   };
-  const generate = vi.fn(async () => generated);
+  const generate = vi.fn(async (): Promise<GeminiResponse> => generated);
+  const stream = vi.fn(async () => of(`data: ${JSON.stringify(generated)}\n\n`));
   const record: StoredFileRecord = {
     id: '0'.repeat(32),
     sha256: '0'.repeat(64),
@@ -78,13 +80,20 @@ async function createSurface() {
     providers: [
       ProxyGuard,
       AdminGuard,
-      { provide: GeminiService, useValue: { handleGeminiGenerateContent: generate } },
+      {
+        provide: GeminiService,
+        useValue: {
+          handleGeminiGenerateContent: generate,
+          handleGeminiStreamGenerateContent: stream,
+        },
+      },
       { provide: FilesService, useValue: { create } },
       {
         provide: AccountLeaseService,
         useValue: {
           getAllRawQuotaModels: () => new Set(['gemini-3-flash']),
           getAllCollectedModels: () => new Set(['gemini-3-flash']),
+          getModelDetailAvailability: () => 'available',
         },
       },
     ],
@@ -113,7 +122,7 @@ async function createSurface() {
   });
   apps.push(app);
   await app.init();
-  return { app, adapter, seen, generate, create, generated };
+  return { app, adapter, seen, generate, stream, create, generated };
 }
 
 function identities(request: FastifyRequest) {
@@ -205,21 +214,137 @@ describe('Gemini query credentials at the production HTTP ingress', () => {
     },
   );
 
-  it('rejects repeated query keys before a handler in the Gemini error dialect', async () => {
-    const { app, generate } = await createSurface();
-    const reply = await app.inject({ url: `/v1beta/models?${keyQuery}&key=second-secret` });
-    expect({ status: reply.statusCode, body: reply.json() }).toEqual({
-      status: 400,
-      body: {
+  it.each([
+    ['', 200],
+    ['key=&key=%20&', 200],
+    ['key=wrong&', 401],
+  ] as const)(
+    'validates the first nonempty list query key with prefix %s',
+    async (prefix, status) => {
+      const { app } = await createSurface();
+      const reply = await app.inject({ url: `/v1beta/models?${prefix}${keyQuery}&key=other` });
+      expect(reply.statusCode).toBe(status);
+    },
+  );
+
+  it.each([
+    ['', 200],
+    ['key=&key=%20&', 200],
+    ['key=wrong&', 401],
+  ] as const)(
+    'validates the first nonempty detail query key with prefix %s',
+    async (prefix, status) => {
+      const { app } = await createSurface();
+      const reply = await app.inject({
+        url: `/v1beta/models/gemini-3-flash?${prefix}${keyQuery}&key=other`,
+      });
+      expect(reply.statusCode).toBe(status);
+    },
+  );
+
+  it.each([':generateContent', ''])(
+    'accepts the first nonempty key and a wrapped request on generation path %s',
+    async (action) => {
+      const { app, generate, generated } = await createSurface();
+      const usageMetadata = { promptTokenCount: 4, candidatesTokenCount: 8, totalTokenCount: 12 };
+      generate.mockResolvedValueOnce({
+        candidates: [
+          ...generated.candidates,
+          { content: { role: 'model', parts: [{ text: 'second' }] }, finishReason: 'STOP' },
+        ],
+        usageMetadata,
+      });
+      const path = `/v1beta/models/gemini-3-flash${action}`;
+      const reply = await app.inject({
+        method: 'POST',
+        url: `${path}?key=&key=%20&${keyQuery}&key=other`,
+        payload: { request: content },
+      });
+      expect(reply.statusCode).toBe(200);
+      expect(reply.json()).toEqual({
+        candidates: [{ ...generated.candidates[0], index: 0 }],
+        usageMetadata,
+      });
+      expect(generate.mock.calls).toHaveLength(1);
+      expect(generate.mock.lastCall?.slice(0, 2)).toEqual(['models/gemini-3-flash', content]);
+
+      const wrongFirst = await app.inject({
+        method: 'POST',
+        url: `${path}?key=wrong&${keyQuery}`,
+        payload: content,
+      });
+      expect(wrongFirst.statusCode).toBe(401);
+      expect(generate).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('streams a wrapped generation request with the first nonempty query key', async () => {
+    const { app, stream, generated } = await createSurface();
+    const path = '/v1beta/models/gemini-3-flash:streamGenerateContent';
+    const payload = { request: content };
+    const reply = await app.inject({
+      method: 'POST',
+      url: `${path}?key=&key=%20&${keyQuery}&key=other`,
+      payload,
+    });
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers['x-accel-buffering']).toBe('no');
+    expect(reply.body).toBe(`data: ${JSON.stringify(generated)}\n\n`);
+    expect(stream.mock.lastCall?.slice(0, 2)).toEqual(['models/gemini-3-flash', content]);
+
+    const wrongFirst = await app.inject({
+      method: 'POST',
+      url: `${path}?key=wrong&${keyQuery}`,
+      payload,
+    });
+    expect(wrongFirst.statusCode).toBe(401);
+    expect(stream).toHaveBeenCalledOnce();
+  });
+
+  it.each(['generateContent', 'streamGenerateContent'])(
+    'returns a Gemini 400 for an empty %s request without calling upstream',
+    async (action) => {
+      const { app, generate, stream } = await createSurface();
+      const reply = await app.inject({
+        method: 'POST',
+        url: `/v1beta/models/gemini-3-flash:${action}?${keyQuery}`,
+        payload: {},
+      });
+      expect({ status: reply.statusCode, body: reply.json() }).toEqual({
+        status: 400,
+        body: {
+          error: {
+            code: 400,
+            message: 'Expected contents with valid roles and parts.',
+            status: 'INVALID_ARGUMENT',
+          },
+        },
+      });
+      expect(generate).not.toHaveBeenCalled();
+      expect(stream).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([':countTokens', '%3AbatchGenerateContent'])(
+    'keeps duplicate query key rejection on %s',
+    async (action) => {
+      const { app, generate } = await createSurface();
+      const reply = await app.inject({
+        method: 'POST',
+        url: `/v1beta/models/gemini-3-flash${action}?${keyQuery}&key=other`,
+        payload: content,
+      });
+      expect(reply.statusCode).toBe(400);
+      expect(reply.json()).toEqual({
         error: {
           code: 400,
           message: 'The key query parameter must occur only once.',
           status: 'INVALID_ARGUMENT',
         },
-      },
-    });
-    expect(generate).not.toHaveBeenCalled();
-  });
+      });
+      expect(generate).not.toHaveBeenCalled();
+    },
+  );
 
   it('normalizes before gzip admission and rejects unauthorized compressed input before decoding', async () => {
     const { app, generate } = await createSurface();
@@ -286,7 +411,7 @@ describe('Gemini query credentials at the production HTTP ingress', () => {
     },
   );
 
-  it('does not admit query-only credentials through the production Responses WebSocket upgrade', async () => {
+  it('admits the encoded query credential through the production Responses WebSocket upgrade', async () => {
     const { app } = await createSurface();
     const streamRequest = vi.fn(async () => of());
     const detach = attachOpenAIResponsesWebSocketServer(app.getHttpServer(), {
@@ -301,14 +426,10 @@ describe('Gemini query credentials at the production HTTP ingress', () => {
     const socket = new WebSocket(`ws://127.0.0.1:${address.port}/v1/responses?${keyQuery}`);
     try {
       const status = await new Promise<number>((resolve, reject) => {
-        socket.once('unexpected-response', (_request, reply) => {
-          reply.resume();
-          resolve(reply.statusCode ?? 0);
-        });
-        socket.once('open', () => reject(new Error('Query-only upgrade unexpectedly succeeded')));
+        socket.once('upgrade', (reply) => resolve(reply.statusCode ?? 0));
         socket.once('error', reject);
       });
-      expect(status).toBe(401);
+      expect(status).toBe(101);
       expect(streamRequest).not.toHaveBeenCalled();
     } finally {
       socket.terminate();

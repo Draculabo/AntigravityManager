@@ -346,22 +346,6 @@ the exact ES-module load-order cycle `forwardRef` only solves at the NestJS DI l
 `ModuleRef.get(BatchRunnerService, { strict: false })`, which walks the whole application's DI
 graph rather than `GeminiModule`'s own declared imports.
 
-### Legacy `/v1/complete`
-
-Anthropic's deprecated Text Completions endpoint, served as a thin adapter over the Messages
-path (`modules/anthropic/anthropic-complete.controller.ts`,
-`modules/anthropic/anthropic-text-completion.ts`) rather than left as a bare 404. The
-`\n\nHuman: ... \n\nAssistant:` prompt is parsed back into turns (a prefilled assistant turn is
-kept, because that is what it meant on the old endpoint; a prompt with no markers at all becomes
-a single user turn), `max_tokens_to_sample` becomes `max_tokens`, and the Messages response is
-rendered back as `{type, id, completion, stop_reason, stop, model}` with the leading space the
-old API always emitted. Streaming is refused with a `400` rather than half-served: the old
-`completion` event stream is a different wire format from the Messages SSE this proxy produces.
-
-The controller returns the completion object with HTTP 200 and uses `ProtocolErrors` with the
-existing legacy error mapper. It explicitly assigns `request-id` through a passthrough reply;
-the mapper reads that header to retain the same ID in each error body's `request_id`.
-
 ---
 
 ## 4e. Model Aliases and Route Diagnostics

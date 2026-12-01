@@ -7,6 +7,15 @@ export const MAX_TOTAL_INPUT_IMAGE_BYTES = 32 * 1024 * 1024;
 export const MAX_IMAGE_GENERATION_BODY_BYTES =
   Math.ceil(MAX_TOTAL_INPUT_IMAGE_BYTES / 3) * 4 + 1024 * 1024;
 
+const MAX_IMAGE_OUTPUT_COUNT = 10;
+
+export function validateImageOutputCount(value: number): number {
+  if (!Number.isInteger(value) || value < 1 || value > MAX_IMAGE_OUTPUT_COUNT) {
+    throw new Error(`Invalid n: expected an integer between 1 and ${MAX_IMAGE_OUTPUT_COUNT}`);
+  }
+  return value;
+}
+
 export function validateInputImageLimits(
   imageCount: number,
   imageBytes: number,

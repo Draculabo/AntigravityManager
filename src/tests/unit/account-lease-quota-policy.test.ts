@@ -47,4 +47,14 @@ describe('account lease quota policy', () => {
     expect(snapshot.modelLimits['gemini-3-pro']).toBe(8192);
     expect(snapshot.modelForwardingRules['gemini-old']).toBe('gemini-new');
   });
+
+  it('does not use the input context as an account output limit', () => {
+    const snapshot = buildAccountLeaseQuotaSnapshot({
+      models: {
+        'gemini-3-flash': { percentage: 90, resetTime: '', max_tokens: 1_048_576 },
+      },
+    });
+
+    expect(snapshot.modelLimits).toEqual({});
+  });
 });

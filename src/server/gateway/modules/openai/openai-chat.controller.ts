@@ -2,7 +2,7 @@ import { Body, Controller, Get, Inject, Param, Post, Req, Res, UseGuards } from 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { ProxyGuard } from '../../guards/proxy.guard';
-import { OpenAIOperations, type OpenAITextCompletionRequest } from './openai-operations.service';
+import { OpenAIOperations } from './openai-operations.service';
 import type { OpenAIChatRequest } from '../../common/interfaces/request-interfaces';
 
 @Controller('v1')
@@ -29,7 +29,7 @@ export class OpenAIChatController {
 
   @Post('completions')
   public completions(
-    @Body() body: OpenAITextCompletionRequest,
+    @Body() body: unknown,
     @Res() res: FastifyReply,
     @Req() req?: FastifyRequest,
   ): Promise<void> {

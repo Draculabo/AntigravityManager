@@ -1,5 +1,73 @@
 # Proxy Compatibility Reference
 
+## OpenAI Chat Completions generation controls
+
+The gateway's `POST /v1/chat/completions` uses `n` as Google's
+`generationConfig.candidateCount`. When `n` is greater than one, JSON and SSE responses retain
+the choices returned by the selected model, using the upstream candidate indexes. The model
+determines which candidate counts it accepts and how many candidates it returns.
+
+A `stop` string or string array becomes `generationConfig.stopSequences`. The Claude Opus 4.6
+thinking variant omits stop sequences. `maxOutputTokens` is an alias for `max_tokens`. Equivalent
+output-limit aliases may appear together. Conflicting values return HTTP 400.
+
+The gateway resolves top-level effort fields in the order `reasoning_effort`, `reasoningEffort`,
+`thinkingLevel`, and `thinking_level`, skipping null values. They use the same model and thinking
+configuration rules as `reasoning_effort`.
+
+## OpenAI image generation and editing
+
+`POST /v1/images/generations` and `POST /v1/images/edits` accept an integer `n` from 1
+to 10 and default to 1. The generation endpoint reads JSON. The edit endpoint reads
+`n` and `response_format` from the multipart form.
+The gateway schedules that many independent requests, each with an upstream candidate
+count of 1. If any image is generated, the response is HTTP 200 and `data` contains
+the successful images. If all requests fail, the gateway returns an image-generation error.
+
+Set `response_format` to `url` to receive `data[].url` as a Base64 image Data URL.
+The default response returns Base64 in `data[].b64_json`. See the
+[upgrade guide](../../upgrade-guides/next/image-generation-output.md) for clients
+that previously sent either setting.
+
+## OpenAI audio transcription
+
+`POST /v1/audio/transcriptions` accepts a multipart binary `file` with a filename
+and optional `model` and `prompt` text fields. The supported filename extensions
+are MP3, MPEG, MPGA, WAV, M4A, MP4, OGG, OGA, OPUS, FLAC, AIF, AIFF, and WebM.
+A file may contain at most 15 MiB.
+The gateway returns HTTP 400 for missing or invalid input and HTTP 413 for an
+oversized file.
+
+Omitting `model` or sending `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`
+or `gemini-2.0-flash-exp` routes to `gemini-3.8-flash-high` unless overridden by a
+configured model alias. The resolved model must be a Gemini Flash text model outside
+the Lite and image variants. A missing or blank `prompt` uses
+`Generate a transcript of the speech.`
+Other multipart fields do not select the response format or change transcription.
+
+On success the gateway returns HTTP 200 with `{"text": "..."}`, `X-Mapped-Model`, and
+`X-Account-Email` when available. It joins visible text parts from the first candidate.
+An empty result or a short response asking for the audio is an upstream failure.
+Errors use `{ "error": { "type": "...", "code": "...", "message": "..." } }`.
+Provider HTTP 400, 404, 413, 429 and 503 can be returned after retry handling. The route
+uses the gateway's existing retry and account-selection policy. See the
+[upgrade guide](../../upgrade-guides/next/audio-transcription-errors.md).
+
+## Legacy OpenAI text completions
+
+`POST /v1/completions` requires an explicit `model`. It accepts one output token limit using
+`max_tokens`, `max_completion_tokens`, `maxCompletionTokens`, `maxTokens`, `max_output_tokens`
+or `maxOutputTokens`. It accepts `n`, `stop` (a string or string array), `seed`,
+`presence_penalty`, `frequency_penalty`, `temperature` and `top_p`. Candidate availability
+depends on the selected upstream model. The Claude Opus 4.6 thinking variant omits stop
+sequences.
+
+Non-streaming responses project every returned candidate to `choices[].text`. Streaming
+returns the primary candidate as `text_completion` events with `choices[].text`, followed
+by `data: [DONE]`. The route accepts a `session_id` hint through the existing session
+resolution rules. See the [upgrade guide](../../upgrade-guides/next/legacy-text-completions.md)
+for clients that used the implicit model or parsed Chat Completion deltas.
+
 ## Gemini query credentials
 
 Gemini HTTP routes under `/v1beta/` and `/upload/v1beta/` accept a query `key` when the existing
@@ -7,16 +75,57 @@ header credential parser finds no credential. Bearer, `x-api-key` and `x-goog-ap
 their current precedence. An incorrect but recognized header credential is not replaced by a
 query credential. Authentication still validates the selected key using the normal proxy guard.
 
-The HTTP ingress resolves a single non-empty query key before compressed-body admission or audit
+The HTTP ingress resolves a non-empty query key before compressed-body admission or audit
 identity capture and normalizes it into the existing header path. Equivalent header/query keys
 therefore retain the same tenant, signature/cache and Thought ownership. Different keys remain
-separate. Without a header credential, repeated query keys return HTTP 400. Management,
-OpenAI-compatible routes and Responses WebSocket upgrades continue to use header credentials.
+separate. Without a header credential, Gemini model list, detail and both generation actions
+validate the first non-empty `key` value. A rejected key does not fall through to a later value.
+Other eligible HTTP routes return HTTP 400 for repeated query keys. Responses WebSocket upgrades use the single-key rule on their
+[own route](#responses-requests-and-durable-history). Management and OpenAI HTTP routes use headers.
 
 Credential parameters are redacted in stored audit metadata, historical read projections, cURL,
 HAR and diagnostics. Ordinary request payload properties named `key` remain ordinary content.
 Redaction does not erase credentials from historical database files or backups. See the
 [gateway security reference](security.md#query-credential-metadata).
+
+## Gemini model listing and detail
+
+`GET /v1beta/models` returns the full visible catalog in `models`. It ignores `pageSize` and
+`pageToken` and omits `nextPageToken`. Each item's `displayName` prefers the account catalog's
+display name, then the built-in name, then the model ID. `maxTokens` repeats `inputTokenLimit`
+and `maxOutputTokens` repeats `outputTokenLimit`.
+
+`GET /v1beta/models/{model}` returns the same model fields as the list. For a known model in
+a synchronized account pool, an unavailable route returns HTTP 503 with `error.status`
+`UNAVAILABLE` and diagnostic `no_available_accounts`. Exhausted quota returns HTTP 502 with
+`error.status` `UPSTREAM_ERROR` and diagnostic `no_quota_accounts`. Both diagnostics are in
+`error.gateway_error.error_code`. A profile without account model records can still retrieve
+built-in model metadata. The listing remains available during either account-pool condition.
+See the [detail upgrade instructions](../../upgrade-guides/next/openai-model-detail-availability.md).
+
+## Gemini non-streaming generation
+
+`POST /v1beta/models/{model}:generateContent` accepts a Gemini body at the top level or inside
+`request`. Omitting `:generateContent` selects the same action. The gateway returns HTTP 400
+with `error.status` `INVALID_ARGUMENT` when the selected body lacks a valid `contents` array.
+
+The JSON response includes at most the first upstream candidate, at index `0`, and retains
+the request's usage metadata. Successful responses include `X-Account-Email` when the account
+has an email, `X-Mapped-Model`, `X-Upstream-Model`, `X-Session-Id`, and `X-Antigravity-Session-Id`.
+Both session headers carry the same value. See the
+[upgrade guide](../../upgrade-guides/next/gemini-non-streaming-generation.md).
+
+## Gemini streaming generation
+
+`POST /v1beta/models/{model}:streamGenerateContent` accepts the same top-level or wrapped
+request body and returns HTTP 400 `INVALID_ARGUMENT` when `contents` is invalid. Successful
+SSE responses include the account, mapped model, upstream model and session headers described
+above, plus `X-Accel-Buffering: no`.
+
+If a connection error interrupts a stream after eligible partial output, the final candidate
+includes `gatewayInterrupted: true` and a `gatewayError` object with `type`, `message`, and
+redacted `raw` text. The terminal frame can include the most recently observed usage metadata.
+An early EOF without a transport error can still produce an interruption frame.
 
 ## Fallback diagnostics
 
@@ -33,6 +142,29 @@ Dropped audit writes can leave fewer retained attempts than the response headers
 HTTP 403 responses containing `SERVICE_DISABLED` or a disabled-API message are classified
 as upstream errors in audit presentation; ordinary credential failures remain authentication
 failures. This classification does not change retry or account-selection policy.
+
+## Anthropic Messages requests
+
+`POST /v1/messages` validates the model, message structure and supported options before
+dispatching generation. Invalid payloads receive HTTP 400 with Anthropic error type
+`invalid_request_error`.
+
+- Use one of `max_tokens`, `maxTokens`, `max_completion_tokens` or `maxCompletionTokens`
+  to request an output limit. The selected model's normal generation limits still apply.
+- Effort is read from `output_config.effort`, then `thinking.effort`, then the first supplied
+  top-level alias in this order: `thinkingLevel`, `thinking_level`, `reasoning_effort`,
+  `reasoningEffort`, `effort`. `thinking` accepts `budget_tokens`, `budgetTokens`,
+  `max_tokens`, `maxTokens` and `budget` for the requested budget. Model routing and the
+  gateway's thinking controls determine the effective settings.
+- On image models, `size` selects the aspect ratio and `quality` selects the image resolution
+  through the gateway's [image generation options](#openai-image-generation-and-editing).
+- This route omits `stopSequences` from the Google generation request. Senders that rely on
+  a client-supplied `stop_sequences` value can follow the
+  [upgrade instructions](../../upgrade-guides/next/anthropic-messages-stop-sequences.md).
+
+Provider-backed JSON and SSE responses include `X-Account-Email`, `X-Mapped-Model` and
+`X-Upstream-Model` when the gateway has those values. The mapped model is the gateway's route
+target, while the upstream model is the ID sent on the successful provider attempt.
 
 ## Model routes, variants and capability evidence
 
@@ -70,20 +202,41 @@ the physical target through retries. Existing request/physical-model diagnostics
 chosen model. A published automatic alias without an eligible target is omitted from discovery;
 it can become visible again when the pool becomes eligible.
 
-OpenAI model list/retrieve keep their identity fields and resolve local context/output
-limits through the generation router. Configured replacements, equivalent aliases
-and runtime retirement rules select the same target for discovery.
-Provider-declared `supports_images` and `supports_thinking` appear only when eligible
-account evidence agrees. Missing or conflicting capability facts are omitted.
-A shared provider output cap can lower the published local ceiling;
-`capability_source: provider-catalog` identifies provider-derived metadata.
+OpenAI model list/retrieve keep their identity fields and resolve context and output limits
+through the generation router. Configured replacements, equivalent aliases and runtime
+retirement rules select the same target for discovery. Provider-declared `display_name`,
+`supports_images`, `supports_thinking`, `thinking_budget`, `recommended` and
+`supported_mime_types` appear when eligible account evidence agrees. Numeric thinking
+budgets are published for budget-based models. Missing or conflicting capability facts
+are omitted. `capability_source: provider-catalog` identifies provider-derived metadata.
+
+For each eligible account, the input limit comes from the advertised model's `maxTokens`
+and the output limit from `maxOutputTokens`. A missing limit uses the relevant local model
+specification for that account. Discovery publishes the lowest value per limit across the
+eligible accounts. Generation applies the selected account's output limit with its existing
+request and model constraints. A missing output limit falls back to local output specs.
 Context metadata is published as `context_length`, `max_context_length`,
-`max_input_tokens`, `max_model_len` and `max_tokens`. Output metadata is published as
-`max_completion_tokens` and `max_output_tokens`. The fields within each group are
+`max_input_tokens`, `input_token_limit`, `max_model_len` and `max_tokens`. Output
+metadata is published as `max_completion_tokens`, `max_output_tokens` and
+`output_token_limit`. The fields within each group are
 identical; model metadata's `max_tokens` does not change the generation parameter's
 output-limit meaning. List, retrieve and service probes share the same catalog.
-Gemini list/retrieve use the same local model specs for `inputTokenLimit` and
-`outputTokenLimit`, including configured alias targets and documented family fallbacks.
+
+`GET /v1/models/{model}` and its aliases `GET /v1/model/{model}`,
+`GET /v1/responses/models/{model}` and `GET /responses/models/{model}` match the
+model ID after trimming whitespace and an optional `models/` prefix. They prefer
+an exact match and accept a unique case-insensitive match. An absent or
+unauthorized model ID returns HTTP 404 with `error.code: "model_not_found"`.
+
+The detail routes inspect the current account pool for the resolved model. An empty
+admitted pool returns HTTP 503 with `error.code: "no_available_accounts"`. When every
+admitted candidate is known to have exhausted quota for the resolved model, the
+routes return HTTP 502 with `error.code: "no_quota_accounts"`. This read-only check
+uses the cached account and quota state.
+See the [upgrade guide](../../upgrade-guides/next/openai-model-detail-availability.md)
+for clients that use model detail for discovery.
+Gemini list/retrieve use the same discovery limits for `inputTokenLimit` and
+`outputTokenLimit`, including configured alias targets and local family fallbacks.
 They do not report a live provider entitlement or measured token count. Gemini and
 Anthropic lookup select an exact catalog ID first, then a unique case-folded match;
 ambiguous matches return 404. Gemini also accepts the existing `models/` name prefix.
@@ -110,11 +263,21 @@ fallback; `/v1/version` is an additional compatibility alias. These discovery
 responses do not advertise the full native llama.cpp or vLLM administration APIs,
 nor do they establish installed-client or real-provider acceptance.
 
-The existing `/v1/models/claude` directory returns one complete page with `data`,
-`first_id`, `last_id` and `has_more: false`. List items and retrieve share `type: model`,
-`id`, `display_name` and `created_at`. The epoch creation date indicates unknown provider
-release time. This gateway projection does not implement provider capability/lifecycle
-metadata or cursor filtering. See the [field upgrade instructions](../../upgrade-guides/next/model-directory-metadata.md).
+`GET /v1/models/claude` returns one complete page with `data`, `first_id`, `last_id`
+and `has_more: false`. It supports catalog discovery during account or quota outages.
+
+`GET /v1/models/claude/{model}` returns the model ID, display name, input and output
+token limits and available capability metadata. The display name uses the account
+catalog when available, then the built-in name and model ID. The epoch creation date
+indicates unknown provider release time. `max_tokens` on this gateway object is an
+input capacity alias. Use `max_output_tokens` or `output_token_limit` for the output cap.
+
+The lookup checks gateway token visibility before inspecting account availability.
+It returns HTTP 503 with `error.code: "no_available_accounts"` for a known model with
+no admitted account and HTTP 502 with `error.code: "no_quota_accounts"` when every
+capable account has exhausted quota. A profile with no account model records can
+still retrieve built-in model metadata. See the
+[detail upgrade instructions](../../upgrade-guides/next/openai-model-detail-availability.md).
 
 Model requests resolve user rules in this order: exact configured alias, a unique
 case-folded alias, a unique Claude-normalized alias, runtime deprecation forwarding,
@@ -207,10 +370,14 @@ failure policy. A returned stream is never replayed by this recovery path.
 The `overload_thinking_retry` diagnostic records the transformation and actual
 wire model and thinking setting.
 
-Anthropic `messages/count_tokens` uses the admitted mapped input for a complete local
-estimate by default, with source `estimated` and reason `anthropic-local`. It does not
-lease a provider account, contact upstream or commit account affinity. Proxy authentication,
-file resolution, schema conversion, media limits and tool-history validation still apply.
+Anthropic `messages/count_tokens` estimates mapped input locally, with source `estimated`
+and reason `anthropic-local`. It uses no provider account or upstream request. A model-scoped
+gateway token still requires an allowed `model`. Other authenticated callers may omit `model`
+and use the local Claude Sonnet 4.6 mapping for structured input. For string-valued `messages`,
+the gateway estimates the compact request JSON. For explicit inline PNG blocks, the count
+uses the decoded byte length after base64 and size checks. File resolution, schema conversion
+and tool-history validation still apply to structured input. Generation continues to validate
+PNG file structure before sending an upstream request.
 Its count includes submitted historical images even when generation's send window is enabled.
 Unavailable local media coverage returns 503; local estimation does not imply generation
 access, provider eligibility or a successful model request.
@@ -224,6 +391,9 @@ contents count succeeded. The contents-only upstream number is not a full reques
 A local estimate with unknown media coverage fails with 503 instead of reporting a partial
 total as complete. Valid upstream counts can still cover that media. These heuristics are
 neither provider usage/billing nor a hard model-window measurement.
+
+Native Gemini `countTokens` accepts a top-level `contents` array or a body wrapped in
+`generateContentRequest` or `request`. Both the colon and slash paths use the same parser.
 
 Native Gemini token counting propagates downstream cancellation to account selection,
 retry grace and upstream count transport. Cancellation cannot produce an estimated 200,
@@ -857,6 +1027,12 @@ Local path and `file://` reads occur only while `proxy.experimental.allow_local_
 
 ## OpenAI Model Listing Metadata
 
+`GET /v1/responses/models` and `GET /responses/models` return the same model catalog as
+`GET /v1/models`, with the same model permissions and response fields. The unversioned
+list and detail paths accept a single nonempty `?key=` as a gateway credential. A credential in
+`Authorization: Bearer …`, `x-api-key` or `x-goog-api-key` takes precedence. Duplicate
+`key` parameters without a header credential return HTTP 400.
+
 `GET /v1/models` and `GET /v1/models/{id}` publish the standard OpenAI identity fields and add
 the request budget an OpenAI-compatible client needs to size a conversation:
 
@@ -876,6 +1052,41 @@ builder, so `GET /v1/models/{id}` returns exactly the object the list published.
 authentication, JSON body limit, request preparation, streaming events and errors.
 It is classified as Responses traffic in the audit view. Stored-response retrieval
 and deletion, and WebSocket upgrades, use their existing `/v1/responses` paths.
+
+`POST /responses/compact` also delegates to the Responses creation handler. It accepts the
+same body, credentials, model limits, and history options. The gateway forwards generation
+to the selected model and returns ordinary `object: "response"` JSON or Responses SSE,
+depending on `stream`.
+
+`DELETE /v1/responses/{id}` returns HTTP 200 with `id`, `object: "response.deleted"`, and
+`deleted: true` when the caller's retained response is deleted. See the
+[upgrade guide](../../upgrade-guides/next/responses-delete-object.md) for clients that
+match the former `object` value.
+
+The `response.completed` event includes `response.completed_at`, the gateway's completion
+time as an integer number of seconds since the Unix epoch.
+
+HTTP creation paths require `model` unless an owned `previous_response_id` supplies it.
+A new request without a model returns HTTP 400 and names the missing field in plain text.
+A string `input` is one user message, and an input item array can contain multiple
+messages or other supported items. See the
+[upgrade guide](../../upgrade-guides/next/responses-required-model.md) for clients that used the
+implicit model.
+
+HTTP `n` and `stop` map to Google `generationConfig.candidateCount` and `stopSequences`.
+The same stop-sequence exception applies to Claude Opus 4.6 Thinking as in
+[Chat Completions](#openai-chat-completions-generation-controls). When the upstream accepts
+multiple candidates, Responses publishes the primary candidate and reports upstream request usage.
+The top-level effort fields resolve in the order `reasoning_effort`, `reasoningEffort`,
+`thinkingLevel`, and `thinking_level`, followed by `reasoning.effort`.
+
+The `GET /v1/responses` WebSocket upgrade accepts a single non-empty `?key=` when the standard
+headers supply no credential. Header credentials take precedence. A repeated `key` without
+a header credential returns HTTP 400 before upgrade. The gateway removes the URL key before
+handing the request to session and audit processing.
+
+WebSocket generation accepts the same `n`, `stop`, and top-level effort aliases as HTTP
+creation. Scoped Gateway Tokens reserve output tokens for each requested candidate.
 
 WebSocket `response.create` can start a new connection with an owned
 `previous_response_id` and inherit the retained model, instructions and tools.

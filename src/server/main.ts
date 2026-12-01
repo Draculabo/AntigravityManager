@@ -23,7 +23,7 @@ import {
 import { registerTrafficAuditHttpHooks } from '@/modules/proxy-gateway/audit/traffic-audit-context';
 import { ResponsesWebSocketAudit } from '@/modules/proxy-gateway/audit/responses-websocket-audit';
 import { registerGzipJsonIngress } from '@/server/gateway/common/gzip-json-ingress';
-import { registerGeminiQueryCredentialIngress } from '@/server/gateway/guards/gemini-query-credential-ingress';
+import { registerHttpQueryCredentialIngress } from '@/server/gateway/guards/http-query-credential-ingress';
 import { trafficAuditService } from '@/modules/proxy-gateway/audit/traffic-audit.service';
 import { thoughtStoreService } from '@/modules/proxy-gateway/thought-store/thought-store.service';
 
@@ -140,7 +140,7 @@ async function cleanupFailedServerStart() {
 
 export function createFastifyAdapter(): FastifyAdapter {
   const adapter = new FastifyAdapter();
-  registerGeminiQueryCredentialIngress(adapter.getInstance());
+  registerHttpQueryCredentialIngress(adapter.getInstance());
   registerImageGenerationBodyLimit(adapter.getInstance());
   registerModelRouteBodyLimits(adapter.getInstance());
   registerGzipJsonIngress(adapter.getInstance());

@@ -93,6 +93,54 @@ describe('real request path, Anthropic messages surface', () => {
     expect((reply.body as { id: string }).id).toBe('msg_upstream-response-1');
   });
 
+  it.each(['maxTokens', 'max_completion_tokens', 'maxCompletionTokens'])(
+    'applies %s without sending stop sequences for HTTP Messages',
+    async (tokenField) => {
+      const upstream = createUpstream({ generate: geminiTextResponse('ok') });
+      const lease = createLease([createAccount('acc-1')]);
+      const controller = new AnthropicController(createGateway(upstream, lease).anthropicService);
+      const reply = createReply();
+
+      await controller.anthropicMessages(
+        {
+          [tokenField]: 16_384,
+          messages: [{ content: 'hello', role: 'user' }],
+          model: 'gemini-3.5-flash',
+          stop_sequences: ['END'],
+        },
+        reply as never,
+      );
+
+      expect(reply.status).toHaveBeenCalledWith(200);
+      const config = upstream.calls[0]?.body.request.generationConfig;
+      expect(config?.maxOutputTokens).toBe(16_384);
+      expect(config?.stopSequences).toBeUndefined();
+    },
+  );
+
+  it('honors size and quality on an image model through HTTP Messages', async () => {
+    const upstream = createUpstream({ generate: geminiTextResponse('ok') });
+    const lease = createLease([createAccount('acc-1')]);
+    const controller = new AnthropicController(createGateway(upstream, lease).anthropicService);
+    const reply = createReply();
+
+    await controller.anthropicMessages(
+      {
+        model: 'gemini-3.1-flash-image',
+        messages: [{ content: 'Generate an image.', role: 'user' }],
+        size: '1536x1024',
+        quality: '4k',
+      },
+      reply as never,
+    );
+
+    expect(reply.status).toHaveBeenCalledWith(200);
+    expect(upstream.calls[0]?.body.request.generationConfig?.imageConfig).toEqual({
+      aspectRatio: '3:2',
+      imageSize: '4K',
+    });
+  });
+
   it('keeps the Gemini 3 server profile when an Anthropic client supplies a low raw budget', async () => {
     const upstream = createUpstream({ generate: geminiTextResponse('ok') });
     const lease = createLease([createAccount('acc-1')]);
@@ -158,35 +206,46 @@ describe('real request path, Anthropic messages surface', () => {
     );
   });
 
-  it('passes an Anthropic bare-model effort into account selection and physical resolution', async () => {
-    const upstream = createUpstream({ generate: geminiTextResponse('ok') });
-    const lease = createLease([createAccount('acc-1')]);
-    const controller = new AnthropicController(createGateway(upstream, lease).anthropicService);
+  it.each([
+    { output_config: { effort: 'medium' } },
+    { thinking: { type: 'adaptive', effort: 'medium' } },
+    { thinkingLevel: 'medium' },
+    { thinking_level: 'medium' },
+    { reasoning_effort: 'medium' },
+    { reasoningEffort: 'medium' },
+    { effort: 'medium' },
+  ])(
+    'passes a bare-model effort into account selection and physical resolution (%o)',
+    async (effort) => {
+      const upstream = createUpstream({ generate: geminiTextResponse('ok') });
+      const lease = createLease([createAccount('acc-1')]);
+      const controller = new AnthropicController(createGateway(upstream, lease).anthropicService);
 
-    await controller.anthropicMessages(
-      {
-        max_tokens: 128,
-        messages: [{ content: 'Use medium effort.', role: 'user' }],
-        model: 'gemini-3.8-flash',
-        output_config: { effort: 'medium' },
-        stream: false,
-      } as never,
-      createReply() as never,
-    );
+      await controller.anthropicMessages(
+        {
+          max_tokens: 128,
+          messages: [{ content: 'Use medium effort.', role: 'user' }],
+          model: 'gemini-3.8-flash',
+          ...effort,
+          stream: false,
+        } as never,
+        createReply() as never,
+      );
 
-    expect(lease.getNextToken).toHaveBeenCalledWith(
-      expect.objectContaining({
-        effort: 'medium',
-        model: 'gemini-3.8-flash',
-      }),
-    );
-    expect(lease.resolveDynamicModelForAccount).toHaveBeenCalledWith(
-      'acc-1',
-      'gemini-3.8-flash',
-      'medium',
-      false,
-    );
-  });
+      expect(lease.getNextToken).toHaveBeenCalledWith(
+        expect.objectContaining({
+          effort: 'medium',
+          model: 'gemini-3.8-flash',
+        }),
+      );
+      expect(lease.resolveDynamicModelForAccount).toHaveBeenCalledWith(
+        'acc-1',
+        'gemini-3.8-flash',
+        'medium',
+        false,
+      );
+    },
+  );
 
   it('rejects an unknown Anthropic effort before account selection', async () => {
     const upstream = createUpstream({ generate: geminiTextResponse('unreachable') });

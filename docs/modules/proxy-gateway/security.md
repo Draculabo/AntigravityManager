@@ -4,10 +4,17 @@ This reference owns audit/Thought retention, content capabilities, coding-tool f
 
 ## Query credential metadata
 
-Gemini query-key admission uses the existing proxy credential identity. Normalization happens at
-the HTTP ingress before gzip admission and audit session resolution; downstream owners do not
-reparse the URL independently. The route scope and precedence are defined in the
-[compatibility reference](compatibility.md#gemini-query-credentials).
+Gemini HTTP routes, `GET /responses/models` and `GET /responses/models/{model}` use the existing
+proxy credential identity for query-key admission. The HTTP ingress normalizes credentials
+before gzip admission and audit session resolution. See the
+[Gemini route rules](compatibility.md#gemini-query-credentials)
+and [Responses model listing](compatibility.md#openai-model-listing-metadata) for scope
+and precedence.
+
+The Responses WebSocket upgrade selects the same credential once, then removes the query key
+from the URL. The regular guard validates the normalized header during the upgrade and
+revalidates scoped tokens for each executing frame. Session ownership and audit metadata use
+the normalized request.
 
 Audit URL/query metadata, historical metadata read projections, cURL/HAR export and diagnostic
 text redact query credentials, including percent-encoded parameter names. The URL/query boundary

@@ -76,16 +76,17 @@ describe('GeminiController Integration', () => {
     expect(reply.header).toHaveBeenCalledWith('Retry-After', '13');
   });
 
-  it('supports list and get model endpoints', () => {
+  it('supports list and get model endpoints', async () => {
     const proxyService = {};
     const accountLeaseService = {
       getAllCollectedModels: vi.fn(
         () => new Set(['gemini-3-flash', 'gemini-3.1-pro-low', 'gemini-3.5-flash-extra-low']),
       ),
+      getModelDetailAvailability: () => 'available',
     };
     const controller = new GeminiController(proxyService as any, accountLeaseService as any);
     const models = controller.listModels();
-    const model = controller.getModel('gemini-3-flash');
+    const model = await controller.getModel('gemini-3-flash');
 
     expect(models).toEqual(
       expect.objectContaining({
@@ -118,16 +119,16 @@ describe('GeminiController Integration', () => {
     expect(model).toEqual(
       expect.objectContaining({
         name: 'models/gemini-3-flash',
-        displayName: 'gemini-3-flash',
+        displayName: 'Gemini 3 Flash',
       }),
     );
   });
 
-  it('returns a protocol 404 for an unknown model instead of inventing metadata', () => {
+  it('returns a protocol 404 for an unknown model instead of inventing metadata', async () => {
     const controller = new GeminiController({} as any);
 
     try {
-      controller.getModel('unknown-model');
+      await controller.getModel('unknown-model');
       throw new Error('expected unknown model to fail');
     } catch (error) {
       expect(error).toBeInstanceOf(HttpException);
@@ -183,10 +184,12 @@ describe('GeminiController Integration', () => {
       models: [
         {
           name: 'models/gemini-3-flash',
-          displayName: 'gemini-3-flash',
+          displayName: 'Gemini 3 Flash',
           description: '',
           inputTokenLimit: 1048576,
           outputTokenLimit: 65536,
+          maxTokens: 1048576,
+          maxOutputTokens: 65536,
           supportedGenerationMethods: ['generateContent', 'countTokens'],
           temperature: 1,
           topK: 64,
@@ -195,10 +198,12 @@ describe('GeminiController Integration', () => {
         },
         {
           name: 'models/gemini-3-pro-image',
-          displayName: 'gemini-3-pro-image',
+          displayName: 'Gemini 3 Pro Image',
           description: '',
           inputTokenLimit: 1048576,
           outputTokenLimit: 65536,
+          maxTokens: 1048576,
+          maxOutputTokens: 65536,
           supportedGenerationMethods: ['generateContent', 'countTokens'],
           temperature: 1,
           topK: 64,
@@ -414,7 +419,7 @@ describe('GeminiController Integration', () => {
     const reply = createReplyMock();
 
     await controller.modelAction(
-      'models/gemini-2.5-flash-generateContent',
+      'models/gemini-2.5-flash:',
       { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] } as any,
       reply as any,
     );

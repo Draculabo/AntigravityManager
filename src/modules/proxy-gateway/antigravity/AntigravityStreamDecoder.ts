@@ -1,6 +1,7 @@
 import { isPlainObject, isString } from 'lodash-es';
 import type { AntigravityTokenUsage } from './AntigravityResponseDecoder';
 import { getGeminiReasoningTokens } from './GeminiReasoningUsage';
+import { readGeminiCandidateIndex } from './gemini-response-shape';
 import type { GenerationOutputState } from './GenerationOutputState';
 import { decodeInternalSseData } from './internal-sse';
 import { readThoughtSignature } from './signature-utils';
@@ -37,6 +38,8 @@ export function decodeAntigravityStreamFrame(
   data: string,
   output: GenerationOutputState,
   inspectImage = false,
+  primaryCandidateOnly = false,
+  outputForCandidate?: (index: number) => GenerationOutputState,
 ) {
   const decoded = decodeInternalSseData(data);
   if (decoded.kind !== 'response') {
@@ -44,10 +47,18 @@ export function decodeAntigravityStreamFrame(
   }
 
   const { response } = decoded;
-  output.observe(response);
+  const candidates = response.candidates ?? [];
+  const published = primaryCandidateOnly
+    ? candidates.filter(
+        (candidate, ordinal) => readGeminiCandidateIndex(candidate.index, ordinal) === 0,
+      )
+    : candidates;
+  if (!outputForCandidate) {
+    output.observe(primaryCandidateOnly ? { ...response, candidates: published } : response);
+  }
   return {
     kind: 'response' as const,
-    candidates: readCandidates(response.candidates ?? []),
+    candidates: readCandidates(published, outputForCandidate),
     blocked: Boolean(response.promptFeedback?.blockReason && !response.candidates?.length),
     usage: decodeAntigravityStreamUsage(response.usageMetadata),
     hasImageData: inspectImage && responseHasInlineImageData(response),
@@ -64,8 +75,13 @@ export function responseHasInlineImageData(response: GeminiResponse): boolean {
   );
 }
 
-function* readCandidates(values: readonly Candidate[]): Generator<GenerationStreamCandidate, void> {
-  for (const [index, candidate] of values.entries()) {
+function* readCandidates(
+  values: readonly Candidate[],
+  outputForCandidate?: (index: number) => GenerationOutputState,
+): Generator<GenerationStreamCandidate, void> {
+  for (const [ordinal, candidate] of values.entries()) {
+    const index = outputForCandidate ? readGeminiCandidateIndex(candidate.index, ordinal) : ordinal;
+    outputForCandidate?.(index).observe({ candidates: [candidate] });
     yield {
       index,
       parts: readParts(candidate.content?.parts ?? []),

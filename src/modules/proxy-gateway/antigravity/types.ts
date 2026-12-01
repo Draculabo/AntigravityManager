@@ -67,6 +67,8 @@ export interface ClaudeRequest {
   temperature?: number;
   top_p?: number;
   top_k?: number;
+  size?: string;
+  quality?: string;
   tool_choice?: string | { type: string; name?: string; function?: { name: string } };
   presence_penalty?: number;
   frequency_penalty?: number;
@@ -246,6 +248,7 @@ export interface GenerationConfig {
   topK?: number;
   /** Penalizes tokens already present in the generated text. */
   presencePenalty?: number;
+  candidateCount?: number;
   /** Penalizes tokens proportionally to their generated frequency. */
   frequencyPenalty?: number;
   /** Deterministic sampling seed where supported upstream. */

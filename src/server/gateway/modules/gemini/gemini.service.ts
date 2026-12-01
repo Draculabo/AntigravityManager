@@ -7,6 +7,7 @@ import { getGenerationTimeoutMs } from '../../common/generation-timeout-policy';
 import type { CloudAccount } from '@/modules/cloud-account/types';
 import { runGenerationWithDeadline } from '../../common/generation-deadline';
 import { isUpstreamStreamInterruption } from '../../common/stream-interruption';
+import { classifyStreamError } from '@/modules/proxy-gateway/antigravity/stream-error-utils';
 import { UpstreamGenerationError } from '../../../../modules/proxy-gateway/antigravity/UpstreamGenerationError';
 import { normalizeObjectJsonSchema } from '../../../../modules/proxy-gateway/antigravity/JsonSchemaUtils';
 import {
@@ -74,6 +75,7 @@ import { isGeminiImageModel } from '@/server/gateway/shared/services/rate-limit-
 import {
   captureCurrentAuditUsage,
   captureCurrentAuditSession,
+  setCurrentProxyModelRoute,
 } from '@/modules/proxy-gateway/audit/traffic-audit-context';
 import {
   resolveGeminiSessionScope,
@@ -90,6 +92,11 @@ import {
 import { registerObservableFlowControl } from '../../common/observable-flow-control';
 import { publicProxyErrorMessage } from '../../common/public-error-message';
 import { GenerationOutputState } from '../../../../modules/proxy-gateway/antigravity/GenerationOutputState';
+
+export interface GeminiGenerationChecks {
+  model: (model: string) => void;
+  response: (response: GeminiResponse) => void;
+}
 
 @Injectable()
 export class GeminiService extends BaseProxyService {
@@ -135,7 +142,7 @@ export class GeminiService extends BaseProxyService {
     const resolved = resolveCountTokensRequest(request);
     if (!resolved) {
       throw new InvalidCountTokensRequestError(
-        'countTokens requires contents, either directly or inside generateContentRequest',
+        'countTokens requires a contents array at the top level or inside generateContentRequest or request.',
       );
     }
 
@@ -177,11 +184,12 @@ export class GeminiService extends BaseProxyService {
   async handleGeminiGenerateContent(
     model: string,
     request: GeminiRequest,
-    requestType: 'generate-content' | 'image_gen' = 'generate-content',
+    requestType: 'generate-content' | 'image_gen' | 'text' = 'generate-content',
     signal?: AbortSignal,
     imageRetryPenaltyMode: ImageRetryPenaltyMode = 'gemini',
     requestContext?: SignatureScopeContext,
     observeResponse?: (response: GeminiResponse | undefined) => void,
+    checks?: GeminiGenerationChecks,
   ): Promise<GeminiResponse> {
     return runGenerationWithDeadline(getGenerationTimeoutMs(), signal, (boundedSignal) =>
       this.executeGeminiGenerateContent(
@@ -192,6 +200,7 @@ export class GeminiService extends BaseProxyService {
         imageRetryPenaltyMode,
         requestContext,
         observeResponse,
+        checks,
       ),
     );
   }
@@ -199,11 +208,12 @@ export class GeminiService extends BaseProxyService {
   private async executeGeminiGenerateContent(
     model: string,
     request: GeminiRequest,
-    requestType: 'generate-content' | 'image_gen',
+    requestType: 'generate-content' | 'image_gen' | 'text',
     signal: AbortSignal,
     imageRetryPenaltyMode: ImageRetryPenaltyMode,
     requestContext?: SignatureScopeContext,
     observeResponse?: (response: GeminiResponse | undefined) => void,
+    checks?: GeminiGenerationChecks,
   ): Promise<GeminiResponse> {
     throwIfRequestAborted(signal);
     const globalSystemPrompt = resolveGlobalSystemPrompt(getServerConfig()?.global_system_prompt);
@@ -236,6 +246,7 @@ export class GeminiService extends BaseProxyService {
       routeResolution.resolvedModel,
     );
     const targetModel = variantRequest.model;
+    checks?.model(targetModel);
     const effort = request.generationConfig?.thinkingConfig?.thinkingLevel;
     const contents = this.modelSwitchHistory.prepare(
       variantRequest.request.contents,
@@ -317,8 +328,12 @@ export class GeminiService extends BaseProxyService {
           observeResponse,
         );
 
+        checks?.response(response);
         this.commitUpstreamSession(token, signal);
         this.markUpstreamSuccessForResponse(token, accountTargetModel, response);
+        if (requestType === 'generate-content' && requestContext) {
+          setCurrentProxyModelRoute(targetModel, internalBody.model);
+        }
         this.modelSwitchHistory.recordSuccess(modelSwitchKey, accountTargetModel);
         accountExecution.releaseImagePermit();
         return this.normalizeGeminiGenerateResponse(response);
@@ -363,8 +378,12 @@ export class GeminiService extends BaseProxyService {
               },
               observeResponse,
             );
+            checks?.response(response);
             this.commitUpstreamSession(token, signal);
             this.markUpstreamSuccessForResponse(token, accountTargetModel, response);
+            if (requestType === 'generate-content' && requestContext) {
+              setCurrentProxyModelRoute(targetModel, fallbackBody.model);
+            }
             this.modelSwitchHistory.recordSuccess(modelSwitchKey, accountTargetModel);
             accountExecution.releaseImagePermit();
             return this.normalizeGeminiGenerateResponse(response);
@@ -521,6 +540,7 @@ export class GeminiService extends BaseProxyService {
           options: accountExecution.upstreamOptions(token),
         });
         this.commitUpstreamSession(token, signal);
+        setCurrentProxyModelRoute(targetModel, internalBody.model);
         return this.passthroughSseStream(
           stream,
           token,
@@ -569,6 +589,7 @@ export class GeminiService extends BaseProxyService {
               options: accountExecution.upstreamOptions(token),
             });
             this.commitUpstreamSession(token, signal);
+            setCurrentProxyModelRoute(targetModel, fallbackBody.model);
             return this.passthroughSseStream(
               stream,
               token,
@@ -638,7 +659,7 @@ export class GeminiService extends BaseProxyService {
         );
         subscriber.complete();
       };
-      const finishInterrupted = (): boolean => {
+      const finishInterrupted = (cause?: Error): boolean => {
         const finishReason = outputState.interruptionFinishReason;
         if (terminated || streamFailed || observesImageSuccess || !finishReason) {
           return false;
@@ -649,15 +670,26 @@ export class GeminiService extends BaseProxyService {
         releaseImagePermit();
         if (!sawFinishReason) {
           sawFinishReason = true;
+          const classified = cause ? classifyStreamError(cause) : undefined;
+          const gatewayError =
+            cause && classified
+              ? {
+                  type: classified.type,
+                  message: publicProxyErrorMessage(classified.message),
+                  raw: publicProxyErrorMessage(cause.message),
+                }
+              : undefined;
           subscriber.next(
             `data: ${JSON.stringify({
               candidates: [
                 {
                   index: 0,
                   finishReason,
-                  finishMessage:
-                    'Upstream stream interrupted before completion. Preceding content preserved by gateway.',
+                  finishMessage: gatewayError
+                    ? `Stream interrupted before completion (${gatewayError.type}): ${gatewayError.raw}. Preceding content preserved by gateway.`
+                    : 'Upstream stream interrupted before completion. Preceding content preserved by gateway.',
                   gatewayInterrupted: true,
+                  gatewayError,
                 },
               ],
               usageMetadata: lastUsageMetadata,
@@ -851,7 +883,7 @@ export class GeminiService extends BaseProxyService {
           fail('Invalid upstream SSE event.', err);
           return;
         }
-        if (isUpstreamStreamInterruption(err) && finishInterrupted()) {
+        if (err instanceof Error && isUpstreamStreamInterruption(err) && finishInterrupted(err)) {
           return;
         }
         idleTimer.clear();

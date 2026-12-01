@@ -42,6 +42,9 @@ const chat = vi.fn(async () => reply);
 const count = vi.fn();
 const generate = vi.fn();
 const readFile = vi.fn();
+const getModelDetailAvailability = vi.fn<AccountLeaseService['getModelDetailAvailability']>(
+  () => 'available',
+);
 
 @Module({
   controllers: [
@@ -59,7 +62,7 @@ const readFile = vi.fn();
     { provide: FilesService, useValue: { content: readFile } },
     {
       provide: AccountLeaseService,
-      useValue: { getAllCollectedModels: () => new Set([routedModel]) },
+      useValue: { getAllCollectedModels: () => new Set([routedModel]), getModelDetailAvailability },
     },
   ],
 })
@@ -71,6 +74,7 @@ describe('gateway user token model policy at protocol controllers', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    getModelDetailAvailability.mockReturnValue('available');
     setServerConfig({
       ...DEFAULT_APP_CONFIG.proxy,
       api_key: mainKey,
@@ -152,6 +156,42 @@ describe('gateway user token model policy at protocol controllers', () => {
     },
   );
 
+  it('returns the same scoped catalog through the Responses model listing', async () => {
+    const [directory, alias, unrestricted] = await Promise.all([
+      gateway().inject({ url: '/v1/models', headers: limitedHeaders }),
+      gateway().inject({ url: '/v1/responses/models', headers: limitedHeaders }),
+      gateway().inject({ url: '/v1/responses/models', headers: legacyHeaders }),
+    ]);
+
+    expect({ status: alias.statusCode, body: alias.json() }).toEqual({
+      status: 200,
+      body: directory.json(),
+    });
+    expect(alias.json()).toMatchObject({ data: [expect.objectContaining({ id: allowedModel })] });
+    expect(unrestricted.statusCode).toBe(200);
+    expect(unrestricted.body).toContain(otherModel);
+  });
+
+  it.each(['/v1/model', '/v1/models'])(
+    'checks the resolved target after the %s permission check',
+    async (path) => {
+      getModelDetailAvailability.mockReturnValue('quota-exhausted');
+      const visible = await gateway().inject({
+        url: `${path}/${allowedModel}`,
+        headers: limitedHeaders,
+      });
+      const hidden = await gateway().inject({
+        url: `${path}/${otherModel}`,
+        headers: limitedHeaders,
+      });
+      expect(visible.statusCode).toBe(502);
+      expect(visible.json().error.code).toBe('no_quota_accounts');
+      expect(hidden.statusCode).toBe(404);
+      expect(hidden.json().error.code).toBe('model_not_found');
+      expect(getModelDetailAvailability).toHaveBeenCalledExactlyOnceWith(routedModel, true);
+    },
+  );
+
   it('authorizes the public alias and blocks denied OpenAI, Claude and Gemini calls', async () => {
     const messages = [{ role: 'user', content: 'Hello' }];
     const allowed = await gateway().inject({
@@ -179,6 +219,18 @@ describe('gateway user token model policy at protocol controllers', () => {
         headers: limitedHeaders,
         payload: { contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] },
       }),
+      gateway().inject({
+        method: 'POST',
+        url: `/v1beta/models/${otherModel}`,
+        headers: limitedHeaders,
+        payload: { request: { contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] } },
+      }),
+      gateway().inject({
+        method: 'POST',
+        url: '/v1/messages/count_tokens',
+        headers: limitedHeaders,
+        payload: { messages: 'missing model' },
+      }),
     ]);
 
     expect(allowed.statusCode).toBe(200);
@@ -191,13 +243,13 @@ describe('gateway user token model policy at protocol controllers', () => {
       undefined,
       expect.anything(),
     );
-    expect(restricted.map((result) => result.statusCode)).toEqual([403, 403, 403]);
+    expect(restricted.map((result) => result.statusCode)).toEqual([403, 403, 403, 403, 403]);
     expect(restricted[2]?.json()).toMatchObject({ error: { status: 'PERMISSION_DENIED' } });
     expect(count).not.toHaveBeenCalled();
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it('checks both the default model and the saved model when a Responses request omits model', async () => {
+  it('requires a model on new Responses requests and checks the saved model on continuations', async () => {
     const initial = await gateway().inject({
       method: 'POST',
       url: '/v1/responses',
@@ -210,7 +262,7 @@ describe('gateway user token model policy at protocol controllers', () => {
       method: 'POST',
       url: '/v1/responses',
       headers: limitedHeaders,
-      payload: { input: 'Implicit default' },
+      payload: { input: 'Missing model' },
     });
     const resumed = await gateway().inject({
       method: 'POST',
@@ -218,7 +270,8 @@ describe('gateway user token model policy at protocol controllers', () => {
       headers: limitedHeaders,
       payload: { input: 'Continuation', previous_response_id: previousId },
     });
-    expect(fresh.statusCode).toBe(403);
+    expect(fresh.statusCode).toBe(400);
+    expect(fresh.body).toBe('Invalid request: missing field `model`');
     expect(resumed.statusCode).toBe(403);
     expect(chat).toHaveBeenCalledTimes(1);
   });

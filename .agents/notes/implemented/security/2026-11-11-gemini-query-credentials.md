@@ -11,11 +11,18 @@ audit metadata sanitizer also does not recognize a bare query parameter named `k
 
 ## Decision
 
-The Gemini HTTP ingress normalizes a single query credential into the existing header identity
+The Gemini HTTP ingress normalizes the selected query credential into the existing header identity
 path before compressed-body admission and the first audit identity calculation. Recognized
 header credentials keep precedence, including an incorrect header over a correct query key.
-Only Gemini route prefixes admit query authentication. Management, OpenAI and WebSocket
-authentication keep their current contracts.
+The Gemini rule covers its provider route prefixes. The same HTTP ingress normalizes query
+credentials for the [unversioned Responses model queries](../feature/2026-10-27-openai-model-metadata.md).
+The Responses WebSocket upgrade uses the same selection through its
+[own admission decision](../feature/2026-11-29-responses-websocket-generation-controls.md).
+
+Gemini model listing, detail and both generation actions accept the first non-empty query key in URL order. The normal guard
+validates that one credential, with no fallback to later values. Other query-key routes
+retain duplicate rejection. Keeping selection ahead of audit and the guard preserves a
+single request identity, and URL redaction still covers every key occurrence.
 
 Query credentials have their own metadata boundary. New audit writes and historical read
 projections redact URL/query keys; cURL and HAR apply the same policy when exporting retained
@@ -30,8 +37,7 @@ payload field named `key` does not acquire credential semantics.
   matching cache and Thought ownership.
 - Marking every JSON property named `key` as sensitive would rewrite ordinary tool/content
   data. The query-only boundary avoids that change.
-- Extending query credential extraction to management and other protocols would
-  broaden authentication beyond the approved Gemini compatibility use case.
+- The Gemini HTTP change scopes query authentication to the provider routes that define it.
 - Rewriting historical databases and backups is outside this change. Read projections and
   exports can redact values without a data migration or loss of retained records.
 

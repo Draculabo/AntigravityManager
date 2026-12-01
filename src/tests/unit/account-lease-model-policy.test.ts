@@ -65,7 +65,7 @@ describe('AccountLeaseModelPolicy', () => {
     ]).toEqual(['unavailable', 'unavailable', 'unavailable', 'available']);
   });
 
-  it('publishes only capabilities that agree across eligible accounts', () => {
+  it('publishes consistent capability metadata and the lowest limits across eligible accounts', () => {
     const token = createToken({
       quota: {
         models: {
@@ -74,6 +74,11 @@ describe('AccountLeaseModelPolicy', () => {
             resetTime: '',
             supports_images: true,
             supports_thinking: true,
+            display_name: 'Provider model',
+            thinking_budget: -1,
+            recommended: false,
+            supported_mime_types: { 'image/png': true, 'video/mp4': false },
+            max_tokens: 900_000,
             max_output_tokens: 8192,
           },
         },
@@ -84,6 +89,11 @@ describe('AccountLeaseModelPolicy', () => {
     expect(policy.getModelDiscoveryCapabilities('gemini-3.1-pro-low', true)).toEqual({
       supports_images: true,
       supports_thinking: true,
+      display_name: 'Provider model',
+      thinking_budget: -1,
+      recommended: false,
+      supported_mime_types: { 'image/png': true, 'video/mp4': false },
+      max_input_tokens: 900_000,
       max_output_tokens: 8192,
     });
     cache.set(
@@ -97,6 +107,11 @@ describe('AccountLeaseModelPolicy', () => {
               resetTime: '',
               supports_images: false,
               supports_thinking: true,
+              display_name: 'Provider model',
+              thinking_budget: -1,
+              recommended: false,
+              supported_mime_types: { 'video/mp4': false, 'image/png': true },
+              max_tokens: 800_000,
               max_output_tokens: 4096,
             },
           },
@@ -105,9 +120,45 @@ describe('AccountLeaseModelPolicy', () => {
     );
     expect(policy.getModelDiscoveryCapabilities('gemini-3.1-pro-low', true)).toEqual({
       supports_thinking: true,
+      display_name: 'Provider model',
+      thinking_budget: -1,
+      recommended: false,
+      supported_mime_types: { 'image/png': true, 'video/mp4': false },
+      max_input_tokens: 800_000,
+      max_output_tokens: 4096,
     });
     cache.set('unknown', createToken({ account_id: 'unknown' }));
-    expect(policy.getModelDiscoveryCapabilities('gemini-3.1-pro-low', true)).toEqual({});
+    expect(policy.getModelDiscoveryCapabilities('gemini-3.1-pro-low', true)).toEqual({
+      max_input_tokens: 800_000,
+      max_output_tokens: 4096,
+    });
+  });
+
+  it('includes the fallback bound when an eligible account has no reported limits', () => {
+    const model = 'claude-sonnet-4-6';
+    const reported = createToken({
+      quota: {
+        models: {
+          [model]: {
+            percentage: 100,
+            resetTime: '',
+            max_tokens: 300_000,
+            max_output_tokens: 70_000,
+          },
+        },
+      },
+    });
+    const unreported = createToken({ account_id: 'second', model_quotas: { [model]: 100 } });
+    const { policy } = createPolicy(
+      new Map([
+        ['second', unreported],
+        ['acc-1', reported],
+      ]),
+    );
+    expect(policy.getModelDiscoveryCapabilities(model, true)).toEqual({
+      max_input_tokens: 200_000,
+      max_output_tokens: 64_000,
+    });
   });
 
   it('does not substitute automatic Flash for an unavailable explicit fixed High profile', () => {

@@ -32,8 +32,18 @@ schema and mapped tool-history admission, it returns this complete estimate with
 `anthropic-local`. It does not lease accounts, invoke upstream count retries, update health
 or commit session affinity. The HTTP route retains its proxy guard; local success is not
 provider access or a generation entitlement. Gemini retains upstream-first counting.
+It unwraps the compatibility `request` envelope before building the narrow upstream
+request. The local estimator reads the same resolved body when it needs the full input.
 The local count mapper does not apply the generation send window: it counts the complete
 submitted admitted history, including historical images, independently of that preference.
+
+The HTTP count route accepts compatibility inputs that the generation route cannot consume.
+Without an explicit model, an unrestricted request uses the local default mapping. String
+messages are estimated from the compact JSON without resolving media or selecting a model.
+An explicit inline PNG block can be estimated by size alone after base64 syntax and byte
+limits are checked. This option is confined to the HTTP count operation. Generation and
+other media formats keep structure and coverage validation. Model-scoped credentials still
+need to specify an allowed model.
 
 ## Alternatives considered
 
@@ -63,7 +73,9 @@ coverage cases. Repaired checks retain valid zero and narrow wire requests. Neig
 cover count errors, generation transport, account rotation and cancellation. These synthetic
 counts do not establish live provider equivalence or installed SDK handling of source headers.
 
-Controlled Nest/Fastify injection verifies the Anthropic local route returns 200 with no
-provider account/request, rejects missing/wrong proxy keys before estimation, and rejects
-malformed explicit images. Former Anthropic-only upstream rotation/commit assertions are
-removed from those remote-count matrices; Gemini keeps all their retry/commit assertions.
+Controlled Nest/Fastify injection verifies that counting needs no provider account or request,
+accepts string messages and model-free requests with unscoped credentials, and retains the
+same tool estimate. It checks that invalid PNG structure can be counted while invalid base64
+cannot, and that generation rejects invalid image structure. Former Anthropic-only upstream
+rotation/commit assertions are removed from those remote-count matrices. Gemini keeps all
+their retry/commit assertions.

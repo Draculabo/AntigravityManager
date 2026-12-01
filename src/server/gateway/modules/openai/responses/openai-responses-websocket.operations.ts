@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import type { SignatureScopeContext } from '../../../common/signature-session-scope';
 import type { OpenAIOperations, PreparedResponsesRequest } from '../openai-operations.service';
 import type { OpenAIService } from '../openai.service';
+import { readOpenAIChatGenerationControls } from '../chat/openai-chat-generation-controls';
 import {
   prepareOpenAIRequestSchemas,
   validateOpenAIRequestTools,
@@ -30,12 +31,14 @@ export function createResponsesWebSocketOperations(
       if (!body) {
         throw new Error('Invalid Responses WebSocket request');
       }
+      const controls = readOpenAIChatGenerationControls(body);
       const prepared = await operations.prepareResponsesRequest(body, context);
       if (!prepared) {
         throw new NotFoundException('Unknown or expired previous_response_id');
       }
-      const schemas = prepareOpenAIRequestSchemas(prepared.request, 'responses');
-      validateOpenAIRequestTools(prepared.request.tool_choice, schemas.schemas, 'responses');
+      const generation = { ...prepared.request, ...controls };
+      const schemas = prepareOpenAIRequestSchemas(generation, 'responses');
+      validateOpenAIRequestTools(generation.tool_choice, schemas.schemas, 'responses');
       if (mode === 'generate') {
         if (body.previous_response_id) {
           // A fresh connection retains the authorized parent's complete transcript for later appends.
@@ -44,7 +47,11 @@ export function createResponsesWebSocketOperations(
           request.instructions ??= prepared.session.instructions;
           request.tools ??= prepared.session.tools;
         }
-        preparedRequests.set(request, { request: prepared, schemas, context });
+        preparedRequests.set(request, {
+          request: { ...prepared, request: generation },
+          schemas,
+          context,
+        });
       }
     },
     streamRequest: async (request, signal) => {

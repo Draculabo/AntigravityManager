@@ -24,6 +24,7 @@ function createController(models: string[]) {
   const accountLeaseService = {
     getAllCollectedModels: vi.fn(() => models),
     getAllRawQuotaModels: vi.fn(() => models),
+    getModelDetailAvailability: vi.fn(() => 'available'),
   };
   return new OpenAIOperations({} as never, accountLeaseService as never);
 }
@@ -54,10 +55,12 @@ describe('OpenAI retrieve model', () => {
       context_length: 1_048_576,
       max_context_length: 1_048_576,
       max_input_tokens: 1_048_576,
+      input_token_limit: 1_048_576,
       max_model_len: 1_048_576,
       max_tokens: 1_048_576,
       max_completion_tokens: 65_536,
       max_output_tokens: 65_536,
+      output_token_limit: 65_536,
     });
   });
 
@@ -80,10 +83,12 @@ describe('OpenAI retrieve model', () => {
       context_length: 200_000,
       max_context_length: 200_000,
       max_input_tokens: 200_000,
+      input_token_limit: 200_000,
       max_model_len: 200_000,
       max_tokens: 200_000,
       max_completion_tokens: 64_000,
       max_output_tokens: 64_000,
+      output_token_limit: 64_000,
     });
   });
 

@@ -14,9 +14,7 @@ vi.mock('@/modules/proxy-gateway/opencode-sync/opencode-credentials', () => ({
   openCodeCredentialService: { matches: () => false },
 }));
 vi.mock('@/server/gateway/common/utils/request-user-agent', async (original) => ({
-  ...(await original<
-    typeof import('@/server/gateway/common/utils/request-user-agent')
-  >()),
+  ...(await original<typeof import('@/server/gateway/common/utils/request-user-agent')>()),
   resolveRequestUserAgent: async () => 'antigravity-local-count-fixture',
 }));
 
@@ -88,20 +86,79 @@ describe('Anthropic local count HTTP contract', () => {
     },
   );
 
-  it('keeps malformed media admission ahead of local success', async () => {
-    const f = await fixture();
-    const reply = await f.app.inject({
-      method: 'POST',
-      url: '/v1/messages/count_tokens',
-      headers,
-      payload: {
+  it.each([
+    { body: { system: 'Test', messages: [{ role: 'user', content: 'Hello world' }] }, tokens: 8 },
+    { body: { model: 'gemini-3.8-flash-high', messages: 'wrong' }, tokens: 13 },
+    {
+      body: {
         ...payload,
+        system: 'Test',
         messages: [
           {
             role: 'user',
             content: [
               { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AQ==' } },
             ],
+          },
+        ],
+      },
+      tokens: 263,
+    },
+  ])('returns a local compatibility estimate of $tokens', async ({ body, tokens }) => {
+    const f = await fixture();
+    const reply = await f.app.inject({
+      method: 'POST',
+      url: '/v1/messages/count_tokens',
+      headers,
+      payload: body,
+    });
+    expect(reply.statusCode).toBe(200);
+    expect(reply.json()).toEqual({ input_tokens: tokens });
+    expect(reply.headers['x-agm-count-tokens-source']).toBe('estimated');
+    expect(f.lease.getNextToken).not.toHaveBeenCalled();
+    expect(f.upstream.countTokensInternal).not.toHaveBeenCalled();
+  });
+
+  it('retains the existing tool estimate and ignores output limits for a structured count', async () => {
+    const f = await fixture();
+    const reply = await f.app.inject({
+      method: 'POST',
+      url: '/v1/messages/count_tokens',
+      headers,
+      payload: {
+        model: 'gemini-3.8-flash-high',
+        system: 'Test',
+        max_tokens: 16,
+        maxTokens: 32,
+        messages: [{ role: 'user', content: 'Hello world' }],
+        tools: [
+          {
+            name: 'lookup',
+            description: 'Find a color',
+            input_schema: { type: 'object', properties: { color: { type: 'string' } } },
+          },
+        ],
+      },
+    });
+    expect(reply.statusCode).toBe(200);
+    expect(reply.json()).toEqual({ input_tokens: 54 });
+  });
+
+  it.each([
+    { route: '/v1/messages/count_tokens', data: '@@@=' },
+    { route: '/v1/messages', data: 'AQ==' },
+  ])('rejects an inadmissible image on $route', async ({ route, data }) => {
+    const f = await fixture();
+    const reply = await f.app.inject({
+      method: 'POST',
+      url: route,
+      headers,
+      payload: {
+        ...payload,
+        messages: [
+          {
+            role: 'user',
+            content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }],
           },
         ],
       },

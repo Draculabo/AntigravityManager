@@ -36,6 +36,7 @@ import {
 import type { PreparedOpenAISchemas } from './openai-schema-preparation';
 
 export interface OpenAIConversionOptions {
+  resolvedModel?: string;
   allowLocalVideoPaths?: boolean;
   preparedSchemas?: PreparedOpenAISchemas['schemas'];
 }
@@ -329,6 +330,11 @@ export function toOpenAIGenerationInput(
       frequencyPenalty: request.frequency_penalty,
       seed: request.seed,
       maxOutputTokens: request.max_tokens,
+      ...(request.n == null ? {} : { candidateCount: request.n }),
+      ...(request.stop?.length &&
+      !(options.resolvedModel ?? request.model).toLowerCase().includes('claude-opus-4-6-thinking')
+        ? { stopSequences: request.stop }
+        : {}),
     },
     output: resolveGenerationOutput(
       options.preparedSchemas

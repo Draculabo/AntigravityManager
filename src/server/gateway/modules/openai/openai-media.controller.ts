@@ -25,12 +25,8 @@ export class OpenAIMediaController {
   }
 
   @Post('audio/transcriptions')
-  public audioTranscriptions(
-    @Body() body: AudioRequestBody,
-    @Req() req: FastifyRequest,
-    @Res() res: FastifyReply,
-  ): Promise<void> {
-    return this.operations.audioTranscriptions(body, req, res);
+  public audioTranscriptions(@Req() req: FastifyRequest, @Res() res: FastifyReply): Promise<void> {
+    return this.operations.audioTranscriptions(req, res);
   }
 
   @Post('audio/translations')

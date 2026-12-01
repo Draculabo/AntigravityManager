@@ -84,6 +84,7 @@ const ResponsesRequestFields = z.object({
   max_completion_tokens: z.number().optional(),
   maxCompletionTokens: z.number().optional(),
   maxTokens: z.number().optional(),
+  maxOutputTokens: z.number().optional(),
   temperature: z.number().optional(),
   top_p: z.number().optional(),
   presence_penalty: z.number().optional(),

@@ -288,16 +288,21 @@ describe('Responses full-history media through HTTP and the real upstream client
     expect(sentImages(seen[0])).toEqual([PIXEL_PNG.toString('base64')]);
   });
 
-  it('retains the existing unknown-parent error on the root alias', async () => {
-    const { send, seen } = await fixture();
-    const response = await send([{ role: 'user', content: 'Continue' }], {
-      route: '/responses',
-      previous_response_id: 'resp_missing',
-    });
-    expect(response.status).toBe(404);
-    expect(await response.text()).toContain('previous_response_id');
-    expect(seen).toEqual([]);
-  });
+  it.each(['/responses', '/responses/compact'])(
+    'returns the Responses error for an unknown parent on %s',
+    async (route) => {
+      const { send, seen } = await fixture();
+      const response = await send([{ role: 'user', content: 'Continue' }], {
+        route,
+        previous_response_id: 'resp_missing',
+      });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({
+        error: { code: 'previous_response_not_found', param: 'previous_response_id' },
+      });
+      expect(seen).toEqual([]);
+    },
+  );
   it.each([false, true])(
     'trims full replay before aggregate admission (stream=%s)',
     async (stream) => {
@@ -433,29 +438,50 @@ describe('Responses full-history media through HTTP and the real upstream client
     expect(sentImages(seen[2])).toEqual([PIXEL_PNG.toString('base64')]);
   });
 
-  it.each([false, true])(
-    'serves the root alias with Responses output (stream=%s)',
-    async (stream) => {
+  it.each([
+    ['/responses', false],
+    ['/responses', true],
+    ['/responses/compact', false],
+    ['/responses/compact', true],
+  ] as const)('serves %s with Responses output (stream=%s)', async (route, stream) => {
+    const { send, seen } = await fixture();
+    const startedAt = Math.floor(Date.now() / 1000);
+    const image = route === '/responses/compact' ? pngWithBytes(850 * 1024) : PIXEL_PNG;
+    const response = await send([user(image)], { route, stream });
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    if (stream) {
+      const data = body.match(/^event: response\.completed\ndata: (.+)$/m)?.[1];
+      const terminal = z
+        .object({
+          type: z.literal('response.completed'),
+          response: z.object({ completed_at: z.number().int() }),
+        })
+        .parse(JSON.parse(data ?? 'null'));
+      expect(terminal.response.completed_at).toBeGreaterThanOrEqual(startedAt);
+      expect(terminal.response.completed_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+    } else {
+      expect(JSON.parse(body)).toMatchObject({
+        object: 'response',
+        status: 'completed',
+        output: [
+          { type: 'message', content: [{ type: 'output_text', text: 'Screenshot inspected' }] },
+        ],
+      });
+    }
+    expect(seen).toHaveLength(1);
+    expect(inferProtocol(`${route}?session_id=fixture`)).toBe('openai-responses');
+    expect(classifyHttpTraffic('POST', route)).toBe('model');
+  });
+
+  it.each(['/responses', '/responses/compact'])(
+    'enforces the key guard on %s before upstream work',
+    async (route) => {
       const { send, seen } = await fixture();
-      const response = await send([user(PIXEL_PNG)], { route: '/responses', stream });
-      expect(response.status).toBe(200);
-      expect(await response.text()).toContain(
-        stream ? 'response.completed' : 'Screenshot inspected',
-      );
-      expect(seen).toHaveLength(1);
-      expect(inferProtocol('/responses?session_id=fixture')).toBe('openai-responses');
-      expect(classifyHttpTraffic('POST', '/responses')).toBe('model');
+      const response = await send([user(PIXEL_PNG)], { route, key: 'wrong-fixture-key' });
+      expect(response.status).toBe(401);
+      await response.text();
+      expect(seen).toEqual([]);
     },
   );
-
-  it('enforces the existing key guard on the root alias before upstream work', async () => {
-    const { send, seen } = await fixture();
-    const response = await send([user(PIXEL_PNG)], {
-      route: '/responses',
-      key: 'wrong-fixture-key',
-    });
-    expect(response.status).toBe(401);
-    await response.text();
-    expect(seen).toEqual([]);
-  });
 });

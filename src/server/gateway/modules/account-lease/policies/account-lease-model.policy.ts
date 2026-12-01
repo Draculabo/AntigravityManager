@@ -6,6 +6,10 @@ import {
 } from './account-model-catalog';
 import { getPublicModelIdForDisplayName } from '../../../../../modules/proxy-gateway/antigravity/model-catalog';
 import { isRetiredModel } from '../../../../../modules/proxy-gateway/antigravity/retired-models';
+import {
+  getContextWindow,
+  getMaxOutputTokens,
+} from '../../../../../modules/proxy-gateway/antigravity/ModelSpecs';
 import type { ModelThinkingTransport } from '../../../common/model-thinking-transport';
 import {
   isModelTierBindingAllowed,
@@ -55,6 +59,21 @@ const GEMINI_4_ARGON_FAMILY = new Set([
 export type AccountModelAvailability = 'unknown' | 'available' | 'unavailable';
 
 type ModelDiscoveryEvidence = ModelDiscoveryCapabilities & { missingRegisteredRoute?: true };
+type ModelDiscoveryFact = ModelDiscoveryCapabilities & { physicalModel: string };
+
+function discoverTokenLimit(
+  facts: readonly ModelDiscoveryFact[],
+  field: 'max_input_tokens' | 'max_output_tokens',
+  getFallback: (model: string) => number,
+): number | undefined {
+  if (!facts.some((fact) => fact[field] !== undefined)) {
+    return undefined;
+  }
+  return facts.reduce(
+    (lowest, fact) => Math.min(lowest, fact[field] ?? getFallback(fact.physicalModel)),
+    Infinity,
+  );
+}
 
 export class AccountLeaseModelPolicy {
   private readonly catalog: AccountModelCatalog;
@@ -76,11 +95,11 @@ export class AccountLeaseModelPolicy {
     const requestedModel = profile?.model ?? model.toLowerCase();
     const tokens = [...this.options.getTokenCache().values()];
     let missingRegisteredRoute = !physicalTarget && profile !== null && tokens.length > 0;
-    const facts = tokens.flatMap<ModelDiscoveryCapabilities>((token) => {
+    const facts = tokens.flatMap<ModelDiscoveryFact>((token) => {
       const advertised = this.getAvailableModelsFromToken(token);
       if (advertised.size === 0) {
         missingRegisteredRoute = false;
-        return [{}];
+        return [{ physicalModel: requestedModel }];
       }
       const available = this.filterRequestableModels(advertised, token.account_id);
       const physical = this.resolveAvailableModel(
@@ -107,21 +126,40 @@ export class AccountLeaseModelPolicy {
       const evidence = this.getPositiveModelEvidenceFromToken(token).find(
         (entry) => entry.modelId === physical,
       );
+      const details = evidence?.details;
+      const thinkingTransport = details?.thinkingTransport;
       return [
         {
-          supports_images: evidence?.details?.modalities?.supportsImages,
-          supports_thinking: evidence?.details?.supportsThinking,
-          max_output_tokens: evidence?.details?.maxOutputTokens,
+          physicalModel: physical,
+          display_name: evidence?.displayName,
+          supports_images: details?.modalities?.supportsImages,
+          supports_thinking: details?.supportsThinking,
+          thinking_budget:
+            thinkingTransport?.kind === 'budget' ? thinkingTransport.defaultBudget : undefined,
+          recommended: details?.recommended,
+          supported_mime_types: details?.modalities?.supportedMimeTypes,
+          max_input_tokens: details?.maxInputTokens,
+          max_output_tokens: details?.maxOutputTokens,
         },
       ];
     });
+    const displayName = consistentCapability(facts.map((fact) => fact.display_name));
     const supportsImages = consistentCapability(facts.map((fact) => fact.supports_images));
     const supportsThinking = consistentCapability(facts.map((fact) => fact.supports_thinking));
-    const maxOutputTokens = consistentCapability(facts.map((fact) => fact.max_output_tokens));
+    const thinkingBudget = consistentCapability(facts.map((fact) => fact.thinking_budget));
+    const recommended = consistentCapability(facts.map((fact) => fact.recommended));
+    const supportedMimeTypes = consistentCapability(facts.map((fact) => fact.supported_mime_types));
+    const maxInputTokens = discoverTokenLimit(facts, 'max_input_tokens', getContextWindow);
+    const maxOutputTokens = discoverTokenLimit(facts, 'max_output_tokens', getMaxOutputTokens);
     return {
       ...(missingRegisteredRoute ? { missingRegisteredRoute: true } : {}),
+      ...(displayName !== undefined ? { display_name: displayName } : {}),
       ...(supportsImages !== undefined ? { supports_images: supportsImages } : {}),
       ...(supportsThinking !== undefined ? { supports_thinking: supportsThinking } : {}),
+      ...(thinkingBudget !== undefined ? { thinking_budget: thinkingBudget } : {}),
+      ...(recommended !== undefined ? { recommended } : {}),
+      ...(supportedMimeTypes !== undefined ? { supported_mime_types: supportedMimeTypes } : {}),
+      ...(maxInputTokens !== undefined ? { max_input_tokens: maxInputTokens } : {}),
       ...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),
     };
   }

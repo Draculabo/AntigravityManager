@@ -19,122 +19,72 @@ export function createSyntheticOpenAIStream(
   includeUsage = false,
   usageAvailable = true,
   metaChunk?: string,
+  preserveCandidates = false,
 ): Observable<string> {
   return createLazySseStream(function* () {
     const streamId = response.id || `chatcmpl-${uuidv4()}`;
     const created = response.created || Math.floor(Date.now() / 1000);
     const model = response.model;
-    const choice = response.choices?.[0];
-    const finishReason = choice?.finish_reason ?? 'stop';
-    const reasoningContent = choice?.message?.reasoning_content;
-    const content =
-      choice?.message && isString(choice.message.content) ? choice.message.content : '';
+    const choices = preserveCandidates ? response.choices : [response.choices[0]];
     const chunkSize = 80;
 
     if (metaChunk) {
       yield metaChunk;
     }
 
-    if (reasoningContent) {
-      for (let index = 0; index < reasoningContent.length; index += chunkSize) {
-        const chunk = {
-          id: streamId,
-          object: 'chat.completion.chunk',
-          created,
-          model,
-          choices: [
-            {
-              index: 0,
-              delta: {
-                role: 'assistant',
-                content: null,
-                reasoning_content: reasoningContent.slice(index, index + chunkSize),
-              },
-              finish_reason: null,
-            },
-          ],
-          ...(includeUsage ? { usage: null } : {}),
-        };
-        yield `data: ${JSON.stringify(chunk)}\n\n`;
-      }
-    }
-
-    for (const [index, toolCall] of (choice?.message.tool_calls ?? []).entries()) {
-      yield `data: ${JSON.stringify({
+    const serializeChunk = (choices: object[], usage?: OpenAIChatResponse['usage'] | null) =>
+      `data: ${JSON.stringify({
         id: streamId,
         object: 'chat.completion.chunk',
         created,
         model,
-        choices: [
-          {
-            index: 0,
-            delta: { role: 'assistant', tool_calls: [{ index, ...toolCall }] },
-            finish_reason: null,
-          },
-        ],
-        ...(includeUsage ? { usage: null } : {}),
+        choices,
+        usage,
       })}\n\n`;
-    }
 
-    const complete = function* (): Generator<string> {
-      if (includeUsage && usageAvailable) {
-        yield `data: ${JSON.stringify({
-          id: streamId,
-          object: 'chat.completion.chunk',
-          created,
-          model,
-          choices: [],
-          usage: response.usage,
-        })}\n\n`;
+    for (const choice of choices) {
+      const index = preserveCandidates ? (choice?.index ?? 0) : 0;
+      const finishReason = choice?.finish_reason ?? 'stop';
+      const reasoning = choice?.message.reasoning_content ?? '';
+      const content = isString(choice?.message.content) ? choice.message.content : '';
+      const deltaUsage = includeUsage ? null : undefined;
+      const finishUsage = preserveCandidates ? deltaUsage : includeUsage ? null : response.usage;
+
+      for (let offset = 0; offset < reasoning.length; offset += chunkSize) {
+        const delta = {
+          role: 'assistant',
+          content: null,
+          reasoning_content: reasoning.slice(offset, offset + chunkSize),
+        };
+        yield serializeChunk([{ index, delta, finish_reason: null }], deltaUsage);
       }
-      yield 'data: [DONE]\n\n';
-    };
-
-    if (content.length === 0) {
-      const finishChunk = {
-        id: streamId,
-        object: 'chat.completion.chunk',
-        created,
-        model,
-        choices: [
-          {
-            index: 0,
-            delta: {},
-            finish_reason: finishReason,
-          },
-        ],
-        usage: includeUsage ? null : response.usage,
-      };
-      yield `data: ${JSON.stringify(finishChunk)}\n\n`;
-      yield* complete();
-      return;
+      for (const [toolIndex, toolCall] of (choice?.message.tool_calls ?? []).entries()) {
+        const delta = { role: 'assistant', tool_calls: [{ index: toolIndex, ...toolCall }] };
+        yield serializeChunk([{ index, delta, finish_reason: null }], deltaUsage);
+      }
+      if (!content) {
+        yield serializeChunk([{ index, delta: {}, finish_reason: finishReason }], finishUsage);
+      }
+      for (let offset = 0; offset < content.length; offset += chunkSize) {
+        const isLast = offset + chunkSize >= content.length;
+        const delta = { content: content.slice(offset, offset + chunkSize) };
+        const usage =
+          isLast || preserveCandidates || includeUsage
+            ? isLast
+              ? finishUsage
+              : deltaUsage
+            : { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+        yield serializeChunk(
+          [{ index, delta, finish_reason: isLast ? finishReason : null }],
+          usage,
+        );
+      }
     }
 
-    for (let index = 0; index < content.length; index += chunkSize) {
-      const piece = content.slice(index, index + chunkSize);
-      const isLast = index + chunkSize >= content.length;
-      const chunk = {
-        id: streamId,
-        object: 'chat.completion.chunk',
-        created,
-        model,
-        choices: [
-          {
-            index: 0,
-            delta: { content: piece },
-            finish_reason: isLast ? finishReason : null,
-          },
-        ],
-        usage: includeUsage
-          ? null
-          : isLast
-            ? response.usage
-            : { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
-      };
-      yield `data: ${JSON.stringify(chunk)}\n\n`;
+    if (includeUsage && usageAvailable) {
+      yield serializeChunk([], response.usage);
     }
-
-    yield* complete();
+    yield 'data: [DONE]\n\n';
   });
 }
 

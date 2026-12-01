@@ -149,7 +149,10 @@ export function createLease(accounts: CloudAccount[]) {
   }> = [];
 
   return {
-    getModelOutputLimitForAccount: vi.fn(() => undefined),
+    getModelDetailAvailability: vi.fn(() => (accounts.length > 0 ? 'available' : 'no-accounts')),
+    getModelOutputLimitForAccount: vi.fn<(accountId: string, model: string) => number | undefined>(
+      () => undefined,
+    ),
     isLeaseCurrent: vi.fn((token: CloudAccount) => accounts.includes(token)),
     isLeaseEligible: vi.fn((token: CloudAccount) => accounts.includes(token)),
     acceptLeaseCompletion: vi.fn((token: CloudAccount) => accounts.includes(token)),

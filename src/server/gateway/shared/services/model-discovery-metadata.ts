@@ -22,14 +22,29 @@ function readPhysicalModelMetadata(
   return {
     missingRegisteredRoute,
     metadata: {
-      context: getContextWindow(model),
-      output: Math.min(getMaxOutputTokens(model), capabilities.max_output_tokens ?? Infinity),
+      context: capabilities.max_input_tokens ?? getContextWindow(model),
+      output: capabilities.max_output_tokens ?? getMaxOutputTokens(model),
       capabilities,
     },
   };
 }
 
 export type ModelDiscoveryMetadata = ReturnType<typeof readPhysicalModelMetadata>['metadata'];
+
+export function modelTokenLimitFields(context: number, output: number) {
+  return {
+    context_length: context,
+    max_context_length: context,
+    max_input_tokens: context,
+    input_token_limit: context,
+    max_model_len: context,
+    // In gateway model metadata this alias describes input capacity.
+    max_tokens: context,
+    max_completion_tokens: output,
+    max_output_tokens: output,
+    output_token_limit: output,
+  };
+}
 
 /** Unavailable opt-in policies disappear from discovery; unrelated errors remain visible. */
 export function tryResolveModelDiscoveryMetadata(

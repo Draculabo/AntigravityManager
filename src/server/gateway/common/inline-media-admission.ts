@@ -25,6 +25,7 @@ type MediaKind = 'image' | 'document' | 'audio' | 'video';
 interface ImageBudget {
   count: number;
   bytes: number;
+  countPngBySize?: true;
 }
 interface InlineSource {
   media_type: string;
@@ -75,6 +76,7 @@ function normalizeInlineSource(
   source: InlineSource,
   kind: MediaKind,
   images: ImageBudget,
+  countPngBySize = false,
 ): InlineSource {
   const mime = normalizeMimeType(source.media_type);
   if (
@@ -99,6 +101,9 @@ function normalizeInlineSource(
   const bytes = Buffer.from(encoded, 'base64');
   if (bytes.length === 0 || bytes.toString('base64') !== encoded) {
     throw new BadRequestException(`Inline ${kind} contains invalid base64 data`);
+  }
+  if (countPngBySize && mime === 'image/png') {
+    return { data: encoded, media_type: mime };
   }
   const sniffed = sniffMimeType(bytes);
   if (kind === 'image' || mime.startsWith('image/') || sniffed?.startsWith('image/')) {
@@ -285,7 +290,15 @@ function normalizeAnthropicBlock(
   ) {
     return {
       ...block,
-      source: { type: 'base64', ...normalizeInlineSource(block.source, block.type, images) },
+      source: {
+        type: 'base64',
+        ...normalizeInlineSource(
+          block.source,
+          block.type,
+          images,
+          block.type === 'image' && images.countPngBySize,
+        ),
+      },
     };
   }
   return block;
@@ -302,8 +315,15 @@ function normalizeMarkdownImages(text: string, images: ImageBudget): string {
   });
 }
 
-export function admitAnthropicInlineMedia(request: AnthropicChatRequest): AnthropicChatRequest {
-  const images = { count: 0, bytes: 0 };
+export function admitAnthropicInlineMedia(
+  request: AnthropicChatRequest,
+  purpose: 'generation' | 'count' = 'generation',
+): AnthropicChatRequest {
+  const images: ImageBudget = {
+    count: 0,
+    bytes: 0,
+    countPngBySize: purpose === 'count' ? true : undefined,
+  };
   return {
     ...request,
     messages: request.messages.map((message) => ({

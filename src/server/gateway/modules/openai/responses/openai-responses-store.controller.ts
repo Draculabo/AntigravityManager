@@ -43,7 +43,7 @@ export class OpenAIResponsesStoreController {
     this.responsesSessions.delete(responseId);
     return {
       id: responseId,
-      object: 'response',
+      object: 'response.deleted',
       deleted: true,
     };
   }

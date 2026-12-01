@@ -9,6 +9,7 @@ export interface GenerationParameters {
   presencePenalty?: number;
   frequencyPenalty?: number;
   seed?: number;
+  candidateCount?: number;
   maxOutputTokens?: number;
   stopSequences?: string[];
 }

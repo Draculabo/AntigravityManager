@@ -1,5 +1,6 @@
-import { isEmpty, isNumber, isString } from 'lodash-es';
+import { isEmpty, isString } from 'lodash-es';
 import type { CloudQuotaData } from '@/modules/cloud-account/types';
+import { readProviderOutputTokenLimit } from '../model-details/provider-model-details';
 
 import {
   modelQuotaWindows,
@@ -40,9 +41,9 @@ export function buildAccountLeaseQuotaSnapshot(
       modelQuotas[normalizedModel] = modelInfo.percentage;
     }
 
-    const limitCandidate = modelInfo.max_output_tokens ?? modelInfo.max_tokens;
-    if (isNumber(limitCandidate) && Number.isFinite(limitCandidate) && limitCandidate > 0) {
-      modelLimits[normalizedModel] = Math.floor(limitCandidate);
+    const outputLimit = readProviderOutputTokenLimit(modelInfo);
+    if (outputLimit !== undefined) {
+      modelLimits[normalizedModel] = outputLimit;
     }
 
     if (isString(modelInfo.resetTime) && !isEmpty(modelInfo.resetTime.trim())) {

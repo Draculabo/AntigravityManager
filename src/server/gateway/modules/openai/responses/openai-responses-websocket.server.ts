@@ -24,6 +24,7 @@ import { publicProxyErrorMessage } from '../../../common/public-error-message';
 import { openAIHttpErrorFields } from '../../../common/public-http-error-fields';
 import { resolveUpstreamErrorHttpStatus } from '../../../common/upstream-error-http-status';
 import { HttpException } from '@nestjs/common';
+import { readQueryApiKey } from '../../../guards/api-key-auth.util';
 import { ResponsesThoughtContext } from './responses-thought-context';
 import type { GatewayUserTokenPolicy } from '@/modules/proxy-gateway/user-tokens/gateway-user-token.store';
 import {
@@ -67,9 +68,22 @@ export function attachOpenAIResponsesWebSocketServer(
     maxPayload: DEFAULT_PROXY_JSON_BODY_LIMIT_BYTES,
   });
   const handleUpgrade = (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
-    const pathname = resolvePathname(request.url);
-    if (pathname !== '/v1/responses') {
+    const url = resolveUpgradeUrl(request.url);
+    if (url?.pathname !== '/v1/responses') {
       return;
+    }
+    const credential = readQueryApiKey(url.searchParams, request.headers);
+    if (url.searchParams.has('key')) {
+      url.searchParams.delete('key');
+      request.url = url.pathname + url.search;
+    }
+    if (credential.kind === 'invalid') {
+      socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    if (credential.kind === 'query') {
+      request.headers['x-api-key'] = credential.token;
     }
     if (!dependencies.isAuthorized(request)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
@@ -416,11 +430,11 @@ function rawDataToString(rawData: RawData): string {
   return rawData.toString('utf8');
 }
 
-function resolvePathname(url: string | undefined): string {
+function resolveUpgradeUrl(url: string | undefined): URL | undefined {
   try {
-    return new URL(url ?? '/', 'http://localhost').pathname;
+    return new URL(url ?? '/', 'http://localhost');
   } catch {
-    return '/';
+    return undefined;
   }
 }
 

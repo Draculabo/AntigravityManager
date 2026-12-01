@@ -153,9 +153,6 @@ const CENSUS: readonly CensusEntry[] = [
     testFile: 'gemini-count-tokens.test.ts',
   },
 
-  // Anthropic /v1/complete legacy surface (src/server/gateway/modules/anthropic/anthropic-complete.controller.ts)
-  { method: 'POST', routePath: '/v1/complete', testFile: 'anthropic-complete.controller.test.ts' },
-
   // Anthropic Messages protocol (src/server/gateway/modules/anthropic/anthropic.controller.ts)
   { method: 'GET', routePath: '/v1/models/claude', testFile: 'anthropic-models.test.ts' },
   { method: 'GET', routePath: '/v1/models/claude/:model', testFile: 'anthropic-models.test.ts' },
@@ -200,7 +197,32 @@ const CENSUS: readonly CensusEntry[] = [
     testFile: 'openai-probes-http.integration.test.ts',
   })),
   { method: 'GET', routePath: '/v1/models', testFile: 'openai-retrieve-model.test.ts' },
+  {
+    method: 'GET',
+    routePath: '/v1/responses/models',
+    testFile: 'openai-models-http.integration.test.ts',
+  },
+  {
+    method: 'GET',
+    routePath: '/responses/models',
+    testFile: 'openai-models-http.integration.test.ts',
+  },
+  {
+    method: 'GET',
+    routePath: '/v1/responses/models/:model',
+    testFile: 'openai-models-http.integration.test.ts',
+  },
+  {
+    method: 'GET',
+    routePath: '/responses/models/:model',
+    testFile: 'openai-models-http.integration.test.ts',
+  },
   { method: 'GET', routePath: '/v1/models/:model', testFile: 'openai-retrieve-model.test.ts' },
+  {
+    method: 'GET',
+    routePath: '/v1/model/:model',
+    testFile: 'openai-models-http.integration.test.ts',
+  },
   {
     method: 'POST',
     routePath: '/v1/chat/completions',
@@ -228,18 +250,23 @@ const CENSUS: readonly CensusEntry[] = [
   },
   {
     method: 'POST',
+    routePath: '/responses/compact',
+    testFile: 'responses-media-http.integration.test.ts',
+  },
+  {
+    method: 'POST',
     routePath: '/v1/images/generations',
-    testFile: 'proxy-controller.integration.test.ts',
+    testFile: 'openai-image-generation-http.integration.test.ts',
   },
   {
     method: 'POST',
     routePath: '/v1/images/edits',
-    testFile: 'proxy-controller.integration.test.ts',
+    testFile: 'openai-image-generation-http.integration.test.ts',
   },
   {
     method: 'POST',
     routePath: '/v1/audio/transcriptions',
-    testFile: 'proxy-controller.integration.test.ts',
+    testFile: 'openai-audio-transcription-http.integration.test.ts',
   },
   {
     method: 'POST',
@@ -282,7 +309,12 @@ const EXPECTED_UNCOVERED_ROUTES: readonly string[] = [];
 
 const OPENAI_PROTOCOL_ROUTE_KEYS = [
   'GET /v1/models',
+  'GET /v1/responses/models',
+  'GET /responses/models',
+  'GET /v1/responses/models/:model',
+  'GET /responses/models/:model',
   'GET /v1/models/:model',
+  'GET /v1/model/:model',
   'POST /v1/chat/completions',
   'GET /v1/chat/completions/:completionId',
   'POST /v1/completions',
@@ -353,10 +385,21 @@ afterAll(async () => {
 });
 
 describe('gateway endpoint coverage census', () => {
+  it('returns 404 for the retired Anthropic text completion route', async () => {
+    if (!app) {
+      throw new Error('gateway application was not initialized');
+    }
+    const response = await app.getHttpAdapter().getInstance().inject({
+      method: 'POST',
+      url: '/v1/complete',
+      payload: { model: 'claude-sonnet-4-6', prompt: 'Hello', max_tokens_to_sample: 16 },
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
   it.each([
     '/v1/chat/completions',
     '/v1/completions',
-    '/v1/complete',
     '/v1/responses',
     '/responses',
     '/v1/messages',
@@ -364,6 +407,7 @@ describe('gateway endpoint coverage census', () => {
     '/v1/batches',
     '/v1/messages/batches',
     '/v1beta/models/test:generateContent',
+    '/v1beta/models/test',
     '/v1beta/models/test/countTokens',
     '/v1internal/countTokens',
     '/v1internal/embedContent',

@@ -21,6 +21,7 @@ interface AntigravityGenerationAttempt {
   upstreamProxyUrl?: string;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  onAggregated?: () => void;
   options?: InternalGenerationOptions;
 }
 
@@ -32,9 +33,11 @@ export function collectAntigravityResponse(
   upstream: NodeJS.ReadableStream,
   logger: Pick<LoggerService, 'error'>,
   signal?: AbortSignal,
+  preserveCandidates = false,
 ): Promise<GeminiResponse> {
   return collectGeminiStream(upstream, {
     signal,
+    preserveCandidates,
     createIdleTimer: (onTimeout) =>
       createStreamIdleTimer(logger, upstream, 'Gemini-Collect', onTimeout),
     isPart: (value): value is GeminiPart => isPlainObject(value),
@@ -87,8 +90,17 @@ export class AntigravityGenerationExecutor {
                   signal,
                 )
             : undefined,
-          collect: (upstream, cancellation) =>
-            collectAntigravityResponse(upstream, this.logger, cancellation),
+          collect: async (upstream, cancellation) => {
+            const preserveCandidates = (body.request.generationConfig?.candidateCount ?? 1) > 1;
+            const response = await collectAntigravityResponse(
+              upstream,
+              this.logger,
+              cancellation,
+              preserveCandidates,
+            );
+            attempt.onAggregated?.();
+            return response;
+          },
           onFallback: () =>
             this.logger.warn(
               'Incomplete non-stream response detected, falling back to stream aggregation.',
@@ -148,6 +160,10 @@ export class AntigravityGenerationExecutor {
     options: InternalGenerationOptions;
     recovery?: ThinkingOnlyRecovery;
   } {
+    // A single-candidate replay cannot reproduce an interleaved completion.
+    if ((body.request.generationConfig?.candidateCount ?? 1) > 1) {
+      return { options: options ?? {} };
+    }
     const budget = options?.recoveryBudget ?? { attempted: false };
     budget.deadlineAt ??= performance.now() + getGenerationTimeoutMs();
     budget.thinkingOnlyEnabled ??= getServerConfig()?.experimental?.thinking_only_recovery ?? true;

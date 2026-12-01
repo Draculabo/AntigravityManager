@@ -6,6 +6,25 @@ export type RequestHeaderValue = IncomingHttpHeaders[string];
 
 export type RequestHeaders = IncomingHttpHeaders;
 
+type QueryApiKey = { kind: 'unchanged' } | { kind: 'query'; token: string } | { kind: 'invalid' };
+
+/** The caller owns route eligibility and publishes the result before downstream identity lookup. */
+export function readQueryApiKey(
+  query: URLSearchParams,
+  headers: RequestHeaders,
+  repeatedKeys: 'reject' | 'first-nonempty' = 'reject',
+): QueryApiKey {
+  if (extractApiKeyToken(headers) !== null) {
+    return { kind: 'unchanged' };
+  }
+  const keys = query.getAll('key');
+  if (repeatedKeys === 'reject' && keys.length > 1) {
+    return { kind: 'invalid' };
+  }
+  const token = keys.find((key) => key.trim())?.trim();
+  return token ? { kind: 'query', token } : { kind: 'unchanged' };
+}
+
 export function extractApiKeyToken(headers: RequestHeaders): string | null {
   const authorizationHeader = readHeaderValue(headers['authorization']);
   if (authorizationHeader) {

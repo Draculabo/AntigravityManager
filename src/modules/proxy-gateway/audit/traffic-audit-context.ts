@@ -80,6 +80,7 @@ export interface TrafficAuditRequestContext {
   currentAccountSubjectHash?: string;
   currentAccountGrantHash?: string;
   currentAccountEmail?: string | null;
+  proxyModelRoute?: { mappedModel: string; upstreamModel: string };
   parent: AuditHandle | null;
   responseUsage?: AuditUsage;
   upstreamUsage?: AuditUsage;
@@ -199,6 +200,7 @@ export function getProxyResponseTimingContext(
       | 'proxyTiming'
       | 'currentAccountId'
       | 'currentAccountEmail'
+      | 'proxyModelRoute'
       | 'attemptSequence'
       | 'failedAttemptCount'
     >
@@ -276,6 +278,13 @@ export function setCurrentAuditAccountId(
 }
 
 export const setCurrentAuditAccount = setCurrentAuditAccountId;
+
+export function setCurrentProxyModelRoute(mappedModel: string, upstreamModel: string): void {
+  const context = getTrafficAuditRequestContext();
+  if (context) {
+    context.proxyModelRoute = { mappedModel, upstreamModel };
+  }
+}
 
 /** Capture upstream usage that may be intentionally omitted from a client-compatible response. */
 export function captureCurrentAuditUsage(value: unknown): void {

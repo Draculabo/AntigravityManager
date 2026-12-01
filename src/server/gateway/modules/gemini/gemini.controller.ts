@@ -17,7 +17,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { FastifyReply, FastifyRequest } from 'fastify';
-import { isEmpty, isNumber } from 'lodash-es';
+import { isEmpty } from 'lodash-es';
 import { Observable } from 'rxjs';
 
 import { ProxyGuard } from '../../guards/proxy.guard';
@@ -35,14 +35,19 @@ import {
 import { BatchService } from '../batch/batch.service';
 import { respondGeminiBatchGenerateContent } from '../batch/gemini-batch-submit';
 import { GeminiService } from './gemini.service';
+import { readGeminiGenerateRequest } from './gemini-generate-request';
 import { InvalidCountTokensRequestError } from './gemini-count-tokens';
 import { GeminiRequest, GeminiResponse } from '../../common/interfaces/request-interfaces';
 import { getServerConfig } from '../../../server-config';
-import { getAllDynamicModels } from '../../../../modules/proxy-gateway/antigravity/model-catalog';
+import {
+  getAllDynamicModels,
+  getPublicModelDisplayName,
+} from '../../../../modules/proxy-gateway/antigravity/model-catalog';
 import {
   type ModelDiscoveryMetadata,
   tryResolveModelDiscoveryMetadata,
 } from '../../shared/services/model-discovery-metadata';
+import { readModelDetailAvailability } from '../../shared/services/model-detail-availability';
 import { AccountLeaseService } from '../account-lease/account-lease.service';
 import { resolveUpstreamErrorHttpStatus } from '../../common/upstream-error-http-status';
 import { publicProxyErrorMessage } from '../../common/public-error-message';
@@ -65,6 +70,8 @@ type GeminiModelMetadata = {
   description: string;
   inputTokenLimit: number;
   outputTokenLimit: number;
+  maxTokens: number;
+  maxOutputTokens: number;
   supports_images?: boolean;
   supports_thinking?: boolean;
   capability_source?: 'provider-catalog';
@@ -96,20 +103,65 @@ export class GeminiController {
   }
 
   @Get('models/:model')
-  getModel(@Param('model') model: string) {
-    const targetName = model.startsWith('models/') ? model : `models/${model}`;
-    const models = this.buildGeminiModelList();
-    const exact = models.find((item) => item.name === targetName);
+  async getModel(@Param('model') model: string) {
+    const id = model.replace(/^models\//u, '');
+    const { config, mapping, physicalIds, onlyRawQuotaModels } = this.readGeminiModelDirectory();
+    const listed = getAllDynamicModels(mapping, physicalIds, onlyRawQuotaModels);
+    const known =
+      onlyRawQuotaModels || physicalIds.size === 0
+        ? listed
+        : [...new Set([...listed, ...getAllDynamicModels(mapping)])];
+    const visible = filterGatewayUserTokenModels(known, (candidate) => candidate);
+    const exact = visible.find((candidate) => candidate === id);
     const folded = exact
       ? []
-      : models.filter((item) => item.name.toLowerCase() === targetName.toLowerCase());
+      : visible.filter((candidate) => candidate.toLowerCase() === id.toLowerCase());
     const matched = exact ?? (folded.length === 1 ? folded[0] : undefined);
-
-    if (matched) {
-      return matched;
+    const notFound = `Model 'models/${id}' was not found`;
+    if (!matched) {
+      throw new NotFoundException(notFound);
     }
 
-    throw new NotFoundException(`Model '${targetName}' was not found`);
+    const availability = readModelDetailAvailability(matched, this.accountLeaseService);
+    if (availability === 'quota-exhausted') {
+      throw new HttpException(
+        {
+          error: {
+            code: HttpStatus.BAD_GATEWAY,
+            status: 'UPSTREAM_ERROR',
+            message: `No accounts with remaining quota for model '${matched}'.`,
+            gateway_error: { error_code: 'no_quota_accounts' },
+          },
+        },
+        HttpStatus.BAD_GATEWAY,
+      );
+    }
+    if (
+      availability === 'no-accounts' &&
+      (await this.accountLeaseService?.hasModelDirectoryEvidence())
+    ) {
+      throw new HttpException(
+        {
+          error: {
+            code: HttpStatus.SERVICE_UNAVAILABLE,
+            status: 'UNAVAILABLE',
+            message: `No available accounts for model '${matched}'.`,
+            gateway_error: { error_code: 'no_available_accounts' },
+          },
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    const metadata = tryResolveModelDiscoveryMetadata(
+      matched,
+      this.accountLeaseService,
+      config,
+      physicalIds.has(matched),
+    );
+    if (!metadata) {
+      throw new NotFoundException(notFound);
+    }
+    return this.toGeminiModelMetadata(matched, metadata);
   }
 
   @Post('models/:modelAction')
@@ -152,10 +204,10 @@ export class GeminiController {
     req?: FastifyRequest,
   ): Promise<void> {
     const abortScope = createProxyRequestAbortScope(req, res);
-    const deadline =
-      action === 'generateContent' || action === 'streamGenerateContent'
-        ? new GenerationDeadlineScope(getGenerationTimeoutMs(), abortScope.signal)
-        : undefined;
+    const isGeneration = action === 'generateContent' || action === 'streamGenerateContent';
+    const deadline = isGeneration
+      ? new GenerationDeadlineScope(getGenerationTimeoutMs(), abortScope.signal)
+      : undefined;
     const signal = deadline?.signal ?? abortScope.signal;
     try {
       if (action === 'batchGenerateContent' && hasGatewayUserTokenContext()) {
@@ -164,10 +216,11 @@ export class GeminiController {
       assertGatewayUserTokenModel(model.replace(/^models\//u, ''));
       let request: GeminiRequest;
       try {
+        const input = isGeneration ? readGeminiGenerateRequest(body) : body;
         // Handles become inline bytes before anything else reads the request:
         // the upstream transport has no file plane to forward a `fileUri` to.
         request = await awaitRequestOperation(
-          expandFileReferences(body, 'gemini', this.files),
+          expandFileReferences(input, 'gemini', this.files),
           signal,
         );
       } catch (error) {
@@ -208,6 +261,7 @@ export class GeminiController {
         if (stream instanceof Observable) {
           writeProxySseResponse(res, deadline ? deadline.retainObservable(stream) : stream, {
             includeTiming: true,
+            disableProxyBuffering: true,
             request: req,
             formatUnstartedError: (error) => {
               if (error instanceof GenerationDeadlineExceededError) {
@@ -324,12 +378,8 @@ export class GeminiController {
     action: string;
   } | null {
     const colonIndex = modelAction.lastIndexOf(':');
-    if (colonIndex <= 0) {
-      return null;
-    }
-
-    const model = modelAction.slice(0, colonIndex).trim();
-    const action = modelAction.slice(colonIndex + 1).trim();
+    const model = (colonIndex === -1 ? modelAction : modelAction.slice(0, colonIndex)).trim();
+    const action = colonIndex === -1 ? 'generateContent' : modelAction.slice(colonIndex + 1).trim();
     if (!model || !action) {
       return null;
     }
@@ -341,18 +391,20 @@ export class GeminiController {
     };
   }
 
-  private buildGeminiModelList(): GeminiModelMetadata[] {
+  private readGeminiModelDirectory() {
     const config = getServerConfig();
     const onlyRawQuotaModels = config?.only_raw_quota_models ?? false;
     const collectedModelIds = onlyRawQuotaModels
       ? this.accountLeaseService?.getAllRawQuotaModels()
       : this.accountLeaseService?.getAllCollectedModels();
     const physicalIds = new Set(collectedModelIds);
-    const dynamicModelIds = getAllDynamicModels(
-      getPublishedModelMapping(config),
-      physicalIds,
-      onlyRawQuotaModels,
-    );
+    const mapping = getPublishedModelMapping(config);
+    return { config, mapping, physicalIds, onlyRawQuotaModels };
+  }
+
+  private buildGeminiModelList(): GeminiModelMetadata[] {
+    const { config, mapping, physicalIds, onlyRawQuotaModels } = this.readGeminiModelDirectory();
+    const dynamicModelIds = getAllDynamicModels(mapping, physicalIds, onlyRawQuotaModels);
 
     return filterGatewayUserTokenModels(dynamicModelIds, (id) => id).flatMap((id) => {
       const metadata = tryResolveModelDiscoveryMetadata(
@@ -361,21 +413,19 @@ export class GeminiController {
         config,
         physicalIds.has(id),
       );
-      return metadata ? [this.toGeminiModelMetadata(`models/${id}`, metadata)] : [];
+      return metadata ? [this.toGeminiModelMetadata(id, metadata)] : [];
     });
   }
 
-  private toGeminiModelMetadata(
-    modelName: string,
-    limits: ModelDiscoveryMetadata,
-  ): GeminiModelMetadata {
-    const displayName = modelName.replace(/^models\//, '');
+  private toGeminiModelMetadata(id: string, limits: ModelDiscoveryMetadata): GeminiModelMetadata {
     return {
-      name: modelName,
-      displayName,
+      name: `models/${id}`,
+      displayName: limits.capabilities.display_name ?? getPublicModelDisplayName(id) ?? id,
       description: '',
       inputTokenLimit: limits.context,
       outputTokenLimit: limits.output,
+      maxTokens: limits.context,
+      maxOutputTokens: limits.output,
       ...(limits.capabilities.supports_images !== undefined
         ? { supports_images: limits.capabilities.supports_images }
         : {}),
@@ -394,10 +444,10 @@ export class GeminiController {
   }
 
   private buildNormalizedGeminiGenerateResponse(response: GeminiResponse): GeminiResponse {
-    const candidates = (response.candidates ?? []).map((candidate, index) => ({
+    const candidates = (response.candidates ?? []).slice(0, 1).map((candidate) => ({
       content: candidate.content,
       finishReason: candidate.finishReason,
-      index: isNumber(candidate.index) ? candidate.index : index,
+      index: 0,
     }));
 
     const normalized: GeminiResponse = {

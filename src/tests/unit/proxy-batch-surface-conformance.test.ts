@@ -7,15 +7,6 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  createAnthropicCompleteHttpApp,
-  completionTestHeaders,
-} from '../helpers/anthropic-complete-http-app';
-import {
-  normalizeAnthropicCompleteRequest,
-  toAnthropicCompletionResponse,
-  toAnthropicMessagesRequest,
-} from '@/server/gateway/modules/anthropic/anthropic-text-completion';
-import {
   toAnthropicMessageBatch,
   type AnthropicProcessingStatus,
 } from '@/server/gateway/modules/batch/anthropic-batch-resource';
@@ -34,10 +25,7 @@ import { FilesService } from '@/server/gateway/modules/files/files.service';
 import { OPENAI_FILE_ID_PREFIX } from '@/server/gateway/modules/files/openai-file-resource';
 
 /**
- * Conformance across the three batch protocol surfaces (OpenAI, Anthropic,
- * Gemini) and the legacy `/v1/complete` adapter -- properties none of the
- * per-controller unit tests can see because each of those only knows its own
- * dialect.
+ * Conformance across the OpenAI, Anthropic, and Gemini batch protocol surfaces.
  */
 
 interface ReplyMock {
@@ -605,92 +593,6 @@ describe("errors stay in the caller's dialect", () => {
         param: null,
         type: 'invalid_request_error',
       },
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. /v1/complete round-trip fidelity
-// ---------------------------------------------------------------------------
-
-describe('/v1/complete round-trip fidelity', () => {
-  const cases: Array<{
-    name: string;
-    prompt: string;
-    expectedMessages: Array<{ role: 'user' | 'assistant'; content: string }>;
-  }> = [
-    {
-      name: 'a plain prompt',
-      prompt: '\n\nHuman: Hello there\n\nAssistant:',
-      expectedMessages: [{ role: 'user', content: 'Hello there' }],
-    },
-    {
-      name: 'a prompt with a prefilled assistant turn',
-      prompt: '\n\nHuman: Continue this story\n\nAssistant: Once upon a time',
-      expectedMessages: [
-        { role: 'user', content: 'Continue this story' },
-        { role: 'assistant', content: 'Once upon a time' },
-      ],
-    },
-    {
-      name: 'a prompt with no Human:/Assistant: markers at all',
-      prompt: 'just a raw prompt, no markers',
-      expectedMessages: [{ role: 'user', content: 'just a raw prompt, no markers' }],
-    },
-  ];
-
-  it.each(cases)(
-    'parses $name into the documented turns, and renders the reply back with the leading space restored',
-    ({ prompt, expectedMessages }) => {
-      const request = normalizeAnthropicCompleteRequest({
-        model: 'claude-3',
-        prompt,
-        max_tokens_to_sample: 32,
-      });
-      const messagesRequest = toAnthropicMessagesRequest(request);
-      expect(messagesRequest.messages).toEqual(expectedMessages);
-      expect(messagesRequest.max_tokens).toBe(32);
-
-      const rendered = toAnthropicCompletionResponse(
-        {
-          id: 'msg_x',
-          type: 'message',
-          role: 'assistant',
-          model: 'claude-3',
-          content: [{ type: 'text', text: 'reply text' }],
-          stop_reason: 'end_turn',
-          stop_sequence: null,
-        } as any,
-        'claude-3',
-        'compl_x',
-      );
-      expect(rendered).toEqual({
-        type: 'completion',
-        id: 'compl_x',
-        completion: ' reply text',
-        stop_reason: 'end_turn',
-        stop: null,
-        model: 'claude-3',
-      });
-    },
-  );
-
-  it('refuses a streaming request with the documented Anthropic 400 shape, not merely a non-200', async () => {
-    const proxyService = { handleAnthropicMessages: vi.fn() };
-    const app = await createAnthropicCompleteHttpApp(proxyService);
-    const reply = await app.inject({
-      method: 'POST',
-      url: '/v1/complete',
-      headers: completionTestHeaders,
-      payload: { model: 'claude-3', prompt: 'hi', max_tokens_to_sample: 16, stream: true },
-    });
-
-    expect(statusOf(reply)).toBe(400);
-    expect(proxyService.handleAnthropicMessages).not.toHaveBeenCalled();
-    expect(sent(reply)).toEqual({
-      type: 'error',
-      error: { type: 'invalid_request_error', message: expect.stringContaining('stream') },
-      request_id: expect.stringMatching(/^req_/u),
     });
   });
 });

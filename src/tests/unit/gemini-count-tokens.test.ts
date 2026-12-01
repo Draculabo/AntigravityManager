@@ -72,36 +72,42 @@ describe('Gemini countTokens', () => {
     expect(JSON.stringify(sent)).not.toContain('sessionId');
   });
 
-  it('reads the conversation out of a generateContentRequest wrapper too', async () => {
-    const upstream = createUpstream({ countTokens: { totalTokens: 7 } });
-    const lease = createLease([createAccount('acc-1')]);
-    const controller = new GeminiController(createGateway(upstream, lease).geminiService);
-    const reply = createReply();
+  it.each(['generateContentRequest', 'request'])(
+    'reads the conversation out of a %s wrapper',
+    async (wrapper) => {
+      const upstream = createUpstream({ countTokens: { totalTokens: 7 } });
+      const lease = createLease([createAccount('acc-1')]);
+      const controller = new GeminiController(createGateway(upstream, lease).geminiService);
+      const reply = createReply();
 
-    await controller.countTokens(
-      'gemini-3-flash',
-      { generateContentRequest: countTokensBody('wrapped') } as never,
-      reply as never,
-    );
+      await controller.countTokens(
+        'gemini-3-flash',
+        { [wrapper]: countTokensBody('wrapped') } as never,
+        reply as never,
+      );
 
-    expect(reply.body).toEqual({ totalTokens: 7 });
-    expect(
-      (upstream.countTokensCalls[0]?.body as { request: { contents: unknown } }).request.contents,
-    ).toEqual([{ parts: [{ text: 'wrapped' }], role: 'user' }]);
-  });
+      expect(reply.body).toEqual({ totalTokens: 7 });
+      expect(
+        (upstream.countTokensCalls[0]?.body as { request: { contents: unknown } }).request.contents,
+      ).toEqual([{ parts: [{ text: 'wrapped' }], role: 'user' }]);
+    },
+  );
 
-  it('refuses a body that carries no conversation instead of counting nothing', async () => {
-    const upstream = createUpstream({ countTokens: { totalTokens: 1 } });
-    const lease = createLease([createAccount('acc-1')]);
-    const controller = new GeminiController(createGateway(upstream, lease).geminiService);
-    const reply = createReply();
+  it.each([{}, { request: { contents: 'invalid' } }])(
+    'refuses a body with no contents array: %j',
+    async (body) => {
+      const upstream = createUpstream({ countTokens: { totalTokens: 1 } });
+      const lease = createLease([createAccount('acc-1')]);
+      const controller = new GeminiController(createGateway(upstream, lease).geminiService);
+      const reply = createReply();
 
-    await controller.countTokens('gemini-3-flash', {} as never, reply as never);
+      await controller.countTokens('gemini-3-flash', body as never, reply as never);
 
-    expect(reply.status).toHaveBeenCalledWith(400);
-    expect(reply.body).toMatchObject({ error: { status: 'INVALID_ARGUMENT' } });
-    expect(upstream.countTokensCalls).toHaveLength(0);
-  });
+      expect(reply.status).toHaveBeenCalledWith(400);
+      expect(reply.body).toMatchObject({ error: { status: 'INVALID_ARGUMENT' } });
+      expect(upstream.countTokensCalls).toHaveLength(0);
+    },
+  );
 
   it('returns a bounded local estimate when the upstream omits the count', async () => {
     const upstream = createUpstream({ countTokens: {} });

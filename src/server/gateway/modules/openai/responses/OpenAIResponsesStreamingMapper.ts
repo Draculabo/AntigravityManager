@@ -172,11 +172,13 @@ export class OpenAIResponsesStreamingMapper {
     // told `completed` has no way to know it should continue.
     const incompleteReason = toIncompleteReason(finishReason);
     const status: ResponsesOutputStatus = incompleteReason ? 'incomplete' : 'completed';
+    const completedAt = incompleteReason ? undefined : Math.floor(Date.now() / 1000);
     yield* this.closeThought(status);
     yield* this.closeMessage(this.hasToolCall ? 'commentary' : 'final_answer', status);
     yield this.serialize(
       {
         response: {
+          completed_at: completedAt,
           id: this.options.responseId,
           incomplete_details: incompleteReason ? { reason: incompleteReason } : null,
           model: this.options.model,

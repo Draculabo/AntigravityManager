@@ -121,6 +121,23 @@ beforeEach(() => {
 });
 
 describe('Gemini complete-event privacy gate', () => {
+  it('redacts credentials from both interruption diagnostics after partial output', async () => {
+    const { output, lease } = await run(
+      'gemini',
+      [frame(partial)],
+      new Error('socket hang up: token=synthetic-transport-secret'),
+    );
+
+    expect(output).toContain('controlled partial');
+    expect(output).toContain('"gatewayError":{"type":"stream_error","message":');
+    expect(output).toContain('"raw":"socket hang up: token=[REDACTED]"');
+    expect(output).toContain(
+      'Stream interrupted before completion (stream_error): socket hang up: token=[REDACTED]',
+    );
+    expect(output).not.toContain('synthetic-transport-secret');
+    expect(lease.markModelSuccess).not.toHaveBeenCalled();
+  });
+
   it('delivers a complete final Gemini event at EOF without adding a heartbeat', async () => {
     const final = {
       candidates: [

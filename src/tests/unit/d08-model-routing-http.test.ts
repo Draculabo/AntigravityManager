@@ -8,6 +8,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { DEFAULT_APP_CONFIG } from '@/modules/config/types';
+import type { CloudQuotaModelInfo } from '@/modules/cloud-account/types';
 import { getServerConfig, setServerConfig } from '@/server/server-config';
 import { ProxyGuard } from '@/server/gateway/guards/proxy.guard';
 import { OpenAIChatController } from '@/server/gateway/modules/openai/openai-chat.controller';
@@ -57,7 +58,10 @@ afterEach(async () => {
   }
 });
 
-async function fixture(models = ['gemini-3.1-pro-low']) {
+async function fixture(
+  models = ['gemini-3.1-pro-low'],
+  limits?: Pick<CloudQuotaModelInfo, 'max_tokens' | 'max_output_tokens'>,
+) {
   setServerConfig({
     ...DEFAULT_APP_CONFIG.proxy,
     api_key: key,
@@ -117,7 +121,7 @@ async function fixture(models = ['gemini-3.1-pro-low']) {
             resetTime: '',
             supports_images: true,
             supports_thinking: true,
-            max_output_tokens: 65535,
+            ...(limits ?? { max_output_tokens: 65535 }),
           },
         ]),
       ),
@@ -129,6 +133,11 @@ async function fixture(models = ['gemini-3.1-pro-low']) {
     isModelBlocked: () => false,
   });
   const lease = createLease([account]);
+  if (limits) {
+    lease.getModelOutputLimitForAccount.mockImplementation((id, model) =>
+      policy.getModelOutputLimitForAccount(id, model),
+    );
+  }
   lease.resolveDynamicModelForAccount.mockImplementation(
     (id, model, effort?: string, physicalTarget = false) =>
       policy.resolveDynamicModelForAccount(id, model, effort, physicalTarget),
@@ -185,10 +194,12 @@ it('uses the same alias target limits in OpenAI, Gemini and props discovery', as
     context_length: 1048576,
     max_context_length: 1048576,
     max_input_tokens: 1048576,
+    input_token_limit: 1048576,
     max_model_len: 1048576,
     max_tokens: 1048576,
     max_completion_tokens: 65535,
     max_output_tokens: 65535,
+    output_token_limit: 65535,
     supports_images: true,
     supports_thinking: true,
     capability_source: 'provider-catalog',
@@ -201,6 +212,8 @@ it('uses the same alias target limits in OpenAI, Gemini and props discovery', as
     description: '',
     inputTokenLimit: 1048576,
     outputTokenLimit: 65535,
+    maxTokens: 1048576,
+    maxOutputTokens: 65535,
     supports_images: true,
     supports_thinking: true,
     capability_source: 'provider-catalog',
@@ -218,6 +231,40 @@ it('uses the same alias target limits in OpenAI, Gemini and props discovery', as
   expect(lease.getNextToken).not.toHaveBeenCalled();
   expect(wire).toEqual([]);
 });
+
+it.each([
+  { reportedOutput: 48_000, expectedOutput: 48_000 },
+  { reportedOutput: undefined, expectedOutput: 65_536 },
+])(
+  'keeps input context and output limits distinct with provider output $reportedOutput',
+  async ({ reportedOutput, expectedOutput }) => {
+    const { app, wire } = await fixture(['gemini-3.1-pro-low'], {
+      max_tokens: 850_000,
+      max_output_tokens: reportedOutput,
+    });
+    const row = await app.inject({ url: '/v1/models/d08-client', headers });
+    expect(row.statusCode).toBe(200);
+    expect(row.json()).toMatchObject({
+      input_token_limit: 850_000,
+      output_token_limit: expectedOutput,
+    });
+    const reply = await app.inject({
+      method: 'POST',
+      url: '/v1/chat/completions',
+      headers,
+      payload: {
+        model: 'd08-client',
+        messages: [{ role: 'user', content: 'Reply briefly.' }],
+        max_tokens: 100_000,
+      },
+    });
+    expect(reply.statusCode).toBe(200);
+    expect(wire).toHaveLength(1);
+    expect(wire[0]?.body.request).toMatchObject({
+      generationConfig: { maxOutputTokens: expectedOutput },
+    });
+  },
+);
 
 it('routes an explicitly configured old request name to its active target', async () => {
   const { app, wire } = await fixture();
@@ -388,7 +435,7 @@ it('uses exact replacement metadata and sends its target despite a runtime retir
   updateDynamicForwardingRules('d08-retired-http', 'gemini-3.1-pro-high');
   const { app, wire } = await fixture(['claude-sonnet-4-6-thinking']);
   const detail = await app.inject({ url: '/v1/models/d08-retired-http', headers });
-  expect(detail.json()).toMatchObject({ context_length: 200000, max_completion_tokens: 64000 });
+  expect(detail.json()).toMatchObject({ context_length: 200000, max_completion_tokens: 65535 });
   const response = await app.inject({
     method: 'POST',
     url: '/v1/chat/completions',

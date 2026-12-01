@@ -1,5 +1,3 @@
-import { isObjectLike } from 'lodash-es';
-
 import type { GeminiContent } from '../../../../modules/proxy-gateway/antigravity/types';
 import type { GeminiRequest } from '../../common/interfaces/request-interfaces';
 
@@ -19,32 +17,27 @@ export interface ResolvedCountTokensRequest {
 /**
  * Reads a native `countTokens` body.
  *
- * The public Gemini contract allows either a bare request or a `generateContentRequest`
- * wrapper. The full inner request must survive resolution because system instructions, tool
- * declarations and tool configuration all contribute to the local fallback estimate even though
- * only `contents` can be sent to the upstream count endpoint.
+ * Keep the full request from either wrapper so local estimates include system instructions,
+ * tool declarations and tool configuration beyond the upstream contents-only count.
  */
 export function resolveCountTokensRequest(body: unknown): ResolvedCountTokensRequest | null {
-  if (!isObjectLike(body)) {
+  if (typeof body !== 'object' || body === null) {
     return null;
   }
 
-  const directRequest = body as GeminiRequest;
-  const direct = directRequest.contents;
-  if (Array.isArray(direct)) {
-    return {
-      contents: direct as GeminiContent[],
-      request: directRequest,
-    };
-  }
-
-  const wrapped = (body as { generateContentRequest?: unknown }).generateContentRequest;
-  if (isObjectLike(wrapped) && Array.isArray((wrapped as GeminiRequest).contents)) {
-    const wrappedRequest = wrapped as GeminiRequest;
-    return {
-      contents: wrappedRequest.contents as GeminiContent[],
-      request: wrappedRequest,
-    };
+  const generateContentRequest =
+    'generateContentRequest' in body ? body.generateContentRequest : undefined;
+  const wrappedRequest = 'request' in body ? body.request : undefined;
+  for (const candidate of [body, generateContentRequest, wrappedRequest]) {
+    if (
+      typeof candidate === 'object' &&
+      candidate !== null &&
+      'contents' in candidate &&
+      Array.isArray(candidate.contents)
+    ) {
+      const request = candidate as GeminiRequest;
+      return { contents: request.contents, request };
+    }
   }
 
   return null;

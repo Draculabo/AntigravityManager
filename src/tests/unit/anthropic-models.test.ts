@@ -42,31 +42,58 @@ describe('Anthropic model discovery', () => {
     );
   });
 
-  it('uses the same complete model metadata in the list and retrieve result', () => {
+  it('returns detailed limits for a built-in model before model discovery has synced', async () => {
     const controller = new AnthropicController({} as never);
-    for (const listed of controller.listClaudeModels().data) {
-      const reply = createReply();
-      controller.retrieveClaudeModel(listed.id, reply as never);
-      expect(reply.body).toEqual(listed);
-    }
+    const reply = createReply();
+    await controller.retrieveClaudeModel('gemini-3.8-flash-high', reply as never);
+    expect(reply.status).toHaveBeenCalledWith(200);
+    expect(reply.body).toEqual({
+      type: 'model',
+      id: 'gemini-3.8-flash-high',
+      display_name: 'Gemini 3.8 Flash (High)',
+      created_at: '1970-01-01T00:00:00Z',
+      context_length: 1_048_576,
+      max_context_length: 1_048_576,
+      max_input_tokens: 1_048_576,
+      input_token_limit: 1_048_576,
+      max_model_len: 1_048_576,
+      max_tokens: 1_048_576,
+      max_completion_tokens: 65_535,
+      max_output_tokens: 65_535,
+      output_token_limit: 65_535,
+    });
   });
 
-  it('returns Anthropic metadata for a known model and a typed 404 for an unknown one', () => {
+  it('returns Anthropic metadata for a known model and a typed 404 for an unknown one', async () => {
+    const capabilities = {
+      display_name: 'Provider Sonnet',
+      max_input_tokens: 200_000,
+      max_output_tokens: 64_000,
+      supports_images: true,
+      supports_thinking: true,
+      thinking_budget: 1_024,
+      recommended: false,
+      supported_mime_types: { 'image/png': true },
+    };
     const controller = new AnthropicController({} as never, undefined, {
       getAllCollectedModels: () => new Set(['claude-sonnet-4-6-thinking']),
       getAllRawQuotaModels: () => new Set(['claude-sonnet-4-6-thinking']),
+      getModelDetailAvailability: () => 'available',
+      getModelDiscoveryCapabilities: () => capabilities,
     } as never);
     const known = createReply();
     const unknown = createReply();
 
-    controller.retrieveClaudeModel('claude-sonnet-4-6-thinking', known as never);
-    controller.retrieveClaudeModel('missing-model', unknown as never);
+    await controller.retrieveClaudeModel('claude-sonnet-4-6-thinking', known as never);
+    await controller.retrieveClaudeModel('missing-model', unknown as never);
 
     expect(known.status).toHaveBeenCalledWith(200);
     expect(known.body).toMatchObject({
       type: 'model',
       id: 'claude-sonnet-4-6-thinking',
-      display_name: 'claude-sonnet-4-6-thinking',
+      ...capabilities,
+      input_token_limit: 200_000,
+      output_token_limit: 64_000,
     });
     expect(unknown.status).toHaveBeenCalledWith(404);
     expect(unknown.body).toMatchObject({
@@ -75,7 +102,7 @@ describe('Anthropic model discovery', () => {
     });
   });
 
-  it('returns an explicit empty page and exact-first, unique-folded retrieval', () => {
+  it('returns an explicit empty page and exact-first, unique-folded retrieval', async () => {
     vi.spyOn(serverConfig, 'getServerConfig').mockReturnValue({
       ...DEFAULT_APP_CONFIG.proxy,
       only_raw_quota_models: true,
@@ -83,6 +110,7 @@ describe('Anthropic model discovery', () => {
     const ids = new Set<string>();
     const controller = new AnthropicController({} as never, undefined, {
       getAllRawQuotaModels: () => ids,
+      getModelDetailAvailability: () => 'available',
     } as never);
     expect(controller.listClaudeModels()).toEqual({
       data: [],
@@ -92,8 +120,8 @@ describe('Anthropic model discovery', () => {
     });
     ids.add('case-model');
     const folded = createReply();
-    controller.retrieveClaudeModel('CASE-MODEL', folded as never);
-    expect(folded.body).toEqual({
+    await controller.retrieveClaudeModel('CASE-MODEL', folded as never);
+    expect(folded.body).toMatchObject({
       type: 'model',
       id: 'case-model',
       display_name: 'case-model',
@@ -101,10 +129,10 @@ describe('Anthropic model discovery', () => {
     });
     ids.add('CASE-MODEL');
     const exact = createReply();
-    controller.retrieveClaudeModel('CASE-MODEL', exact as never);
+    await controller.retrieveClaudeModel('CASE-MODEL', exact as never);
     expect(exact.body).toMatchObject({ id: 'CASE-MODEL' });
     const ambiguous = createReply();
-    controller.retrieveClaudeModel('Case-Model', ambiguous as never);
+    await controller.retrieveClaudeModel('Case-Model', ambiguous as never);
     expect(ambiguous.status).toHaveBeenCalledWith(404);
   });
 });

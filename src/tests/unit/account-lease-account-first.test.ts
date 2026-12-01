@@ -135,6 +135,48 @@ describe('account-first leases through the running service', () => {
         service.getEligibleRetryAccountCount({ model: 'claude-sonnet', excludeAccountIds: [] }),
       ).toBe(0);
       expect(await service.getRetryAccountPoolSize('claude-sonnet')).toBe(0);
+      expect(service.getModelDetailAvailability('claude-sonnet', false)).toBe('no-accounts');
+    } finally {
+      await service.onModuleDestroy();
+    }
+  });
+
+  it('distinguishes a model with depleted quota from a model without an admitted account', async () => {
+    const { service, store, upstream } = fixture();
+    try {
+      await service.loadAccounts();
+      expect(service.getModelDetailAvailability('gemini-3.5-flash-low', false)).toBe('available');
+      expect(service.getModelDetailAvailability('unknown-model', false)).toBe('no-accounts');
+      service.markAsForbidden('acc-2');
+      expect(
+        service.getEligibleRetryAccountCount({
+          model: 'gemini-3.5-flash-low',
+          excludeAccountIds: [],
+        }),
+      ).toBe(0);
+      expect(service.getModelDetailAvailability('gemini-3.5-flash-low', false)).toBe(
+        'quota-exhausted',
+      );
+      service.markAsForbidden('acc-1');
+      expect(service.getModelDetailAvailability('gemini-3.5-flash-low', false)).toBe('no-accounts');
+      expect(store.getAccount).not.toHaveBeenCalled();
+      expect(upstream.fetchQuota).not.toHaveBeenCalled();
+      expect(upstream.refreshAccessToken).not.toHaveBeenCalled();
+    } finally {
+      await service.onModuleDestroy();
+    }
+  });
+
+  it('uses stored model records to distinguish a cold profile from blocked accounts', async () => {
+    const { service, accounts } = fixture();
+    try {
+      for (const account of accounts) {
+        account.health = { oauth: { refresh_blocked: true } };
+      }
+      expect(await service.loadAccounts()).toBe(0);
+      expect(await service.hasModelDirectoryEvidence()).toBe(true);
+      accounts.length = 0;
+      expect(await service.hasModelDirectoryEvidence()).toBe(false);
     } finally {
       await service.onModuleDestroy();
     }

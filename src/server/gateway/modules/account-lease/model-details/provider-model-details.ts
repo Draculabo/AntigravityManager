@@ -19,7 +19,9 @@ export interface ProviderModelModalities {
  * when the provider omitted the corresponding ModelDetails scalar.
  */
 export interface ProviderModelDetails {
+  maxInputTokens?: number;
   maxOutputTokens?: number;
+  recommended?: boolean;
   thinkingBudget?: number;
   supportsThinking?: boolean;
   thinkingTransport?: ModelThinkingTransport;
@@ -27,11 +29,15 @@ export interface ProviderModelDetails {
 }
 
 function toPositiveInteger(value: number | undefined): number | undefined {
-  if (!isNumber(value) || !Number.isFinite(value) || value <= 0) {
+  if (!isNumber(value) || !Number.isSafeInteger(Math.floor(value)) || value < 1) {
     return undefined;
   }
 
   return Math.floor(value);
+}
+
+export function readProviderOutputTokenLimit(model: CloudQuotaModelInfo): number | undefined {
+  return toPositiveInteger(model.max_output_tokens);
 }
 
 function toNonNegativeInteger(value: number | undefined): number | undefined {
@@ -59,8 +65,8 @@ export function toProviderModelDetails(
     supportedMimeTypes: modelDetails.supported_mime_types,
   };
   const hasModalities = Object.values(modalities).some((value) => value !== undefined);
-  const maxOutputTokens =
-    toPositiveInteger(modelDetails.max_output_tokens) ?? toPositiveInteger(modelDetails.max_tokens);
+  const maxInputTokens = toPositiveInteger(modelDetails.max_tokens);
+  const maxOutputTokens = readProviderOutputTokenLimit(modelDetails);
   const thinkingBudget = toNonNegativeInteger(modelDetails.thinking_budget);
   let thinkingTransport: ModelThinkingTransport | undefined;
   if (modelDetails.supports_thinking === false) {
@@ -75,7 +81,9 @@ export function toProviderModelDetails(
 
   if (
     !hasModalities &&
+    maxInputTokens === undefined &&
     maxOutputTokens === undefined &&
+    modelDetails.recommended === undefined &&
     thinkingBudget === undefined &&
     thinkingTransport === undefined &&
     modelDetails.supports_thinking === undefined
@@ -84,7 +92,9 @@ export function toProviderModelDetails(
   }
 
   return {
+    maxInputTokens,
     maxOutputTokens,
+    recommended: modelDetails.recommended,
     thinkingBudget,
     ...(thinkingTransport ? { thinkingTransport } : {}),
     ...(modelDetails.supports_thinking !== undefined

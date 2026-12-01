@@ -40,10 +40,13 @@ export function resolveStableSessionId(
 }
 
 export function inferProtocol(url: string): string {
-  if (url.startsWith('/v1/messages') || url.startsWith('/v1/complete')) {
+  if (url.startsWith('/v1/messages')) {
     return 'anthropic';
   }
-  if (url.startsWith('/v1/responses') || url.split('?')[0] === '/responses') {
+  if (
+    url.startsWith('/v1/responses') ||
+    /^\/responses(?:\/compact|\/models(?:\/[^/?]+)?)?\/?(?:\?|$)/u.test(url)
+  ) {
     return 'openai-responses';
   }
   if (url.startsWith('/v1/')) {

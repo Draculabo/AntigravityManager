@@ -190,7 +190,7 @@ describe('OpenAIResponsesStoreController', () => {
     });
     expect({ status: first.statusCode, body: first.json() }).toEqual({
       status: 200,
-      body: { id: responseId, object: 'response', deleted: true },
+      body: { id: responseId, object: 'response.deleted', deleted: true },
     });
     expect({ status: second.statusCode, body: second.json() }).toEqual({
       status: 404,

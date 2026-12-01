@@ -49,6 +49,7 @@ async function createSurface(
   const accounts = {
     getAllRawQuotaModels: vi.fn(() => new Set(rawModels)),
     getAllCollectedModels: vi.fn(() => new Set([...rawModels, 'synthetic-collected-only'])),
+    getModelDetailAvailability: vi.fn(() => 'available'),
     getNextToken: vi.fn(() => {
       throw new Error('A metadata probe must not lease an account');
     }),
@@ -188,10 +189,12 @@ describe('OpenAI service probes HTTP', () => {
       context_length: 200_000,
       max_context_length: 200_000,
       max_input_tokens: 200_000,
+      input_token_limit: 200_000,
       max_model_len: 200_000,
       max_tokens: 200_000,
       max_completion_tokens: 64_000,
       max_output_tokens: 64_000,
+      output_token_limit: 64_000,
     };
     expect(listed.statusCode).toBe(200);
     expect(listed.json<{ data: unknown[] }>().data).toContainEqual(metadata);

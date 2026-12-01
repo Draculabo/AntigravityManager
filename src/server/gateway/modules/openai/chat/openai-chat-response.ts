@@ -1,16 +1,22 @@
 import { isNil, isString } from 'lodash-es';
 import { v4 as uuidv4 } from 'uuid';
-import type { AntigravityGenerationResult } from '@/modules/proxy-gateway/antigravity/AntigravityResponseDecoder';
+import {
+  decodeAntigravityGenerationResult,
+  type AntigravityGenerationResult,
+  type AntigravityResponseDecodeOptions,
+} from '@/modules/proxy-gateway/antigravity/AntigravityResponseDecoder';
 import {
   isDeclaredOpenAICustomTool,
   readCustomToolInput,
 } from '@/modules/proxy-gateway/antigravity/CustomToolCall';
 import { toOpenAIUsage } from '@/modules/proxy-gateway/antigravity/OpenAIUsageMapper';
+import { readGeminiCandidateIndex } from '@/modules/proxy-gateway/antigravity/gemini-response-shape';
 import { splitNamespaceToolName } from '@/modules/proxy-gateway/antigravity/ToolNamespace';
 import type {
   OpenAIChatRequest,
   OpenAIChatResponse,
   OpenAIToolCall,
+  GeminiResponse,
 } from '@/server/gateway/common/interfaces/request-interfaces';
 
 const finishReasons = {
@@ -39,6 +45,64 @@ export function toOpenAIChatResponse(
   model: string,
   clientTools?: OpenAIChatRequest['tools'],
 ): OpenAIChatResponse {
+  return {
+    id: `chatcmpl-${uuidv4()}`,
+    object: 'chat.completion',
+    created: Math.floor(Date.now() / 1000),
+    model,
+    choices: [toChatChoice(result, 0, clientTools)],
+    usage: toOpenAIUsage(result.usage),
+  };
+}
+
+export function decodeOpenAIChatResponse(
+  response: GeminiResponse,
+  options: AntigravityResponseDecodeOptions,
+  model: string,
+  clientTools: OpenAIChatRequest['tools'],
+  candidates: 'first' | 'primary' | 'all',
+  mergeReasoningIntoText = false,
+): OpenAIChatResponse {
+  const indexedPrimary =
+    candidates === 'primary'
+      ? response.candidates?.find(
+          (candidate, index) => readGeminiCandidateIndex(candidate.index, index) === 0,
+        )
+      : undefined;
+  const primary = decodeAntigravityGenerationResult(
+    indexedPrimary ? { ...response, candidates: [indexedPrimary] } : response,
+    options,
+  );
+  const projected = toOpenAIChatResponse(primary, model, clientTools);
+  if (candidates !== 'all' || !response.candidates?.length) {
+    return projected;
+  }
+
+  projected.choices = response.candidates.map((candidate, index) => {
+    const choice = toChatChoice(
+      index === 0
+        ? primary
+        : decodeAntigravityGenerationResult(
+            { ...response, candidates: [candidate] },
+            { ...options, toolCallIdentity: undefined, signatureSessionKey: undefined },
+          ),
+      readGeminiCandidateIndex(candidate.index, index),
+      clientTools,
+    );
+    const { content, reasoning_content: reasoning } = choice.message;
+    if (mergeReasoningIntoText && reasoning) {
+      choice.message.content = `${reasoning}\n\n${typeof content === 'string' ? content : ''}`;
+    }
+    return choice;
+  });
+  return projected;
+}
+
+function toChatChoice(
+  result: AntigravityGenerationResult,
+  index: number,
+  clientTools: OpenAIChatRequest['tools'],
+): OpenAIChatResponse['choices'][number] {
   const textContent = result.content
     .filter((block) => block.type === 'text')
     .map((block) => block.text || '')
@@ -66,23 +130,14 @@ export function toOpenAIChatResponse(
     });
 
   return {
-    id: `chatcmpl-${uuidv4()}`,
-    object: 'chat.completion',
-    created: Math.floor(Date.now() / 1000),
-    model,
-    choices: [
-      {
-        index: 0,
-        message: {
-          role: 'assistant',
-          content: textContent || null,
-          tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
-          reasoning_content: reasoningContent || undefined,
-          refusal: result.refusal,
-        },
-        finish_reason: finishReasons[result.finishReason],
-      },
-    ],
-    usage: toOpenAIUsage(result.usage),
+    index,
+    message: {
+      role: 'assistant',
+      content: textContent || null,
+      tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
+      reasoning_content: reasoningContent || undefined,
+      refusal: result.refusal,
+    },
+    finish_reason: finishReasons[result.finishReason],
   };
 }

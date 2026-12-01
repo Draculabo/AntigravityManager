@@ -276,6 +276,14 @@ it.each(cases)(
             `"finishReason":"${kind === 'tool' ? 'STOP' : 'MAX_TOKENS'}"`,
           ]);
           expect(output).toContain('"gatewayInterrupted":true');
+          expect(response.headers.get('x-accel-buffering')).toBe('no');
+          expect(output).toContain('"totalTokenCount":10');
+          if (ending === 'reset') {
+            expect(output).toContain('"gatewayError":{"type":"stream_error","message":');
+            expect(output).toMatch(/"raw":"[^"]+"/u);
+          } else {
+            expect(output).not.toContain('"gatewayError"');
+          }
         }
       }
       expect(requests).toEqual(['/:streamGenerateContent?alt=sse']);

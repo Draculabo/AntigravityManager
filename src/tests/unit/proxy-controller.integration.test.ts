@@ -386,10 +386,12 @@ describe('ProxyController Integration', () => {
           context_length: 1048576,
           max_context_length: 1048576,
           max_input_tokens: 1048576,
+          input_token_limit: 1048576,
           max_model_len: 1048576,
           max_tokens: 1048576,
           max_completion_tokens: 65536,
           max_output_tokens: 65536,
+          output_token_limit: 65536,
         },
         {
           id: 'gemini-3-pro-image',
@@ -399,10 +401,12 @@ describe('ProxyController Integration', () => {
           context_length: 1048576,
           max_context_length: 1048576,
           max_input_tokens: 1048576,
+          input_token_limit: 1048576,
           max_model_len: 1048576,
           max_tokens: 1048576,
           max_completion_tokens: 65536,
           max_output_tokens: 65536,
+          output_token_limit: 65536,
         },
       ],
     });
@@ -545,7 +549,7 @@ describe('ProxyController Integration', () => {
         model: 'gpt-4o',
         messages: [{ role: 'user', content: 'hello world' }],
       }),
-      'chat-completions',
+      'text-completions',
       expect.any(AbortSignal),
       undefined,
       undefined,
@@ -1081,6 +1085,7 @@ describe('ProxyController Integration', () => {
           },
         ],
         model: 'gemini-3.1-flash-image',
+        n: 1,
         quality: undefined,
         size: undefined,
         stream: false,
@@ -1243,6 +1248,7 @@ describe('ProxyController Integration', () => {
           },
         ],
         generationConfig: {
+          candidateCount: 1,
           imageConfig: { aspectRatio: '16:9', imageSize: '4K' },
         },
         safetySettings: expect.arrayContaining([
@@ -1522,64 +1528,6 @@ describe('ProxyController Integration', () => {
     );
 
     expect(proxyService.handleChatCompletions).not.toHaveBeenCalled();
-    expect(reply.status).toHaveBeenCalledWith(400);
-    expect(reply.send).toHaveBeenCalledWith('Invalid `boundary` for `multipart/form-data` request');
-  });
-
-  it('supports audio transcriptions endpoint', async () => {
-    const proxyService = {
-      handleGeminiGenerateContent: vi.fn().mockResolvedValue({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: 'transcribed text' }],
-            },
-          },
-        ],
-      }),
-    };
-    const controller = new ProxyController(proxyService as any);
-    const reply = createReplyMock();
-
-    await controller.audioTranscriptions(
-      {
-        model: 'gemini-2.5-flash',
-        file: 'data:audio/mpeg;base64,QUJDRA==',
-      },
-      {
-        headers: {
-          'content-type': 'multipart/form-data; boundary=----parity',
-        },
-      } as any,
-      reply as any,
-    );
-
-    expect(proxyService.handleGeminiGenerateContent).toHaveBeenCalledOnce();
-    expect(reply.status).toHaveBeenCalledWith(200);
-    expect(reply.send).toHaveBeenCalledWith({ text: 'transcribed text' });
-  });
-
-  it('rejects audio transcription request without multipart boundary', async () => {
-    const proxyService = {
-      handleGeminiGenerateContent: vi.fn(),
-    };
-    const controller = new ProxyController(proxyService as any);
-    const reply = createReplyMock();
-
-    await controller.audioTranscriptions(
-      {
-        model: 'gemini-2.5-flash',
-        file: 'data:audio/mpeg;base64,QUJDRA==',
-      },
-      {
-        headers: {
-          'content-type': 'application/json',
-        },
-      } as any,
-      reply as any,
-    );
-
-    expect(proxyService.handleGeminiGenerateContent).not.toHaveBeenCalled();
     expect(reply.status).toHaveBeenCalledWith(400);
     expect(reply.send).toHaveBeenCalledWith('Invalid `boundary` for `multipart/form-data` request');
   });
