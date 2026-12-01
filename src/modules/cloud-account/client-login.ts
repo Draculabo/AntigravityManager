@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { getCurrentAccountInfo } from '@/modules/account/public';
-import { readAgyAccountToken, readClientAccountToken } from '@/modules/antigravity-runtime';
+import {
+  readAgyAccountToken,
+  readClientAccountToken,
+  resolveClientAccountStorage,
+} from '@/modules/antigravity-runtime';
 import { logger } from '@/shared/logging/logger';
 import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
 import { CloudAccountRepo } from './persistence/cloudHandler';
@@ -28,13 +32,17 @@ async function lastManagedLogin(target: AntigravityAppTarget) {
   }
 }
 
-function readDesktopLogin(target: 'classic' | 'ide') {
+async function readDesktopLogin(target: 'classic' | 'ide', managedEmail: string | null) {
   try {
+    if (managedEmail && (await resolveClientAccountStorage(target)) === 'credential-store') {
+      // A confirmed credential-store switch can leave an older identity in SQLite.
+      return managedEmail;
+    }
     const account = getCurrentAccountInfo(target);
-    return account.isAuthenticated ? displayEmail(account.email) : null;
+    return (account.isAuthenticated ? displayEmail(account.email) : null) ?? managedEmail;
   } catch {
     // The account store reports its own read failure. The last successful switch may still exist.
-    return null;
+    return managedEmail;
   }
 }
 
@@ -70,8 +78,10 @@ export async function readLastClientLoginEmails() {
     lastManagedLogin('agy'),
     readCliLogin(),
   ]);
-  const app = readDesktopLogin('classic') ?? managedApp.email;
-  const ide = readDesktopLogin('ide') ?? managedIde.email;
+  const [app, ide] = await Promise.all([
+    readDesktopLogin('classic', managedApp.email),
+    readDesktopLogin('ide', managedIde.email),
+  ]);
   // Shared records lack a client tag. A confirmed switch breaks a tie between two known accounts.
   const latestDesktop = [managedApp, managedIde].find(
     ({ email, mostRecent }) => mostRecent && email && (email === app || email === ide),

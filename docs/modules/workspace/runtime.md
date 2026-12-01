@@ -47,7 +47,9 @@ demand. The session list groups by the last observed account for
 each session. When a session has no account observation, Manager uses the
 client's last known login and labels it in the details. For a shared App / IDE
 record with two distinct known logins, a matching last confirmed Manager
-switch resolves the ambiguity. On Windows, the CLI fallback uses the account
+switch resolves the ambiguity. For a desktop client that uses the system
+credential store, a confirmed Manager login takes precedence over its SQLite
+record. On Windows, the CLI fallback uses the account
 label from the native Antigravity credential store. Sessions without usable
 identity evidence remain visible under Account unknown. Per-turn usage
 attribution requires matching observations on both sides of the turn.
