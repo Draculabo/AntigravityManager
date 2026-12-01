@@ -22,6 +22,10 @@ Context composition reads an existing sanitized body on demand and reports bytes
 while token estimates and transport observations retain distinct provenance.
 Transfer counters extend the existing timing envelope with optional observations
 so historic timing and absent bytes remain readable without database migration.
+Session inspection can request up to 48 ended generation attempts from its exact
+cohort and observation cutoff. The worker selects actual-attempt input and cache
+counters alongside the request and attempt IDs. The request ID and attempt ID
+open the existing detail view at the matching capture.
 
 ## Alternatives considered
 
@@ -32,12 +36,15 @@ so historic timing and absent bytes remain readable without database migration.
   the audit owner's gateway observations.
 - Derive attempt filters from the final account or model. A fallback request can
   contribute usage to multiple groups, so drill-down needs the exact attempt.
+- Read request details one by one to assemble the per-call table. The renderer
+  would need repeated detail lookups and capture metadata to display scalar counts.
 
 ## Consequences
 
 Desktop and standalone Core require the same owner compatibility version. The
 audit storage and account formats stay unchanged. Price settings are
 renderer-local. Rankings have bounded detail and do not set overall totals.
+Session attempt projection is opt-in and carries no body content.
 
 ## Verification
 
@@ -45,3 +52,6 @@ The [repository test](../../../../src/tests/unit/audit-usage-range.test.ts)
 exercises retries, missing usage, price coverage and exact attempt drill-down.
 The [owner test](../../../../src/tests/unit/audit-owner.test.ts) exercises the
 selected desktop and standalone operation and transport.
+The repository test also covers per-call fallback attribution, cutoff, missing
+counters and truncation. The [detail test](../../../../src/tests/unit/traffic-detail-body-selection.test.ts)
+checks that opening a call selects its own attempt and request capture.
