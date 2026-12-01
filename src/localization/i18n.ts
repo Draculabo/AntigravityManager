@@ -11,7 +11,7 @@ import ptBr from './pt-BR';
 import ja from './ja';
 import { mergeLocaleCatalog } from './locale-catalog';
 
-import { DESKTOP_LANGUAGES } from '@/modules/app-shell/desktop-appearance';
+import { DESKTOP_LANGUAGES, matchDesktopLanguage } from '@/modules/app-shell/desktop-appearance';
 import { LOCAL_STORAGE_KEYS } from '@/shared/constants';
 
 i18n
@@ -23,9 +23,10 @@ i18n
       order: ['localStorage', 'navigator'],
       caches: [],
       lookupLocalStorage: LOCAL_STORAGE_KEYS.LANGUAGE,
+      convertDetectedLanguage: (code) => matchDesktopLanguage(code) ?? code,
     },
     supportedLngs: [...DESKTOP_LANGUAGES],
-    nonExplicitSupportedLngs: true,
+    load: 'currentOnly',
     resources: {
       en: {
         translation: en,

@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createInstance } from 'i18next';
 import type { ReactNode } from 'react';
@@ -18,10 +19,7 @@ import {
   useDesktopAppearance,
 } from '@/modules/app-shell/components/DesktopAppearanceProvider';
 import { DesktopAppearanceSettings } from '@/modules/app-shell/components/DesktopAppearanceSettings';
-import {
-  normalizeDesktopLanguage,
-  type DesktopZoomCommand,
-} from '@/modules/app-shell/desktop-appearance';
+import type { DesktopZoomCommand } from '@/modules/app-shell/desktop-appearance';
 import {
   DesktopPreferencesSchema,
   type DesktopPreferencesUpdate,
@@ -35,12 +33,13 @@ vi.mock('@/ipc/manager', () => ({ ipc: { client: { config: { desktop: api } } } 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   localStorage.clear();
   document.documentElement.lang = '';
 });
 
-async function fixture(initial: DesktopPreferencesUpdate = {}) {
+async function fixture(initial: DesktopPreferencesUpdate = {}, i18n = createInstance()) {
   let stored = DesktopPreferencesSchema.strip().parse({
     ...DEFAULT_APP_CONFIG,
     language: 'en',
@@ -63,12 +62,13 @@ async function fixture(initial: DesktopPreferencesUpdate = {}) {
       };
     },
   });
-  const i18n = createInstance();
-  await i18n.init({
-    lng: 'en',
-    fallbackLng: 'en',
-    resources: { en: { translation: en }, fr: { translation: {} }, vi: { translation: {} } },
-  });
+  if (!i18n.isInitialized) {
+    await i18n.init({
+      lng: 'en',
+      fallbackLng: 'en',
+      resources: { en: { translation: en }, fr: { translation: {} }, vi: { translation: {} } },
+    });
+  }
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -86,6 +86,14 @@ async function fixture(initial: DesktopPreferencesUpdate = {}) {
     persist,
     menu: (command: DesktopZoomCommand) => menuListener?.(command),
   };
+}
+
+async function initializeRendererTranslations(languages: string[]) {
+  vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(languages);
+  vi.resetModules();
+  await import('@/localization/i18n');
+  const { default: i18n } = await import('i18next');
+  return i18n;
 }
 
 describe('desktop appearance', () => {
@@ -173,18 +181,46 @@ describe('desktop appearance', () => {
     expect(localStorage.getItem('lang')).toBe('fr');
   });
 
-  it('normalizes regional language variants to supported desktop languages', () => {
-    expect(normalizeDesktopLanguage('en-US')).toBe('en');
-    expect(normalizeDesktopLanguage('en-GB')).toBe('en');
-    expect(normalizeDesktopLanguage('fr-FR')).toBe('fr');
-    expect(normalizeDesktopLanguage('fr-CA')).toBe('fr');
-    expect(normalizeDesktopLanguage('ru-RU')).toBe('ru');
-    expect(normalizeDesktopLanguage('vi-VN')).toBe('vi');
-    expect(normalizeDesktopLanguage('tr-TR')).toBe('tr');
-    expect(normalizeDesktopLanguage('ja-JP')).toBe('ja');
-    expect(normalizeDesktopLanguage('pt-BR')).toBe('pt-BR');
-    expect(normalizeDesktopLanguage('zh-CN')).toBe('zh-CN');
-    expect(normalizeDesktopLanguage('de-DE')).toBe('en');
-    expect(normalizeDesktopLanguage('')).toBe('en');
+  it.each([
+    { languages: ['en-US', 'zh-CN'], cached: null, label: 'Language' },
+    { languages: ['de-DE', 'fr-CA', 'en'], cached: null, label: 'Langue' },
+    { languages: ['en-US'], cached: 'pt-BR', label: 'Idioma' },
+  ])(
+    'uses the expected startup translation for $languages with cache $cached',
+    async ({ languages, cached, label }) => {
+      if (cached !== null) {
+        localStorage.setItem('lang', cached);
+      }
+      const i18n = await initializeRendererTranslations(languages);
+      expect(i18n.t('settings.language.title')).toBe(label);
+    },
+  );
+
+  it.each([
+    { language: 'zh-CN', label: '语言' },
+    { language: 'pt-BR', label: 'Idioma' },
+  ] as const)(
+    'loads translations when the saved language changes to $language',
+    async ({ language, label }) => {
+      const i18n = await initializeRendererTranslations(['en-US']);
+      const { wrapper } = await fixture({}, i18n);
+      const { result } = renderHook(useDesktopAppearance, { wrapper });
+      await waitFor(() => expect(result.current.ready).toBe(true));
+      act(() => result.current.setLanguage(language));
+      await waitFor(() => expect(i18n.t('settings.language.title')).toBe(label));
+    },
+  );
+
+  it('lets users choose English while the settings are displayed in Chinese', async () => {
+    const user = userEvent.setup();
+    const i18n = await initializeRendererTranslations(['en-US']);
+    const { wrapper } = await fixture({ language: 'zh-CN' }, i18n);
+    render(<DesktopAppearanceSettings />, { wrapper });
+    const language = await screen.findByRole('combobox', { name: '语言' });
+    language.focus();
+    await user.keyboard('{ArrowDown}');
+    await user.click(await screen.findByRole('option', { name: 'English' }));
+    await screen.findByRole('combobox', { name: 'Language' });
+    expect(api.save).toHaveBeenLastCalledWith({ language: 'en' });
   });
 });

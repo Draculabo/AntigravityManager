@@ -1,12 +1,14 @@
 export const DESKTOP_LANGUAGES = ['en', 'zh-CN', 'ru', 'vi', 'tr', 'fr', 'pt-BR', 'ja'] as const;
 export type DesktopLanguage = (typeof DESKTOP_LANGUAGES)[number];
 
-export function normalizeDesktopLanguage(value: string): DesktopLanguage {
+export function matchDesktopLanguage(value: string): DesktopLanguage | undefined {
   const code = value.trim().replaceAll('_', '-').toLowerCase();
   const base = code.split('-')[0];
-  return (
-    DESKTOP_LANGUAGES.find((language) => language.toLowerCase().split('-')[0] === base) ?? 'en'
-  );
+  return DESKTOP_LANGUAGES.find((language) => language.toLowerCase().split('-')[0] === base);
+}
+
+export function normalizeDesktopLanguage(value: string): DesktopLanguage {
+  return matchDesktopLanguage(value) ?? 'en';
 }
 
 export const DESKTOP_ZOOM_LEVELS = [75, 90, 100, 110, 125, 150] as const;
