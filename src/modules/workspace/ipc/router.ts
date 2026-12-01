@@ -1,6 +1,7 @@
 import { ORPCError, os } from '@orpc/server';
 import { z } from 'zod';
 import { dialog } from 'electron';
+import { AppError, getAppErrorData } from '@/shared/errors/appError';
 import {
   CreateWorkspaceProfileInputSchema,
   DeleteWorkspaceProfileInputSchema,
@@ -27,6 +28,12 @@ import { createSessionActivityRouter } from '../session-activity/router';
 export function toWorkspaceORPCError(error: unknown) {
   if (error instanceof ORPCError) {
     return error;
+  }
+  if (error instanceof AppError) {
+    return new ORPCError(error.transportCode, {
+      message: error.message,
+      data: getAppErrorData(error),
+    });
   }
   if (error instanceof z.ZodError) {
     return new ORPCError('BAD_REQUEST', {

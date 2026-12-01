@@ -347,6 +347,8 @@ const ja = {
   },
   appName: 'Antigravity Manager',
   'process-runtime': {
+    'configured-executable-missing':
+      '設定された Antigravity の実行ファイルが見つかりません。設定の「クライアントの場所と起動オプション」でファイルを選び直してください。',
     'switched-identity-unconfirmed':
       '認証情報は更新されましたが、再起動された IDE Agent が選択されたアカウントを確認していません。再試行する前に IDE のアカウントを確認してください。復旧には、すべての Antigravity クライアントを閉じる必要があります。',
     'update-in-progress': 'Antigravity を更新中です。更新を完了してから再試行してください。',

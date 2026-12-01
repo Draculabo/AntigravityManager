@@ -29,13 +29,16 @@ describe('account identity storage preparation', () => {
     expect(mocks.baseline).toHaveBeenCalledExactlyOnceWith('ide', options);
   });
 
-  it('allows account collection before installing a desktop application', async () => {
-    mocks.prepare.mockRejectedValue(processError('missing-executable'));
-    await prepareDesktopIdentityStorage();
-    const options = { isWsl: false, ignoreRunningProcessCache: true };
-    expect(mocks.initialize).toHaveBeenCalledExactlyOnceWith('classic', options);
-    expect(mocks.baseline).toHaveBeenCalledExactlyOnceWith('classic', options);
-  });
+  it.each(['missing-executable', 'configured-executable-missing'] as const)(
+    'allows account collection when the desktop executable is unavailable (%s)',
+    async (reason) => {
+      mocks.prepare.mockRejectedValue(processError(reason));
+      await prepareDesktopIdentityStorage();
+      const options = { isWsl: false, ignoreRunningProcessCache: true };
+      expect(mocks.initialize).toHaveBeenCalledExactlyOnceWith('classic', options);
+      expect(mocks.baseline).toHaveBeenCalledExactlyOnceWith('classic', options);
+    },
+  );
 
   it.each(['target-conflict', 'directory-conflict', 'probe-failed'] as const)(
     'does not initialize a profile on %s',

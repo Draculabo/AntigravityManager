@@ -358,6 +358,8 @@ const ptBR = {
   },
   appName: 'Antigravity Manager',
   'process-runtime': {
+    'configured-executable-missing':
+      'O arquivo executável configurado do Antigravity não foi encontrado. Selecione o arquivo novamente em Configurações, na seção Locais do cliente e opções de inicialização.',
     'switched-identity-unconfirmed':
       'As credenciais foram atualizadas, mas o Agent do IDE reiniciado não confirmou a conta selecionada. Verifique a conta no IDE antes de tentar novamente. Feche todos os clientes Antigravity antes de restaurar.',
     'update-in-progress':

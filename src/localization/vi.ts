@@ -259,6 +259,8 @@ const vi = {
   },
   appName: 'Antigravity Manager',
   'process-runtime': {
+    'configured-executable-missing':
+      'Không tìm thấy tệp chạy Antigravity đã chọn. Hãy vào phần Vị trí và cách khởi chạy ứng dụng trong Cài đặt để chọn lại tệp.',
     'switched-identity-unconfirmed':
       'Thông tin đăng nhập đã được cập nhật nhưng Agent của IDE vừa khởi động lại chưa xác nhận tài khoản đã chọn. Hãy kiểm tra tài khoản trong IDE trước khi thử lại. Đóng tất cả ứng dụng Antigravity trước khi khôi phục.',
     'update-in-progress': 'Antigravity đang cập nhật. Hãy hoàn tất cập nhật rồi thử lại.',

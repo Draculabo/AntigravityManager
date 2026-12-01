@@ -271,6 +271,8 @@ const ru = {
   },
   appName: 'Antigravity Manager',
   'process-runtime': {
+    'configured-executable-missing':
+      'Исполняемый файл Antigravity по указанному пути не найден. Выберите файл заново в разделе настроек «Расположение и запуск клиентов».',
     'switched-identity-unconfirmed':
       'Учётные данные обновлены, но Agent перезапущенной IDE не подтвердил выбранный аккаунт. Проверьте аккаунт в IDE перед повторной попыткой. Перед восстановлением закройте все клиенты Antigravity.',
     'update-in-progress': 'Antigravity обновляется. Завершите обновление и попробуйте снова.',

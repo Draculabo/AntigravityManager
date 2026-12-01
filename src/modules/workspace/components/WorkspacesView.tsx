@@ -4,6 +4,7 @@ import { Plus, RefreshCw, Briefcase, Search, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
+import { getLocalizedErrorMessage } from '@/shared/utils/errorMessages';
 import { useCloudAccounts } from '@/modules/cloud-account/hooks/useCloudAccounts';
 import {
   useWorkspaces,
@@ -93,7 +94,7 @@ export const WorkspacesView: React.FC<WorkspacesViewProps> = ({
         title: t('workspace-profile.launch-failed'),
         description:
           err instanceof Error
-            ? err.message
+            ? getLocalizedErrorMessage(err, t)
             : t('workspace-profile.could-not-launch-workspace-instance'),
         variant: 'destructive',
       });

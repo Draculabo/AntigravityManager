@@ -5,6 +5,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRouterClient } from '@orpc/server';
+import { processError } from '@/modules/antigravity-runtime/processErrors';
 
 import { createWorkspaceRouter, toWorkspaceORPCError } from '@/modules/workspace/ipc/router';
 import {
@@ -802,6 +803,16 @@ describe('Workspace Profile Router IPC (R1) - Genuine Integration', () => {
   // 9. Error Mapping: toWorkspaceORPCError
   // =========================================================================
   describe('toWorkspaceORPCError Translation Matrix', () => {
+    it('carries the process message key across the workspace boundary', () => {
+      const error = processError('configured-executable-missing');
+      expect(toWorkspaceORPCError(error).data).toEqual({
+        appErrorCode: 'ANTIGRAVITY_PROCESS_FAILED',
+        messageKey: 'process-runtime.configured-executable-missing',
+        metadata: {},
+        reportToSentry: false,
+      });
+    });
+
     it('reports saved settings without exposing the underlying restart cause', () => {
       const error = new WorkspaceRestartError(new Error('private runtime detail'));
       const translated = toWorkspaceORPCError(error);

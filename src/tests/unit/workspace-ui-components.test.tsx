@@ -4,6 +4,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ORPCError } from '@orpc/client';
 import type { WorkspaceProfileView } from '@/modules/workspace/types';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 
@@ -31,13 +32,12 @@ vi.mock('react-i18next', async () => {
   return {
     useTranslation: () => ({
       t: (key: string, options?: string | Record<string, string | number | undefined>) => {
-        const labels = Object.fromEntries(
-          Object.entries(
-            state.language === 'zh' ? zh['workspace-profile'] : en['workspace-profile'],
-          ),
-        );
+        const locale = state.language === 'zh' ? zh : en;
+        const labels = key.startsWith('process-runtime.')
+          ? locale['process-runtime']
+          : locale['workspace-profile'];
         const label =
-          labels[key.replace('workspace-profile.', '')] ??
+          Object.fromEntries(Object.entries(labels))[key.slice(key.indexOf('.') + 1)] ??
           (typeof options === 'string' ? options : key);
         return label.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
           typeof options === 'object' ? String(options[name] ?? '') : '',
@@ -457,6 +457,51 @@ describe('Workspace UI Components', () => {
   });
 
   describe('WorkspacesView', () => {
+    it.each([
+      {
+        language: 'en',
+        button: 'Launch IDE',
+        title: 'Launch Failed',
+        description:
+          'The configured Antigravity executable file could not be found. Select the file again in Settings under Client locations and launch options.',
+      },
+      {
+        language: 'zh',
+        button: '启动 IDE',
+        title: '启动失败',
+        description:
+          '找不到当前配置的 Antigravity 可执行文件。请在设置的「客户端位置与启动设置」中重新选择文件。',
+      },
+    ])('shows how to fix a stale executable path in $language', async (testCase) => {
+      state.language = testCase.language;
+      state.mockUseLaunchWorkspace.mockReturnValue({
+        mutateAsync: vi.fn().mockRejectedValue(
+          new ORPCError('INTERNAL_SERVER_ERROR', {
+            message: 'Antigravity process operation: configured-executable-missing',
+            data: {
+              appErrorCode: 'ANTIGRAVITY_PROCESS_FAILED',
+              messageKey: 'process-runtime.configured-executable-missing',
+              reportToSentry: false,
+            },
+          }),
+        ),
+        isPending: false,
+      });
+      render(<WorkspacesView workspaces={[sampleIdleWorkspace]} accounts={[]} />, {
+        wrapper: createWrapper(),
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: testCase.button }));
+
+      await waitFor(() =>
+        expect(state.mockToast).toHaveBeenCalledWith({
+          title: testCase.title,
+          description: testCase.description,
+          variant: 'destructive',
+        }),
+      );
+    });
+
     it('renders empty state when there are no workspaces', () => {
       state.mockUseWorkspaces.mockReturnValue({
         data: [],

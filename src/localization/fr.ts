@@ -271,6 +271,8 @@ const fr = {
   },
   appName: 'Antigravity Manager',
   'process-runtime': {
+    'configured-executable-missing':
+      'Le fichier exécutable Antigravity configuré est introuvable. Sélectionnez de nouveau le fichier dans les paramètres, sous Emplacement et lancement des clients.',
     'switched-identity-unconfirmed':
       'Les identifiants ont été mis à jour, mais l’Agent IDE redémarré n’a pas confirmé le compte choisi. Vérifiez le compte dans l’IDE avant de réessayer. Fermez tous les clients Antigravity avant une restauration.',
     'update-in-progress':

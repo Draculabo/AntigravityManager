@@ -25,7 +25,11 @@ export async function prepareDesktopIdentityStorage(
   try {
     options = (await prepareLaunchContext(target)).pathOptions;
   } catch (error) {
-    if (!(error instanceof AppError && error.messageKey === 'process-runtime.missing-executable')) {
+    if (
+      !(error instanceof AppError) ||
+      (error.messageKey !== 'process-runtime.missing-executable' &&
+        error.messageKey !== 'process-runtime.configured-executable-missing')
+    ) {
       throw error;
     }
     // Without an executable, initialize the host's native profile; WSL is Linux here.

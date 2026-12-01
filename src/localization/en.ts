@@ -371,6 +371,8 @@ const en = {
   },
   appName: 'Antigravity Manager',
   'process-runtime': {
+    'configured-executable-missing':
+      'The configured Antigravity executable file could not be found. Select the file again in Settings under Client locations and launch options.',
     'switched-identity-unconfirmed':
       'Credentials were updated, but the restarted IDE Agent has not confirmed the selected account. Check the IDE account before retrying. Recovery requires closing all Antigravity clients.',
     'update-in-progress': 'Antigravity is updating. Finish the update, then try again.',

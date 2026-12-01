@@ -162,7 +162,7 @@ export function resolveLaunchContext(
       canonicalPath(path.dirname(filesystemPath(configured))) !==
         canonicalPath(path.dirname(filesystemPath(observed)))
     ) {
-      throw processError('missing-executable');
+      throw processError('configured-executable-missing');
     }
     executablePath = filesystemPath(observed);
     logger.warn('Configured client executable is missing; using the observed installation');

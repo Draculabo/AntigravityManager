@@ -4,6 +4,10 @@ The workspace module binds an account and project to an IDE data directory. The 
 owns executable selection, credential preparation, process observation, launch and exit confirmation.
 Workspace profiles reuse these boundaries rather than introducing another credential authority.
 
+If the configured executable can no longer be found, the launch error directs users to select it
+again in Settings under Client locations and launch options. This check runs before credential
+preparation or process launch.
+
 ## Session activity
 
 The Workspaces page opens on the Session activity tab. It lists local Antigravity

@@ -114,10 +114,19 @@ describe('immutable launch context', () => {
 
   it('fails for an invalid configured executable instead of using another installation', async () => {
     mocks.configured.mockReturnValue(path.join(root, 'missing.exe'));
-    await expect(prepareLaunchContext('classic')).rejects.toMatchObject({
-      messageKey: 'process-runtime.missing-executable',
+    await expect(prepareLaunchContext('ide')).rejects.toMatchObject({
+      messageKey: 'process-runtime.configured-executable-missing',
     });
     expect(mocks.discovered).not.toHaveBeenCalled();
+
+    mocks.configured.mockReturnValue(null);
+    await expect(prepareLaunchContext('ide')).resolves.toMatchObject({
+      executablePath: executable,
+    });
+    mocks.discovered.mockReturnValue('');
+    await expect(prepareLaunchContext('ide')).rejects.toMatchObject({
+      messageKey: 'process-runtime.missing-executable',
+    });
   });
 
   it('recovers a missing configured binary from the same running installation', () => {
@@ -136,7 +145,7 @@ describe('immutable launch context', () => {
     mocks.configured.mockReturnValue(path.join(root, 'old-install', 'app.exe'));
     expect(() =>
       resolveLaunchContext('classic', [{ pid: 42, executablePath: executable, args: [] }]),
-    ).toThrow('missing-executable');
+    ).toThrow('configured-executable-missing');
   });
 
   it('does not select the first of competing discovered Windows installations', () => {

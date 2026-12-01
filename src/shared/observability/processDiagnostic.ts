@@ -19,6 +19,7 @@ export const ProcessDiagnosticSchema = z.strictObject({
   reason: z.enum([
     'busy',
     'missing-executable',
+    'configured-executable-missing',
     'target-conflict',
     'directory-conflict',
     'probe-failed',

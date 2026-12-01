@@ -349,6 +349,8 @@ const zhCn = {
   },
   appName: 'Antigravity 管理器',
   'process-runtime': {
+    'configured-executable-missing':
+      '找不到当前配置的 Antigravity 可执行文件。请在设置的「客户端位置与启动设置」中重新选择文件。',
     'switched-identity-unconfirmed':
       '凭据已更新，但重启后的 IDE Agent 尚未确认目标账号。请先检查 IDE 中的账号再重试；恢复旧凭据前须关闭所有 Antigravity 客户端。',
     'update-in-progress': 'Antigravity 正在更新。请先完成更新，再重试。',
