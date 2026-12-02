@@ -167,10 +167,10 @@ describe('client account destination', () => {
     expect(state.writeStandalonePayload).toHaveBeenCalledExactlyOnceWith(nativePayload);
     expect(state.prepareRecovery).toHaveBeenCalledExactlyOnceWith('/fixture/state.vscdb');
   });
-  it('does not expand workspace provisioning to the ordinary IDE switch destinations', async () => {
+  it('writes Windows IDE workspace identity to its profile without changing shared credentials', async () => {
     vi.mocked(getAntigravityVersion).mockResolvedValue({
-      shortVersion: '2.6.0',
-      bundleVersion: '2.6.0',
+      shortVersion: '2.9.0',
+      bundleVersion: '2.9.0',
     });
     vi.mocked(readAntigravityCredentialStoreToken).mockResolvedValue({
       accessToken: 'access',
@@ -179,9 +179,23 @@ describe('client account destination', () => {
       idToken: 'id-token',
       projectId: 'project-a',
     });
-    const prepared = await prepareClientAccountWrite(credentials, 'ide', undefined, 'workspace');
+    const pathOptions = { userDataDir: '/fixture/workspace', executablePath: '/fixture/ide.exe' };
+    vi.mocked(getAntigravityDbPaths).mockReturnValue([
+      '/fixture/workspace/User/globalStorage/state.vscdb',
+    ]);
+    const prepared = await prepareClientAccountWrite(credentials, 'ide', pathOptions, 'workspace');
     await prepared.write();
-    expect(state.opens).not.toHaveBeenCalled();
+    expect(state.rows.get('antigravityAuthStatus')).toBe(
+      JSON.stringify({
+        name: credentials.name,
+        email: credentials.email,
+        apiKey: credentials.token.access_token,
+      }),
+    );
+    expect(state.rows.get('antigravityUnifiedStateSync.oauthToken')).toBeDefined();
+    expect(getAntigravityDbPaths).toHaveBeenCalledWith('ide', pathOptions);
+    expect(writeAntigravityCredentialStoreToken).not.toHaveBeenCalled();
+    expect(state.writeNativeWindows).not.toHaveBeenCalled();
     expect(state.writeStandalone).not.toHaveBeenCalled();
     expect(state.writeStandalonePayload).not.toHaveBeenCalled();
     expect(state.prepareRecovery).not.toHaveBeenCalled();

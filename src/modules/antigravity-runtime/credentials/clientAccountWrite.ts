@@ -92,9 +92,7 @@ export async function prepareClientAccountWrite(
 ): Promise<PreparedClientAccountWrite> {
   const target = resolveAntigravityAppTarget(appTarget);
   const storage =
-    (process.platform === 'linux' || process.platform === 'darwin') &&
-    target === 'ide' &&
-    purpose === 'workspace'
+    target === 'ide' && purpose === 'workspace'
       ? 'sqlite'
       : await resolveClientAccountStorage(target, pathOptions);
   const syncIde =

@@ -135,13 +135,12 @@ Approvals remain in the original client.
 ## Credentials
 
 A prepared writer receives the resolved executable and directory from its launch context and an
-explicit workspace purpose. Older IDEs use `User/globalStorage/state.vscdb` inside that directory,
-preserving unrelated rows and taking a recovery backup. Windows IDE 2.6 selects the shared
-`gemini:antigravity` Windows item. Separate data directories and HOME values do not isolate this
-Agent credential; simultaneous per-workspace accounts remain unresolved. Ordinary account
-switching has additional synchronization and confirmation described in
-[client credential security](../antigravity-runtime/security.md#target-isolation); workspace launch
-does not inherit those additions.
+explicit workspace purpose. The writer stores the desktop account in `User/globalStorage/state.vscdb`
+inside that directory on every platform. It preserves unrelated rows and backs up an existing database
+before replacing account state. On Windows, the official embedded Agent can still read the shared
+`gemini:antigravity` credential. The workspace writer leaves that item alone. Agent identity across
+simultaneous workspaces remains unverified. See [client credential security](../antigravity-runtime/security.md#target-isolation)
+for ordinary account switching.
 
 An isolated HOME holds workspace customizations. Desktop launch does not seed
 `.gemini/jetski-standalone-oauth-token`; the inspected extension uses that file in its cloud-development

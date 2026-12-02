@@ -13,10 +13,11 @@ after failed process observation or shutdown.
 ## Decision
 
 Use the prepared writer with the captured executable/profile and an explicit workspace purpose.
-Windows IDE 2.6 retains the shared native credential route currently selected by that writer;
-the ordinary-switch synchronization follow-up does not add its SQLite or HOME fallback writes
-to workspace startup. Older IDE SQLite writers retain their transactional recovery backup.
-Do not manufacture accepted-terms records. Keep the
+Write the workspace desktop login to its profile SQLite, including Windows IDE 2.6 and later.
+The IDE 2.9.0 main process still reads its OAuth state from that profile. A workspace launch
+must not overwrite the native credential shared with the ordinary clients. Keep their switch
+synchronization and fallback behavior in the ordinary switch path. Reuse the SQLite writer's
+transaction and backup for an existing database. Do not manufacture accepted-terms records. Keep the
 [prepared-storage decision](../architecture/2026-10-02-prepared-client-account-storage.md)'s other
 snapshot and Classic obligations.
 
