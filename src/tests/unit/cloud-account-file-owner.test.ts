@@ -140,6 +140,78 @@ describe.each(['desktop-embedded', 'standalone-core'] as const)(
       }
     });
 
+    it('exports only the selected accounts and rejects a selection that no longer exists', async () => {
+      accounts.push({ ...structuredClone(account), id: 'another', email: 'other@example.test' });
+      const filePath = path.join(directory, 'selected.json');
+      chooseExport(filePath);
+      expect(
+        await renderer.exportCloudAccounts({ stripTokens: true, accountIds: ['another'] }),
+      ).toEqual({ status: 'saved' });
+      const content = await fs.readFile(filePath, 'utf8');
+      expect(JSON.parse(content).accounts).toEqual([
+        expect.objectContaining({ email: 'other@example.test' }),
+      ]);
+      expect(content).not.toContain('fixture-access-secret');
+
+      chooseExport(filePath);
+      await fails(
+        () => renderer.exportCloudAccounts({ accountIds: ['another', 'removed'] }),
+        'write-failed',
+      );
+      expect(await fs.readFile(filePath, 'utf8')).toBe(content);
+    });
+
+    it('reports import progress by operation and clears it when the import finishes', async () => {
+      const operationId = 'e52b081a-a6df-4a06-9a14-d2f72bc31347';
+      const unrelatedId = '7f9fecf1-4b5b-47aa-92da-92213170dab8';
+      const first = Promise.withResolvers<void>();
+      const second = Promise.withResolvers<void>();
+      const enteredFirst = Promise.withResolvers<void>();
+      const enteredSecond = Promise.withResolvers<void>();
+      await importDocument([
+        { ...exportedAccount(), email: 'one@example.test' },
+        { ...exportedAccount(), email: 'two@example.test' },
+      ]);
+      vi.mocked(CloudAccountRepo.addAccount)
+        .mockImplementationOnce(() => {
+          enteredFirst.resolve();
+          return first.promise;
+        })
+        .mockImplementationOnce(() => {
+          enteredSecond.resolve();
+          return second.promise;
+        });
+      const importing = renderer.importCloudAccounts({ operationId });
+      try {
+        await Promise.race([enteredFirst.promise, importing]);
+        expect(await renderer.getCloudAccountImportProgress({ operationId })).toMatchObject({
+          phase: 'processing',
+          processed: 0,
+          total: 2,
+        });
+        expect(
+          await renderer.getCloudAccountImportProgress({ operationId: unrelatedId }),
+        ).toBeNull();
+        first.resolve();
+        await Promise.race([enteredSecond.promise, importing]);
+        expect(await renderer.getCloudAccountImportProgress({ operationId })).toEqual({
+          phase: 'processing',
+          processed: 1,
+          total: 2,
+          imported: 1,
+          skipped: 0,
+          updated: 0,
+          failed: 0,
+        });
+      } finally {
+        first.resolve();
+        second.resolve();
+        await importing;
+      }
+      expect(await importing).toMatchObject({ status: 'imported', imported: 2 });
+      expect(await renderer.getCloudAccountImportProgress({ operationId })).toBeNull();
+    });
+
     it('exports secrets only to disk and supports stripped backups without renderer content or paths', async () => {
       const full = path.join(directory, 'full.json');
       chooseExport(full);

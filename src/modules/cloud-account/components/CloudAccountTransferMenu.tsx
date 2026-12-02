@@ -24,15 +24,23 @@ import {
   type LocalAccountImportDialogHandle,
 } from '../local-import/components/LocalAccountImportDialog';
 import {
+  CLOUD_ACCOUNT_SELECTED_EXPORT_LIMIT,
   readCloudAccountFileErrorCode,
   type CloudAccountImportSummary,
 } from '../services/cloud-account-file.schema';
 import { CloudAccountFileImportPanel } from './CloudAccountFileImportPanel';
+import { useAccountSelection, useAccountSelectionStore } from '../stores/AccountSelectionProvider';
+import { getSelectedVisibleAccountIds } from '../stores/account-selection';
 
-export function CloudAccountTransferMenu() {
+export function CloudAccountTransferMenu({ visibleAccountIds }: { visibleAccountIds: string[] }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [fileDialog, setFileDialog] = useState<'import' | 'export' | null>(null);
+  const [exportIds, setExportIds] = useState<string[] | undefined>();
+  const selection = useAccountSelectionStore();
+  const selectedCount = useAccountSelection(
+    (state) => visibleAccountIds.filter((id) => state.selectedIds.has(id)).length,
+  );
   const menuButton = useRef<HTMLButtonElement>(null);
   const localImportDialog = useRef<LocalAccountImportDialogHandle>(null);
   const launchingDialog = useRef(false);
@@ -44,7 +52,9 @@ export function CloudAccountTransferMenu() {
 
   const handleExport = async (stripTokens: boolean) => {
     try {
-      const result = await exportMutation.mutateAsync({ stripTokens });
+      const result = await exportMutation.mutateAsync(
+        exportIds ? { stripTokens, accountIds: exportIds } : { stripTokens },
+      );
       if (result.status === 'cancelled') {
         return;
       }
@@ -122,26 +132,69 @@ export function CloudAccountTransferMenu() {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="gap-2"
-            onSelect={() => openDialog(() => setFileDialog('export'))}
+            onSelect={() =>
+              openDialog(() => {
+                setExportIds(undefined);
+                setFileDialog('export');
+              })
+            }
           >
             <FileDown className="size-4" aria-hidden="true" />
             {t('cloud.exportImport.exportTitle')}
           </DropdownMenuItem>
+          {selectedCount > 0 && (
+            <DropdownMenuItem
+              className="gap-2"
+              disabled={selectedCount > CLOUD_ACCOUNT_SELECTED_EXPORT_LIMIT}
+              onSelect={() => {
+                const ids = getSelectedVisibleAccountIds(
+                  selection.getState().selectedIds,
+                  visibleAccountIds,
+                );
+                if (ids.length === 0 || ids.length > CLOUD_ACCOUNT_SELECTED_EXPORT_LIMIT) {
+                  return;
+                }
+                openDialog(() => {
+                  setExportIds(ids);
+                  setFileDialog('export');
+                });
+              }}
+            >
+              <FileDown className="size-4" aria-hidden="true" />
+              {selectedCount > CLOUD_ACCOUNT_SELECTED_EXPORT_LIMIT
+                ? t('cloud.exportImport.selected-limit', {
+                    max: CLOUD_ACCOUNT_SELECTED_EXPORT_LIMIT,
+                  })
+                : t('cloud.exportImport.export-selected')}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <LocalAccountImportDialog ref={localImportDialog} onCloseAutoFocus={restoreMenuFocus} />
       <Dialog
         open={fileDialog === 'export'}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !exportMutation.isPending) {
             setFileDialog(null);
           }
         }}
       >
-        <DialogContent className="sm:max-w-[500px]" onCloseAutoFocus={restoreMenuFocus}>
+        <DialogContent
+          className="sm:max-w-[500px]"
+          onCloseAutoFocus={restoreMenuFocus}
+          closeDisabled={exportMutation.isPending}
+        >
           <DialogHeader className="pr-8">
-            <DialogTitle>{t('cloud.exportImport.exportTitle')}</DialogTitle>
-            <DialogDescription>{t('cloud.exportImport.exportDesc')}</DialogDescription>
+            <DialogTitle>
+              {t(
+                exportIds ? 'cloud.exportImport.export-selected' : 'cloud.exportImport.exportTitle',
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              {exportIds
+                ? t('cloud.exportImport.selected-count', { count: exportIds.length })
+                : t('cloud.exportImport.exportDesc')}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center sm:space-x-0">
             <Button

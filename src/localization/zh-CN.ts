@@ -2255,7 +2255,23 @@ const zhCn = {
       quotaPro3: 'Pro3 配额',
       quotaFlash: 'Flash 配额',
     },
+    'auto-switch-scope': {
+      title: '自动切号范围',
+      description: '选择客户端可以在哪些账号之间自动切换。',
+      'selected-only': '仅使用选中账号',
+      accounts: '允许自动切换的账号',
+      none: '未选择账号。自动切号将跳过所有账号。',
+      limit: '最多选择 {{max}} 个账号。',
+      'load-failed': '无法加载账号范围。',
+      'save-failed': '无法保存账号范围。',
+      saved: '已保存自动切号范围',
+    },
     exportImport: {
+      'export-selected': '导出选中账号',
+      'selected-count': '将导出选中的 {{count}} 个账号。请选择是否包含账号令牌。',
+      'selected-limit': '最多选择 {{max}} 个账号导出',
+      'reading-file': '正在读取账号文件…',
+      'processing-file': '已处理 {{processed}} / {{total}} 个账号',
       'transfer-menu': '导入 / 导出',
       'import-from-file': '从文件导入',
       'file-errors': {

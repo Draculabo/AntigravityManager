@@ -1597,7 +1597,23 @@ const vi = {
       quotaPro3: 'Quota Pro3',
       quotaFlash: 'Quota Flash',
     },
+    'auto-switch-scope': {
+      title: 'Phạm vi chuyển tài khoản tự động',
+      description: 'Chọn các tài khoản mà ứng dụng có thể tự động chuyển đổi.',
+      'selected-only': 'Chỉ dùng tài khoản đã chọn',
+      accounts: 'Tài khoản được phép chuyển tự động',
+      none: 'Chưa chọn tài khoản. Tính năng tự động sẽ bỏ qua mọi tài khoản.',
+      limit: 'Chọn tối đa {{max}} tài khoản.',
+      'load-failed': 'Không thể tải phạm vi tài khoản.',
+      'save-failed': 'Không thể lưu phạm vi tài khoản.',
+      saved: 'Đã lưu phạm vi chuyển tự động',
+    },
     exportImport: {
+      'export-selected': 'Xuất tài khoản đã chọn',
+      'selected-count': 'Xuất {{count}} tài khoản đã chọn. Chọn có kèm mã thông báo hay không.',
+      'selected-limit': 'Chọn tối đa {{max}} tài khoản để xuất',
+      'reading-file': 'Đang đọc tệp tài khoản…',
+      'processing-file': 'Đã xử lý {{processed}} trên {{total}} tài khoản',
       'transfer-menu': 'Nhập / Xuất',
       'import-from-file': 'Nhập từ tệp',
       'file-errors': {

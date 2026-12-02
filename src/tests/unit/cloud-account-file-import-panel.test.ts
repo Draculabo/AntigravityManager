@@ -5,7 +5,13 @@ import { CloudAccountFileImportPanel } from '@/modules/cloud-account/components/
 import type { CloudAccountImportResultSchema } from '@/modules/cloud-account/services/cloud-account-file.schema';
 import type { z } from 'zod';
 
-const importBackup = vi.hoisted(() => vi.fn());
+const { importBackup, readProgress } = vi.hoisted(() => ({
+  importBackup: vi.fn(),
+  readProgress: vi.fn(),
+}));
+vi.mock('@/modules/cloud-account/actions/cloud', () => ({
+  getCloudAccountFileImportProgress: readProgress,
+}));
 vi.mock('@/modules/cloud-account/hooks/useCloudAccounts', () => ({
   useImportCloudAccounts: () => ({ isPending: false, mutateAsync: importBackup }),
 }));
@@ -24,7 +30,10 @@ describe('CloudAccountFileImportPanel', () => {
     render(createElement(CloudAccountFileImportPanel, { onBusyChange }));
 
     fireEvent.click(screen.getByRole('button', { name: 'cloud.exportImport.import-from-file' }));
-    expect(importBackup).toHaveBeenCalledExactlyOnceWith({ strategy: 'merge' });
+    expect(importBackup).toHaveBeenCalledExactlyOnceWith({
+      strategy: 'merge',
+      operationId: expect.any(String),
+    });
     expect(onBusyChange.mock.calls).toEqual([[true]]);
 
     await act(async () =>
@@ -42,5 +51,29 @@ describe('CloudAccountFileImportPanel', () => {
       'person@example.com: cloud.exportImport.file-errors.tokens-missing',
     );
     expect(onBusyChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('polls only the current file import and displays the real processed count', async () => {
+    const importResult = Promise.withResolvers<z.infer<typeof CloudAccountImportResultSchema>>();
+    importBackup.mockClear();
+    readProgress.mockClear();
+    importBackup.mockReturnValueOnce(importResult.promise);
+    readProgress.mockResolvedValue({
+      phase: 'processing',
+      processed: 2,
+      total: 4,
+      imported: 2,
+      skipped: 0,
+      updated: 0,
+      failed: 0,
+    });
+    const view = render(createElement(CloudAccountFileImportPanel));
+    fireEvent.click(screen.getByRole('button', { name: 'cloud.exportImport.import-from-file' }));
+    const progress = await screen.findByRole<HTMLProgressElement>('progressbar');
+    expect(progress.value).toBe(2);
+    expect(progress.max).toBe(4);
+    expect(readProgress).toHaveBeenCalledWith(importBackup.mock.lastCall?.[0].operationId);
+    await act(async () => importResult.resolve({ status: 'cancelled' }));
+    expect(view.queryByRole('progressbar')).toBeNull();
   });
 });

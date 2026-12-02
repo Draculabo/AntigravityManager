@@ -1606,7 +1606,24 @@ const tr = {
       quotaPro3: 'Pro3 Kotası',
       quotaFlash: 'Flash Kotası',
     },
+    'auto-switch-scope': {
+      title: 'Otomatik geçiş hesap kapsamı',
+      description: 'İstemcinin hangi hesaplar arasında otomatik geçiş yapabileceğini seçin.',
+      'selected-only': 'Yalnızca seçili hesapları kullan',
+      accounts: 'Otomatik geçişe izin verilen hesaplar',
+      none: 'Hesap seçilmedi. Otomatik geçiş yapılmayacak.',
+      limit: 'En fazla {{max}} hesap seçin.',
+      'load-failed': 'Hesap kapsamı yüklenemedi.',
+      'save-failed': 'Hesap kapsamı kaydedilemedi.',
+      saved: 'Otomatik geçiş kapsamı kaydedildi',
+    },
     exportImport: {
+      'export-selected': 'Seçili hesapları dışa aktar',
+      'selected-count':
+        '{{count}} seçili hesabı dışa aktarın. Belirteçlerin dahil edilip edilmeyeceğini seçin.',
+      'selected-limit': 'Dışa aktarmak için en fazla {{max}} hesap seçin',
+      'reading-file': 'Hesap dosyası okunuyor…',
+      'processing-file': '{{total}} hesaptan {{processed}} tanesi işlendi',
       'transfer-menu': 'İçe / Dışa Aktar',
       'import-from-file': 'Dosyadan içe aktar',
       'file-errors': {

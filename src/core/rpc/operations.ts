@@ -5,12 +5,13 @@ import type { CloudAccountAlertPolicyOperations } from '@/modules/cloud-account/
 import type { LocalAccountImportOwner } from '@/modules/cloud-account/local-import/transport.router';
 import type { CloudAccountCredentialImport } from '@/modules/cloud-account/services/cloud-account-credential-import.schema';
 import type { accountOwnerEvents } from '@/modules/cloud-account/services/account-owner-events.service';
-import type { cloudAccountMonitorControl } from '@/modules/cloud-account/services/cloud-account-monitor-control.service';
+import type { CloudAccountMonitorOperations } from '@/modules/cloud-account/services/cloud-account-monitor-control.service';
 import type {
   importCloudAccountFile,
   exportCloudAccountFile,
 } from '@/modules/cloud-account/services/cloud-account-file.service';
 import type { ImportStrategy } from '@/modules/cloud-account/services/cloud-account-file.schema';
+import type { getCloudAccountImportProgress } from '@/modules/cloud-account/services/cloud-account-file.service';
 import type { z } from 'zod';
 import type { getNestServerStatus } from '@/server/main';
 import type { listCloudAccountSummaries } from '@/modules/cloud-account/services/cloud-account-summary.service';
@@ -104,15 +105,18 @@ export interface CoreRpcOperations {
   localImport: LocalAccountImportOwner;
   importCloudAccountCredential: CloudAccountCredentialImport;
   accountEvents: typeof accountOwnerEvents.read;
-  monitor: typeof cloudAccountMonitorControl;
+  monitor: CloudAccountMonitorOperations;
   accountFileImport(
     filePath: string,
     strategy: ImportStrategy,
+    operationId?: string,
   ): ReturnType<typeof importCloudAccountFile>;
   accountFileExport(
     filePath: string,
     stripTokens: boolean,
+    accountIds?: string[],
   ): ReturnType<typeof exportCloudAccountFile>;
+  accountFileImportProgress?: typeof getCloudAccountImportProgress;
   gatewayStatus(): ReturnType<typeof getNestServerStatus>;
   contextCacheStatus(): z.infer<typeof ContextCacheStatusSchema>;
   accountSummaries(): ReturnType<typeof listCloudAccountSummaries>;

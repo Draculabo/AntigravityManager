@@ -2671,7 +2671,24 @@ const ptBR = {
       quotaPro3: 'Cota Pro3',
       quotaFlash: 'Cota Flash',
     },
+    'auto-switch-scope': {
+      title: 'Contas para troca automática',
+      description: 'Escolha entre quais contas o cliente pode alternar automaticamente.',
+      'selected-only': 'Usar apenas as contas selecionadas',
+      accounts: 'Contas permitidas para troca automática',
+      none: 'Nenhuma conta selecionada. A troca automática será ignorada.',
+      limit: 'Selecione até {{max}} contas.',
+      'load-failed': 'Não foi possível carregar a seleção.',
+      'save-failed': 'Não foi possível salvar a seleção.',
+      saved: 'Seleção de troca automática salva',
+    },
     exportImport: {
+      'export-selected': 'Exportar contas selecionadas',
+      'selected-count':
+        'Exportar {{count}} conta(s) selecionada(s). Escolha se deseja incluir os tokens.',
+      'selected-limit': 'Selecione até {{max}} contas para exportar',
+      'reading-file': 'Lendo o arquivo de contas…',
+      'processing-file': '{{processed}} de {{total}} contas processadas',
       'transfer-menu': 'Importar / Exportar',
       'import-from-file': 'Importar de arquivo',
       'file-errors': {

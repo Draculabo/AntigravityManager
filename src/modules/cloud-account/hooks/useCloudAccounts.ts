@@ -201,7 +201,7 @@ export function useExportCloudAccounts() {
   return useMutation<
     Awaited<ReturnType<typeof exportCloudAccounts>>,
     Error,
-    { stripTokens?: boolean }
+    Parameters<typeof exportCloudAccounts>[0]
   >({
     mutationFn: exportCloudAccounts,
   });

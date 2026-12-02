@@ -59,11 +59,14 @@ import {
   CloudMonitorModelsSchema,
   CloudMonitorWarmupSchema,
   CloudMonitorMutationResultSchema,
+  CloudAutoSwitchScopeSchema,
+  type CloudAutoSwitchScope,
 } from '@/modules/cloud-account/services/cloud-account-monitor.schema';
 import type { AutoSwitchModelConfig } from '@/modules/cloud-account/types';
 import type { WeeklyWarmupConfig } from '@/modules/cloud-account/services/weekly-warmup-contract';
 import {
   CloudAccountImportSummarySchema,
+  CloudAccountImportProgressSchema,
   type CloudAccountImportSummary,
   type ImportStrategy,
 } from '@/modules/cloud-account/services/cloud-account-file.schema';
@@ -284,18 +287,39 @@ export class CoreRpcClient {
   async importAccountFile(
     filePath: string,
     strategy: ImportStrategy,
+    operationId?: string,
   ): Promise<CloudAccountImportSummary> {
     return CloudAccountImportSummarySchema.parse(
-      await this.accountMutationRpc.accountFileImport({ filePath, strategy }),
+      await this.accountMutationRpc.accountFileImport({ filePath, strategy, operationId }),
     );
   }
 
-  async exportAccountFile(filePath: string, stripTokens: boolean): Promise<{ status: 'saved' }> {
-    return z
-      .strictObject({ status: z.literal('saved') })
-      .parse(await this.accountMutationRpc.accountFileExport({ filePath, stripTokens }));
+  async getAccountFileImportProgress(operationId: string) {
+    return CloudAccountImportProgressSchema.nullable().parse(
+      await this.rpc.accountFileImportProgress({ operationId }),
+    );
   }
 
+  async exportAccountFile(
+    filePath: string,
+    stripTokens: boolean,
+    accountIds?: string[],
+  ): Promise<{ status: 'saved' }> {
+    return z
+      .strictObject({ status: z.literal('saved') })
+      .parse(
+        await this.accountMutationRpc.accountFileExport({ filePath, stripTokens, accountIds }),
+      );
+  }
+
+  async getAutoSwitchScope() {
+    return CloudAutoSwitchScopeSchema.parse(await this.rpc.monitorGetAutoSwitchScope());
+  }
+  async setAutoSwitchScope(scope: CloudAutoSwitchScope): Promise<void> {
+    CloudMonitorMutationResultSchema.parse(
+      await this.accountMutationRpc.monitorSetAutoSwitchScope(scope),
+    );
+  }
   async getAutoSwitchEnabled(): Promise<boolean> {
     return z.boolean().parse(await this.rpc.monitorGetAutoSwitchEnabled());
   }

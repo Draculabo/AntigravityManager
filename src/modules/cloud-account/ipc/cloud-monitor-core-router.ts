@@ -1,17 +1,42 @@
 import { os } from '@orpc/server';
 import { z } from 'zod';
-import type { cloudAccountMonitorControl } from '../services/cloud-account-monitor-control.service';
+import type { CloudAccountMonitorOperations } from '../services/cloud-account-monitor-control.service';
 import { toCloudMonitorORPCError } from '../services/cloud-account-monitor.error';
 import {
   CloudMonitorEnabledInputSchema,
+  CloudAutoSwitchScopeSchema,
   CloudMonitorModelsSchema,
   CloudMonitorModelsInputSchema,
   CloudMonitorWarmupSchema,
   CloudMonitorMutationResultSchema,
 } from '../services/cloud-account-monitor.schema';
 
-export function createCloudMonitorCoreRouter(monitor: typeof cloudAccountMonitorControl) {
+export function createCloudMonitorCoreRouter(monitor: CloudAccountMonitorOperations) {
   return {
+    monitorGetAutoSwitchScope: os.output(CloudAutoSwitchScopeSchema).handler(() => {
+      try {
+        if (monitor.getAutoSwitchScope) {
+          return monitor.getAutoSwitchScope();
+        }
+      } catch {
+        throw toCloudMonitorORPCError();
+      }
+      throw toCloudMonitorORPCError();
+    }),
+    monitorSetAutoSwitchScope: os
+      .input(CloudAutoSwitchScopeSchema)
+      .output(CloudMonitorMutationResultSchema)
+      .handler(async ({ input }) => {
+        if (!monitor.setAutoSwitchScope) {
+          throw toCloudMonitorORPCError();
+        }
+        try {
+          await monitor.setAutoSwitchScope(input);
+          return { success: true as const };
+        } catch {
+          throw toCloudMonitorORPCError();
+        }
+      }),
     monitorGetAutoSwitchEnabled: os.output(z.boolean()).handler(async () => {
       try {
         return await monitor.getAutoSwitchEnabled();

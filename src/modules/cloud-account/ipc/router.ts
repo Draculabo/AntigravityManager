@@ -5,6 +5,8 @@ import {
 import { toCloudAccountSwitchStatusError } from '../services/cloud-account-switch-status.error';
 import {
   CloudMonitorEnabledInputSchema,
+  CloudAutoSwitchScopeSchema,
+  CloudMonitorMutationResultSchema,
   CloudMonitorModelsSchema,
   CloudMonitorModelsInputSchema,
   CloudMonitorWarmupSchema,
@@ -16,6 +18,8 @@ import {
 } from './cloud-account-file-desktop';
 import {
   CloudAccountImportInputSchema,
+  CloudAccountImportProgressInputSchema,
+  CloudAccountImportProgressSchema,
   CloudAccountExportInputSchema,
   CloudAccountImportResultSchema,
   CloudAccountExportResultSchema,
@@ -132,6 +136,24 @@ export const cloudRouter = os.router({
       }
     }),
 
+  getAutoSwitchScope: os.output(CloudAutoSwitchScopeSchema).handler(async () => {
+    try {
+      return await getCloudAccountAdapter().getAutoSwitchScope();
+    } catch {
+      throw toCloudMonitorORPCError();
+    }
+  }),
+  setAutoSwitchScope: os
+    .input(CloudAutoSwitchScopeSchema)
+    .output(CloudMonitorMutationResultSchema)
+    .handler(async ({ input }) => {
+      try {
+        await getCloudAccountAdapter().setAutoSwitchScope(input);
+        return { success: true as const };
+      } catch {
+        throw toCloudMonitorORPCError();
+      }
+    }),
   getAutoSwitchEnabled: os.output(z.boolean()).handler(async () => {
     try {
       return await getCloudAccountAdapter().getAutoSwitchEnabled();
@@ -370,9 +392,13 @@ export const cloudRouter = os.router({
   exportCloudAccounts: os
     .input(CloudAccountExportInputSchema)
     .output(CloudAccountExportResultSchema)
-    .handler(({ input }) => chooseAndExportCloudAccountFile(input.stripTokens)),
+    .handler(({ input }) => chooseAndExportCloudAccountFile(input.stripTokens, input.accountIds)),
   importCloudAccounts: os
     .input(CloudAccountImportInputSchema)
     .output(CloudAccountImportResultSchema)
-    .handler(({ input }) => chooseAndImportCloudAccountFile(input.strategy)),
+    .handler(({ input }) => chooseAndImportCloudAccountFile(input.strategy, input.operationId)),
+  getCloudAccountImportProgress: os
+    .input(CloudAccountImportProgressInputSchema)
+    .output(CloudAccountImportProgressSchema.nullable())
+    .handler(({ input }) => getCloudAccountAdapter().getImportProgress(input.operationId)),
 });

@@ -6,13 +6,51 @@ import {
   CLOUD_ACCOUNT_IMPORT_MAX_BYTES,
   CloudAccountImportFileInputSchema,
   CloudAccountExportFileInputSchema,
+  type CloudAccountImportProgress,
   type ImportStrategy,
 } from './cloud-account-file.schema';
 
-export async function importCloudAccountFile(filePath: string, strategy: ImportStrategy) {
-  if (!CloudAccountImportFileInputSchema.safeParse({ filePath, strategy }).success) {
+const activeImports = new Map<string, CloudAccountImportProgress>();
+
+export function getCloudAccountImportProgress(
+  operationId: string,
+): CloudAccountImportProgress | null {
+  return activeImports.get(operationId) ?? null;
+}
+
+export async function importCloudAccountFile(
+  filePath: string,
+  strategy: ImportStrategy,
+  operationId?: string,
+) {
+  if (!CloudAccountImportFileInputSchema.safeParse({ filePath, strategy, operationId }).success) {
     throw new CloudAccountFileError('read-failed');
   }
+  if (operationId && (activeImports.has(operationId) || activeImports.size >= 32)) {
+    throw new CloudAccountFileError('import-failed');
+  }
+  if (operationId) {
+    activeImports.set(operationId, { phase: 'reading' });
+  }
+  try {
+    const content = await readCloudAccountImportFile(filePath);
+    return await importCloudAccounts(content, strategy, (progress) => {
+      if (operationId) {
+        activeImports.set(operationId, progress);
+      }
+    });
+  } catch (error) {
+    throw error instanceof CloudAccountFileError
+      ? error
+      : new CloudAccountFileError('import-failed');
+  } finally {
+    if (operationId) {
+      activeImports.delete(operationId);
+    }
+  }
+}
+
+async function readCloudAccountImportFile(filePath: string): Promise<string> {
   let content: string;
   try {
     const file = await fs.open(filePath, 'r');
@@ -44,24 +82,19 @@ export async function importCloudAccountFile(filePath: string, strategy: ImportS
   } catch (error) {
     throw error instanceof CloudAccountFileError ? error : new CloudAccountFileError('read-failed');
   }
-  try {
-    return await importCloudAccounts(content, strategy);
-  } catch (error) {
-    throw error instanceof CloudAccountFileError
-      ? error
-      : new CloudAccountFileError('import-failed');
-  }
+  return content;
 }
 
 export async function exportCloudAccountFile(
   filePath: string,
   stripTokens: boolean,
+  accountIds?: string[],
 ): Promise<{ status: 'saved' }> {
-  if (!CloudAccountExportFileInputSchema.safeParse({ filePath, stripTokens }).success) {
+  if (!CloudAccountExportFileInputSchema.safeParse({ filePath, stripTokens, accountIds }).success) {
     throw new CloudAccountFileError('write-failed');
   }
   try {
-    const content = await exportCloudAccounts(stripTokens);
+    const content = await exportCloudAccounts(stripTokens, accountIds);
     await writeFileAtomic(filePath, content, { mode: 0o600 });
     return { status: 'saved' };
   } catch {

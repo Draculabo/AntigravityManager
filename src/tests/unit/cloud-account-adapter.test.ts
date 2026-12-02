@@ -903,6 +903,8 @@ describe('cloud account read adapter', () => {
           getAutoSwitchEnabled: vi.fn(async () => {
             throw error;
           }),
+          getAutoSwitchScope: vi.fn(),
+          setAutoSwitchScope: vi.fn(),
           setAutoSwitchEnabled: vi.fn(async () => {
             throw error;
           }),
@@ -924,6 +926,7 @@ describe('cloud account read adapter', () => {
           importAccountFile: vi.fn(async () => {
             throw error;
           }),
+          getAccountFileImportProgress: vi.fn(),
           exportAccountFile: vi.fn(async () => {
             throw error;
           }),

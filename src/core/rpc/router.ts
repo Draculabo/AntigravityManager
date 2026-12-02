@@ -72,12 +72,15 @@ import { cloudAccountMonitorControl } from '@/modules/cloud-account/services/clo
 import {
   importCloudAccountFile,
   exportCloudAccountFile,
+  getCloudAccountImportProgress,
 } from '@/modules/cloud-account/services/cloud-account-file.service';
 import { localAccountPostImportService } from '@/modules/cloud-account/local-import/local-account-post-import.service';
 import {
   CloudAccountImportFileInputSchema,
   CloudAccountExportFileInputSchema,
   CloudAccountImportSummarySchema,
+  CloudAccountImportProgressInputSchema,
+  CloudAccountImportProgressSchema,
 } from '@/modules/cloud-account/services/cloud-account-file.schema';
 import { toCloudAccountFileORPCError } from '@/modules/cloud-account/services/cloud-account-file.error';
 import { os } from '@orpc/server';
@@ -271,6 +274,8 @@ export function createCoreRpcOperations(
     accountEvents: (epoch, after) => accountOwnerEvents.read(epoch, after),
     monitor: {
       ...cloudAccountMonitorControl,
+      setAutoSwitchScope: (scope) =>
+        runAccountMutation(() => cloudAccountMonitorControl.setAutoSwitchScope(scope)),
       forcePoll: () => runAccountMutation(cloudAccountMonitorControl.forcePoll),
       setAutoSwitchEnabled: (enabled) =>
         runAccountMutation(() => cloudAccountMonitorControl.setAutoSwitchEnabled(enabled)),
@@ -296,9 +301,10 @@ export function createCoreRpcOperations(
     },
     accountSummaries: listCloudAccountSummaries,
     accountViews: () => cloudAccountListService.listViews(),
-    accountFileImport: (filePath, strategy) =>
-      runAccountMutation(() => importCloudAccountFile(filePath, strategy)),
+    accountFileImport: (filePath, strategy, operationId) =>
+      runAccountMutation(() => importCloudAccountFile(filePath, strategy, operationId)),
     accountFileExport: exportCloudAccountFile,
+    accountFileImportProgress: getCloudAccountImportProgress,
     accountSecurityStatus: () => ({ state: 'plaintext' }),
     accountValidationUrl: async (accountId) => {
       try {
@@ -424,17 +430,29 @@ export function createCoreRpcRouter(operations: CoreRpcOperations) {
       .output(CloudAccountImportSummarySchema)
       .handler(async ({ input }) => {
         try {
-          return await operations.accountFileImport(input.filePath, input.strategy);
+          return await operations.accountFileImport(
+            input.filePath,
+            input.strategy,
+            input.operationId,
+          );
         } catch (error) {
           throw toCloudAccountFileORPCError(error, 'import-failed');
         }
       }),
+    accountFileImportProgress: os
+      .input(CloudAccountImportProgressInputSchema)
+      .output(CloudAccountImportProgressSchema.nullable())
+      .handler(({ input }) => operations.accountFileImportProgress?.(input.operationId) ?? null),
     accountFileExport: os
       .input(CloudAccountExportFileInputSchema)
       .output(z.strictObject({ status: z.literal('saved') }))
       .handler(async ({ input }) => {
         try {
-          return await operations.accountFileExport(input.filePath, input.stripTokens);
+          return await operations.accountFileExport(
+            input.filePath,
+            input.stripTokens,
+            input.accountIds,
+          );
         } catch (error) {
           throw toCloudAccountFileORPCError(error, 'write-failed');
         }

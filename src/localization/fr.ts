@@ -1912,7 +1912,24 @@ const fr = {
       quotaPro3: 'Quota Pro3',
       quotaFlash: 'Quota Flash',
     },
+    'auto-switch-scope': {
+      title: 'Comptes pour le changement automatique',
+      description: 'Choisissez les comptes entre lesquels le client peut basculer automatiquement.',
+      'selected-only': 'Utiliser uniquement les comptes sélectionnés',
+      accounts: 'Comptes autorisés pour le changement automatique',
+      none: 'Aucun compte sélectionné. Le changement automatique est suspendu.',
+      limit: 'Sélectionnez jusqu’à {{max}} comptes.',
+      'load-failed': 'Impossible de charger la sélection.',
+      'save-failed': 'Impossible d’enregistrer la sélection.',
+      saved: 'Sélection enregistrée',
+    },
     exportImport: {
+      'export-selected': 'Exporter les comptes sélectionnés',
+      'selected-count':
+        'Export de {{count}} compte(s). Choisissez si les jetons doivent être inclus.',
+      'selected-limit': 'Sélectionnez au maximum {{max}} comptes à exporter',
+      'reading-file': 'Lecture du fichier de comptes…',
+      'processing-file': '{{processed}} comptes traités sur {{total}}',
       'transfer-menu': 'Importer / Exporter',
       'import-from-file': 'Importer depuis un fichier',
       'file-errors': {

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,10 +11,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useImportCloudAccounts } from '../hooks/useCloudAccounts';
+import { getCloudAccountFileImportProgress } from '../actions/cloud';
 import {
   CloudAccountImportStrategySchema,
   readCloudAccountFileErrorCode,
   type CloudAccountImportSummary,
+  type CloudAccountImportProgress,
   type ImportStrategy,
 } from '../services/cloud-account-file.schema';
 
@@ -40,17 +42,51 @@ export function CloudAccountFileImportPanel({
   const [strategy, setStrategy] = useState<ImportStrategy>('merge');
   const [feedback, setFeedback] = useState<FileImportFeedback | null>(null);
   const importMutation = useImportCloudAccounts();
-  const isPending = importMutation.isPending;
+  const inFlight = useRef(false);
+  const [operationId, setOperationId] = useState<string | null>(null);
+  const [progress, setProgress] = useState<CloudAccountImportProgress | null>(null);
+  const isPending = operationId !== null || importMutation.isPending;
+
+  useEffect(() => {
+    if (!operationId) {
+      return;
+    }
+    let stopped = false;
+    let nextPoll: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const value = await getCloudAccountFileImportProgress(operationId);
+        if (!stopped && value) {
+          setProgress(value);
+        }
+      } catch {
+        // The import's own response reports completion or failure.
+      } finally {
+        if (!stopped) {
+          nextPoll = setTimeout(poll, 500);
+        }
+      }
+    };
+    nextPoll = setTimeout(poll, 250);
+    return () => {
+      stopped = true;
+      clearTimeout(nextPoll);
+    };
+  }, [operationId]);
 
   const importFile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (disabled || isPending) {
+    if (disabled || isPending || inFlight.current) {
       return;
     }
+    const id = crypto.randomUUID();
+    inFlight.current = true;
+    setOperationId(id);
+    setProgress(null);
     setFeedback(null);
     onBusyChange?.(true);
     try {
-      const result = await importMutation.mutateAsync({ strategy });
+      const result = await importMutation.mutateAsync({ strategy, operationId: id });
       if (result.status === 'imported') {
         setFeedback({ status: 'imported', summary: result });
         onImported?.(result);
@@ -59,6 +95,8 @@ export function CloudAccountFileImportPanel({
       const code = readCloudAccountFileErrorCode(error) ?? 'import-failed';
       setFeedback({ status: 'failed', message: t(`cloud.exportImport.file-errors.${code}`) });
     } finally {
+      inFlight.current = false;
+      setOperationId(null);
       onBusyChange?.(false);
     }
   };
@@ -91,6 +129,25 @@ export function CloudAccountFileImportPanel({
         <p role="alert" className="text-destructive text-sm">
           {feedback.message}
         </p>
+      )}
+      {operationId && progress && (
+        <div role="status" className="space-y-2 text-sm">
+          {progress.phase === 'reading' ? (
+            <p>{t('cloud.exportImport.reading-file')}</p>
+          ) : (
+            <>
+              <p>{t('cloud.exportImport.processing-file', progress)}</p>
+              {progress.total > 0 && (
+                <progress
+                  aria-label={t('cloud.exportImport.processing-file', progress)}
+                  className="accent-primary h-2 w-full"
+                  value={progress.processed}
+                  max={progress.total}
+                />
+              )}
+            </>
+          )}
+        </div>
       )}
       {feedback?.status === 'imported' && (
         <div role="status" className="space-y-1 text-sm">

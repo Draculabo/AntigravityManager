@@ -32,6 +32,9 @@ This applies to profiles using a standalone Core owner. Desktop-only profiles ca
     enablement requires owner compatibility `27`.
 13. Open **Recent switches** on the Accounts page. Loading the selected owner's history requires
     owner compatibility `28`. The list starts empty until the owner records a switch attempt.
+14. Open **Import / Export** to export selected accounts or view file import progress. Automatic
+    client switching also supports a selected-account policy. These changes require owner
+    compatibility `29`.
 
 ## Data and recovery
 

@@ -150,6 +150,36 @@ describe.each(['desktop-embedded', 'standalone-core'] as const)('%s monitor cont
     await renderer.setWeeklyWarmupConfig({ enabled: false, groups: ['gemini'] });
     expect(CloudMonitorService.isContinuousPollingEnabled()).toBe(false);
   });
+  it('applies selected-account scope to both the current account and the replacement', async () => {
+    const current = account('current', 0);
+    const ignored = account('outside', 100);
+    const backup = account('backup', 50);
+    vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([current, ignored, backup]);
+    settings.set('auto_switch_enabled', true);
+    expect(await renderer.getAutoSwitchScope()).toEqual({ mode: 'all' });
+
+    await renderer.setAutoSwitchScope({ mode: 'selected', accountIds: ['outside', 'backup'] });
+    expect(await AutoSwitchService.checkAndSwitchIfNeeded('ide')).toBe(false);
+
+    const chosen = { mode: 'selected', accountIds: ['current', 'backup'] } as const;
+    await renderer.setAutoSwitchScope({ ...chosen, accountIds: [...chosen.accountIds] });
+    expect(await renderer.getAutoSwitchScope()).toEqual(chosen);
+    expect(await AutoSwitchService.checkAndSwitchIfNeeded('ide')).toBe(true);
+    expect(switchCloudAccountCore).toHaveBeenCalledExactlyOnceWith('backup', 'ide', {
+      trigger: 'quota',
+    });
+
+    settings.set('auto_switch_account_scope', { mode: 'invalid' });
+    expect(await renderer.getAutoSwitchScope()).toEqual({ mode: 'selected', accountIds: [] });
+    expect(await AutoSwitchService.checkAndSwitchIfNeeded('ide')).toBe(false);
+    await expect(
+      renderer.setAutoSwitchScope({
+        mode: 'selected',
+        accountIds: ['backup', 'backup'],
+      }),
+    ).rejects.toThrow();
+    expect(switchCloudAccountCore).toHaveBeenCalledTimes(1);
+  });
   it('returns stable errors and rejects malformed or oversized controls', async () => {
     vi.mocked(CloudAccountRepo.getAccounts).mockRejectedValueOnce(
       new Error('private-path fixture-secret provider-diagnostics'),

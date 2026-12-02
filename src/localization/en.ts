@@ -2427,7 +2427,24 @@ const en = {
       quotaPro3: 'Pro3 Quota',
       quotaFlash: 'Flash Quota',
     },
+    'auto-switch-scope': {
+      title: 'Automatic switch account scope',
+      description: 'Choose which accounts the client can switch between automatically.',
+      'selected-only': 'Use selected accounts only',
+      accounts: 'Accounts allowed for automatic switching',
+      none: 'No accounts selected. Automatic switching will skip all accounts.',
+      limit: 'Select up to {{max}} accounts.',
+      'load-failed': 'Could not load the account scope.',
+      'save-failed': 'Could not save the account scope.',
+      saved: 'Automatic switch scope saved',
+    },
     exportImport: {
+      'export-selected': 'Export selected accounts',
+      'selected-count':
+        'Selected for export ({{count}}). Choose whether to include account tokens.',
+      'selected-limit': 'Select at most {{max}} accounts to export',
+      'reading-file': 'Reading account file…',
+      'processing-file': 'Processed {{processed}} of {{total}} accounts',
       'transfer-menu': 'Import / Export',
       'import-from-file': 'Import from file',
       'file-errors': {

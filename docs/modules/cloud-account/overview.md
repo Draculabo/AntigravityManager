@@ -27,6 +27,14 @@ On the Accounts page, **Add Account** offers three methods:
 - **This device** scans supported local clients and shows a preview before any account is imported.
 
 The **Import / Export** menu also opens local account discovery, file import, and account export.
+Choose **Export selected accounts** to export the visible selection, up to 64 accounts.
+The confirmation shows the selection size and asks whether to include tokens. Export fails if
+an account from the confirmed selection has been removed. Export all remains available.
+
+After selecting a file for import, the dialog reads progress from the owner performing the
+operation. When the file validates, it shows the number of accounts processed and the total.
+The final result reports imports, updates, skips and failures. Follow-up quota refresh runs
+separately.
 
 ## Local Antigravity CLI sign-in
 
@@ -522,6 +530,10 @@ the module can switch official Antigravity clients when the active account is ra
 all key model quotas or applicable shared quota buckets fall below 5%. The client toolbar controls
 this behavior. It does not choose the account used by proxy API requests; that policy belongs to
 the [proxy gateway](../proxy-gateway/compatibility.md).
+
+The automatic switch account scope defaults to all accounts. With a selected scope, the current
+client account and its replacement must both belong to the selected list of up to 64 accounts.
+If no selected account can replace the current one, Manager keeps the current client account.
 
 Client switching crosses into `antigravity-runtime`, which owns process lifecycle and writes to
 client credential stores. Follow the [account switching acceptance tutorial](../antigravity-runtime/account-switch-acceptance.md)

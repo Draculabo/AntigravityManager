@@ -1652,7 +1652,24 @@ const ja = {
       quotaPro3: 'Pro3 クォータ',
       quotaFlash: 'Flash クォータ',
     },
+    'auto-switch-scope': {
+      title: '自動切り替えの対象アカウント',
+      description: 'クライアントが自動で切り替えられるアカウントを選択します。',
+      'selected-only': '選択したアカウントのみを使用',
+      accounts: '自動切り替えを許可するアカウント',
+      none: 'アカウントが未選択のため、自動切り替えは行われません。',
+      limit: '最大 {{max}} 件まで選択できます。',
+      'load-failed': '対象アカウントを読み込めませんでした。',
+      'save-failed': '対象アカウントを保存できませんでした。',
+      saved: '自動切り替えの対象を保存しました',
+    },
     exportImport: {
+      'export-selected': '選択したアカウントをエクスポート',
+      'selected-count':
+        '選択した {{count}} 件をエクスポートします。トークンを含めるか選択してください。',
+      'selected-limit': 'エクスポートできるのは最大 {{max}} 件です',
+      'reading-file': 'アカウントファイルを読み込んでいます…',
+      'processing-file': '{{total}} 件中 {{processed}} 件を処理済み',
       'transfer-menu': 'インポート / エクスポート',
       'import-from-file': 'ファイルからインポート',
       'file-errors': {

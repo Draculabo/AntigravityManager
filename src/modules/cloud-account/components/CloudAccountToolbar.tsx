@@ -130,7 +130,7 @@ export function CloudAccountToolbar({
           </Button>
 
           <div className="ml-auto flex flex-wrap items-center gap-2 [@media(max-width:760px)]:ml-0 [@media(max-width:760px)]:w-full">
-            <CloudAccountTransferMenu />
+            <CloudAccountTransferMenu visibleAccountIds={visibleAccountIds} />
             <CloudAccountLoginDialog />
           </div>
         </div>
