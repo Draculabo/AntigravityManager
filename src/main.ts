@@ -24,6 +24,8 @@ import {
   DesktopOwnerStartupError,
 } from '@/modules/app-shell/services/desktop-owner-bootstrap';
 import { desktopCoreConnection } from '@/modules/app-shell/services/desktop-core-connection';
+import { recoverDesktopStartupFromCoreConflict } from '@/modules/app-shell/services/desktop-core-startup-recovery';
+import { standaloneCoreConnection } from '@/modules/app-shell/services/standalone-core-connection';
 import { selectDesktopOwners } from '@/modules/app-shell/services/desktop-owner-selection';
 import { getDesktopStartupErrorTexts } from '@/modules/app-shell/services/desktop-startup-text';
 import {
@@ -427,6 +429,9 @@ process.on('before-exit', (code) => {
 // let tray: Tray | null = null; // Moved to tray/handler.ts
 
 function createWindow({ startHidden }: { startHidden: boolean }) {
+  if (isQuitting) {
+    return;
+  }
   const existingWindow =
     globalMainWindow && !globalMainWindow.isDestroyed()
       ? globalMainWindow
@@ -979,11 +984,26 @@ app
       dialog.showErrorBox(texts.title, texts.body);
     }
     if (error instanceof ProfileOwnershipError) {
-      const texts = await getDesktopStartupErrorTexts(
-        getDesktopPreferencesLanguage(app.getLocale()),
-        'already-running',
-      );
-      dialog.showErrorBox(texts.title, texts.body);
+      const language = getDesktopPreferencesLanguage(app.getLocale());
+      if (error.owner.kind === 'core') {
+        isQuitting = true;
+        try {
+          await recoverDesktopStartupFromCoreConflict({
+            ownerPid: error.owner.pid,
+            language,
+            connection: standaloneCoreConnection(),
+            showMessageBox: (options) => dialog.showMessageBox(options),
+            relaunch: () => app.relaunch(),
+          });
+        } catch (recoveryError) {
+          logger.error('Could not stop Core and restart the desktop application:', recoveryError);
+          const texts = await getDesktopStartupErrorTexts(language, 'core-restart-failed');
+          dialog.showErrorBox(texts.title, texts.body);
+        }
+      } else {
+        const texts = await getDesktopStartupErrorTexts(language, 'already-running');
+        dialog.showErrorBox(texts.title, texts.body);
+      }
     }
     app.quit();
   });

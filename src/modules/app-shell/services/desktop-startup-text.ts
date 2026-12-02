@@ -1,12 +1,15 @@
-/** Only loaded on a startup failure, before a renderer translator is available. */
-export async function getDesktopStartupErrorTexts(
-  language: string,
-  kind: 'core-unavailable' | 'account-data-unavailable' | 'already-running',
-) {
+type DesktopStartupErrorKind =
+  | 'core-unavailable'
+  | 'account-data-unavailable'
+  | 'already-running'
+  | 'core-already-running'
+  | 'core-restart-failed';
+
+async function loadDesktopStartupTexts(language: string) {
   let resource: {
     default: {
       common: Record<
-        `${'core-unavailable' | 'account-data-unavailable' | 'already-running'}-${'title' | 'body'}`,
+        `${DesktopStartupErrorKind}-${'title' | 'body'}` | 'cancel' | 'core-restart-button',
         string
       >;
     };
@@ -36,8 +39,21 @@ export async function getDesktopStartupErrorTexts(
     default:
       resource = await import('@/localization/en');
   }
+  return resource.default.common;
+}
+
+/** Only loaded on a startup failure, before a renderer translator is available. */
+export async function getDesktopStartupErrorTexts(language: string, kind: DesktopStartupErrorKind) {
+  const texts = await loadDesktopStartupTexts(language);
+  return { title: texts[`${kind}-title`], body: texts[`${kind}-body`] };
+}
+
+export async function getDesktopCoreRestartTexts(language: string) {
+  const texts = await loadDesktopStartupTexts(language);
   return {
-    title: resource.default.common[`${kind}-title`],
-    body: resource.default.common[`${kind}-body`],
+    title: texts['core-already-running-title'],
+    body: texts['core-already-running-body'],
+    cancel: texts.cancel,
+    restart: texts['core-restart-button'],
   };
 }

@@ -2,7 +2,7 @@ import type { LaunchedCore } from '@/cli/service-launcher';
 import { ServiceLauncher } from '@/cli/service-launcher';
 import type { ManagementClient } from '@/core/management/client';
 import type { CoreHandshake } from '@/core/management/handshake';
-import type { ProfileOwner } from '@/core/ownership/profile-lease';
+import { ProfileOwnershipError, type ProfileOwner } from '@/core/ownership/profile-lease';
 import { initializeOwnedDesktopProfile } from './profile-ownership-startup';
 
 export class DesktopOwnerStartupError extends Error {
@@ -75,7 +75,10 @@ export async function bootstrapDesktopOwner(
       close: () =>
         (closing ??= ownsLifecycle ? dependencies.stopVerifiedCore(confirmed) : Promise.resolve()),
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof ProfileOwnershipError) {
+      throw error;
+    }
     // An unverifiable owner cannot safely be killed or replaced by a local owner.
     throw new DesktopOwnerStartupError();
   }

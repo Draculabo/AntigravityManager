@@ -492,6 +492,14 @@ The Node CLI in [src/cli](../src/cli) builds independently and offers `service s
 
 IPC audit captures track RPC matching, input decoding, business execution and output encoding through the standard-handler interceptor. Capture draining waits for admitted business work to finish. Response transmission has its own transport lifetime, so a desktop disconnect cannot retain a completed business operation during Core shutdown.
 
+Startup conflict messages name the runtime that owns the application data. When standalone Core
+blocks desktop startup, the dialog offers Cancel and Restart and explains that stopping Core
+interrupts its proxy. Restart requests graceful shutdown for the verified Core and schedules a
+desktop relaunch after the Core releases ownership. If verification or shutdown fails, the dialog
+gives the CLI's `service stop` command for manual recovery. When an embedded desktop session blocks
+Core startup, the terminal tells the user to quit the desktop app from its tray or application
+menu before retrying.
+
 Detached Core launches retain the parent's uppercase and lowercase `HTTP_PROXY`, `HTTPS_PROXY`,
 `ALL_PROXY` and `NO_PROXY` variables through the existing environment allowlist. Values remain
 unchanged so each request client retains its routing precedence and bypass behavior. Official

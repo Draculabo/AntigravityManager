@@ -396,9 +396,16 @@ const ptBR = {
     'account-data-unavailable-title': 'Não é possível abrir as contas salvas',
     'account-data-unavailable-body':
       'Suas contas salvas não podem ser lidas no momento. Certifique-se de estar conectado à sua conta de usuário habitual no computador e reabra o Antigravity Manager. Seus dados de conta não foram alterados.',
-    'already-running-title': 'O Antigravity Manager já está em execução',
+    'already-running-title': 'O aplicativo Antigravity Manager já está em execução',
     'already-running-body':
-      'Feche a outra janela do Antigravity Manager e tente novamente. Se não conseguir encontrá-la, reinicie o computador.',
+      'Outra instância do aplicativo está usando os mesmos dados. Encerre-a pelo menu da bandeja do sistema ou do aplicativo e tente novamente.',
+    'core-already-running-title': 'O Antigravity Manager Core está em execução em segundo plano',
+    'core-already-running-body':
+      'Deseja parar o serviço da CLI e tentar reiniciar o Antigravity Manager? Parar o Core interrompe o serviço de proxy.',
+    'core-restart-button': 'Reiniciar',
+    'core-restart-failed-title': 'Não foi possível reiniciar o Antigravity Manager',
+    'core-restart-failed-body':
+      'Execute service stop na CLI que iniciou o Core e reabra o Antigravity Manager.',
     loading: 'Carregando...',
     error: 'Erro',
     unknown: 'Desconhecido',

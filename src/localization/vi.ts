@@ -295,9 +295,16 @@ const vi = {
     'account-data-unavailable-title': 'Không thể mở các tài khoản đã lưu',
     'account-data-unavailable-body':
       'Hiện không thể đọc các tài khoản đã lưu. Hãy kiểm tra bạn đang đăng nhập bằng tài khoản thường dùng trên máy tính này, rồi mở lại Antigravity Manager. Dữ liệu tài khoản của bạn không thay đổi.',
-    'already-running-title': 'Antigravity Manager đang chạy',
+    'already-running-title': 'Ứng dụng Antigravity Manager đang chạy',
     'already-running-body':
-      'Hãy đóng cửa sổ Antigravity Manager khác rồi thử lại. Nếu không tìm thấy, hãy khởi động lại máy tính.',
+      'Một phiên bản khác của ứng dụng đang sử dụng cùng dữ liệu. Hãy thoát phiên bản đó từ menu khay hệ thống hoặc menu ứng dụng rồi thử lại.',
+    'core-already-running-title': 'Antigravity Manager Core đang chạy trong nền',
+    'core-already-running-body':
+      'Bạn có muốn dừng dịch vụ CLI và thử khởi động lại Antigravity Manager không? Việc dừng Core sẽ làm gián đoạn dịch vụ proxy.',
+    'core-restart-button': 'Khởi động lại',
+    'core-restart-failed-title': 'Không thể khởi động lại Antigravity Manager',
+    'core-restart-failed-body':
+      'Chạy lệnh service stop bằng CLI đã khởi động Core, sau đó mở lại Antigravity Manager.',
     loading: 'Đang tải...',
     error: 'Lỗi',
     unknown: 'Không rõ',

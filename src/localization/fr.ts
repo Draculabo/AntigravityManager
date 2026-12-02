@@ -309,9 +309,16 @@ const fr = {
     'account-data-unavailable-title': 'Impossible d’ouvrir les comptes enregistrés',
     'account-data-unavailable-body':
       'Les comptes enregistrés ne peuvent pas être lus pour le moment. Vérifiez que vous utilisez votre compte habituel sur cet ordinateur, puis rouvrez Antigravity Manager. Vos données de compte n’ont pas été modifiées.',
-    'already-running-title': 'Antigravity Manager est déjà ouvert',
+    'already-running-title': 'L’application de bureau Antigravity Manager est déjà ouverte',
     'already-running-body':
-      'Fermez l’autre fenêtre d’Antigravity Manager, puis réessayez. Si vous ne la trouvez pas, redémarrez l’ordinateur.',
+      'Une autre instance utilise les mêmes données. Quittez-la depuis la zone de notification ou le menu de l’application, puis réessayez.',
+    'core-already-running-title': 'Antigravity Manager Core fonctionne en arrière-plan',
+    'core-already-running-body':
+      'Voulez-vous arrêter le service CLI et tenter de redémarrer Antigravity Manager ? L’arrêt de Core interrompt son service proxy.',
+    'core-restart-button': 'Redémarrer',
+    'core-restart-failed-title': 'Impossible de redémarrer Antigravity Manager',
+    'core-restart-failed-body':
+      'Exécutez service stop depuis la CLI qui a démarré Core, puis rouvrez Antigravity Manager.',
     loading: 'Chargement...',
     error: 'Erreur',
     unknown: 'Inconnu',

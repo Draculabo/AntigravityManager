@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { bootstrapDesktopOwner } from '@/modules/app-shell/services/desktop-owner-bootstrap';
 import { createDesktopRpcAdmission } from '@/ipc/admission';
 import { ServiceNotRunningError } from '@/core/management/client';
-import { CORE_OWNER_COMPATIBILITY, CoreHandshakeSchema, type CoreHandshake } from '@/core/management/handshake';
-import type { ProfileOwner } from '@/core/ownership/profile-lease';
+import {
+  CORE_OWNER_COMPATIBILITY,
+  CoreHandshakeSchema,
+  type CoreHandshake,
+} from '@/core/management/handshake';
+import { ProfileOwnershipError, type ProfileOwner } from '@/core/ownership/profile-lease';
 import type { LaunchedCore } from '@/cli/service-launcher';
 
 const handshake: CoreHandshake = {
@@ -101,6 +105,17 @@ describe('desktop owner bootstrap', () => {
     await expect(bootstrapDesktopOwner(dependencies)).rejects.toThrow('could not be verified');
     expect(dependencies.initializeDesktopEmbedded).not.toHaveBeenCalled();
     expect(dependencies.lease.acquire).not.toHaveBeenCalled();
+  });
+
+  it('reports the embedded desktop conflict when standalone mode cannot start Core', async () => {
+    const dependencies = fixture();
+    const desktopOwner: ProfileOwner = { version: 1, kind: 'desktop', pid: 456 };
+    dependencies.management.status.mockRejectedValue(new ServiceNotRunningError());
+    dependencies.probeProfileOwner.mockResolvedValue(desktopOwner);
+
+    await expect(bootstrapDesktopOwner(dependencies)).rejects.toThrow(ProfileOwnershipError);
+    expect(dependencies.launchCore).not.toHaveBeenCalled();
+    expect(dependencies.initializeDesktopEmbedded).not.toHaveBeenCalled();
   });
 
   it('does not own the lifecycle when another starter wins the profile race', async () => {

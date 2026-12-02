@@ -296,9 +296,16 @@ const tr = {
     'account-data-unavailable-title': 'Kayıtlı hesaplar açılamıyor',
     'account-data-unavailable-body':
       "Kayıtlı hesaplar şu anda okunamıyor. Bu bilgisayarda her zamanki kullanıcı hesabınızla oturum açtığınızdan emin olun, ardından Antigravity Manager'ı yeniden açın. Hesap verileriniz değiştirilmedi.",
-    'already-running-title': 'Antigravity Manager zaten açık',
+    'already-running-title': 'Antigravity Manager masaüstü uygulaması zaten çalışıyor',
     'already-running-body':
-      'Diğer Antigravity Manager penceresini kapatıp tekrar deneyin. Bulamıyorsanız bilgisayarınızı yeniden başlatın.',
+      'Başka bir masaüstü uygulaması örneği aynı verileri kullanıyor. Sistem tepsisi veya uygulama menüsünden bu örneği kapatıp yeniden deneyin.',
+    'core-already-running-title': 'Antigravity Manager Core arka planda çalışıyor',
+    'core-already-running-body':
+      'CLI hizmeti durdurulsun ve Antigravity Manager yeniden başlatılsın mı? Core durduğunda proxy hizmeti kesintiye uğrar.',
+    'core-restart-button': 'Yeniden başlat',
+    'core-restart-failed-title': 'Antigravity Manager yeniden başlatılamadı',
+    'core-restart-failed-body':
+      "Core'u başlatan CLI'da service stop komutunu çalıştırın, ardından Antigravity Manager'ı yeniden açın.",
     loading: 'Yükleniyor...',
     error: 'Hata',
     unknown: 'Bilinmeyen',

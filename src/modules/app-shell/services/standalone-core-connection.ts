@@ -2,7 +2,7 @@ import { ServiceLauncher } from '@/cli/service-launcher';
 import { setTimeout as delay } from 'node:timers/promises';
 import { getManagementEndpoint } from '@/core/management/endpoint';
 import { ManagementClient } from '@/core/management/client';
-import { getProfileFingerprint, type CoreHandshake } from '@/core/management/handshake';
+import { getProfileFingerprint, type CoreShutdownIdentity } from '@/core/management/handshake';
 import { getProfileOwnershipEndpoint, probeProfileOwner } from '@/core/ownership/profile-lease';
 
 /** Profile-scoped connection and terminal drain, without Electron or owner-local stores. */
@@ -14,10 +14,14 @@ export function standaloneCoreConnection() {
     management: new ManagementClient(endpoint),
     profile: getProfileFingerprint(),
     probeProfileOwner: () => probeProfileOwner(ownerEndpoint),
-    stopVerifiedCore: async (handshake: CoreHandshake) => {
+    stopVerifiedCore: async (handshake: CoreShutdownIdentity) => {
       const management = new ManagementClient(endpoint, undefined, handshake.epoch);
-      const current = await management.handshake();
-      if (current.epoch !== handshake.epoch || current.profile !== handshake.profile) {
+      const current = await management.shutdownIdentity();
+      if (
+        current.epoch !== handshake.epoch ||
+        current.profile !== handshake.profile ||
+        current.pid !== handshake.pid
+      ) {
         throw new Error('Core owner changed');
       }
       const launcher = new ServiceLauncher({

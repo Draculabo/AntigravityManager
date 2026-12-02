@@ -16,6 +16,11 @@ export const CoreHandshakeSchema = z.strictObject({
 });
 export type CoreHandshake = z.infer<typeof CoreHandshakeSchema>;
 
+export const CoreShutdownIdentitySchema = CoreHandshakeSchema.extend({
+  compatibility: z.literal([24, CORE_OWNER_COMPATIBILITY]),
+});
+export type CoreShutdownIdentity = z.infer<typeof CoreShutdownIdentitySchema>;
+
 /** Only the fingerprint crosses transport; the profile location stays process-local. */
 export function getProfileFingerprint(directory: string = getAgentDir()): string {
   const resolved = path.resolve(directory);

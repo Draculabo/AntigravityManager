@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runCli } from '@/cli/app';
+import { ServiceLauncher } from '@/cli/service-launcher';
+import { ServiceNotRunningError } from '@/core/management/client';
 import { loginDiagnostic } from '../fixtures/oauth-diagnostic';
 
 function harness() {
@@ -22,6 +24,26 @@ function harness() {
 }
 
 describe('Node CLI', () => {
+  it('explains how to start Core when the embedded desktop backend owns the data', async () => {
+    const test = harness();
+    const launchCore = vi.fn();
+    const launcher = new ServiceLauncher({
+      management: {
+        status: vi.fn().mockRejectedValue(new ServiceNotRunningError()),
+        shutdown: vi.fn(),
+      },
+      probeProfileOwner: vi.fn().mockResolvedValue({ version: 1, kind: 'desktop', pid: 456 }),
+      launchCore,
+    });
+
+    expect(await runCli(['service', 'start'], launcher, test.output)).toBe(1);
+    expect(test.stdout).toEqual([]);
+    expect(test.stderr).toEqual([
+      'The Antigravity Manager desktop app (PID 456) is using the same application data in embedded mode. Quit the desktop app from its tray menu or app menu, then retry.\n',
+    ]);
+    expect(launchCore).not.toHaveBeenCalled();
+  });
+
   it('keeps the owner diagnostic reference on stderr and preserves the failure exit code', async () => {
     const test = harness();
     test.launcher.start.mockResolvedValue({ status: { pid: 123 }, alreadyRunning: false });

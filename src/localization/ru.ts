@@ -308,9 +308,16 @@ const ru = {
     'account-data-unavailable-title': 'Не удаётся открыть сохранённые аккаунты',
     'account-data-unavailable-body':
       'Сейчас не удаётся прочитать сохранённые аккаунты. Убедитесь, что вы вошли в свой обычный аккаунт на этом компьютере, затем снова откройте Antigravity Manager. Данные аккаунтов не изменены.',
-    'already-running-title': 'Antigravity Manager уже запущен',
+    'already-running-title': 'Настольное приложение Antigravity Manager уже запущено',
     'already-running-body':
-      'Закройте другое окно Antigravity Manager и повторите попытку. Если не можете его найти, перезагрузите компьютер.',
+      'Другой экземпляр приложения использует те же данные. Завершите его через меню приложения или значка в области уведомлений и повторите попытку.',
+    'core-already-running-title': 'Antigravity Manager Core работает в фоновом режиме',
+    'core-already-running-body':
+      'Остановить службу CLI и попытаться перезапустить Antigravity Manager? Остановка Core прервёт работу прокси-сервиса.',
+    'core-restart-button': 'Перезапустить',
+    'core-restart-failed-title': 'Не удалось перезапустить Antigravity Manager',
+    'core-restart-failed-body':
+      'Выполните команду service stop в CLI, с помощью которого запустили Core, затем снова откройте Antigravity Manager.',
     loading: 'Загрузка...',
     error: 'Ошибка',
     unknown: 'Неизвестно',

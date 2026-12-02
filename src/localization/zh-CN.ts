@@ -381,8 +381,16 @@ const zhCn = {
     'account-data-unavailable-title': '暂时无法打开已保存的账号',
     'account-data-unavailable-body':
       '暂时无法读取已保存的账号。请确认你使用的是平时登录这台电脑的账号，然后重新打开 Antigravity Manager。现有账号数据没有更改。',
-    'already-running-title': 'Antigravity Manager 已在运行',
-    'already-running-body': '请先关闭其他 Antigravity Manager 窗口再重试。如果找不到，请重启电脑。',
+    'already-running-title': 'Antigravity Manager 桌面端已在运行',
+    'already-running-body':
+      '另一个桌面实例正在使用同一份应用数据。请通过托盘或应用菜单退出该实例，再重试。',
+    'core-already-running-title': 'Antigravity Manager Core 正在 CLI 后台运行',
+    'core-already-running-body':
+      '是否停止 CLI 服务并尝试重新启动 Antigravity Manager？停止 Core 会中断其代理服务。',
+    'core-restart-button': '重新启动',
+    'core-restart-failed-title': '无法重新启动 Antigravity Manager',
+    'core-restart-failed-body':
+      '请使用启动 Core 的 CLI 执行 service stop，再重新打开 Antigravity Manager。',
     loading: '加载中...',
     error: '错误',
     unknown: '未知',

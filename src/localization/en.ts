@@ -408,9 +408,16 @@ const en = {
     'account-data-unavailable-title': "Can't open saved accounts",
     'account-data-unavailable-body':
       "Your saved accounts can't be read right now. Make sure you're signed in to your usual computer account, then reopen Antigravity Manager. Your account data has not been changed.",
-    'already-running-title': 'Antigravity Manager is already running',
+    'already-running-title': 'The Antigravity Manager desktop app is already running',
     'already-running-body':
-      "Close the other Antigravity Manager window and try again. If you can't find it, restart your computer.",
+      'Another desktop instance is using the same application data. Quit it from its tray menu or app menu, then try again.',
+    'core-already-running-title': 'Antigravity Manager Core is running in the background',
+    'core-already-running-body':
+      'Stop the CLI service and try restarting Antigravity Manager? Stopping Core interrupts its proxy service.',
+    'core-restart-button': 'Restart',
+    'core-restart-failed-title': 'Could not restart Antigravity Manager',
+    'core-restart-failed-body':
+      'Run service stop from the CLI that started Core, then reopen Antigravity Manager.',
     loading: 'Loading...',
     error: 'Error',
     unknown: 'Unknown',

@@ -13,6 +13,7 @@ import {
   ServiceNotRunningError,
 } from '@/core/management/client';
 import { ManagementServer } from '@/core/management/server';
+import { CORE_OWNER_COMPATIBILITY } from '@/core/management/handshake';
 
 const closeables: Array<{ close(): Promise<void> }> = [];
 const directories: string[] = [];
@@ -44,6 +45,39 @@ afterEach(async () => {
 });
 
 describe('ManagementClient', () => {
+  it.each([
+    { compatibility: 24, canAttach: false, canStop: true },
+    { compatibility: CORE_OWNER_COMPATIBILITY, canAttach: true, canStop: true },
+    { compatibility: 23, canAttach: false, canStop: false },
+  ])(
+    'checks attachment and shutdown compatibility independently for $compatibility',
+    async ({ compatibility, canAttach, canStop }) => {
+      const socketPath = await endpoint();
+      const identity = {
+        version: 1,
+        compatibility,
+        kind: 'core',
+        pid: 123,
+        epoch: '11111111-1111-4111-8111-111111111111',
+        profile: 'a'.repeat(64),
+        ready: true,
+      };
+      await fakeHttpServer(socketPath, (response) => response.end(JSON.stringify(identity)));
+      const client = new ManagementClient(socketPath);
+
+      if (canAttach) {
+        await expect(client.handshake()).resolves.toEqual(identity);
+      } else {
+        await expect(client.handshake()).rejects.toBeInstanceOf(ManagementProtocolError);
+      }
+      if (canStop) {
+        await expect(client.shutdownIdentity()).resolves.toEqual(identity);
+      } else {
+        await expect(client.shutdownIdentity()).rejects.toBeInstanceOf(ManagementProtocolError);
+      }
+    },
+  );
+
   it('reads status and acknowledges shutdown over the real local transport', async () => {
     const socketPath = await endpoint();
     const status = {

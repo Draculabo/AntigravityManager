@@ -4,6 +4,7 @@ import { formatOperationDiagnostic } from '@/shared/observability/operationDiagn
 import { loginGoogleAccount } from './google-login';
 import type { ServiceLauncher } from './service-launcher';
 import type { ManagementClient } from '@/core/management/client';
+import { formatCoreStartupConflict, ProfileOwnershipError } from '@/core/ownership/profile-lease';
 import { registerAccountCommands, type AccountCommandClient } from './account-commands';
 import {
   registerAgentToolsCommands,
@@ -82,6 +83,10 @@ export async function runCli(
   } catch (error) {
     if (error instanceof CommanderError) {
       return error.code === 'commander.helpDisplayed' ? 0 : 2;
+    }
+    if (error instanceof ProfileOwnershipError) {
+      output.stderr(`${formatCoreStartupConflict(error.owner)}\n`);
+      return 1;
     }
     output.stderr(
       `${agentToolCommandError(error) ?? (error instanceof Error ? error.message : 'Unknown CLI error')}\n`,

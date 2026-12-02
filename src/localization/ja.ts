@@ -384,9 +384,16 @@ const ja = {
     'account-data-unavailable-title': '保存されたアカウントを開けません',
     'account-data-unavailable-body':
       '保存されたアカウントを現在読み込めません。普段使用しているコンピュータアカウントでサインインしていることを確認してから、Antigravity Manager を開き直してください。アカウントデータは変更されていません。',
-    'already-running-title': 'Antigravity Manager はすでに実行中です',
+    'already-running-title': 'Antigravity Manager のデスクトップアプリはすでに実行中です',
     'already-running-body':
-      'もう一つの Antigravity Manager ウィンドウを閉じてから再試行してください。見つからない場合は、コンピュータを再起動してください。',
+      '別のデスクトップインスタンスが同じアプリデータを使用しています。トレイメニューまたはアプリメニューから終了して、もう一度お試しください。',
+    'core-already-running-title': 'Antigravity Manager Core はバックグラウンドで実行中です',
+    'core-already-running-body':
+      'CLI サービスを停止して Antigravity Manager の再起動を試みますか？Core を停止すると、プロキシサービスも停止します。',
+    'core-restart-button': '再起動',
+    'core-restart-failed-title': 'Antigravity Manager を再起動できませんでした',
+    'core-restart-failed-body':
+      'Core を起動した CLI で service stop を実行してから、Antigravity Manager を開き直してください。',
     loading: '読み込み中...',
     error: 'エラー',
     unknown: '不明',

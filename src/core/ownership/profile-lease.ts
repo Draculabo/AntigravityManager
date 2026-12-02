@@ -22,6 +22,13 @@ export class ProfileOwnershipError extends Error {
   }
 }
 
+export function formatCoreStartupConflict(owner: ProfileOwner): string {
+  if (owner.kind === 'desktop') {
+    return `The Antigravity Manager desktop app (PID ${owner.pid}) is using the same application data in embedded mode. Quit the desktop app from its tray menu or app menu, then retry.`;
+  }
+  return `Antigravity Manager Core (PID ${owner.pid}) is already running. Run service stop with the CLI before starting another Core instance.`;
+}
+
 export function getProfileOwnershipEndpoint(platform: NodeJS.Platform = process.platform): string {
   return getLocalEndpoint('profile-owner-v1', platform);
 }

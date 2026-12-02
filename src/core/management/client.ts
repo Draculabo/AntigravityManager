@@ -2,7 +2,13 @@ import axios, { isAxiosError } from 'axios';
 import { randomUUID } from 'node:crypto';
 import type { ZodType } from 'zod';
 import type { CoreStatus } from '@/core/core-service';
-import { CORE_OWNER_EPOCH_HEADER, CoreHandshakeSchema, type CoreHandshake } from './handshake';
+import {
+  CORE_OWNER_EPOCH_HEADER,
+  CoreHandshakeSchema,
+  CoreShutdownIdentitySchema,
+  type CoreHandshake,
+  type CoreShutdownIdentity,
+} from './handshake';
 import {
   ManagementShutdownResponseSchema,
   ManagementStatusResponseSchema,
@@ -138,6 +144,10 @@ export class ManagementClient {
 
   handshake(): Promise<CoreHandshake> {
     return this.request('GET', '/v1/handshake', CoreHandshakeSchema);
+  }
+
+  shutdownIdentity(): Promise<CoreShutdownIdentity> {
+    return this.request('GET', '/v1/handshake', CoreShutdownIdentitySchema);
   }
 
   async shutdown(): Promise<void> {

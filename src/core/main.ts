@@ -4,7 +4,11 @@ import { CoreService } from './core-service';
 import { getManagementEndpoint } from './management/endpoint';
 import { ManagementServer } from './management/server';
 import { createCoreShutdown } from './shutdown';
-import { ProfileLease } from './ownership/profile-lease';
+import {
+  formatCoreStartupConflict,
+  ProfileLease,
+  ProfileOwnershipError,
+} from './ownership/profile-lease';
 import { startOwnedCore } from './owned-startup';
 import { logger } from '@/shared/logging/logger';
 import { HeadlessOAuthSessionService } from '@/modules/cloud-account/services/headless-oauth-session.service';
@@ -77,7 +81,13 @@ async function runCore(): Promise<void> {
     });
     logger.shareable('info', 'Standalone core service started');
   } catch (error) {
-    logger.error('Standalone core service failed to start', error);
+    if (error instanceof ProfileOwnershipError) {
+      process.stderr.write(
+        `Cannot start standalone Core. ${formatCoreStartupConflict(error.owner)}\n`,
+      );
+    } else {
+      logger.error('Standalone core service failed to start', error);
+    }
     process.exitCode = 1;
     await shutdown().catch((closeError: unknown) => {
       logger.error('Could not fully release core resources', closeError);
