@@ -41,6 +41,11 @@ observer to recover first. It uses the existing close, full-exit confirmation, t
 genuine consent restoration and single-launch sequence. Pending save prompts retain the existing
 switch-only forced-cleanup policy, which can lose unsaved work.
 
+A native Windows process snapshot can consume the last normal-close interval as the tree changes.
+When that snapshot expires, cleanup uses its existing bounded phase to take a complete new
+snapshot. A missing process requires no action. A survivor still requires verified creation,
+executable and ownership evidence before termination. Initial observation failures remain terminal.
+
 Original-instance replacement or user closure, installation/profile conflicts, updater activity,
 unconfirmed full-tree exit, post-exit credential failure and uncertain dispatched startup remain
 terminal. Recovery never relaunches after uncertain startup, writes after unconfirmed exit or

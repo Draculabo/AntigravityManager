@@ -263,20 +263,34 @@ export async function stopWindowsClientForSwitch(
       await new Promise((resolve) => setTimeout(resolve, remaining));
       break;
     }
-    current = await capture();
+    try {
+      current = await capture();
+    } catch (error) {
+      if (
+        process.platform !== 'win32' ||
+        Date.now() < deadline ||
+        !(error instanceof AntigravityProcessError) ||
+        error.processDiagnostic.reason !== 'exit-unconfirmed'
+      ) {
+        throw error;
+      }
+      // The final grace-period snapshot can time out during teardown. Start the
+      // verification phase with a fresh snapshot before deciding whether to force.
+      break;
+    }
     if (current.length) {
       await new Promise((resolve) =>
         setTimeout(resolve, Math.min(100, Math.max(0, deadline - Date.now()))),
       );
     }
   }
-  if (current.some((row) => row.executablePath === undefined)) {
-    throw processError('probe-failed');
-  }
   if (current.length) {
     // Force has its own bounded budget; an expired or failed probe never authorizes a kill.
     deadline = Date.now() + 15000;
-    logger.warn('Forcing the captured client tree to exit for account switching');
+    current = await capture();
+    if (current.length) {
+      logger.warn('Forcing the captured client tree to exit for account switching');
+    }
     for (const captured of [...tracked.values()]) {
       if (!current.some((row) => sameProcess(captured, row))) {
         continue;

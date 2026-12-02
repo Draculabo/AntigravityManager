@@ -112,6 +112,38 @@ it('does not force an accepting client whose complete tree exits normally', asyn
   expect(commands).toEqual([]);
 });
 
+it.each(['exited', 'surviving', 'unreadable'] as const)(
+  'takes a fresh snapshot after an expired normal-close probe (%s)',
+  async (state) => {
+    mocks.read.mockResolvedValueOnce([main, child]).mockImplementationOnce(async () => {
+      vi.setSystemTime(Date.now() + 500);
+      throw new Error('Native snapshot timed out');
+    });
+    mocks.close.mockImplementation(async () => {
+      if (state === 'exited') {
+        rows = [];
+      }
+      if (state === 'unreadable') {
+        mocks.read.mockResolvedValue([{ ...child, exe: undefined }]);
+      }
+    });
+    const pending = stopWindowsClientForSwitch(context, [root], 500).then(
+      () => ({ exited: true }),
+      (error: unknown) => ({ exited: false, error }),
+    );
+    if (state === 'unreadable') {
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(await pending).toMatchObject({
+        exited: false,
+        error: { messageKey: 'process-runtime.probe-failed' },
+      });
+    } else {
+      expect(await pending).toEqual({ exited: true });
+    }
+    expect(commands).toEqual(state === 'surviving' ? [['/F', '/T', '/PID', '421']] : []);
+  },
+);
+
 it('normally closes a verified root while a descendant path is unreadable', async () => {
   mocks.read.mockResolvedValueOnce([main, { ...child, exe: undefined }]);
   mocks.close.mockImplementation(async () => {

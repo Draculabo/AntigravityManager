@@ -52,6 +52,9 @@ write was rolled back.
 Forced cleanup skips captured identities already absent from the latest complete process snapshot.
 This preserves its bounded budget for surviving descendants, including reparented helpers. Every
 termination still requires a fresh snapshot and ownership check.
+On native Windows, if a snapshot expires at the end of the normal-close phase, the bounded
+cleanup phase obtains a fresh snapshot before deciding whether any captured process needs to be
+terminated. Missing identity evidence still prevents forced termination.
 
 Unresolved installation/profile ownership, a user-closed or replaced main instance, updater
 conflicts, unconfirmed full-tree exit, post-exit credential failure and uncertain dispatched
