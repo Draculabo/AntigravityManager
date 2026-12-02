@@ -1,8 +1,8 @@
-version: 0.34.0
+version: 0.35.0
 files:
-  - url: https://github.com/Draculabo/AntigravityManager/releases/download/v0.34.0/Antigravity.Manager-0.34.0-windows-x64-nsis.exe
-    sha512: heGYMslLXMu5CyOdqCIEJD4Xcafwl1o2yZHXXNga+0xK6AAXZiInzBFuZAUZkt29xfFV/Q476zNF2LN1RnoreA==
-    size: 192998163
-path: https://github.com/Draculabo/AntigravityManager/releases/download/v0.34.0/Antigravity.Manager-0.34.0-windows-x64-nsis.exe
-sha512: heGYMslLXMu5CyOdqCIEJD4Xcafwl1o2yZHXXNga+0xK6AAXZiInzBFuZAUZkt29xfFV/Q476zNF2LN1RnoreA==
-releaseDate: 2026-11-27T07:57:33.343Z
+  - url: https://github.com/Draculabo/AntigravityManager/releases/download/v0.35.0/Antigravity.Manager-0.35.0-windows-x64-nsis.exe
+    sha512: bOKMOxAjz1FhL/D68qiaKzK9xymUd1wc4TW7zGTR7vXF40w1fnwblc48GzKARylSlVO2AIAqcgqzyGfjNRSFLA==
+    size: 193243584
+path: https://github.com/Draculabo/AntigravityManager/releases/download/v0.35.0/Antigravity.Manager-0.35.0-windows-x64-nsis.exe
+sha512: bOKMOxAjz1FhL/D68qiaKzK9xymUd1wc4TW7zGTR7vXF40w1fnwblc48GzKARylSlVO2AIAqcgqzyGfjNRSFLA==
+releaseDate: 2026-12-02T06:59:11.830Z
