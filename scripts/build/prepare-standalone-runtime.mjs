@@ -147,12 +147,12 @@ try {
     }
     return run(pnpmCli, args, cwd, env);
   };
-  await runPnpm(
-    nodeExecutable,
-    ['install', '--prod', '--frozen-lockfile', '--ignore-scripts'],
-    installRoot,
-    environment,
-  );
+  const installArgs = ['install', '--prod', '--frozen-lockfile', '--ignore-scripts'];
+  if (platform === 'win32') {
+    // tar can mistake distinct NTFS files for hardlinks when their numeric file IDs collide.
+    installArgs.push('--package-import-method=copy');
+  }
+  await runPnpm(nodeExecutable, installArgs, installRoot, environment);
   await runPnpm(
     nodeExecutable,
     ['rebuild', 'keytar', 'koffi', '@napi-rs/keyring'],

@@ -24,6 +24,9 @@ and native rebuild. Trace the built core, CLI and workers, explicitly include th
 loaders/binaries and retain licenses. Reject unknown dependency warnings and restrict tracer reads
 to the generated root, including cross-drive Windows paths. The full production tree remains only
 in temporary staging until materialization and runtime checks complete.
+Copy packages from the pnpm store in Windows staging. The pinned tar writer deduplicates
+hardlinks using numeric file IDs. Distinct NTFS IDs can round to the same number, causing
+materialization to substitute an unrelated file for a JavaScript loader or native binary.
 
 The initial full-tree Windows artifact contains 56,629 files and approximately 823 MB. Squirrel's
 vendored NuGet fails one packaging attempt and a subsequent CPU-active attempt is cancelled after
@@ -37,6 +40,8 @@ native binaries. Workers are mandatory before core owner startup, even when diag
 - Depending on Node on the user's PATH would make the installation incomplete and allow ABI drift.
 - Rebuilding the workspace dependency tree for Node would break the Electron native runtime.
 - Reimplementing dependency traversal would risk omitting dynamically loaded providers or workers.
+- Changing the Koffi version or retrying on another Windows runner leaves the file-ID collision
+  possible. Copying packages isolates the workaround to Windows standalone staging.
 - Increasing download deadlines or retrying indefinitely would hide persistent endpoint failures
   and retain CI jobs without a useful failure bound. Three attempts cover transient failures.
 - A mirror fallback would add another executable supply source; the official URLs remain fixed.
@@ -46,11 +51,20 @@ native binaries. Workers are mandatory before core owner startup, even when diag
 ## Consequences
 
 Resources include Node, license, core, CLI, workers, assets, production dependencies and a manifest.
+The Windows production dependency install can use more temporary disk space than a hardlinked
+install. Stage cleanup removes that copy after preparation.
 The core/CLI source maps are excluded. Desktop and core rotating logs have separate retention ledgers.
 Local packaging can select an isolated output directory and suppress Sentry source-map upload;
 release defaults and embedded ownership remain unchanged.
 
 ## Verification
+
+The v0.35.0 release build failed its staged Koffi load on Windows x64 and ARM64. The x64
+JavaScript loader contained license text. A collision fixture with two distinct 64-bit file IDs
+and the same numeric representation reproduced this substitution through the pinned tar writer.
+On Windows x64, the production preparation command observed single-link Koffi files in staging.
+The prepared Node 24.22.0 runtime loaded Koffi, and both the JavaScript loader and x64 PE binary
+matched the installed package bytes. Native ARM64 preparation remains a release-matrix check.
 
 On 2026-10-13, a reported Windows ARM64 Forge preparation failure contained only a bare
 `TimeoutError`. Loopback HTTP checks reproduced header and body timeouts in the original
