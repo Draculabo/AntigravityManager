@@ -22,11 +22,14 @@ and do not supply credentials, provider bodies or arbitrary metadata to reportin
 
 The desktop public envelope preserves validated `loginCode`/`switchCode` and the safe diagnostic.
 Standalone management and RPC carry the coordinator's identity; consumers reject mismatched
-identities. Management response version is `2` and owner compatibility is `29`. The handshake
+identities. Management response version is `2` and owner compatibility is `30`. The handshake
 envelope format and diagnostic schema remain `1`. Compatibility `6` includes the required
 independent Thought Store disk setting and coordinated management contracts.
 An incompatible owner fails startup verification before
 account mutations, with no local owner fallback.
+
+Owner compatibility `30` projects account groups and tags in cloud account lists and lets the
+selected owner update them. The binding uses the account's existing stable ID.
 
 Owner compatibility `29` carries scoped account export, per-operation file import progress and
 the selected-account policy for automatic client switching. Profile account files and paths

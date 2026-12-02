@@ -29,7 +29,7 @@ export {
   parseDesktopOAuthLoginErrorData,
   type DesktopOAuthLoginErrorData,
 } from '../services/desktop-oauth-login.schema';
-import { os } from '@orpc/server';
+import { ORPCError, os } from '@orpc/server';
 import { openCloudIdentityStorageFolder } from './handler';
 import {
   CloudAccountIdSchema,
@@ -48,6 +48,10 @@ import {
 import { SyncFromIdeInputSchema } from '@/modules/cloud-account/services/ide-account-sync.schema';
 import { toSyncLocalAccountORPCError } from '@/modules/cloud-account/services/ide-account-sync-error';
 import { CloudAccountViewSchema } from '@/modules/cloud-account/services/cloud-account-view';
+import {
+  OrganizedCloudAccountViewSchema,
+  UpdateCloudAccountOrganizationInputSchema,
+} from '../cloud-account-organization.schema';
 import { getCloudAccountAdapter } from '@/modules/cloud-account/ipc/cloud-account-adapter';
 import { CloudAccountSecurityStatusSchema } from '@/modules/cloud-account/services/cloud-account-security-status.schema';
 import { toAccountValidationLinkORPCError } from '@/modules/cloud-account/services/account-validation-link.error';
@@ -87,9 +91,26 @@ export const cloudRouter = os.router({
   credentialImport: cloudAccountCredentialImportRouter,
   ...createCloudAccountProjectIdProcedures(getCloudAccountAdapter),
 
-  listCloudAccounts: os.output(z.array(CloudAccountViewSchema)).handler(async () => {
+  listCloudAccounts: os.output(z.array(OrganizedCloudAccountViewSchema)).handler(async () => {
     return getCloudAccountAdapter().listViews();
   }),
+  updateOrganization: os
+    .input(UpdateCloudAccountOrganizationInputSchema)
+    .output(CloudAccountRoutingResultSchema)
+    .handler(async ({ input }) => {
+      const update = getCloudAccountAdapter().updateOrganization;
+      try {
+        if (!update) {
+          throw new Error('Account organization is unavailable');
+        }
+        await update(input);
+        return { success: true as const };
+      } catch {
+        throw new ORPCError('INTERNAL_SERVER_ERROR', {
+          message: 'Could not update account organization',
+        });
+      }
+    }),
 
   getSecurityStatus: os.output(CloudAccountSecurityStatusSchema).handler(async () => {
     return getCloudAccountAdapter().getSecurityStatus();

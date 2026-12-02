@@ -1,8 +1,10 @@
-export function isAccountEnrollmentIpc(path: string): boolean {
+export function isPrivateAccountIpc(path: string): boolean {
   return (
     path === 'cloud/submitAuthCode' ||
     path.startsWith('cloud/oauthSession/') ||
-    path === 'cloud/credentialImport/importToken'
+    path === 'cloud/credentialImport/importToken' ||
+    path === 'cloud/listCloudAccounts' ||
+    path === 'cloud/updateOrganization'
   );
 }
 
@@ -12,7 +14,7 @@ export function isAuditManagementIpc(path: string): boolean {
     path === 'proc/isProcessRunning' ||
     path === 'gateway/status' ||
     path === 'gateway/modelAvailability' ||
-    isAccountEnrollmentIpc(path) ||
+    isPrivateAccountIpc(path) ||
     path.startsWith('gateway/audit') ||
     path.startsWith('gateway/thought') ||
     path.startsWith('gateway/userTokens/') ||

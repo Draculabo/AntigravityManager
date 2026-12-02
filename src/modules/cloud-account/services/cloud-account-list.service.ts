@@ -10,10 +10,15 @@ import {
   resolveClientAccountStorage,
 } from '@/modules/antigravity-runtime';
 import { backfillMissingOAuthClientKeyForLegacyAccounts } from '@/modules/cloud-account/services/cloud-account-oauth-settings.service';
+import { projectCloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 import {
-  projectCloudAccountView,
-  type CloudAccountView,
-} from '@/modules/cloud-account/services/cloud-account-view';
+  normalizeCloudAccountOrganizationName,
+  type OrganizedCloudAccountView,
+} from '../cloud-account-organization.schema';
+import {
+  listCloudAccountOrganization,
+  projectOrganizationGroupNames,
+} from '../persistence/cloud-account-organization';
 import type { CloudAccount } from '@/modules/cloud-account/types';
 import { ConfigManager } from '@/modules/config/ipc/manager';
 import { logger } from '@/shared/logging/logger';
@@ -27,6 +32,7 @@ type ActiveTarget = ListTarget | 'agy';
 
 export interface CloudAccountListDependencies {
   getAccounts(): Promise<CloudAccount[]>;
+  listOrganization?: typeof listCloudAccountOrganization;
   backfillOAuthClientKeys(accounts: CloudAccount[]): Promise<boolean>;
   refreshProcessCache(target: ListTarget): Promise<unknown>;
   getCurrentAccountInfo(
@@ -85,7 +91,7 @@ async function resolveActiveAgyAccountId(
 /** One list pipeline preserves target-state parity in embedded and standalone runtimes. */
 export function createCloudAccountListService(deps: CloudAccountListDependencies) {
   return {
-    async listViews(): Promise<CloudAccountView[]> {
+    async listViews(): Promise<OrganizedCloudAccountView[]> {
       let accounts = await deps.getAccounts();
       const backfilled = await deps.backfillOAuthClientKeys(accounts);
       if (backfilled) {
@@ -125,6 +131,8 @@ export function createCloudAccountListService(deps: CloudAccountListDependencies
         classic: classicUsesCredentialStore,
         ide: ideUsesCredentialStore,
       });
+      const metadata = accounts.length > 0 ? deps.listOrganization?.() : undefined;
+      const groupNames = metadata && projectOrganizationGroupNames(metadata);
 
       return accounts.map((account) => {
         const accountEmail = normalizeAccountEmail(account.email);
@@ -138,13 +146,27 @@ export function createCloudAccountListService(deps: CloudAccountListDependencies
             : ideEmail === accountEmail ||
               (!!activeIdeAccountId && activeIdeAccountId === account.id);
         const isAgyActive = activeAgyAccountId === account.id;
-        return projectCloudAccountView({
+        const view = projectCloudAccountView({
           ...account,
           is_active: isClassicActive || isIdeActive || isAgyActive,
           is_active_classic: isClassicActive,
           is_active_ide: isIdeActive,
           is_active_agy: isAgyActive,
         });
+        const organization = metadata?.get(account.id);
+        if (!organization) {
+          return view;
+        }
+        const group = organization.group;
+        return {
+          ...view,
+          organization: {
+            ...organization,
+            group: group
+              ? (groupNames?.get(normalizeCloudAccountOrganizationName(group)) ?? group)
+              : null,
+          },
+        };
       });
     },
   };
@@ -152,6 +174,7 @@ export function createCloudAccountListService(deps: CloudAccountListDependencies
 
 export const cloudAccountListService = createCloudAccountListService({
   getAccounts: () => CloudAccountRepo.getAccounts(),
+  listOrganization: listCloudAccountOrganization,
   backfillOAuthClientKeys: backfillMissingOAuthClientKeyForLegacyAccounts,
   refreshProcessCache: (target) => refreshAntigravityProcessCache(target),
   getCurrentAccountInfo: (target) => getCurrentAccountInfo(target),

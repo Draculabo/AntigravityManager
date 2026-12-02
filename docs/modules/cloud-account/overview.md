@@ -68,6 +68,13 @@ separate rate-limited view. **Enabled and healthy** shows active accounts that h
 issue and can participate in proxy routing. Selection actions apply to selected accounts in the
 current results.
 
+Select an account and choose **Edit groups and tags** to assign a group name or edit its tags.
+A group name creates a group when it is first assigned. Account cards show these labels.
+The group and tag filters apply together with search, health, and subscription tier.
+Select up to 64 visible accounts to assign or remove a group in one operation. Bulk group changes
+preserve each account's tags. Names are matched without regard to case.
+Groups and tags stay in the local profile. Account credential exports omit them.
+
 Use **Enable proxy** or **Disable proxy** in the selection bar to change whether selected accounts
 can receive API Proxy traffic. The confirmation shows the number of affected accounts. Changes
 preserve routing priorities and official client sign-ins. Enabling an account still requires the

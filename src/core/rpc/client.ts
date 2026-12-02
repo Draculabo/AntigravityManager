@@ -77,6 +77,10 @@ import { z } from 'zod';
 import { getManagementEndpoint } from '@/core/management/endpoint';
 import { CloudAccountSummarySchema } from '@/modules/cloud-account/services/cloud-account-summary.schema';
 import { CloudAccountViewSchema } from '@/modules/cloud-account/services/cloud-account-view';
+import {
+  OrganizedCloudAccountViewSchema,
+  type UpdateCloudAccountOrganizationInput,
+} from '@/modules/cloud-account/cloud-account-organization.schema';
 import { CloudAccountMutationResultSchema } from '@/modules/cloud-account/services/cloud-account-mutation.schema';
 import {
   AccountProjectIdResultSchema,
@@ -424,8 +428,14 @@ export class CoreRpcClient {
     return z.array(CloudAccountSummarySchema).parse(await this.rpc.accountSummaries());
   }
 
-  async accountViews(): Promise<z.infer<typeof CloudAccountViewSchema>[]> {
-    return z.array(CloudAccountViewSchema).parse(await this.rpc.accountViews());
+  async accountViews() {
+    return z.array(OrganizedCloudAccountViewSchema).parse(await this.rpc.accountViews());
+  }
+
+  async updateAccountOrganization(input: UpdateCloudAccountOrganizationInput): Promise<void> {
+    CloudAccountMutationResultSchema.parse(
+      await this.accountMutationRpc.accountUpdateOrganization(input),
+    );
   }
 
   async accountSecurityStatus(): Promise<z.infer<typeof CloudAccountSecurityStatusSchema>> {

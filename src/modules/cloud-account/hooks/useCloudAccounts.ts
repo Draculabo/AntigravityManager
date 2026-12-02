@@ -9,6 +9,7 @@ import {
   setActiveOAuthClient,
 } from '@/modules/cloud-account/actions/cloud';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
+import type { OrganizedCloudAccountView } from '../cloud-account-organization.schema';
 import type { OAuthClientDescriptor } from '@/modules/cloud-account/services/oauth-client-preference.schema';
 
 import {
@@ -36,7 +37,7 @@ export const QUERY_KEYS = {
 };
 
 export function useCloudAccounts(refetchInterval: number | false = false) {
-  return useQuery<CloudAccountView[]>({
+  return useQuery<OrganizedCloudAccountView[]>({
     queryKey: QUERY_KEYS.cloudAccounts,
     queryFn: listCloudAccounts,
     staleTime: 1000 * 60, // 1 minute
@@ -80,9 +81,13 @@ export function useRefreshQuota(accounts?: readonly CloudAccountView[]) {
       // Optimistically update
       queryClient.setQueryData(
         QUERY_KEYS.cloudAccounts,
-        (oldData: CloudAccountView[] | undefined) => {
+        (oldData: OrganizedCloudAccountView[] | undefined) => {
           if (!oldData) return [updatedAccount];
-          return oldData.map((acc) => (acc.id === updatedAccount.id ? updatedAccount : acc));
+          return oldData.map((acc) =>
+            acc.id === updatedAccount.id
+              ? { ...updatedAccount, ...(acc.organization && { organization: acc.organization }) }
+              : acc,
+          );
         },
       );
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cloudAccounts });

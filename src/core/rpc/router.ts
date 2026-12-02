@@ -83,7 +83,12 @@ import {
   CloudAccountImportProgressSchema,
 } from '@/modules/cloud-account/services/cloud-account-file.schema';
 import { toCloudAccountFileORPCError } from '@/modules/cloud-account/services/cloud-account-file.error';
-import { os } from '@orpc/server';
+import {
+  OrganizedCloudAccountViewSchema,
+  UpdateCloudAccountOrganizationInputSchema,
+} from '@/modules/cloud-account/cloud-account-organization.schema';
+import { updateCloudAccountOrganization } from '@/modules/cloud-account/persistence/cloud-account-organization';
+import { ORPCError, os } from '@orpc/server';
 import { z } from 'zod';
 import { getNestServerStatus } from '@/server/main';
 import { explicitContextCacheManager } from '@/server/gateway/modules/gemini/explicit-context-cache.store';
@@ -367,6 +372,11 @@ export function createCoreRpcOperations(
         await setCloudAccountRouting(input);
         return { success: true };
       }),
+    accountUpdateOrganization: (input) =>
+      runAccountMutation(async () => {
+        updateCloudAccountOrganization(input);
+        return { success: true };
+      }),
     accountDelete: (accountId) =>
       runAccountMutation(async () => {
         await deleteCloudAccount(accountId);
@@ -485,8 +495,23 @@ export function createCoreRpcRouter(operations: CoreRpcOperations) {
       .output(z.array(CloudAccountSummarySchema))
       .handler(() => operations.accountSummaries()),
     accountViews: os
-      .output(z.array(CloudAccountViewSchema))
+      .output(z.array(OrganizedCloudAccountViewSchema))
       .handler(() => operations.accountViews()),
+    accountUpdateOrganization: os
+      .input(UpdateCloudAccountOrganizationInputSchema)
+      .output(CloudAccountMutationResultSchema)
+      .handler(async ({ input }) => {
+        try {
+          if (!operations.accountUpdateOrganization) {
+            throw new Error('Account organization is unavailable');
+          }
+          return await operations.accountUpdateOrganization(input);
+        } catch {
+          throw new ORPCError('INTERNAL_SERVER_ERROR', {
+            message: 'Could not update account organization',
+          });
+        }
+      }),
     accountSecurityStatus: os
       .output(CloudAccountSecurityStatusSchema)
       .handler(() => operations.accountSecurityStatus()),

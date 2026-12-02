@@ -11,6 +11,11 @@ import type { CloudAccountCredentialImport } from '../services/cloud-account-cre
 import { importCloudAccountRefreshToken } from '../services/cloud-account-credential-import.service';
 import { cloudAccountMonitorControl } from '../services/cloud-account-monitor-control.service';
 import type { CloudAutoSwitchScope } from '../services/cloud-account-monitor.schema';
+import type {
+  OrganizedCloudAccountView,
+  UpdateCloudAccountOrganizationInput,
+} from '../cloud-account-organization.schema';
+import { updateCloudAccountOrganization } from '../persistence/cloud-account-organization';
 import type { AutoSwitchModelConfig } from '../types';
 import type { WeeklyWarmupConfig } from '../services/weekly-warmup-contract';
 import {
@@ -87,7 +92,8 @@ export interface CloudAccountAdapter extends CloudAccountProjectIdOperations {
   submitLoginCode(code: string): Promise<void>;
   stopLogin(): Promise<void>;
   switchAccount(accountId: string, appTarget?: AntigravityAppTarget): Promise<void>;
-  listViews(): Promise<CloudAccountView[]>;
+  listViews(): Promise<OrganizedCloudAccountView[]>;
+  updateOrganization?(input: UpdateCloudAccountOrganizationInput): Promise<void>;
   refreshQuota(accountId: string): Promise<CloudAccountView>;
   clearServiceDisabled(accountId: string): Promise<void>;
   syncFromIde(appTarget?: AntigravityAppTarget): Promise<CloudAccountView | null>;
@@ -152,6 +158,7 @@ type StandaloneCoreCloudAccountClient = Pick<
   | 'deleteIdentityProfileRevision'
 > & {
   setAccountRouting?: CoreRpcClient['setAccountRouting'];
+  updateAccountOrganization?: CoreRpcClient['updateAccountOrganization'];
   importCloudAccountCredential?: CoreRpcClient['importCloudAccountCredential'];
 };
 
@@ -200,6 +207,7 @@ function createDesktopEmbeddedAdapter(): CloudAccountAdapter {
       await switchCloudAccountForDesktop(accountId, appTarget);
     },
     listViews: () => cloudAccountListService.listViews(),
+    updateOrganization: async (input) => updateCloudAccountOrganization(input),
     refreshQuota: async (accountId) => {
       const { refreshAccountQuotaForDesktop } = await import('./quota-refresh-desktop');
       return projectCloudAccountView(await refreshAccountQuotaForDesktop(accountId));
@@ -284,6 +292,12 @@ function createStandaloneCoreAdapter(
     },
     switchAccount: (accountId, appTarget) => client.switchCloudAccount(accountId, appTarget),
     listViews: () => client.accountViews(),
+    updateOrganization: async (input) => {
+      if (!client.updateAccountOrganization) {
+        throw new Error('The account owner does not support account organization');
+      }
+      await client.updateAccountOrganization(input);
+    },
     refreshQuota: async (accountId) => {
       const account = await client.refreshAccountQuota(accountId);
       import('@/modules/app-shell/ipc/tray/handler')

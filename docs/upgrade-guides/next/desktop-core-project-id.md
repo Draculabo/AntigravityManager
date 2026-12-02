@@ -35,6 +35,8 @@ This applies to profiles using a standalone Core owner. Desktop-only profiles ca
 14. Open **Import / Export** to export selected accounts or view file import progress. Automatic
     client switching also supports a selected-account policy. These changes require owner
     compatibility `29`.
+15. Select an account and open **Edit groups and tags**. Account organization requires
+    owner compatibility `30`. Previously saved accounts start without groups and tags.
 
 ## Data and recovery
 

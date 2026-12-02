@@ -16,6 +16,7 @@ import { isEncryptedPayloadCandidate } from '@/shared/security/crypto';
 import { getCloudDb, type DrizzleExecutor } from './cloud-account-db';
 import { convertEncryptedAccountFields } from './convert-encrypted-account-fields';
 import { CloudAccountSettingsStore } from './cloud-account-settings-store';
+import { removeCloudAccountOrganization } from './cloud-account-organization';
 import {
   CloudAccountProxyPrioritySchema,
   SetCloudAccountRoutingInputSchema,
@@ -304,6 +305,7 @@ export class CloudAccountRepo {
     try {
       orm.transaction((transaction) => {
         transaction.delete(accounts).where(eq(accounts.id, id)).run();
+        removeCloudAccountOrganization(transaction, id);
         CloudAccountSettingsStore.removeMissingActiveAccountReferences(transaction);
       });
       logger.info(`Removed cloud account: ${id}`);

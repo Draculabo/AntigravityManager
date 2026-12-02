@@ -1,9 +1,12 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useCloudAccountListView } from '@/modules/cloud-account/hooks/useCloudAccountListView';
-import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
+import type { OrganizedCloudAccountView } from '@/modules/cloud-account/cloud-account-organization.schema';
 
-function account(id: string, overrides: Partial<CloudAccountView> = {}): CloudAccountView {
+function account(
+  id: string,
+  overrides: Partial<OrganizedCloudAccountView> = {},
+): OrganizedCloudAccountView {
   return {
     id,
     email: `${id}@example.test`,
@@ -40,6 +43,26 @@ const accounts = [
 ];
 
 describe('account list email and health filters', () => {
+  it('combines normalized group and tag names with email and health', () => {
+    const organized = [
+      account('team-one', { organization: { group: 'Work', tags: ['Primary'] } }),
+      account('team-two', { organization: { group: 'work', tags: ['Backup'] } }),
+      account('team-expired', {
+        status: 'expired',
+        organization: { group: 'WORK', tags: ['Primary'] },
+      }),
+      account('unrelated', { organization: { group: 'Work', tags: ['Primary'] } }),
+    ];
+    const { result } = renderHook(() =>
+      useCloudAccountListView(organized, undefined, 'recently-used', {
+        email: 'team',
+        health: 'enabled-normal',
+        group: 'work',
+        tag: 'primary',
+      }),
+    );
+    expect(result.current.visibleAccountIds).toEqual(['team-one']);
+  });
   it('intersects email, plan and health for selection and keeps confirmed issues distinct', () => {
     const config = { account_tier_filter: ['pro'], model_visibility: {} };
     const { result } = renderHook(() =>

@@ -43,6 +43,7 @@ import {
 import { CloudAccountToolbar } from '@/modules/cloud-account/components/CloudAccountToolbar';
 import { CloudAccountSearchFilters } from './CloudAccountSearchFilters';
 import { CloudAccountSwitchHistory } from './CloudAccountSwitchHistory';
+import { CloudAccountOrganization } from './CloudAccountOrganization';
 import { FeedbackState } from '@/components/ui/feedback-state';
 import { Button } from '@/components/ui/button';
 import type { QuotaWindow } from '@/modules/cloud-account/utils/quota-groups';
@@ -122,7 +123,10 @@ function CloudAccountListContent() {
 
   const currentSort: AccountSortKey = (config?.account_sort as AccountSortKey) || 'recently-used';
   const [accountFilter, setAccountFilter] = useState(DEFAULT_CLOUD_ACCOUNT_LIST_FILTER);
-  const hasSearchFilters = accountFilter.email.trim().length > 0 || accountFilter.health !== 'all';
+  const hasSearchFilters =
+    accountFilter.email.trim().length > 0 ||
+    accountFilter.health !== 'all' ||
+    Boolean(accountFilter.group || accountFilter.tag);
 
   const {
     sortedAccounts,
@@ -393,7 +397,18 @@ function CloudAccountListContent() {
 
       <div className="flex flex-wrap items-center gap-3">
         {accounts && accounts.length > 0 && (
-          <CloudAccountSearchFilters filter={accountFilter} onChange={setAccountFilter} />
+          <>
+            <CloudAccountSearchFilters filter={accountFilter} onChange={setAccountFilter} />
+            <CloudAccountOrganization
+              accounts={accounts}
+              visibleAccountIds={visibleAccountIds}
+              group={accountFilter.group ?? null}
+              tag={accountFilter.tag ?? null}
+              onFilterChange={(filter) =>
+                setAccountFilter((previous) => ({ ...previous, ...filter }))
+              }
+            />
+          </>
         )}
         <div className="ml-auto">
           <CloudAccountSwitchHistory accounts={accounts ?? []} />
@@ -404,7 +419,11 @@ function CloudAccountListContent() {
         <FeedbackState
           kind="empty"
           title={t('cloud.list.noFilteredAccounts')}
-          description={t('cloud.search.no-matches')}
+          description={t(
+            accountFilter.group || accountFilter.tag
+              ? 'cloud.organization.no-matches'
+              : 'cloud.search.no-matches',
+          )}
           className="bg-card rounded-lg border"
         >
           <Button
@@ -412,7 +431,11 @@ function CloudAccountListContent() {
             size="sm"
             onClick={() => setAccountFilter(DEFAULT_CLOUD_ACCOUNT_LIST_FILTER)}
           >
-            {t('cloud.search.clear')}
+            {t(
+              accountFilter.group || accountFilter.tag
+                ? 'cloud.organization.clear-filters'
+                : 'cloud.search.clear',
+            )}
           </Button>
         </FeedbackState>
       ) : (

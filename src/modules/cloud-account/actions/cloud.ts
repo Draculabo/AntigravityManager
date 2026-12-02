@@ -1,4 +1,5 @@
 import { ipc } from '@/ipc/manager';
+import type { UpdateCloudAccountOrganizationInput } from '../cloud-account-organization.schema';
 import type { CloudAutoSwitchScope } from '../services/cloud-account-monitor.schema';
 import type { CloudAccountSwitchStatusInput } from '../services/cloud-account-switch-status.schema';
 import type { SetCloudAccountRoutingInput } from '../services/cloud-account-routing.schema';
@@ -14,6 +15,10 @@ import type {
 
 export function listCloudAccounts() {
   return ipc.client.cloud.listCloudAccounts();
+}
+
+export function updateCloudAccountOrganization(input: UpdateCloudAccountOrganizationInput) {
+  return ipc.client.cloud.updateOrganization(input);
 }
 
 export function deleteCloudAccount(input: { accountId: string }) {
