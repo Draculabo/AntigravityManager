@@ -334,6 +334,35 @@ describe('direct launch', () => {
     expect(mocks.exec).not.toHaveBeenCalled();
   });
 
+  it('removes inherited Windows directory overrides only from the workspace child environment', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    const parent = {
+      Path: 'C:\\system',
+      UserProfile: 'C:\\host',
+      Antigravity_Gemini_Dir: 'C:\\host\\gemini',
+      ANTIGRAVITY_APP_DATA_DIR: 'C:\\host\\app',
+    };
+
+    expect(
+      launchEnvironment(parent, {
+        USERPROFILE: 'C:\\workspace',
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+        ANTIGRAVITY_GEMINI_DIR: undefined,
+        ANTIGRAVITY_APP_DATA_DIR: undefined,
+      }),
+    ).toEqual({
+      Path: 'C:\\system',
+      USERPROFILE: 'C:\\workspace',
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+    });
+    expect(launchEnvironment(parent)).toEqual({
+      Path: 'C:\\system',
+      UserProfile: 'C:\\host',
+      Antigravity_Gemini_Dir: 'C:\\host\\gemini',
+      ANTIGRAVITY_APP_DATA_DIR: 'C:\\host\\app',
+    });
+  });
+
   it('preserves user environment and desktop variables while removing only AppImage mount paths', () => {
     expect(
       launchEnvironment({

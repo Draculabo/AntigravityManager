@@ -240,6 +240,9 @@ const ja = {
     'create-your-first-workspace': '最初のワークスペースを作成',
     'launched-description': 'Antigravity IDE が実行中です (PID: {{pid}})。',
     'running-pid': 'プロセス実行中、PID: {{pid}}',
+    'agent-identity-matched': 'IDE アカウントを確認済み',
+    'agent-identity-mismatch': 'IDE エージェントは別のアカウントでログインしています。',
+    'agent-identity-unavailable': 'IDE アカウントを確認できません。',
     'edit-description':
       'ワークスペースプロファイルの詳細、紐づけ Google アカウント、プロジェクトフォルダを更新します。',
     'create-description':

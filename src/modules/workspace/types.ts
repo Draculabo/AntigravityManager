@@ -105,6 +105,7 @@ export const WorkspaceProfileStatusSchema = z.object({
   running: z.boolean(),
   pid: z.number().int().positive().optional(),
   unknown: z.boolean().optional(),
+  agentIdentity: z.enum(['matched', 'mismatch', 'unavailable']).optional(),
 });
 export type WorkspaceProfileStatus = z.infer<typeof WorkspaceProfileStatusSchema>;
 
@@ -119,8 +120,11 @@ export type WorkspaceProfileView = z.infer<typeof WorkspaceProfileViewSchema>;
 export interface WorkspaceLifecycleDelegate {
   launch(profileId: string): Promise<{ pid: number }>;
   stop(profileId: string): Promise<void>;
-  getStatus(profile: WorkspaceProfile): Promise<WorkspaceProfileStatus>;
-  getStatuses(profiles: WorkspaceProfile[]): Promise<WorkspaceProfileStatus[]>;
+  getStatus(profile: WorkspaceProfile, expectedEmail?: string): Promise<WorkspaceProfileStatus>;
+  getStatuses(
+    profiles: WorkspaceProfile[],
+    expectedEmails?: ReadonlyMap<string, string>,
+  ): Promise<WorkspaceProfileStatus[]>;
   applyUpdate(
     profileId: string,
     input: UpdateWorkspaceProfileInput,

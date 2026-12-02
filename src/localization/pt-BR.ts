@@ -246,6 +246,9 @@ const ptBR = {
     'create-your-first-workspace': 'Crie seu primeiro workspace',
     'launched-description': 'Antigravity IDE em execução (PID: {{pid}}).',
     'running-pid': 'Processo em execução com PID: {{pid}}',
+    'agent-identity-matched': 'Conta da IDE verificada',
+    'agent-identity-mismatch': 'O agente da IDE está conectado com outra conta.',
+    'agent-identity-unavailable': 'Não foi possível verificar a conta da IDE.',
     'edit-description':
       'Atualize os detalhes do perfil do workspace, a conta Google vinculada ou a pasta do projeto.',
     'create-description':

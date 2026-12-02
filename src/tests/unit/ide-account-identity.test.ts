@@ -7,7 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ProcessInfo } from '@draculabo/sysinfo-process-enhanced';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { confirmIdeAccountIdentity } from '@/modules/antigravity-runtime/ideAccountIdentity';
+import {
+  confirmIdeAccountIdentity,
+  inspectIdeAccountIdentities,
+} from '@/modules/antigravity-runtime/ideAccountIdentity';
 import { switchContext } from '../support/runtime-switch-fixture';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
@@ -23,6 +26,12 @@ const root: ProcessInfo = {
   cmd: [],
 };
 const context = { ...switchContext, target: 'ide' as const, executablePath: root.exe! };
+const selectedProcess = {
+  pid: root.pid,
+  executablePath: context.executablePath,
+  startTime: root.startTime,
+  args: root.cmd,
+};
 let server: http.Server;
 let port: number;
 let auth: unknown;
@@ -310,5 +319,113 @@ describe('IDE Agent identity confirmation', () => {
       confirmIdeAccountIdentity(context, root.pid, 'target@example.org', 10_000),
     ).rejects.toMatchObject({ messageKey: 'process-runtime.switched-identity-unconfirmed' });
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('workspace IDE Agent identity observation', () => {
+  it('preserves check order and distinguishes an authenticated mismatch from a match', async () => {
+    await expect(
+      inspectIdeAccountIdentities([
+        { process: selectedProcess, expectedEmail: 'other@example.org' },
+        { process: selectedProcess, expectedEmail: ' target@example.org ' },
+      ]),
+    ).resolves.toEqual(['mismatch', 'matched']);
+    expect(headersValid).toBe(true);
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves the confirmed mismatch when a peer discovery stream stalls', async () => {
+    const peerRoot = { ...root, pid: 30 };
+    const peerHub = envTokenHub({ pid: 31, parentPid: peerRoot.pid });
+    mocks.read.mockResolvedValue([root, host, hub(), peerRoot, peerHub]);
+    const file = writeDiscovery({ pid: peerHub.pid, httpPort: port, csrfToken: 'synthetic-csrf' });
+    const stream = fs.createReadStream(file);
+    const closed = once(stream, 'close');
+    vi.spyOn(stream, '_read').mockImplementation(() => {});
+    vi.spyOn(fs, 'createReadStream').mockReturnValueOnce(stream);
+
+    try {
+      await expect(
+        inspectIdeAccountIdentities([
+          { process: selectedProcess, expectedEmail: 'other@example.org' },
+          {
+            process: { ...selectedProcess, pid: peerRoot.pid },
+            expectedEmail: 'target@example.org',
+          },
+        ]),
+      ).resolves.toEqual(['mismatch', 'unavailable']);
+      expect(mocks.read).toHaveBeenCalledTimes(2);
+    } finally {
+      stream.destroy();
+      await closed;
+    }
+  });
+
+  it.each([
+    ['no active authentication', { authResult: { hasValidAuth: false } }],
+    ['an unknown authentication response', { signedIn: true }],
+  ])('reports %s as unavailable', async (_label, response) => {
+    auth = response;
+    await expect(
+      inspectIdeAccountIdentities([
+        { process: selectedProcess, expectedEmail: 'else@example.org' },
+      ]),
+    ).resolves.toEqual(['unavailable']);
+  });
+
+  it('rejects an old process identity without querying its replacement', async () => {
+    const process = { ...selectedProcess, startTime: 50n };
+    await expect(
+      inspectIdeAccountIdentities([{ process, expectedEmail: 'target@example.org' }]),
+    ).resolves.toEqual(['unavailable']);
+    expect(requests).toEqual([]);
+  });
+
+  it('returns unavailable when a native snapshot outlives the observation deadline', async () => {
+    const pending = Promise.withResolvers<ProcessInfo[]>();
+    mocks.read.mockReturnValueOnce(pending.promise);
+    vi.useFakeTimers();
+    const observation = inspectIdeAccountIdentities([
+      { process: selectedProcess, expectedEmail: 'target@example.org' },
+    ]);
+    try {
+      await vi.advanceTimersByTimeAsync(2500);
+      await expect(observation).resolves.toEqual(['unavailable']);
+      pending.resolve([root, host, hub()]);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(requests).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      pending.resolve([]);
+    }
+  });
+
+  it.each(['target@example.org', 'else@example.org'])(
+    'discards the outcome for %s when a hub retires before the final snapshot',
+    async (expectedEmail) => {
+      mocks.read.mockResolvedValueOnce([root, host, hub()]).mockResolvedValue([root, host]);
+      await expect(
+        inspectIdeAccountIdentities([{ process: selectedProcess, expectedEmail }]),
+      ).resolves.toEqual(['unavailable']);
+      expect(requests).toHaveLength(2);
+    },
+  );
+
+  it('uses an explicit discovery home without falling back to the host home', async () => {
+    mocks.read.mockImplementation(async () => [root, host, envTokenHub()]);
+    const hostDiscovery = writeDiscovery({ pid: 12, httpPort: port, csrfToken: 'synthetic-csrf' });
+    const scopedHome = path.join(home, 'scoped-home');
+    const check = {
+      process: selectedProcess,
+      expectedEmail: 'target@example.org',
+      discoveryHome: scopedHome,
+    };
+    await expect(inspectIdeAccountIdentities([check])).resolves.toEqual(['unavailable']);
+    expect(requests).toEqual([]);
+
+    const scopedDiscovery = path.join(scopedHome, path.relative(home, hostDiscovery));
+    fs.mkdirSync(path.dirname(scopedDiscovery), { recursive: true });
+    fs.copyFileSync(hostDiscovery, scopedDiscovery);
+    await expect(inspectIdeAccountIdentities([check])).resolves.toEqual(['matched']);
   });
 });

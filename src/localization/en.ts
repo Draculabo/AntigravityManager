@@ -244,6 +244,9 @@ const en = {
     'create-your-first-workspace': 'Create Your First Workspace',
     'launched-description': 'Antigravity IDE running (PID: {{pid}}).',
     'running-pid': 'Process running with PID: {{pid}}',
+    'agent-identity-matched': 'IDE account verified',
+    'agent-identity-mismatch': 'The IDE Agent is signed in with a different account.',
+    'agent-identity-unavailable': 'IDE account could not be verified.',
     'edit-description':
       'Update the workspace profile details, bound Google account, or project folder.',
     'create-description':

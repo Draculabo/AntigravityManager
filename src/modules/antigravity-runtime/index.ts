@@ -7,6 +7,7 @@ export {
 } from './processObserver';
 export { startFromContext } from './launch';
 export { openAppConversation } from './openAppConversation';
+export { inspectIdeAccountIdentities, type IdeAccountIdentityState } from './ideAccountIdentity';
 export { stopFromContext } from './stop';
 export { runProcessOperation, getProcessOperation, reserveSwitch } from './operation';
 export type {
@@ -28,6 +29,7 @@ export {
   CredentialStoreReadError,
 } from './credentials/antigravityCredentialStore';
 export { buildAntigravityCredentialPayload } from './credentials/antigravityCredentialPayload';
+export { prepareWorkspaceIdeStandaloneTokenWrite } from './credentials/ideStandaloneToken';
 export { detectAgyCliExecutablePath } from './binary-patch/agyCliPathDetection';
 export { restoreWindowsIdeCredentials } from './credentials/windowsIdeRecovery';
 export { restoreLinuxIdeCredentials } from './credentials/linuxIdeRecovery';
