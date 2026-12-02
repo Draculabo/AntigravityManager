@@ -47,6 +47,7 @@ afterEach(async () => {
 describe('ManagementClient', () => {
   it.each([
     { compatibility: 24, canAttach: false, canStop: true },
+    { compatibility: 26, canAttach: false, canStop: true },
     { compatibility: CORE_OWNER_COMPATIBILITY, canAttach: true, canStop: true },
     { compatibility: 23, canAttach: false, canStop: false },
   ])(

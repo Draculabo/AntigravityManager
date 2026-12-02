@@ -53,6 +53,19 @@ replacement. Startup cleanup removes stale references without switching clients.
 and reference cleanup share a SQLite transaction, so cleanup failure rolls back the deletion.
 The Accounts page shows quota on each account card.
 
+Search by email and filter by health to narrow the accounts shown. Email search, health, and
+subscription tier filters apply together. The health filter uses the account overview's state
+classification, includes confirmed service disablement under **Needs attention**, and offers a
+separate rate-limited view. **Enabled and healthy** shows active accounts that have no confirmed
+issue and can participate in proxy routing. Selection actions apply to selected accounts in the
+current results.
+
+Use **Enable proxy** or **Disable proxy** in the selection bar to change whether selected accounts
+can receive API Proxy traffic. The confirmation shows the number of affected accounts. Changes
+preserve routing priorities and official client sign-ins. Enabling an account still requires the
+gateway's normal eligibility checks. The result shows how many accounts updated and identifies
+each failure. Failed accounts stay selected for another attempt.
+
 Account cards always offer a Use dropdown. App, IDE and CLI badges below the email identify the
 clients using that account; accounts without an active client show Not in use. Each client tracks
 its account independently, so multiple accounts can have usage badges. The dropdown disables

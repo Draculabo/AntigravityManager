@@ -29,7 +29,10 @@ import {
 } from '@/modules/cloud-account/utils/quota-display';
 import { ACCOUNT_TIER_UNKNOWN_KEY } from '@/modules/cloud-account/utils/account-tier-filter';
 import { readCloudAccountSwitchErrorCode } from '@/modules/cloud-account/services/cloud-account-switch.schema';
-import { useCloudAccountListView } from '@/modules/cloud-account/hooks/useCloudAccountListView';
+import {
+  DEFAULT_CLOUD_ACCOUNT_LIST_FILTER,
+  useCloudAccountListView,
+} from '@/modules/cloud-account/hooks/useCloudAccountListView';
 import type { GridLayout } from '@/modules/cloud-account/components/CloudAccountList.constants';
 import { CloudAccountBatchActionBar } from '@/modules/cloud-account/components/CloudAccountBatchActionBar';
 import { CloudAccountGrid } from '@/modules/cloud-account/components/CloudAccountGrid';
@@ -38,6 +41,9 @@ import {
   CloudAccountLoadingState,
 } from '@/modules/cloud-account/components/CloudAccountListFallbacks';
 import { CloudAccountToolbar } from '@/modules/cloud-account/components/CloudAccountToolbar';
+import { CloudAccountSearchFilters } from './CloudAccountSearchFilters';
+import { FeedbackState } from '@/components/ui/feedback-state';
+import { Button } from '@/components/ui/button';
 import type { QuotaWindow } from '@/modules/cloud-account/utils/quota-groups';
 import {
   readQuotaGroupVisibility,
@@ -114,6 +120,8 @@ function CloudAccountListContent() {
   };
 
   const currentSort: AccountSortKey = (config?.account_sort as AccountSortKey) || 'recently-used';
+  const [accountFilter, setAccountFilter] = useState(DEFAULT_CLOUD_ACCOUNT_LIST_FILTER);
+  const hasSearchFilters = accountFilter.email.trim().length > 0 || accountFilter.health !== 'all';
 
   const {
     sortedAccounts,
@@ -123,13 +131,14 @@ function CloudAccountListContent() {
     effectiveSelectedTierKeySet,
     hasActiveTierFilter,
     visibleAccountIds,
-  } = useCloudAccountListView(accounts, config, currentSort);
+  } = useCloudAccountListView(accounts, config, currentSort, accountFilter);
 
-  const { refreshSelectedAccounts, deleteSelectedAccounts } = useCloudAccountBatchActions({
-    visibleAccountIds,
-    refreshMutation,
-    deleteMutation,
-  });
+  const { refreshSelectedAccounts, deleteSelectedAccounts, setSelectedProxyEnabled } =
+    useCloudAccountBatchActions({
+      visibleAccountIds,
+      refreshMutation,
+      deleteMutation,
+    });
 
   const getTierOptionLabel = useCallback(
     (key: string, label: string) => {
@@ -381,32 +390,54 @@ function CloudAccountListContent() {
         onToggleMinimalMode={setIsMinimalMode}
       />
 
-      <CloudAccountGrid
-        accounts={sortedAccounts}
-        sourceAccountCount={accounts?.length ?? 0}
-        gridLayout={gridLayout}
-        quotaWindow={quotaWindow}
-        quotaGroupVisibility={quotaGroupVisibility}
-        isMinimalMode={isMinimalMode}
-        recommendationsByAccount={recommendationsByAccount}
-        hasActiveTierFilter={hasActiveTierFilter}
-        refreshingAccountId={refreshingAccountId}
-        deletingAccountId={deletingAccountId}
-        switchingAccountId={switchingAccountId}
-        switchingTarget={switchingTarget}
-        onRefresh={handleRefresh}
-        onDelete={handleDelete}
-        onSwitch={handleSwitch}
-        onManageIdentity={handleManageIdentity}
-        onResetTierFilter={() => {
-          resetTierFilter();
-        }}
-      />
+      {(accounts?.length ?? 0) > 0 && (
+        <CloudAccountSearchFilters filter={accountFilter} onChange={setAccountFilter} />
+      )}
+
+      {hasSearchFilters && sortedAccounts.length === 0 && (accounts?.length ?? 0) > 0 ? (
+        <FeedbackState
+          kind="empty"
+          title={t('cloud.list.noFilteredAccounts')}
+          description={t('cloud.search.no-matches')}
+          className="bg-card rounded-lg border"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setAccountFilter(DEFAULT_CLOUD_ACCOUNT_LIST_FILTER)}
+          >
+            {t('cloud.search.clear')}
+          </Button>
+        </FeedbackState>
+      ) : (
+        <CloudAccountGrid
+          accounts={sortedAccounts}
+          sourceAccountCount={accounts?.length ?? 0}
+          gridLayout={gridLayout}
+          quotaWindow={quotaWindow}
+          quotaGroupVisibility={quotaGroupVisibility}
+          isMinimalMode={isMinimalMode}
+          recommendationsByAccount={recommendationsByAccount}
+          hasActiveTierFilter={hasActiveTierFilter}
+          refreshingAccountId={refreshingAccountId}
+          deletingAccountId={deletingAccountId}
+          switchingAccountId={switchingAccountId}
+          switchingTarget={switchingTarget}
+          onRefresh={handleRefresh}
+          onDelete={handleDelete}
+          onSwitch={handleSwitch}
+          onManageIdentity={handleManageIdentity}
+          onResetTierFilter={() => {
+            resetTierFilter();
+          }}
+        />
+      )}
 
       <CloudAccountBatchActionBar
-        visibleAccountIds={visibleAccountIds}
+        visibleAccounts={sortedAccounts}
         onRefreshSelected={refreshSelectedAccounts}
         onDeleteSelected={deleteSelectedAccounts}
+        onSetProxyEnabled={setSelectedProxyEnabled}
       />
 
       <IdentityProfileDialog

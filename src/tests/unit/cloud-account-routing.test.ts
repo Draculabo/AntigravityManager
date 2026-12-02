@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { expect, it, vi } from 'vitest';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
+import { SetCloudAccountRoutingInputSchema } from '@/modules/cloud-account/services/cloud-account-routing.schema';
 import { setCloudAccountRouting } from '@/modules/cloud-account/services/cloud-account-routing.service';
 import { projectCloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 import { createAccount } from './proxy-real-path.harness';
@@ -22,7 +23,7 @@ vi.mock('better-sqlite3', async () => {
   return { default: createRequire(import.meta.url)('better-sqlite3') };
 });
 
-it('migrates existing accounts and saves or clears optional family priorities', async () => {
+it('preserves routing priorities and account data when toggling proxy participation', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'agm-routing-'));
   paths.database = join(directory, 'accounts.db');
   try {
@@ -44,9 +45,12 @@ it('migrates existing accounts and saves or clears optional family priorities', 
       raw.close();
     }
 
+    const health = { oauth: { refresh_blocked: true, invalid_grant_count: 2 } };
+    await CloudAccountRepo.updateHealth('account', health);
     const old = await CloudAccountRepo.getAccount('account');
     expect(old?.proxy_priority).toBe(27);
     expect(old?.proxy_priority_overrides).toBeUndefined();
+    expect(old?.health).toEqual(health);
     const base = { accountId: 'account', proxyPriority: 30, proxyEnabled: true };
     await setCloudAccountRouting({
       ...base,
@@ -61,6 +65,20 @@ it('migrates existing accounts and saves or clears optional family priorities', 
       gemini: 5,
       claude: 80,
     });
+    expect(saved.proxy_priority).toBe(30);
+    expect(saved.proxy_enabled).toBe(true);
+    expect(saved.token).toEqual(old?.token);
+    expect(saved.health).toEqual(health);
+
+    await setCloudAccountRouting({ accountId: base.accountId, proxyEnabled: false });
+    const disabled = { ...saved, proxy_enabled: false };
+    expect(await CloudAccountRepo.getAccount('account')).toEqual(disabled);
+    expect(updateRouting).toHaveBeenNthCalledWith(2, disabled);
+
+    await setCloudAccountRouting({ accountId: base.accountId, proxyEnabled: true });
+    expect(await CloudAccountRepo.getAccount('account')).toEqual(saved);
+    expect(updateRouting).toHaveBeenNthCalledWith(3, saved);
+
     expect(CloudAccountRepo.setAccountRouting(base).proxy_priority_overrides).toEqual({
       gemini: 5,
       claude: 80,
@@ -72,4 +90,14 @@ it('migrates existing accounts and saves or clears optional family priorities', 
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+it('requires a global priority when a routing edit includes family overrides', () => {
+  expect(
+    SetCloudAccountRoutingInputSchema.safeParse({
+      accountId: 'account',
+      proxyEnabled: false,
+      proxyPriorityOverrides: {},
+    }).success,
+  ).toBe(false);
 });

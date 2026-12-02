@@ -15,6 +15,7 @@ import {
 const mocks = vi.hoisted(() => ({
   refreshAccountQuota: vi.fn(),
   deleteCloudAccount: vi.fn(),
+  setAccountRouting: vi.fn(),
   toast: vi.fn(),
 }));
 vi.mock('@/modules/cloud-account/actions/cloud', () => mocks);
@@ -25,7 +26,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 vi.mock('@/shared/utils/errorMessages', () => ({
-  getLocalizedErrorMessage: () => 'Request failed',
+  getLocalizedErrorMessage: (error: Error) => error.message,
 }));
 const clients: QueryClient[] = [];
 afterEach(() => {
@@ -66,7 +67,7 @@ function renderBatchActions() {
 describe('batch account actions', () => {
   it('reads the latest visible selection at click time and reports refresh failures', async () => {
     mocks.refreshAccountQuota
-      .mockRejectedValueOnce(new Error('Synthetic failure'))
+      .mockRejectedValueOnce(new Error('Request failed'))
       .mockResolvedValueOnce({ id: 'visible-1' });
     const { result } = renderBatchActions();
     const refresh = result.current.refreshSelectedAccounts;
@@ -107,5 +108,55 @@ describe('batch account actions', () => {
       variant: 'success',
     });
     expect(Array.from(result.current.store.getState().selectedIds)).toEqual([]);
+  });
+
+  it('sends enable-only updates and leaves failed and unrelated accounts selected for retry', async () => {
+    mocks.setAccountRouting
+      .mockRejectedValueOnce(new Error('Storage error'))
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Account missing'))
+      .mockResolvedValue(undefined);
+    const { result } = renderBatchActions();
+    const failed = { id: 'visible-1', email: 'first@example.com' };
+    const successful = { id: 'visible-2', email: 'second@example.com' };
+    const alsoFailed = { id: 'visible-3', email: 'third@example.com' };
+    act(() => {
+      for (const id of ['hidden', failed.id, successful.id, alsoFailed.id, 'unrelated']) {
+        result.current.store.getState().setSelected(id, true);
+      }
+    });
+    await act(async () => {
+      expect(
+        await result.current.setSelectedProxyEnabled([failed, successful, alsoFailed], true),
+      ).toEqual({
+        successful: 1,
+        failures: [
+          { ...failed, message: 'Storage error' },
+          { ...alsoFailed, message: 'Account missing' },
+        ],
+      });
+    });
+    expect(mocks.setAccountRouting.mock.calls.map(([input]) => input)).toEqual([
+      { accountId: 'visible-1', proxyEnabled: true },
+      { accountId: 'visible-2', proxyEnabled: true },
+      { accountId: 'visible-3', proxyEnabled: true },
+    ]);
+    expect(Array.from(result.current.store.getState().selectedIds)).toEqual([
+      'hidden',
+      failed.id,
+      alsoFailed.id,
+      'unrelated',
+    ]);
+
+    await act(async () => {
+      expect(await result.current.setSelectedProxyEnabled([failed, alsoFailed], true)).toEqual({
+        successful: 2,
+        failures: [],
+      });
+    });
+    expect(Array.from(result.current.store.getState().selectedIds)).toEqual([
+      'hidden',
+      'unrelated',
+    ]);
   });
 });

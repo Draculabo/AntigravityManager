@@ -28,6 +28,8 @@ This applies to profiles using a standalone Core owner. Desktop-only profiles ca
 10. Open **Traffic Monitor > Requests** and verify that the daily heatmap updates with the request
     filters. The filtered 53-week activity query requires owner compatibility `23`.
 11. Open **Add Account > Token / JSON**. Pasted account import requires owner compatibility `24`.
+12. Select an account on the Accounts page and open the batch proxy confirmation. Batch proxy
+    enablement requires owner compatibility `27`.
 
 ## Data and recovery
 

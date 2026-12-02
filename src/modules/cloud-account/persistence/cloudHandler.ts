@@ -579,16 +579,17 @@ export class CloudAccountRepo {
   }
 
   static setAccountRouting(input: SetCloudAccountRoutingInput): CloudAccount {
-    const { accountId, proxyPriority, proxyEnabled, proxyPriorityOverrides } =
-      SetCloudAccountRoutingInputSchema.parse(input);
+    const routing = SetCloudAccountRoutingInputSchema.parse(input);
+    const { accountId, proxyEnabled } = routing;
+    const { proxyPriority, proxyPriorityOverrides } = 'proxyPriority' in routing ? routing : {};
     const { raw, orm } = getCloudDb();
     try {
       return orm.transaction((transaction) => {
         const updated = transaction
           .update(accounts)
           .set({
-            proxyPriority,
             proxyEnabled: proxyEnabled ? 1 : 0,
+            ...(proxyPriority !== undefined && { proxyPriority }),
             ...(proxyPriorityOverrides && {
               proxyGeminiPriority: proxyPriorityOverrides.gemini ?? null,
               proxyClaudePriority: proxyPriorityOverrides.claude ?? null,
