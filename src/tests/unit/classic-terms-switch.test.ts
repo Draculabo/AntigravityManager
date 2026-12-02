@@ -49,6 +49,8 @@ let context: LaunchContext;
 const originalPlatform = process.platform;
 const username = 'jetski.onboarding.lastLoginUsername';
 const tos = 'jetski.onboarding.lastLoginIsGcpTos';
+const currentUsername = 'agy.onboarding.lastLoginUsername';
+const currentTos = 'agy.onboarding.lastLoginIsGcpTos';
 beforeEach(async () => {
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' });
   directory = await fs.mkdtemp(path.join(os.tmpdir(), 'agm-classic-terms-'));
@@ -171,6 +173,53 @@ describe('Classic terms during account switching', () => {
     );
     expect(history).not.toContain('@example.test');
     expect(JSON.parse(history).entries).toHaveLength(2);
+  });
+
+  it('restores each account in the namespace written by Classic 2.36', async () => {
+    const file = path.join(context.defaultUserDataDir, 'app_storage.json');
+    mocks.version.mockResolvedValue({ shortVersion: '2.36.0', bundleVersion: '2.36.0' });
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        [username]: 'b@example.test',
+        [tos]: 'false',
+        [currentUsername]: 'a@example.test',
+        [currentTos]: 'true',
+        theme: 'dark',
+      }),
+    );
+    await switchTo('b@example.test');
+    expect(await read()).toEqual({ theme: 'dark' });
+    await fs.writeFile(
+      file,
+      JSON.stringify({ [currentUsername]: 'b@example.test', [currentTos]: 'false', theme: 'dark' }),
+    );
+    await switchTo('a@example.test');
+    expect(await read()).toEqual({
+      [currentUsername]: 'a@example.test',
+      [currentTos]: 'true',
+      theme: 'dark',
+    });
+    await switchTo('b@example.test');
+    expect(await read()).toEqual({
+      [currentUsername]: 'b@example.test',
+      [currentTos]: 'false',
+      theme: 'dark',
+    });
+  });
+
+  it('requires confirmation when the modern official slot is incomplete beside a legacy record', async () => {
+    await fs.writeFile(
+      path.join(context.defaultUserDataDir, 'app_storage.json'),
+      JSON.stringify({
+        [username]: 'a@example.test',
+        [tos]: 'false',
+        [currentUsername]: 'b@example.test',
+        theme: 'dark',
+      }),
+    );
+    await switchTo('a@example.test');
+    expect(await read()).toEqual({ theme: 'dark' });
   });
 
   it('preserves a genuine same-account record lost during normal close', async () => {

@@ -208,7 +208,9 @@ Windows Classic retention reads the official app_storage.json only in the captur
 It observes the last accepted username and string standard/GCP flag, without accepting terms or
 synthesizing an account's first acceptance. Its Manager-owned history lives under
 .antigravity-agent/classic-terms/<profile-digest>.json, with format version 1 and at most 256
-account digest/type pairs. It contains no plaintext email, token or provider response. Digests are
+account digests with a terms type and, for records observed under `agy.onboarding`, a namespace.
+Existing entries without a namespace use `jetski.onboarding`. It contains no plaintext email,
+token or provider response. Digests are
 local pseudonymous identifiers, not encryption. Entries belong to the exact canonical profile,
 executable identity and product/build version; changed revisions or malformed history require
 manual confirmation again. Unavailable client version leaves retention disabled for that switch.

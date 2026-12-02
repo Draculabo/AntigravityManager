@@ -30,6 +30,13 @@ client version. Exact legal terms revisions are unavailable in this format. Requ
 to repeat initial consent before adopting an existing same-version record was not selected.
 Native macOS, Linux, WSL, IDE and Agy behavior is outside this Windows Classic implementation.
 
+Classic 2.36.0 writes the same two fields under `agy.onboarding`. The observed namespace travels
+with each account digest in the existing history. Earlier records omit the namespace and retain
+their `jetski.onboarding` meaning. If both slots exist, an incomplete or invalid modern slot cannot
+turn the legacy slot into evidence of consent. Recovery checks and restores both sets of fields.
+An older Manager treats history containing modern entries as invalid and cannot restore those
+records.
+
 ## Alternatives considered
 
 - A fixed accepted flag or synthetic username would fabricate first consent and miss type changes.

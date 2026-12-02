@@ -74,6 +74,14 @@ app.on('window-all-closed', () => app.quit());
   );
   assert.equal(termsBlocked.clientScreen.termsRequired, true);
   assert.equal(termsBlocked.clientVerification, 'credentials-and-window-only');
+  await page.locator('#state').evaluate((element) => {
+    const button = document.createElement('button');
+    button.textContent = 'Continue';
+    element.replaceChildren(
+      'Google Antigravity Terms of Service and Google Privacy Policy',
+      button,
+    );
+  });
   const initializing = verifyClientIdentity(browser, 'fixture@example.com', async () => true);
   initializing.catch(() => {});
   assert.equal(

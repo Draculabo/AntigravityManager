@@ -5,17 +5,19 @@ import { z } from 'zod';
 import { hasErrorCode } from '@/shared/errors/error-guards';
 import { writeFileAtomic } from '@/shared/persistence/atomic-json-file';
 
-export const USERNAME = 'jetski.onboarding.lastLoginUsername';
-export const TERMS_TYPE = 'jetski.onboarding.lastLoginIsGcpTos';
+const termFields = {
+  agy: ['agy.onboarding.lastLoginUsername', 'agy.onboarding.lastLoginIsGcpTos'],
+  jetski: ['jetski.onboarding.lastLoginUsername', 'jetski.onboarding.lastLoginIsGcpTos'],
+} as const;
+export const CLASSIC_TERMS_FIELDS = [...termFields.agy, ...termFields.jetski];
 const MAX_FILE_BYTES = 1024 * 1024;
 const DocumentSchema = z.record(z.string(), z.json());
-const AcceptanceSchema = z.object({
-  [USERNAME]: z.string().min(1).max(320),
-  [TERMS_TYPE]: z.enum(['false', 'true']),
-});
+const TermsTypeSchema = z.enum(['false', 'true']);
+const AcceptanceSchema = z.tuple([z.string().min(1).max(320), TermsTypeSchema]);
 const EntrySchema = z.strictObject({
   account: z.string().regex(/^[a-f0-9]{64}$/),
-  termsType: z.enum(['false', 'true']),
+  termsType: TermsTypeSchema,
+  namespace: z.literal('agy').optional(),
 });
 export const TermsHistorySchema = z.strictObject({
   version: z.literal(1),
@@ -24,7 +26,7 @@ export const TermsHistorySchema = z.strictObject({
 });
 export type TermsHistory = z.infer<typeof TermsHistorySchema>;
 export type TermsDocument = z.infer<typeof DocumentSchema>;
-export type AcceptedTerms = { email: string; termsType: 'false' | 'true' };
+export type AcceptedTerms = Omit<z.infer<typeof EntrySchema>, 'account'> & { email: string };
 
 export function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex');
@@ -53,10 +55,18 @@ export async function readDocument(file: string): Promise<TermsDocument | null> 
 }
 
 export function acceptedTerms(document: TermsDocument | null): AcceptedTerms | null {
-  const parsed = AcceptanceSchema.safeParse(document);
-  return parsed.success
-    ? { email: parsed.data[USERNAME], termsType: parsed.data[TERMS_TYPE] }
-    : null;
+  if (!document) {
+    return null;
+  }
+  // After an upgrade the old keys can remain alongside the new official slot.
+  const modern = termFields.agy.some((field) => Object.hasOwn(document, field));
+  const [username, termsType] = modern ? termFields.agy : termFields.jetski;
+  const parsed = AcceptanceSchema.safeParse([document[username], document[termsType]]);
+  if (!parsed.success) {
+    return null;
+  }
+  const [email, flag] = parsed.data;
+  return { email, termsType: flag, ...(modern ? { namespace: 'agy' } : {}) };
 }
 
 export function mergeAcceptance(
@@ -64,11 +74,13 @@ export function mergeAcceptance(
   acceptance: AcceptedTerms | null,
 ): TermsDocument {
   const next = { ...document };
-  delete next[USERNAME];
-  delete next[TERMS_TYPE];
+  for (const field of CLASSIC_TERMS_FIELDS) {
+    delete next[field];
+  }
   if (acceptance) {
-    next[USERNAME] = acceptance.email;
-    next[TERMS_TYPE] = acceptance.termsType;
+    const [username, termsType] = termFields[acceptance.namespace ?? 'jetski'];
+    next[username] = acceptance.email;
+    next[termsType] = acceptance.termsType;
   }
   return next;
 }

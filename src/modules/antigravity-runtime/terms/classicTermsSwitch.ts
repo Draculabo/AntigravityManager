@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { isEqual } from 'lodash-es';
+import { isEqual, pick } from 'lodash-es';
 import { getAgentDir } from '@/shared/platform/paths';
 import { logger } from '@/shared/logging/logger';
 import { getAntigravityVersion } from '../utils/antigravityVersion';
@@ -8,8 +8,7 @@ import { canonicalPath, assertContextProcesses } from '../launchContext';
 import { observeProcesses } from '../processObserver';
 import type { LaunchContext } from '../types';
 import {
-  USERNAME,
-  TERMS_TYPE,
+  CLASSIC_TERMS_FIELDS,
   acceptedTerms,
   digest,
   historyFile,
@@ -86,7 +85,8 @@ export async function prepareClassicTermsSwitch(
     }
     const account = digest(acceptance.email);
     history.entries = history.entries.filter((entry) => entry.account !== account);
-    history.entries.push({ account, termsType: acceptance.termsType });
+    const { email: _email, ...observed } = acceptance;
+    history.entries.push({ account, ...observed });
     history.entries = history.entries.slice(-256);
   }
   return {
@@ -133,7 +133,7 @@ export async function prepareClassicTermsSwitch(
       const target = history.entries.find((entry) => entry.account === digest(email));
       const next = mergeAcceptance(
         previous || {},
-        target ? { email, termsType: target.termsType } : null,
+        target ? { email, termsType: target.termsType, namespace: target.namespace } : null,
       );
       // Persist history before replacing the single official slot. Failure never loses the last observed record.
       if (canLearn) {
@@ -168,13 +168,12 @@ export async function prepareClassicTermsSwitch(
       // Never overwrite a later official acceptance or unrelated settings during recovery.
       if (
         !current ||
-        !isEqual(current[USERNAME], applied[USERNAME]) ||
-        !isEqual(current[TERMS_TYPE], applied[TERMS_TYPE])
+        !isEqual(pick(current, CLASSIC_TERMS_FIELDS), pick(applied, CLASSIC_TERMS_FIELDS))
       ) {
         throw new Error('Classic terms changed before rollback');
       }
       const restored = { ...current };
-      for (const key of [USERNAME, TERMS_TYPE]) {
+      for (const key of CLASSIC_TERMS_FIELDS) {
         delete restored[key];
         if (previous && Object.hasOwn(previous, key)) {
           restored[key] = previous[key];
@@ -184,8 +183,7 @@ export async function prepareClassicTermsSwitch(
       const readback = await readDocument(file);
       if (
         !readback ||
-        !isEqual(readback[USERNAME], restored[USERNAME]) ||
-        !isEqual(readback[TERMS_TYPE], restored[TERMS_TYPE])
+        !isEqual(pick(readback, CLASSIC_TERMS_FIELDS), pick(restored, CLASSIC_TERMS_FIELDS))
       ) {
         throw new Error('Classic terms rollback could not be confirmed');
       }
