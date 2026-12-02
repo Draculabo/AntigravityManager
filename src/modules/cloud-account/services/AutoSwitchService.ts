@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
 import { isAccountOAuthRecoveryBlocked } from '@/modules/cloud-account/persistence/oauth-recovery-service';
 import { CloudAccountSettingsStore } from '@/modules/cloud-account/persistence/cloud-account-settings-store';
+import type { CloudAccountAutoSwitchTrigger } from '@/modules/cloud-account/cloud-account-switch-history.schema';
 import {
   AutoSwitchModelsConfigSchema,
   type AutoSwitchModelConfig,
@@ -30,12 +31,19 @@ const AUTO_SWITCH_DEPLETION_THRESHOLD_PERCENT = 5;
 
 export class AutoSwitchService {
   private static effects = {
-    switchAccount: (accountId: string, target?: AntigravityAppTarget) =>
-      switchCloudAccountCore(accountId, target, { presentationReason: 'auto' }),
+    switchAccount: (
+      accountId: string,
+      target: AntigravityAppTarget | undefined,
+      trigger: CloudAccountAutoSwitchTrigger,
+    ) => switchCloudAccountCore(accountId, target, { presentationReason: 'auto', trigger }),
     onSwitched: (_accountId: string, _email: string, _target?: AntigravityAppTarget): void => {},
   };
   static configureEffects(effects: {
-    switchAccount(accountId: string, target?: AntigravityAppTarget): Promise<void>;
+    switchAccount(
+      accountId: string,
+      target: AntigravityAppTarget | undefined,
+      trigger: CloudAccountAutoSwitchTrigger,
+    ): Promise<void>;
     onSwitched(accountId: string, email: string, target?: AntigravityAppTarget): void;
   }): void {
     this.effects = effects;
@@ -212,7 +220,8 @@ export class AutoSwitchService {
     // Check if current is depleted
     const isDepleted = this.isAccountDepleted(currentAccount);
 
-    if (isDepleted || currentAccount.status === 'rate_limited') {
+    const isRateLimited = currentAccount.status === 'rate_limited';
+    if (isDepleted || isRateLimited) {
       logger.info(
         `AutoSwitch: Current account ${currentAccount.email} is depleted or rate limited.`,
       );
@@ -222,7 +231,12 @@ export class AutoSwitchService {
         logger.info(`AutoSwitch: Switching to ${nextAccount.email}...`);
 
         // Perform the switch
-        await this.effects.switchAccount(nextAccount.id, appTarget);
+        const trigger = isRateLimited
+          ? isDepleted
+            ? 'quota-and-rate-limited'
+            : 'rate-limited'
+          : 'quota';
+        await this.effects.switchAccount(nextAccount.id, appTarget, trigger);
 
         // Show Desktop Notification to alert the user of the switch
         try {

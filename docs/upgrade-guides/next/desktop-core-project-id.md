@@ -30,6 +30,8 @@ This applies to profiles using a standalone Core owner. Desktop-only profiles ca
 11. Open **Add Account > Token / JSON**. Pasted account import requires owner compatibility `24`.
 12. Select an account on the Accounts page and open the batch proxy confirmation. Batch proxy
     enablement requires owner compatibility `27`.
+13. Open **Recent switches** on the Accounts page. Loading the selected owner's history requires
+    owner compatibility `28`. The list starts empty until the owner records a switch attempt.
 
 ## Data and recovery
 

@@ -95,7 +95,8 @@ beforeEach(async () => {
   CloudMonitorService.resetStateForTesting();
   CloudMonitorService.configureEffects({ onQuotaUpdated: () => {} });
   AutoSwitchService.configureEffects({
-    switchAccount: switchCloudAccountCore,
+    switchAccount: (accountId, target, trigger) =>
+      switchCloudAccountCore(accountId, target, { trigger }),
     onSwitched: () => {},
   });
   directory = await fs.mkdtemp(path.join(os.tmpdir(), 'agm-monitor-owner-'));
@@ -199,15 +200,26 @@ it('remote force poll writes quota/status only through the core owner and schedu
   ]);
 });
 
-it('auto-switch executes the Node owner policy for the requested target', async () => {
-  settings.set('auto_switch_enabled', true);
-  vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
-    account('current', 0),
-    account('next', 90),
-  ]);
-  expect(await AutoSwitchService.checkAndSwitchIfNeeded('agy')).toBe(true);
-  expect(switchCloudAccountCore).toHaveBeenCalledExactlyOnceWith('next', 'agy');
-});
+it.each([
+  { percentage: 0, status: 'active', trigger: 'quota' },
+  { percentage: 80, status: 'rate_limited', trigger: 'rate-limited' },
+  { percentage: 0, status: 'rate_limited', trigger: 'quota-and-rate-limited' },
+] as const)(
+  'passes the $trigger trigger to the standalone owner for the requested target',
+  async ({ percentage, status, trigger }) => {
+    configureCoreOwnerPresentation();
+    settings.set('auto_switch_enabled', true);
+    vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
+      { ...account('current', percentage), status },
+      account('next', 90),
+    ]);
+    expect(await AutoSwitchService.checkAndSwitchIfNeeded('agy')).toBe(true);
+    expect(switchCloudAccountCore).toHaveBeenCalledExactlyOnceWith('next', 'agy', {
+      presentationReason: 'auto',
+      trigger,
+    });
+  },
+);
 
 it('publishes only bounded owner hints after quota persistence', async () => {
   await remote();

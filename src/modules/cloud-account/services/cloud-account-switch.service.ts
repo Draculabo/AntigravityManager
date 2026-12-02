@@ -8,6 +8,11 @@ import { accountOwnerEvents } from './account-owner-events.service';
 import { isEmpty, isString } from 'lodash-es';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
 import { CloudAccountDeviceBindingStore } from '@/modules/cloud-account/persistence/cloud-account-device-binding-store';
+import { recordCloudAccountSwitchHistory } from '@/modules/cloud-account/persistence/cloud-account-switch-history';
+import {
+  CloudAccountSwitchHistoryAccountIdSchema,
+  type CloudAccountSwitchHistoryTrigger,
+} from '@/modules/cloud-account/cloud-account-switch-history.schema';
 import type { CloudAccount } from '@/modules/cloud-account/types';
 import { logger } from '@/shared/logging/logger';
 import {
@@ -62,6 +67,7 @@ type SwitchStage =
 export interface CloudAccountSwitchOptions {
   diagnosticId?: string;
   presentationReason?: 'manual' | 'auto';
+  trigger?: CloudAccountSwitchHistoryTrigger;
   onSuccess?(account: CloudAccount): Promise<void> | void;
 }
 
@@ -181,6 +187,9 @@ export async function switchCloudAccountCore(
   options: CloudAccountSwitchOptions = {},
 ): Promise<void> {
   const operation = new OperationContext('cloud-account-switch', options.diagnosticId);
+  const startedAt = performance.now();
+  let confirmedAccountId: string | null = null;
+  let failureStage: CloudSwitchDiagnostic['stage'] | undefined;
   try {
     await operation.run(() =>
       runWithSwitchGuard(
@@ -201,6 +210,8 @@ export async function switchCloudAccountCore(
             if (!account) {
               throw new CloudAccountSwitchError('account-not-found');
             }
+            confirmedAccountId =
+              CloudAccountSwitchHistoryAccountIdSchema.safeParse(account.id).data ?? null;
 
             const context = new CloudAccountSwitchContext(account);
             logger.shareable('info', 'Switching to a cloud account');
@@ -401,13 +412,15 @@ export async function switchCloudAccountCore(
     );
   } catch (error) {
     if (error instanceof CloudAccountSwitchError && error.diagnostic) {
+      failureStage = error.diagnostic.stage;
       throw error;
     }
+    failureStage = 'management-transport';
     const classified = classifyOperationCause(error);
     const diagnostic = CloudSwitchDiagnosticSchema.parse(
       operation.finish(
         {
-          stage: 'management-transport',
+          stage: failureStage,
           ...classified.primary,
           reason:
             error instanceof AppError && error.messageKey === 'process-runtime.busy'
@@ -423,5 +436,23 @@ export async function switchCloudAccountCore(
       ),
     );
     throw new CloudAccountSwitchError('switch-failed', diagnostic);
+  } finally {
+    const entry = {
+      id: operation.diagnosticId,
+      accountId: confirmedAccountId,
+      target: appTarget ?? 'classic',
+      trigger: options.trigger ?? 'manual',
+      timestamp: Date.now(),
+      durationMs: Math.round(performance.now() - startedAt),
+    };
+    try {
+      recordCloudAccountSwitchHistory(
+        failureStage
+          ? { ...entry, result: 'failed', stage: failureStage }
+          : { ...entry, result: 'succeeded' },
+      );
+    } catch {
+      logger.warn('Failed to record cloud account switch history');
+    }
   }
 }

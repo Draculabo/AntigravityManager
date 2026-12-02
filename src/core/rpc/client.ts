@@ -28,7 +28,10 @@ import {
   AuditFileOwnerError,
   AuditFileExportResultSchema,
 } from '@/modules/proxy-gateway/audit/audit-file-owner.schema';
-import { CloudAccountSwitchStatusSchema } from '@/modules/cloud-account/services/cloud-account-switch-status.schema';
+import {
+  CloudAccountSwitchStatusSchema,
+  type CloudAccountSwitchStatusInput,
+} from '@/modules/cloud-account/services/cloud-account-switch-status.schema';
 import {
   CloudAccountAlertPolicySchema,
   type CloudAccountAlertPolicyUpdate,
@@ -351,8 +354,8 @@ export class CoreRpcClient {
     );
   }
 
-  async accountSwitchStatus() {
-    return CloudAccountSwitchStatusSchema.parse(await this.rpc.accountSwitchStatus());
+  async accountSwitchStatus(input?: CloudAccountSwitchStatusInput) {
+    return CloudAccountSwitchStatusSchema.parse(await this.rpc.accountSwitchStatus(input));
   }
 
   async ping(): Promise<'pong'> {

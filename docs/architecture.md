@@ -22,11 +22,14 @@ and do not supply credentials, provider bodies or arbitrary metadata to reportin
 
 The desktop public envelope preserves validated `loginCode`/`switchCode` and the safe diagnostic.
 Standalone management and RPC carry the coordinator's identity; consumers reject mismatched
-identities. Management response version is `2` and owner compatibility is `27`. The handshake
+identities. Management response version is `2` and owner compatibility is `28`. The handshake
 envelope format and diagnostic schema remain `1`. Compatibility `6` includes the required
 independent Thought Store disk setting and coordinated management contracts.
 An incompatible owner fails startup verification before
 account mutations, with no local owner fallback.
+
+Owner compatibility `28` lets the Accounts page request recent switches from its selected
+account owner. A status call without this option returns the existing process diagnostics.
 
 Owner compatibility `27` accepts enablement-only account routing updates through the existing
 routing operation. Batch proxy actions change gateway participation while preserving the priority

@@ -1,5 +1,6 @@
 import { switchCloudAccountCore } from '@/modules/cloud-account/services/cloud-account-switch.service';
 import { CloudAccountSwitchError } from '@/modules/cloud-account/services/cloud-account-switch.error';
+import type { CloudAccountAutoSwitchTrigger } from '@/modules/cloud-account/cloud-account-switch-history.schema';
 import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
 import { notifyTrayUpdate } from './quota-refresh-desktop';
 
@@ -9,11 +10,13 @@ let acceptingSwitches = true;
 export function switchCloudAccountForDesktop(
   accountId: string,
   appTarget?: AntigravityAppTarget,
+  trigger?: CloudAccountAutoSwitchTrigger,
 ): Promise<void> {
   if (!acceptingSwitches) {
     return Promise.reject(new CloudAccountSwitchError('switch-failed'));
   }
   const task = switchCloudAccountCore(accountId, appTarget, {
+    ...(trigger ? { trigger } : {}),
     onSuccess: !appTarget || appTarget === 'classic' ? notifyTrayUpdate : undefined,
   });
   inFlightSwitches.add(task);

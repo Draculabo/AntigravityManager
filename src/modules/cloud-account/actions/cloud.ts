@@ -1,4 +1,5 @@
 import { ipc } from '@/ipc/manager';
+import type { CloudAccountSwitchStatusInput } from '../services/cloud-account-switch-status.schema';
 import type { SetCloudAccountRoutingInput } from '../services/cloud-account-routing.schema';
 import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
 import type { DeviceProfile } from '@/modules/identity-profile/types';
@@ -117,8 +118,8 @@ export function setActiveOAuthClient(input: { clientKey: string }) {
   return ipc.client.cloud.setActiveOAuthClient(input);
 }
 
-export function getSwitchStatus() {
-  return ipc.client.cloud.getSwitchStatus();
+export function getSwitchStatus(input?: CloudAccountSwitchStatusInput) {
+  return ipc.client.cloud.getSwitchStatus(input);
 }
 
 export function getCloudIdentityProfiles(input: { accountId: string }) {

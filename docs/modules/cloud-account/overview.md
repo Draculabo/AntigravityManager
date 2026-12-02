@@ -566,6 +566,14 @@ best-effort credential reassertion remains best effort. Initial binding follows 
 above. Final-check-to-effect gaps across external stores remain outside that
 transaction, even when the bound account is current at the last check.
 
+Open **Recent switches** on the Accounts page to see the latest 50 completed cloud account
+switch attempts on this profile. Each entry shows the target client, time, duration, result and
+trigger. Failed switches include the stage where the owner stopped. An automatic attempt records
+whether low quota, rate limiting, or both triggered it. The selected owner saves these summaries
+locally, and the Accounts page resolves names using its current account list. Entries for accounts
+removed from the list display an unavailable account label. History writes do not affect the
+switch result.
+
 ## Weekly warmup
 
 Weekly warmup is off by default and is configured under Settings > Models. Enabling it keeps the

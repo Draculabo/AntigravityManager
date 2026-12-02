@@ -1,7 +1,10 @@
 import { getCloudAccountSwitchStatus } from '../services/cloud-account-switch-status.service';
 import type { SetCloudAccountRoutingInput } from '../services/cloud-account-routing.schema';
 import { setCloudAccountRouting } from '../services/cloud-account-routing.service';
-import type { CloudAccountSwitchStatus } from '../services/cloud-account-switch-status.schema';
+import type {
+  CloudAccountSwitchStatus,
+  CloudAccountSwitchStatusInput,
+} from '../services/cloud-account-switch-status.schema';
 import { localAccountImportCoordinator } from '../local-import/local-account-import-coordinator.service';
 import type { LocalAccountImportOwner } from '../local-import/transport.router';
 import type { CloudAccountCredentialImport } from '../services/cloud-account-credential-import.schema';
@@ -54,7 +57,7 @@ import type { PreparedDesktopOAuthOperations } from './prepared-desktop-oauth';
 
 export interface CloudAccountAdapter extends CloudAccountProjectIdOperations {
   importCredential: CloudAccountCredentialImport;
-  getSwitchStatus(): Promise<CloudAccountSwitchStatus>;
+  getSwitchStatus(input?: CloudAccountSwitchStatusInput): Promise<CloudAccountSwitchStatus>;
   localImport: LocalAccountImportOwner;
   getAutoSwitchEnabled(): Promise<boolean>;
   setAutoSwitchEnabled(enabled: boolean): Promise<void>;
@@ -156,7 +159,7 @@ function createDesktopEmbeddedAdapter(): CloudAccountAdapter {
       discard: (id) => localAccountImportCoordinator.discard(id),
       getPostImportStatus: (id) => localAccountImportCoordinator.getPostImportStatus(id),
     },
-    getSwitchStatus: async () => getCloudAccountSwitchStatus(),
+    getSwitchStatus: async (input) => getCloudAccountSwitchStatus(input),
     getAutoSwitchEnabled: async () => cloudAccountMonitorControl.getAutoSwitchEnabled(),
     setAutoSwitchEnabled: cloudAccountMonitorControl.setAutoSwitchEnabled,
     getAutoSwitchModelsConfig: async () => cloudAccountMonitorControl.getAutoSwitchModelsConfig(),
@@ -238,7 +241,7 @@ function createStandaloneCoreAdapter(
       discard: (sessionId) => client.localImportDiscard(sessionId),
       getPostImportStatus: (taskId) => client.localImportStatus(taskId),
     },
-    getSwitchStatus: () => client.accountSwitchStatus(),
+    getSwitchStatus: (input) => client.accountSwitchStatus(input),
     getAutoSwitchEnabled: () => client.getAutoSwitchEnabled(),
     setAutoSwitchEnabled: (enabled) => client.setAutoSwitchEnabled(enabled),
     getAutoSwitchModelsConfig: () => client.getAutoSwitchModelsConfig(),

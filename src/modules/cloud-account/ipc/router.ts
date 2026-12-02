@@ -1,4 +1,7 @@
-import { CloudAccountSwitchStatusSchema } from '../services/cloud-account-switch-status.schema';
+import {
+  CloudAccountSwitchStatusInputSchema,
+  CloudAccountSwitchStatusSchema,
+} from '../services/cloud-account-switch-status.schema';
 import { toCloudAccountSwitchStatusError } from '../services/cloud-account-switch-status.error';
 import {
   CloudMonitorEnabledInputSchema,
@@ -262,13 +265,16 @@ export const cloudRouter = os.router({
       }
     }),
 
-  getSwitchStatus: os.output(CloudAccountSwitchStatusSchema).handler(async () => {
-    try {
-      return await getCloudAccountAdapter().getSwitchStatus();
-    } catch {
-      throw toCloudAccountSwitchStatusError();
-    }
-  }),
+  getSwitchStatus: os
+    .input(CloudAccountSwitchStatusInputSchema.optional())
+    .output(CloudAccountSwitchStatusSchema)
+    .handler(async ({ input }) => {
+      try {
+        return await getCloudAccountAdapter().getSwitchStatus(input);
+      } catch {
+        throw toCloudAccountSwitchStatusError();
+      }
+    }),
 
   getIdentityProfiles: os
     .input(CloudIdentityProfileAccountInputSchema)

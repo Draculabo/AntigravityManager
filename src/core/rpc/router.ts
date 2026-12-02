@@ -52,7 +52,10 @@ import {
   createAccountAlertPolicyRouter,
 } from '@/modules/config/service-config.router';
 import { cloudAccountAlertPolicy } from '@/modules/cloud-account/services/cloud-account-alert-policy.service';
-import { CloudAccountSwitchStatusSchema } from '@/modules/cloud-account/services/cloud-account-switch-status.schema';
+import {
+  CloudAccountSwitchStatusInputSchema,
+  CloudAccountSwitchStatusSchema,
+} from '@/modules/cloud-account/services/cloud-account-switch-status.schema';
 import { toCloudAccountSwitchStatusError } from '@/modules/cloud-account/services/cloud-account-switch-status.error';
 import { localAccountImportCoordinator } from '@/modules/cloud-account/local-import/local-account-import-coordinator.service';
 import { createLocalAccountImportRouter } from '@/modules/cloud-account/local-import/transport.router';
@@ -441,13 +444,16 @@ export function createCoreRpcRouter(operations: CoreRpcOperations) {
       operations.importCloudAccountCredential,
     ),
     ...createCloudMonitorCoreRouter(operations.monitor),
-    accountSwitchStatus: os.output(CloudAccountSwitchStatusSchema).handler(() => {
-      try {
-        return operations.accountSwitchStatus();
-      } catch {
-        throw toCloudAccountSwitchStatusError();
-      }
-    }),
+    accountSwitchStatus: os
+      .input(CloudAccountSwitchStatusInputSchema.optional())
+      .output(CloudAccountSwitchStatusSchema)
+      .handler(({ input }) => {
+        try {
+          return operations.accountSwitchStatus(input);
+        } catch {
+          throw toCloudAccountSwitchStatusError();
+        }
+      }),
     accountEvents: os
       .input(AccountOwnerEventReadInputSchema)
       .output(AccountOwnerEventBatchSchema)

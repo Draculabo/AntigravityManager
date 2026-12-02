@@ -42,6 +42,7 @@ import {
 } from '@/modules/cloud-account/components/CloudAccountListFallbacks';
 import { CloudAccountToolbar } from '@/modules/cloud-account/components/CloudAccountToolbar';
 import { CloudAccountSearchFilters } from './CloudAccountSearchFilters';
+import { CloudAccountSwitchHistory } from './CloudAccountSwitchHistory';
 import { FeedbackState } from '@/components/ui/feedback-state';
 import { Button } from '@/components/ui/button';
 import type { QuotaWindow } from '@/modules/cloud-account/utils/quota-groups';
@@ -390,9 +391,14 @@ function CloudAccountListContent() {
         onToggleMinimalMode={setIsMinimalMode}
       />
 
-      {(accounts?.length ?? 0) > 0 && (
-        <CloudAccountSearchFilters filter={accountFilter} onChange={setAccountFilter} />
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {accounts && accounts.length > 0 && (
+          <CloudAccountSearchFilters filter={accountFilter} onChange={setAccountFilter} />
+        )}
+        <div className="ml-auto">
+          <CloudAccountSwitchHistory accounts={accounts ?? []} />
+        </div>
+      </div>
 
       {hasSearchFilters && sortedAccounts.length === 0 && (accounts?.length ?? 0) > 0 ? (
         <FeedbackState
