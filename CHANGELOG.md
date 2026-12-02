@@ -2,6 +2,102 @@
 
 # Changelog
 
+# 🚀 Antigravity Manager Release v0.35.0
+
+**Release Date:** 2026-12-02
+**Since v0.34.0:** 28 commits · 3 merged PRs · 3 verified contributors
+
+> This release includes updates in Desktop & User Experience, Security & Reliability, Accounts & Core, Tooling & Maintenance, Proxy Gateway & Models, Documentation.
+
+---
+
+## ✨ Highlights
+
+- **Feature** — add gateway user tokens ([f6a14a4](https://github.com/Draculabo/AntigravityManager/commit/f6a14a4514b32e55ac68ff05ccb3e7a3f8db3fb1))
+- **Feature** — refine gateway user token management and traffic filters ([763c9b2](https://github.com/Draculabo/AntigravityManager/commit/763c9b2bd04bbc23c45000d9ecb7e146407ff695))
+- **Feature** — unify model choices and move call examples to user tokens ([24aaec4](https://github.com/Draculabo/AntigravityManager/commit/24aaec41d7bb4015243f6c45160386aae49ec8cc))
+- **Feature** — add Antigravity session activity ([42c6106](https://github.com/Draculabo/AntigravityManager/commit/42c6106d83a803e238d356f9ee61f603c0120149))
+- **Feature** — add local and combined source tabs ([5889919](https://github.com/Draculabo/AntigravityManager/commit/58899199be76768cd6d6c5329f5655c3c62a1d7e))
+
+---
+
+## 🖥️ Desktop & User Experience
+
+- **Maintenance** — update package metadata to v0.34.0 ([#463](https://github.com/Draculabo/AntigravityManager/pull/463))
+- **Fix** — default the desktop interface to English ([f556dcf](https://github.com/Draculabo/AntigravityManager/commit/f556dcfe67535bf6f2963bdb1cc7cbfbcf6d7ba3))
+- **Fix** — recover desktop startup from a running Core ([f712109](https://github.com/Draculabo/AntigravityManager/commit/f712109d43e995343c9048b15dda9aa57eec64e5))
+
+---
+
+## 🔒 Security & Reliability
+
+- **Fix** — refresh quota after credential import ([e393a5b](https://github.com/Draculabo/AntigravityManager/commit/e393a5b9b3fbdd54e948f806e9f9fc36db37a092))
+- **Fix** — honor confirmed credential-store logins ([a258f17](https://github.com/Draculabo/AntigravityManager/commit/a258f17590ecf67b2832b9c6b3c79a331737e7eb))
+
+---
+
+## 🏗️ Accounts & Core
+
+- **Change** — Fix account switch ([#464](https://github.com/Draculabo/AntigravityManager/pull/464))
+- **Fix** — bound IDE hub discovery reads ([c0b05a7](https://github.com/Draculabo/AntigravityManager/commit/c0b05a7e2eba6fc3a6c5d4aa9811835442db7b21))
+- **Feature** — clarify manual quota recommendations ([1b89458](https://github.com/Draculabo/AntigravityManager/commit/1b89458bb407352247ba6c7b2202c60b1d791fc7))
+
+---
+
+## 🔧 Tooling & Maintenance
+
+- **Fix** — enable nonExplicitSupportedLngs and display language autonyms in settings ([#470](https://github.com/Draculabo/AntigravityManager/pull/470))
+- **Feature** — add Antigravity session activity ([42c6106](https://github.com/Draculabo/AntigravityManager/commit/42c6106d83a803e238d356f9ee61f603c0120149))
+- **Feature** — add local and combined source tabs ([5889919](https://github.com/Draculabo/AntigravityManager/commit/58899199be76768cd6d6c5329f5655c3c62a1d7e))
+- **Feature** — reconcile session input sources ([329893d](https://github.com/Draculabo/AntigravityManager/commit/329893df12c7828315fee6aeb54a3a0a7ce468ea))
+- **Fix** — estimate local usage cost ([66597eb](https://github.com/Draculabo/AntigravityManager/commit/66597eb258d00b45599139818c9c1501bfa9bcac))
+- **Fix** — align model rates with official pricing ([3272ad1](https://github.com/Draculabo/AntigravityManager/commit/3272ad17f80194311837e482eeb772dbb9068869))
+- **Fix** — keep local usage refresh responsive ([02b07b2](https://github.com/Draculabo/AntigravityManager/commit/02b07b2c174e8376d6bd7017272bb44ce2ce2c2b))
+- **Fix** — price native client model names ([f3d21d8](https://github.com/Draculabo/AntigravityManager/commit/f3d21d8016caa1020691913c36ce065d323be43f))
+- **Fix** — show prompts for native sessions ([eea7809](https://github.com/Draculabo/AntigravityManager/commit/eea780930b9273410327ef1cefb4703c97434f3f))
+- **Fix** — redact sensitive fields in mixed logs ([5022096](https://github.com/Draculabo/AntigravityManager/commit/5022096fe45922de35c5a5259c4a1d592d7f67ff))
+- **Fix** — explain missing IDE executable paths ([ccbdffa](https://github.com/Draculabo/AntigravityManager/commit/ccbdffaa38c0ce463917a42afaa3aef098cbe2e6))
+- **Fix** — restore isolated IDE sign-in on Windows ([a876081](https://github.com/Draculabo/AntigravityManager/commit/a8760816388e733843b3ac6806e56fff368543a5))
+- **Fix** — copy Windows standalone dependencies before tracing ([c986c9f](https://github.com/Draculabo/AntigravityManager/commit/c986c9f59de542498689f8254406b05731955055))
+
+---
+
+## 🌐 Proxy Gateway & Models
+
+- **Feature** — add gateway user tokens ([f6a14a4](https://github.com/Draculabo/AntigravityManager/commit/f6a14a4514b32e55ac68ff05ccb3e7a3f8db3fb1))
+- **Feature** — refine gateway user token management and traffic filters ([763c9b2](https://github.com/Draculabo/AntigravityManager/commit/763c9b2bd04bbc23c45000d9ecb7e146407ff695))
+- **Feature** — unify model choices and move call examples to user tokens ([24aaec4](https://github.com/Draculabo/AntigravityManager/commit/24aaec41d7bb4015243f6c45160386aae49ec8cc))
+- **Feature** — align gateway protocol compatibility ([c565ee9](https://github.com/Draculabo/AntigravityManager/commit/c565ee9c4122f8684ec7321b37ea28e1d7096e7b))
+- **Feature** — expose client connection settings and recent traffic ([c58eef2](https://github.com/Draculabo/AntigravityManager/commit/c58eef2b468649687fd6d7738bbb5748d655b439))
+
+---
+
+## 📚 Documentation
+
+- **Documentation** — describe per-call session inspection ([bc863c8](https://github.com/Draculabo/AntigravityManager/commit/bc863c8c28d51259831c20030a429cfade6cf017))
+- **Documentation** — add project glossary and consolidate agent guidance ([6a63dc0](https://github.com/Draculabo/AntigravityManager/commit/6a63dc078374ea15c680e28dce9bdddd1505bcdf))
+
+---
+
+## 👥 Contributors
+
+Thanks to everyone who contributed to this release.
+
+@Draculabo · @jeethgame · @sefcovicmarleen
+
+<details>
+<summary>Merged pull requests and authors</summary>
+
+- chore(linux): update package metadata to v0.34.0 by @Draculabo ([#463](https://github.com/Draculabo/AntigravityManager/pull/463))
+- Fix account switch by @sefcovicmarleen ([#464](https://github.com/Draculabo/AntigravityManager/pull/464))
+- fix(i18n): enable nonExplicitSupportedLngs and display language autonyms in settings by @jeethgame ([#470](https://github.com/Draculabo/AntigravityManager/pull/470))
+
+</details>
+
+---
+
+**Full Changelog:** https://github.com/Draculabo/AntigravityManager/compare/v0.34.0...v0.35.0
+
 # 🚀 Antigravity Manager Release v0.34.0
 
 **Release Date:** 2026-11-27
