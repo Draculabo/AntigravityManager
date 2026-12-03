@@ -7,8 +7,19 @@ import {
   IdeAccountImportAdapter,
 } from '@/modules/cloud-account/persistence/ide-account-import-adapter';
 import { readClientAccountToken, resolveClientAccountStorage } from '@/modules/antigravity-runtime';
-import type { UserInfo } from '@/modules/cloud-account/services/GoogleAPIService';
+import {
+  OAuthTokenRefreshError,
+  type UserInfo,
+} from '@/modules/cloud-account/services/GoogleAPIService';
+import {
+  CLOUD_ACCOUNT_REAUTH_REQUIRED_REASON,
+  CloudAccountRefreshBlockedError,
+  CloudAccountRefreshService,
+} from '@/modules/cloud-account/services/CloudAccountRefreshService';
+import { formatSwitchRefreshError } from '@/modules/cloud-account/services/cloud-account-switch.service';
+import { refreshAccountQuotaForDesktop } from '@/modules/cloud-account/ipc/quota-refresh-desktop';
 import { toSyncLocalAccountORPCError } from '@/modules/cloud-account/services/ide-account-sync-error';
+vi.mock('@/modules/app-shell/ipc/tray/handler', () => ({ refreshTrayAccount: vi.fn() }));
 vi.mock('@/modules/cloud-account/local-import/local-account-post-import.service', () => ({
   localAccountPostImportService: { schedule: vi.fn() },
 }));
@@ -913,7 +924,6 @@ describe('IdeAccountImportAdapter.syncFromIde', () => {
   });
 
   it('treats the first confirmed invalid_grant as retryable during manual quota refresh and switch messaging', async () => {
-    vi.resetModules();
     const account = {
       id: 'first-strike-id',
       provider: 'google' as const,
@@ -930,28 +940,23 @@ describe('IdeAccountImportAdapter.syncFromIde', () => {
       status: 'active' as const,
       is_active: false,
     };
-    const { CloudAccountRepo: RepoWithMock } =
-      await import('@/modules/cloud-account/persistence/cloudHandler');
-    vi.spyOn(RepoWithMock, 'getAccount').mockResolvedValue(account);
-    const statusSpy = vi.spyOn(RepoWithMock, 'setAccountStatus').mockResolvedValue();
-    const { OAuthTokenRefreshError: RefreshError } =
-      await import('@/modules/cloud-account/services/GoogleAPIService');
-    const refreshError = new RefreshError('invalid_grant', 400, 'default', 'expired or revoked');
-    const { CloudAccountRefreshService: RefreshServiceWithMock } =
-      await import('@/modules/cloud-account/services/CloudAccountRefreshService');
-    vi.spyOn(RefreshServiceWithMock, 'refreshAccessToken').mockRejectedValue(refreshError);
-    const { formatSwitchRefreshError } =
-      await import('@/modules/cloud-account/services/cloud-account-switch.service');
-    const { refreshAccountQuota } = await import('@/modules/cloud-account/ipc/handler');
+    vi.spyOn(CloudAccountRepo, 'getAccount').mockResolvedValue(account);
+    const statusSpy = vi.spyOn(CloudAccountRepo, 'setAccountStatus').mockResolvedValue();
+    const refreshError = new OAuthTokenRefreshError(
+      'invalid_grant',
+      400,
+      'default',
+      'expired or revoked',
+    );
+    vi.spyOn(CloudAccountRefreshService, 'refreshAccessToken').mockRejectedValue(refreshError);
 
-    await expect(refreshAccountQuota('first-strike-id')).rejects.toBe(refreshError);
+    await expect(refreshAccountQuotaForDesktop('first-strike-id')).rejects.toBe(refreshError);
     expect(statusSpy).not.toHaveBeenCalledWith('first-strike-id', 'expired', expect.anything());
     expect(formatSwitchRefreshError(refreshError)).toContain('Retry later');
     expect(formatSwitchRefreshError(refreshError)).not.toContain('re-login');
   });
 
   it('marks manual refresh as reauthorization-required only after the coordinator blocks it', async () => {
-    vi.resetModules();
     const account = {
       id: 'blocked-id',
       provider: 'google' as const,
@@ -968,22 +973,12 @@ describe('IdeAccountImportAdapter.syncFromIde', () => {
       status: 'active' as const,
       is_active: false,
     };
-    const { CloudAccountRepo: RepoWithMock } =
-      await import('@/modules/cloud-account/persistence/cloudHandler');
-    vi.spyOn(RepoWithMock, 'getAccount').mockResolvedValue(account);
-    const statusSpy = vi.spyOn(RepoWithMock, 'setAccountStatus').mockResolvedValue();
-    const {
-      CLOUD_ACCOUNT_REAUTH_REQUIRED_REASON,
-      CloudAccountRefreshBlockedError,
-      CloudAccountRefreshService: RefreshServiceWithMock,
-    } = await import('@/modules/cloud-account/services/CloudAccountRefreshService');
+    vi.spyOn(CloudAccountRepo, 'getAccount').mockResolvedValue(account);
+    const statusSpy = vi.spyOn(CloudAccountRepo, 'setAccountStatus').mockResolvedValue();
     const refreshError = new CloudAccountRefreshBlockedError('blocked-id');
-    vi.spyOn(RefreshServiceWithMock, 'refreshAccessToken').mockRejectedValue(refreshError);
-    const { formatSwitchRefreshError } =
-      await import('@/modules/cloud-account/services/cloud-account-switch.service');
-    const { refreshAccountQuota } = await import('@/modules/cloud-account/ipc/handler');
+    vi.spyOn(CloudAccountRefreshService, 'refreshAccessToken').mockRejectedValue(refreshError);
 
-    await expect(refreshAccountQuota('blocked-id')).rejects.toMatchObject({
+    await expect(refreshAccountQuotaForDesktop('blocked-id')).rejects.toMatchObject({
       code: 'CLOUD_ACCOUNT_LOGIN_EXPIRED',
     });
     expect(statusSpy).toHaveBeenCalledWith(

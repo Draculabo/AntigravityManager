@@ -123,7 +123,7 @@ describe('cloud account active actions', () => {
   );
 
   it.each(['auto', 'compact'] as const)(
-    'opens the Use menu by keyboard and only allows switching unused targets (%s)',
+    'opens the Use menu by keyboard and allows reapplying the active CLI account (%s)',
     (gridLayout) => {
       const onSwitch = vi.fn();
       render(
@@ -139,21 +139,22 @@ describe('cloud account active actions', () => {
         ),
       );
 
-      fireEvent.keyDown(card('app').getByRole('button', { name: 'Use' }), { key: 'ArrowDown' });
-      expect(
-        screen
-          .getByRole('menuitem', { name: /Switch to Antigravity Active/ })
-          .getAttribute('data-disabled'),
-      ).toBe('');
-      expect(
-        screen
-          .getByRole('menuitem', { name: /Switch to Antigravity CLI Active/ })
-          .getAttribute('data-disabled'),
-      ).toBe('');
+      const use = card('app').getByRole('button', { name: 'Use' });
+      fireEvent.keyDown(use, { key: 'ArrowDown' });
+      const app = screen.getByRole('menuitem', { name: 'Switch to Antigravity Active' });
       const ide = screen.getByRole('menuitem', { name: 'Switch to Antigravity IDE' });
-      expect(ide.getAttribute('data-disabled')).toBeNull();
+      expect(app.getAttribute('aria-disabled')).toBe('true');
+      expect(ide.getAttribute('aria-disabled')).toBeNull();
       fireEvent.click(ide);
-      expect(onSwitch.mock.calls).toEqual([['app', 'ide']]);
+
+      fireEvent.keyDown(use, { key: 'ArrowDown' });
+      const cli = screen.getByRole('menuitem', { name: 'Switch to Antigravity CLI Active' });
+      expect(cli.getAttribute('aria-disabled')).toBeNull();
+      fireEvent.click(cli);
+      expect(onSwitch.mock.calls).toEqual([
+        ['app', 'ide'],
+        ['app', 'agy'],
+      ]);
     },
   );
 

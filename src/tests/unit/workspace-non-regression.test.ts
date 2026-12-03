@@ -251,8 +251,9 @@ describe('Workspace Profile Non-Regression & Multi-Instance Coexistence (R5)', (
       const status1 = await lifecycle.getStatus(profile1);
       const status2 = await lifecycle.getStatus(profile2);
 
-      expect(status1).toEqual({ running: true, pid: 101 });
-      expect(status2).toEqual({ running: true, pid: 202 });
+      const identityStatus = process.platform === 'win32' ? { agentIdentity: 'unavailable' } : {};
+      expect(status1).toEqual({ running: true, pid: 101, ...identityStatus });
+      expect(status2).toEqual({ running: true, pid: 202, ...identityStatus });
     });
 
     it('selects target profile roots without selecting peer roots or unowned helpers', () => {

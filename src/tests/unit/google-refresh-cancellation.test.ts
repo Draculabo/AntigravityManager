@@ -1,16 +1,16 @@
+import { GoogleAPIService } from '@/modules/cloud-account/services/GoogleAPIService';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockAxiosRequests, type MockHttpResponse } from '../helpers/mock-axios-request';
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.resetModules();
 });
 
 describe('OAuth refresh cancellation at the Google transport boundary', () => {
   it('does not dispatch an already cancelled refresh', async () => {
     const transport = vi.fn(async () => ({ status: 200 }));
     mockAxiosRequests(transport);
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     const controller = new AbortController();
     const reason = new Error('Synthetic pre-dispatch cancellation');
     controller.abort(reason);
@@ -33,7 +33,7 @@ describe('OAuth refresh cancellation at the Google transport boundary', () => {
       return response.promise;
     });
     mockAxiosRequests(transport);
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     const controller = new AbortController();
     const reason = new Error('Synthetic in-flight cancellation');
     const pending = GoogleAPIService.refreshAccessToken(

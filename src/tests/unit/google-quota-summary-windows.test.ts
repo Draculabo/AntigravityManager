@@ -1,9 +1,9 @@
+import { GoogleAPIService } from '@/modules/cloud-account/services/GoogleAPIService';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockAxiosRequests } from '../helpers/mock-axios-request';
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.resetModules();
 });
 
 describe('quota summary boundary evidence', () => {
@@ -51,7 +51,7 @@ describe('quota summary boundary evidence', () => {
                 },
       })),
     );
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     const result = await GoogleAPIService.fetchQuota('synthetic-observation-access');
     expect(result.quota_groups).toEqual([
       {
@@ -121,8 +121,7 @@ describe('quota summary boundary evidence', () => {
         },
       }));
       mockAxiosRequests(transport);
-      const { GoogleAPIService } =
-        await import('@/modules/cloud-account/services/GoogleAPIService');
+
       const result = await GoogleAPIService.fetchQuota('synthetic-summary-access');
       expect(result.models['claude-sonnet-4-6'].percentage).toBe(80);
       expect(result.quota_groups?.flatMap((group) => group.buckets) ?? []).toEqual([]);

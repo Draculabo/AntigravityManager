@@ -21,6 +21,10 @@ function seedStoredRefreshAccounts(accounts: CloudAccount[]): void {
     const account = accounts.find((candidate) => candidate.id === id);
     return account ? structuredClone(account) : undefined;
   });
+  vi.mocked(CloudAccountRepo.assertCurrentAccount).mockImplementation((id, check) => {
+    const account = accounts.find((candidate) => candidate.id === id);
+    check(account ? structuredClone(account) : undefined);
+  });
   vi.mocked(CloudAccountRepo.compareAndUpdateToken).mockImplementation(
     async (id, _expected, token, guard) => {
       const account = accounts.find((candidate) => candidate.id === id);
@@ -39,6 +43,15 @@ vi.mock('@/modules/cloud-account/persistence/cloudHandler');
 vi.mock('@/modules/cloud-account/persistence/cloud-account-settings-store');
 vi.mock('@/modules/cloud-account/services/GoogleAPIService');
 vi.mock('@/modules/cloud-account/services/AutoSwitchService');
+vi.mock('@/server/main', () => ({
+  replaceNestServerAccountLeaseToken: vi.fn(),
+  updateNestServerAccountLeaseOAuthHealth: vi.fn(),
+  evictNestServerAccountLeaseAccount: vi.fn(),
+  quarantineNestServerAccountLeaseAccount: vi.fn(),
+  getNestServerAccountMemoryQuarantineGeneration: vi.fn(() => 0),
+  clearNestServerAccountMemoryQuarantine: vi.fn(() => true),
+  reloadNestServerAccountLeaseCache: vi.fn(async () => {}),
+}));
 vi.mock('../../shared/logging/logger');
 // Auto-switch target selection reads the real filesystem and config, so stub both to keep these
 // tests independent of whether the host running them has Antigravity installed.
@@ -61,6 +74,7 @@ describe('CloudMonitorService', () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     vi.mocked(GoogleAPIService.fetchAICredits).mockReset();
+    vi.mocked(CloudAccountRepo.assertCurrentAccount).mockReset();
     vi.mocked(CloudAccountRepo.getAccount).mockReset();
     vi.mocked(CloudAccountRepo.getAccount).mockImplementation(async (id) => {
       const latest: CloudAccount[] | undefined = await vi
@@ -949,7 +963,7 @@ describe('AccountLeaseService project-id hydration', () => {
   });
 
   it('hydrates missing project_id and persists it', async () => {
-    const account = {
+    const account: CloudAccount = {
       id: 'acc-1',
       provider: 'google',
       email: 'user@example.com',
@@ -964,14 +978,7 @@ describe('AccountLeaseService project-id hydration', () => {
       last_used: 1,
     };
 
-    vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([account] as never);
-    vi.mocked(CloudAccountRepo.getAccount).mockResolvedValue(account as never);
-    vi.mocked(CloudAccountRepo.compareAndUpdateToken).mockImplementation(
-      async (_id, _expected, token) => {
-        account.token = { ...account.token, ...token };
-        return true;
-      },
-    );
+    seedStoredRefreshAccounts([account]);
     vi.mocked(GoogleAPIService.fetchProjectId).mockResolvedValue('resolved-project' as never);
 
     const service = new AccountLeaseService();
@@ -992,7 +999,7 @@ describe('AccountLeaseService project-id hydration', () => {
   });
 
   it('keeps existing valid project_id without extra fetch', async () => {
-    const account = {
+    const account: CloudAccount = {
       id: 'acc-2',
       provider: 'google',
       email: 'existing@example.com',
@@ -1008,18 +1015,19 @@ describe('AccountLeaseService project-id hydration', () => {
       last_used: 1,
     };
 
-    vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([account] as never);
+    seedStoredRefreshAccounts([account]);
     vi.mocked(GoogleAPIService.fetchProjectId).mockResolvedValue('new-project' as never);
 
     const service = new AccountLeaseService();
     const selectedToken = await service.getNextToken();
+    await service.onModuleDestroy();
 
     expect(GoogleAPIService.fetchProjectId).not.toHaveBeenCalled();
     expect(selectedToken?.token.project_id).toBe('existing-project');
   });
 
   it('uses fallback project_id when project_id cannot be resolved', async () => {
-    const account = {
+    const account: CloudAccount = {
       id: 'acc-3',
       provider: 'google',
       email: 'missing@example.com',
@@ -1035,19 +1043,20 @@ describe('AccountLeaseService project-id hydration', () => {
       last_used: 1,
     };
 
-    vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([account] as never);
+    seedStoredRefreshAccounts([account]);
     vi.mocked(GoogleAPIService.fetchProjectId).mockResolvedValue(null as never);
 
     const service = new AccountLeaseService();
     const selectedToken = await service.getNextToken();
+    await service.onModuleDestroy();
 
     expect(GoogleAPIService.fetchProjectId).toHaveBeenCalledWith('access-token-3');
-    expect(CloudAccountRepo.updateToken).not.toHaveBeenCalled();
+    expect(CloudAccountRepo.compareAndUpdateToken).not.toHaveBeenCalled();
     expect(selectedToken?.token.project_id).toBe('silver-orbit-5m7qc');
   });
 
   it('rehydrates malformed legacy resource-style project_id values', async () => {
-    const account = {
+    const account: CloudAccount = {
       id: 'acc-4',
       provider: 'google',
       email: 'legacy@example.com',
@@ -1063,14 +1072,7 @@ describe('AccountLeaseService project-id hydration', () => {
       last_used: 1,
     };
 
-    vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([account] as never);
-    vi.mocked(CloudAccountRepo.getAccount).mockResolvedValue(account as never);
-    vi.mocked(CloudAccountRepo.compareAndUpdateToken).mockImplementation(
-      async (_id, _expected, token) => {
-        account.token = { ...account.token, ...token };
-        return true;
-      },
-    );
+    seedStoredRefreshAccounts([account]);
     vi.mocked(GoogleAPIService.fetchProjectId).mockResolvedValue('resolved-project-4' as never);
 
     const service = new AccountLeaseService();

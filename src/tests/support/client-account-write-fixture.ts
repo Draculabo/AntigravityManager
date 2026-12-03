@@ -3,6 +3,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { getAntigravityDbPaths } from '@/shared/platform/paths';
 import { getAntigravityVersion } from '@/modules/antigravity-runtime/utils/antigravityVersion';
 import type { ClientAccountCredentials } from '@/modules/antigravity-runtime';
+import type { WindowsCredentialSnapshot } from '@/modules/antigravity-runtime/credentials/windowsCredentialStore';
 import * as macCredentials from '@/modules/antigravity-runtime/credentials/macosCredentialStore';
 
 const state = vi.hoisted(() => ({
@@ -15,6 +16,11 @@ const state = vi.hoisted(() => ({
   prepareRecovery: vi.fn(async () => async () => undefined),
   writeNativeWindows: vi.fn(async (_target: string, _account: string, _payload: string) => {}),
   readNativeWindows: vi.fn(async (_target: string): Promise<string | null> => null),
+  nativeCredential: null as WindowsCredentialSnapshot | null,
+  readNativeSnapshot: vi.fn(
+    async (_target: string): Promise<WindowsCredentialSnapshot | null> => null,
+  ),
+  restoreNativeSnapshot: vi.fn(),
   writeStandalone: vi.fn(),
   prepareLinuxRecovery: vi.fn(async () => async () => undefined),
   writeLinuxPayload: vi.fn(async (_payload: string) => undefined),
@@ -70,9 +76,14 @@ vi.mock(
     };
   },
 );
-vi.mock('@/modules/antigravity-runtime/credentials/windowsCredentialStore', () => ({
+vi.mock('@/modules/antigravity-runtime/credentials/windowsCredentialStore', async (original) => ({
+  ...(await original<
+    typeof import('@/modules/antigravity-runtime/credentials/windowsCredentialStore')
+  >()),
   writeWindowsCredential: state.writeNativeWindows,
   readWindowsCredential: state.readNativeWindows,
+  readWindowsCredentialSnapshot: state.readNativeSnapshot,
+  restoreWindowsCredentialSnapshot: state.restoreNativeSnapshot,
 }));
 vi.mock('@/modules/antigravity-runtime/credentials/agyCliTokenStore', () => ({
   writeAgyCliToken: state.writeAgyCliToken,
@@ -148,9 +159,26 @@ const originalPlatform = process.platform;
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' });
   vi.clearAllMocks();
-  state.readNativeWindows.mockImplementation(
-    async () => state.writeNativeWindows.mock.lastCall?.[2] ?? null,
-  );
+  state.nativeCredential = null;
+  state.writeNativeWindows.mockReset().mockImplementation(async (_target, username, payload) => {
+    state.nativeCredential = {
+      flags: 0,
+      username,
+      comment: null,
+      targetAlias: null,
+      persist: 2,
+      payload: Buffer.from(payload).toString('base64'),
+    };
+  });
+  state.readNativeWindows.mockReset().mockImplementation(async () => {
+    return state.nativeCredential
+      ? Buffer.from(state.nativeCredential.payload, 'base64').toString('utf8')
+      : null;
+  });
+  state.readNativeSnapshot.mockReset().mockImplementation(async () => state.nativeCredential);
+  state.restoreNativeSnapshot.mockReset().mockImplementation(async (_target, saved) => {
+    state.nativeCredential = saved;
+  });
   vi.spyOn(macCredentials, 'writeMacOSKeychainPayload').mockImplementation(state.writeMacPayload);
   vi.spyOn(macCredentials, 'syncMacOSIdeCredentialFiles').mockImplementation(
     state.writeStandalonePayload,
