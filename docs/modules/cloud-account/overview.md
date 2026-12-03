@@ -165,6 +165,11 @@ recommendations and automatic switching for models of other families ignore it.
 
 ## Subscription identity and refresh
 
+Model discovery preserves quota when a model has an unrecognized or invalid
+`thinkingLevel`. It omits that optional field and still validates the model's quota
+data. For Hydrogen XHigh, it maps Google's discovery value `100` to `high` for
+compatibility with the gateway's current level transport.
+
 Quota refresh identifies subscription separately from project ID caching and model
 availability. It checks `paidTier` before `currentTier`, preferring a nonempty ID to
 the name on the same object. Nullable optional project/tier fields are normalized to
