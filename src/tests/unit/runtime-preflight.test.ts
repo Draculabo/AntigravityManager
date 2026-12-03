@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { prepareLaunchContext } from '@/modules/antigravity-runtime/launchContext';
-import { processError } from '@/modules/antigravity-runtime/processErrors';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), executable: '', profile: '' }));
 vi.mock('@/shared/platform/nativeProcessQuery', () => ({ readNativeProcessSnapshot: mocks.read }));
@@ -44,7 +43,6 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 it('rechecks a transient partial Windows process beyond the status-sized query budget', async () => {
   mocks.read
-    .mockResolvedValueOnce([])
     .mockResolvedValueOnce([{ ...main(), exe: undefined, cmd: [] }])
     .mockImplementationOnce(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -71,31 +69,34 @@ it('rechecks a transient partial Windows process beyond the status-sized query b
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it('shares one Windows preflight deadline across updater and client observations', async () => {
-  mocks.read
-    .mockImplementationOnce(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 4500));
-      return [];
-    })
-    .mockImplementationOnce(async (timeout: number) => {
-      await new Promise((resolve) => setTimeout(resolve, timeout));
-      throw processError('probe-failed');
-    });
-  const result = expect(prepareLaunchContext('classic')).rejects.toMatchObject({
-    messageKey: 'process-runtime.probe-failed',
+it('uses a single slow snapshot for both Windows preflight checks', async () => {
+  mocks.read.mockImplementationOnce(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 6500));
+    return [main()];
   });
-  await vi.advanceTimersByTimeAsync(6000);
+  const result = expect(prepareLaunchContext('classic')).resolves.toMatchObject({
+    processes: [{ pid: 42, startTime: 1n }],
+  });
+  await vi.advanceTimersByTimeAsync(6500);
   await result;
-  expect(mocks.read.mock.calls.map(([timeout]) => timeout)).toEqual([5000, 500]);
+  expect(mocks.read.mock.calls.map(([timeout]) => timeout)).toEqual([10000]);
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it('rejects an updater in the same snapshot as the selected client', async () => {
+  mocks.read.mockResolvedValueOnce([main(), { ...main(), pid: 43, name: 'Antigravity-x64.exe' }]);
+  await expect(prepareLaunchContext('classic')).rejects.toMatchObject({
+    messageKey: 'process-runtime.update-in-progress',
+  });
+  expect(mocks.read).toHaveBeenCalledTimes(1);
+});
+
 it('still rejects persistently unreadable Windows metadata', async () => {
-  mocks.read.mockResolvedValueOnce([]).mockResolvedValue([{ ...main(), exe: undefined, cmd: [] }]);
+  mocks.read.mockResolvedValue([{ ...main(), exe: undefined, cmd: [] }]);
   const result = expect(prepareLaunchContext('classic')).rejects.toMatchObject({
     messageKey: 'process-runtime.probe-failed',
   });
-  await vi.advanceTimersByTimeAsync(5000);
+  await vi.advanceTimersByTimeAsync(10000);
   await result;
   expect(vi.getTimerCount()).toBe(0);
 });

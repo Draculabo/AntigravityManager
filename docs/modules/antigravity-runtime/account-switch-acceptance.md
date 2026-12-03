@@ -47,7 +47,9 @@ establish official-client login. `--output <file>` writes a sanitized report to 
 
 ## Interpret results
 
-Each renderer IPC operation and complete identity observation has a 90-second outer deadline.
+Each complete identity observation and most renderer IPC operations have a 90-second deadline.
+Windows desktop switch commands allow the Core owner its full account-mutation budget before
+starting cleanup.
 A stalled browser operation aborts the matrix and triggers cleanup; it cannot leave the runner
 waiting indefinitely or allow later switches to overlap an unresolved operation.
 

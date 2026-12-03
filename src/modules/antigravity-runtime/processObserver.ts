@@ -6,7 +6,7 @@ import {
   areExecutablePathsEquivalent,
   getAppDataDir,
 } from '@/shared/platform/paths';
-import { processError } from './processErrors';
+import { AntigravityProcessError, processError } from './processErrors';
 import type { GuiTarget, RuntimeProcess } from './types';
 import { usesWindowsRuntime } from './runtimePlatform';
 import { readNativeProcessSnapshot } from '@/shared/platform/nativeProcessQuery';
@@ -17,6 +17,7 @@ import {
   isAntigravityHelperProcess,
 } from '@/shared/platform/antigravityProcessIdentity';
 import { readWslWindowsProcesses } from './windowsInterop';
+import { assertNoWindowsUpdateInSnapshot } from './windowsUpdate';
 import { canonicalPath, userDataDirs, toWindowsPath, toWslPath } from './runtimePaths';
 
 export { toWindowsPath, toWslPath };
@@ -163,6 +164,7 @@ async function scan(
   signal: AbortSignal,
   timeout: number,
   executablePath?: string,
+  checkWindowsUpdate = false,
 ): Promise<RuntimeProcess[]> {
   const windows = usesWindowsRuntime(target, executablePath);
   if (windows && process.platform !== 'win32') {
@@ -190,6 +192,9 @@ async function scan(
     executablePath ?? getConfiguredAntigravityExecutablePath(target, false) ?? undefined;
   const rows = await readNativeProcessSnapshot(timeout);
   signal.throwIfAborted();
+  if (process.platform === 'win32' && checkWindowsUpdate) {
+    assertNoWindowsUpdateInSnapshot(target, rows);
+  }
   const results: RuntimeProcess[] = [];
   for (const row of rows) {
     if (
@@ -277,6 +282,7 @@ export async function observeProcesses(
   target: GuiTarget,
   timeout = getProcessProbeTimeout(target),
   executablePath?: string,
+  options: { checkWindowsUpdate?: boolean } = {},
 ): Promise<RuntimeProcess[]> {
   const controller = new AbortController();
   const deadline = Date.now() + timeout;
@@ -290,7 +296,13 @@ export async function observeProcesses(
         throw processError('probe-failed');
       }
       try {
-        return await scan(target, controller.signal, remaining, executablePath);
+        return await scan(
+          target,
+          controller.signal,
+          remaining,
+          executablePath,
+          options.checkWindowsUpdate,
+        );
       } catch (error) {
         if (!(error instanceof UnreadableProcessMetadata)) {
           throw error;
@@ -314,6 +326,12 @@ export async function observeProcesses(
       }),
     ]);
   } catch (error) {
+    if (
+      error instanceof AntigravityProcessError &&
+      error.processDiagnostic.reason === 'update-in-progress'
+    ) {
+      throw error;
+    }
     logger.warn('Application process observation failed', {
       target,
       timeoutMs: timeout,

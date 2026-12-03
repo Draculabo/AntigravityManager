@@ -14,7 +14,6 @@ import { processError } from './processErrors';
 import type { GuiTarget, LaunchContext, LaunchContextOptions, RuntimeProcess } from './types';
 import { usesWindowsRuntime } from './runtimePlatform';
 import { ownsLinuxProfile } from './linuxProfileOwnership';
-import { assertNoWindowsUpdate } from './windowsUpdate';
 import {
   canonicalPath,
   filesystemPath,
@@ -338,17 +337,12 @@ export async function prepareLaunchContext(
   options?: LaunchContextOptions,
 ): Promise<LaunchContext> {
   if (process.platform === 'win32') {
-    // Switching needs a fresh readable snapshot, including transiently exiting processes.
-    // Share a bounded preflight budget instead of reusing the short status-query deadline.
-    const deadline = Date.now() + 5000;
-    await assertNoWindowsUpdate(target, 5000);
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      throw processError('probe-failed');
-    }
-    return resolveLaunchContext(target, await observeProcesses(target, remaining), options);
+    return resolveLaunchContext(
+      target,
+      await observeProcesses(target, 10000, undefined, { checkWindowsUpdate: true }),
+      options,
+    );
   }
-  await assertNoWindowsUpdate(target);
   return resolveLaunchContext(target, await observeProcesses(target), options);
 }
 

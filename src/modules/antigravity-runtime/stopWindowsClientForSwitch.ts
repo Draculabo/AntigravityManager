@@ -3,6 +3,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { readNativeProcessSnapshot } from '@/shared/platform/nativeProcessQuery';
 import { logger } from '@/shared/logging/logger';
+import { hasErrorCode } from '@/shared/errors/error-guards';
 import { isAntigravityWindowsInstaller } from '@/shared/platform/antigravityProcessIdentity';
 import { assertContextProcesses, filterContextProcesses } from './launchContext';
 import { getProcessProbeTimeout, observeProcesses, toWslPath } from './processObserver';
@@ -43,6 +44,11 @@ export async function stopWindowsClientForSwitch(
 ): Promise<void> {
   let deadline = Date.now() + timeout;
   const tracked = new Map<number, TreeProcess>();
+  const expiredSnapshot = (error: unknown) =>
+    process.platform === 'win32' &&
+    Date.now() >= deadline &&
+    error instanceof AntigravityProcessError &&
+    error.processDiagnostic.reason === 'exit-unconfirmed';
   const read = async (): Promise<TreeProcess[]> => {
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
@@ -266,12 +272,7 @@ export async function stopWindowsClientForSwitch(
     try {
       current = await capture();
     } catch (error) {
-      if (
-        process.platform !== 'win32' ||
-        Date.now() < deadline ||
-        !(error instanceof AntigravityProcessError) ||
-        error.processDiagnostic.reason !== 'exit-unconfirmed'
-      ) {
+      if (!expiredSnapshot(error)) {
         throw error;
       }
       // The final grace-period snapshot can time out during teardown. Start the
@@ -295,23 +296,47 @@ export async function stopWindowsClientForSwitch(
       if (!current.some((row) => sameProcess(captured, row))) {
         continue;
       }
-      current = await capture();
-      if (!current.length) {
-        break;
-      }
-      if (!current.some((row) => sameProcess(captured, row))) {
-        continue;
-      }
       await assertRoots();
+      let terminationError: unknown;
       try {
         await runFile(taskkill, ['/F', '/T', '/PID', String(captured.pid)], {
           windowsHide: true,
           timeout: Math.max(1, deadline - Date.now()),
         });
       } catch (error) {
-        if ((await capture()).some((row) => sameProcess(captured, row))) {
-          throw processError('close-failed', error);
+        terminationError = error;
+      }
+      try {
+        current = await capture();
+      } catch (error) {
+        if (!expiredSnapshot(error) || terminationError !== undefined) {
+          throw error;
         }
+        // A dispatched tree close can leave exiting processes briefly unreadable.
+        // This additional observation can confirm exit only. It cannot authorize another kill.
+        deadline = Date.now() + 10000;
+        if ((await capture()).length || (await assertRoots()).length) {
+          throw processError('exit-unconfirmed');
+        }
+        return;
+      }
+      if (terminationError !== undefined && current.some((row) => sameProcess(captured, row))) {
+        if (process.platform !== 'win32') {
+          throw processError('close-failed', terminationError);
+        }
+        await assertRoots();
+        try {
+          // taskkill /T can fail on a disappearing descendant. Retry only the verified PID.
+          process.kill(captured.pid, 'SIGKILL');
+        } catch (error) {
+          if (!hasErrorCode(error, 'ESRCH')) {
+            throw processError('close-failed', new AggregateError([terminationError, error]));
+          }
+        }
+        current = await capture();
+      }
+      if (!current.length) {
+        break;
       }
     }
     while (current.length && Date.now() < deadline) {

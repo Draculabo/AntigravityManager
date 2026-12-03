@@ -188,6 +188,8 @@ describe('Classic terms during account switching', () => {
         theme: 'dark',
       }),
     );
+    expect((await prepareClassicTermsSwitch(context, 'b@example.test'))?.canSwitchHot).toBe(false);
+    expect((await prepareClassicTermsSwitch(context, 'a@example.test'))?.canSwitchHot).toBe(true);
     await switchTo('b@example.test');
     expect(await read()).toEqual({ theme: 'dark' });
     await fs.writeFile(
@@ -220,6 +222,18 @@ describe('Classic terms during account switching', () => {
     );
     await switchTo('a@example.test');
     expect(await read()).toEqual({ theme: 'dark' });
+  });
+
+  it('can confirm the client is stopped when a native snapshot takes more than five seconds', async () => {
+    await record('a@example.test');
+    vi.mocked(observeProcesses).mockImplementation(async (_target, timeout = 1000) => {
+      if (timeout < 6500) {
+        throw new Error('Native process observation timed out');
+      }
+      return [];
+    });
+    await switchTo('b@example.test');
+    expect(await read()).toEqual({ theme: 'dark', unrelated: { enabled: true } });
   });
 
   it('preserves a genuine same-account record lost during normal close', async () => {

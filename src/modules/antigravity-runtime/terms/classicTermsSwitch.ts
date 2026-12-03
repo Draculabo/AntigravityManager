@@ -22,6 +22,7 @@ import {
 } from './classicTermsStore';
 
 export interface ClassicTermsSwitch {
+  readonly canSwitchHot: boolean;
   captureForHotSwitch(): Promise<void>;
   confirmHotSwitch(): Promise<boolean>;
   apply(): Promise<void>;
@@ -29,7 +30,8 @@ export interface ClassicTermsSwitch {
 }
 
 async function assertStopped(context: LaunchContext): Promise<void> {
-  const processes = await observeProcesses(context.target, undefined, context.executablePath);
+  // A full native snapshot can take longer than the normal polling interval on a busy host.
+  const processes = await observeProcesses(context.target, 15000, context.executablePath);
   assertContextProcesses(context, processes);
   if (processes.length) {
     throw new Error('Classic terms require a stopped client');
@@ -90,6 +92,8 @@ export async function prepareClassicTermsSwitch(
     history.entries = history.entries.slice(-256);
   }
   return {
+    // Current Classic retains its original consent in the running renderer after service replacement.
+    canSwitchHot: captured?.namespace !== 'agy' || digest(captured.email) === digest(email),
     async confirmHotSwitch() {
       const deadline = Date.now() + 5000;
       do {

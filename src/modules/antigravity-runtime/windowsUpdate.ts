@@ -15,6 +15,13 @@ export async function assertNoWindowsUpdate(target: GuiTarget, timeout = 1000): 
   } catch {
     throw processError('probe-failed');
   }
+  assertNoWindowsUpdateInSnapshot(target, processes);
+}
+
+export function assertNoWindowsUpdateInSnapshot(
+  target: GuiTarget,
+  processes: readonly Pick<ProcessInfo, 'name'>[],
+): void {
   if (processes.some((item) => isAntigravityWindowsInstaller(item.name, target))) {
     throw processError('update-in-progress');
   }

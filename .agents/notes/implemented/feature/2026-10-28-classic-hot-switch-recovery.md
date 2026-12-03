@@ -45,6 +45,16 @@ A native Windows process snapshot can consume the last normal-close interval as 
 When that snapshot expires, cleanup uses its existing bounded phase to take a complete new
 snapshot. A missing process requires no action. A survivor still requires verified creation,
 executable and ownership evidence before termination. Initial observation failures remain terminal.
+After Windows reports a successful forced close, an expired readback permits a separate bounded
+exit confirmation. That confirmation cannot dispatch another termination.
+When Windows rejects the tree command but a new snapshot still confirms the captured PID, use a
+single-process native termination within the same cleanup budget. This avoids relying on the tree
+command's second enumeration of descendants that are already exiting.
+Launch preflight uses one native snapshot for installer detection and client identity. This keeps
+the installer guard active without making a second full process enumeration consume the deadline.
+Classic 2.36.0 retained its modern consent slot after replacing AI services during live checks.
+When that slot belongs to another account, the terms owner selects the existing restart route
+before any service is retired.
 
 Original-instance replacement or user closure, installation/profile conflicts, updater activity,
 unconfirmed full-tree exit, post-exit credential failure and uncertain dispatched startup remain

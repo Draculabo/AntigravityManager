@@ -43,7 +43,7 @@ export async function executeClassicSwitch(options: ClassicSwitchOptions): Promi
     let hotConfirmed = false;
     try {
       const session =
-        options.useCredentialStore && options.terms
+        options.useCredentialStore && options.terms?.canSwitchHot
           ? await phase('hot-prepare', 'hot', () => prepareClassicHotSwitch(options.context))
           : null;
       if (session) {
