@@ -1,16 +1,20 @@
-const WINDOWS_UPDATE_BASE_URL =
-  'https://raw.githubusercontent.com/Draculabo/AntigravityManager/release-updates';
+import { getGitHubRawBaseUrl } from '@/shared/packaging/githubRepository';
 
 export function getWindowsUpdateBaseUrl({
   platform = process.platform,
   arch = process.arch,
+  repository,
 }: {
   platform?: NodeJS.Platform;
   arch?: NodeJS.Architecture;
+  repository?: string;
 } = {}) {
-  return `${WINDOWS_UPDATE_BASE_URL}/${platform}/${arch}`;
+  return `${getGitHubRawBaseUrl('release-updates', repository)}/${platform}/${arch}`;
 }
 
-export function getWindowsNsisUpdateBaseUrl(arch: NodeJS.Architecture = process.arch): string {
-  return `${WINDOWS_UPDATE_BASE_URL}/nsis/win32/${arch}`;
+export function getWindowsNsisUpdateBaseUrl(
+  arch: NodeJS.Architecture = process.arch,
+  repository?: string,
+): string {
+  return `${getGitHubRawBaseUrl('release-updates', repository)}/nsis/win32/${arch}`;
 }

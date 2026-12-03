@@ -57,9 +57,7 @@ describe('CloudAccountLoadError', () => {
   it('opens the troubleshooting repository through the external-browser bridge', () => {
     renderError();
     fireEvent.click(screen.getByRole('button', { name: 'cloud.error.dataRepair.openRepository' }));
-    expect(openExternalUrl.mock.calls).toEqual([
-      ['https://github.com/Draculabo/AntigravityManager'],
-    ]);
+    expect(openExternalUrl.mock.calls).toEqual([['https://github.com/GMIOS25/AntigravityManager']]);
   });
 
   it('copies environment and backend stack before opening the bug form', async () => {

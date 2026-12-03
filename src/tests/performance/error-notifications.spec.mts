@@ -59,7 +59,7 @@ test('interactive error demo uses the production preload for reports and keeps d
     await dialog.getByRole('button', { name: '上报到 GitHub', exact: true }).click();
     await expect(dialog).toContainText('错误信息已复制');
     expect(await app.evaluate(() => process.env.AGM_ERROR_PREVIEW_OPENED_URL)).toBe(
-      'https://github.com/Draculabo/AntigravityManager/issues/new?template=bug_report.md',
+      'https://github.com/GMIOS25/AntigravityManager/issues/new?template=bug_report.md',
     );
     const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
     expect(copied).toContain('- **App Version**: 0.24.0');

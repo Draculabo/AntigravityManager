@@ -1,6 +1,7 @@
 import { AppImageUpdater } from 'electron-updater';
 import type { ProgressInfo, UpdateInfo } from 'electron-updater';
 import { logger } from '@/shared/logging/logger';
+import { getGitHubRepositoryUrl } from '@/shared/packaging/githubRepository';
 import { buildElectronUpdaterNotification } from './electronUpdaterPolicy';
 import { getAppImageInstallTarget, isCompatibleAppImage } from './linuxAppImageInstall';
 import type { ManualUpdateCheckResult, ManualUpdateInfo, UpdateNotificationState } from './types';
@@ -17,8 +18,7 @@ type ActionResult =
     }
   | { status: 'error'; message: string };
 
-const RELEASE_DOWNLOAD_URL =
-  'https://github.com/Draculabo/AntigravityManager/releases/latest/download';
+const RELEASE_DOWNLOAD_URL = `${getGitHubRepositoryUrl()}/releases/latest/download`;
 let updater: AppImageUpdater | null = null;
 let installTarget: string | null = null;
 let notifyUpdate: NotifyUpdate | null = null;

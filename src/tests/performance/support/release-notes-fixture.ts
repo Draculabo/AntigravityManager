@@ -45,8 +45,8 @@ const target = 'v1.2.3';
 
 ### References
 
-- [Pull request](https://github.com/Draculabo/AntigravityManager/pull/1)
-- [Contributor](https://github.com/Draculabo)
+- [Pull request](https://github.com/GMIOS25/AntigravityManager/pull/1)
+- [Contributor](https://github.com/GMIOS25)
 - [Unapproved destination](https://example.com/blocked)
 - ![Image retained as text](https://example.com/never-load-this.png)
 

@@ -6,6 +6,7 @@ import {
   createOpenTelemetryBuildConfig,
   type OpenTelemetryBuildEnv,
 } from './src/shared/observability/openTelemetryConfig';
+import { resolveBuildGitHubRepository } from './src/shared/packaging/githubRepository';
 
 const mainProcessExternals = [
   'bufferutil',
@@ -83,6 +84,12 @@ export default defineConfig(({ mode }) => {
       'process.env.SENTRY_DSN': JSON.stringify(process.env.SENTRY_DSN || env.SENTRY_DSN),
       OPEN_TELEMETRY_BUILD_CONFIG: JSON.stringify(
         createOpenTelemetryBuildConfig(openTelemetryBuildEnv),
+      ),
+      AGM_REPOSITORY_BUILD_CONFIG: JSON.stringify(
+        resolveBuildGitHubRepository({
+          AGM_GITHUB_REPOSITORY: process.env.AGM_GITHUB_REPOSITORY || env.AGM_GITHUB_REPOSITORY,
+          GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY,
+        }),
       ),
     },
     resolve: {

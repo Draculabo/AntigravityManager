@@ -1,5 +1,11 @@
-export const RELEASE_REPOSITORY_URL = 'https://github.com/Draculabo/AntigravityManager';
+import {
+  getGitHubRepositoryPath,
+  getGitHubRepositoryUrl,
+} from '@/shared/packaging/githubRepository';
+
+export const RELEASE_REPOSITORY_URL = getGitHubRepositoryUrl();
 export const RELEASE_HISTORY_URL = `${RELEASE_REPOSITORY_URL}/releases`;
+const RELEASE_REPOSITORY_PATH = getGitHubRepositoryPath();
 
 const GITHUB_ROUTES = new Set([
   'about',
@@ -51,8 +57,8 @@ export function isReleaseNotesLink(url: string): boolean {
       return false;
     }
     if (
-      pathname === '/Draculabo/AntigravityManager' ||
-      pathname.startsWith('/Draculabo/AntigravityManager/')
+      pathname === RELEASE_REPOSITORY_PATH ||
+      pathname.startsWith(`${RELEASE_REPOSITORY_PATH}/`)
     ) {
       return true;
     }

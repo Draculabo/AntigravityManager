@@ -5,6 +5,10 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
+import {
+  getGitHubRawBaseUrl,
+  resolveBuildGitHubRepository,
+} from '../../src/shared/packaging/githubRepository.ts';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const arch = process.argv[2];
@@ -23,7 +27,7 @@ assert(
   'Packaged executable is missing',
 );
 
-const feedUrl = `https://raw.githubusercontent.com/Draculabo/AntigravityManager/release-updates/nsis/win32/${arch}`;
+const feedUrl = `${getGitHubRawBaseUrl('release-updates', resolveBuildGitHubRepository().repository)}/nsis/win32/${arch}`;
 writeFileSync(
   path.join(resources, 'app-update.yml'),
   YAML.stringify({

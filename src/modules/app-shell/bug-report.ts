@@ -1,9 +1,9 @@
 import type { BugReportEnvironment } from './bug-report-environment';
 import { redactDiagnosticText } from '@/shared/observability/sentryPrivacy';
+import { getGitHubRepositoryUrl } from '@/shared/packaging/githubRepository';
 import bugReportTemplate from '../../../.github/ISSUE_TEMPLATE/bug_report.md?raw';
 
-export const BUG_REPORT_URL =
-  'https://github.com/Draculabo/AntigravityManager/issues/new?template=bug_report.md';
+export const BUG_REPORT_URL = `${getGitHubRepositoryUrl()}/issues/new?template=bug_report.md`;
 
 /** Keep report text out of the URL; users review, paste and submit it themselves. */
 export function buildErrorBugReport(

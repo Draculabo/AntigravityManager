@@ -106,6 +106,10 @@ import {
   registerElectronUpdater,
 } from '@/modules/app-shell/update/electronUpdaterService';
 import { selectAutomaticUpdateResult } from '@/modules/app-shell/update/automaticUpdateFallbackPolicy';
+import {
+  createPeriodicUpdateScheduler,
+  createUpdateNotificationBuffer,
+} from '@/modules/app-shell/update/periodicUpdateScheduler';
 import { getQuickObservabilityConfig } from '@/shared/observability/observabilityConfig';
 import { registerPerformanceRecorderIpc } from '@/modules/app-shell/performance-recorder/ipc';
 import { configurePerformanceRecorderCommandLine } from '@/modules/app-shell/performance-recorder/main-recorder';
@@ -198,47 +202,30 @@ const desktopProfileLease = new ProfileLease('desktop');
 let desktopOwner: Awaited<ReturnType<typeof bootstrapDesktopOwner>> | undefined;
 let ownerMode: 'desktop-embedded' | 'standalone-core' = 'desktop-embedded';
 let shouldStartHidden = false;
-let pendingManualUpdate: ManualUpdateInfo | null = null;
 let isManualUpdateRendererReady = false;
 let updateInstallRequested = false;
-const notifiedManualUpdateVersions = new Set<string>();
 
-function emitManualUpdateNotification(update: ManualUpdateInfo, { force = false } = {}) {
-  if (!force && notifiedManualUpdateVersions.has(update.version)) {
-    return;
-  }
+const updateNotificationBuffer = createUpdateNotificationBuffer({
+  canDeliver: () =>
+    Boolean(
+      isManualUpdateRendererReady &&
+      globalMainWindow &&
+      !globalMainWindow.isDestroyed() &&
+      globalMainWindow.isVisible(),
+    ),
+  send: (update) => {
+    if (globalMainWindow && !globalMainWindow.isDestroyed()) {
+      globalMainWindow.webContents.send(IPC_CHANNELS.MANUAL_UPDATE_AVAILABLE, update);
+    }
+  },
+});
 
-  if (
-    !isManualUpdateRendererReady ||
-    !globalMainWindow ||
-    globalMainWindow.isDestroyed() ||
-    !globalMainWindow.isVisible()
-  ) {
-    pendingManualUpdate = update;
-    return;
-  }
-
-  globalMainWindow.webContents.send(IPC_CHANNELS.MANUAL_UPDATE_AVAILABLE, update);
-  notifiedManualUpdateVersions.add(update.version);
+function emitManualUpdateNotification(update: ManualUpdateInfo, options?: { force?: boolean }) {
+  updateNotificationBuffer.emit(update, options);
 }
 
 function flushPendingManualUpdateNotification() {
-  if (!pendingManualUpdate) {
-    return;
-  }
-
-  if (
-    !isManualUpdateRendererReady ||
-    !globalMainWindow ||
-    globalMainWindow.isDestroyed() ||
-    !globalMainWindow.isVisible()
-  ) {
-    return;
-  }
-
-  const update = pendingManualUpdate;
-  pendingManualUpdate = null;
-  emitManualUpdateNotification(update);
+  updateNotificationBuffer.flush();
 }
 
 async function checkAutomaticUpdate(): Promise<Awaited<ReturnType<typeof checkManualUpdate>>> {
@@ -598,6 +585,7 @@ app.on('child-process-gone', (event, details) => {
 let allowQuitAfterCleanup = false;
 const desktopShutdown = createDesktopShutdownCoordinator({
   stopMonitor: () => {
+    periodicUpdateScheduler.stop();
     desktopRpcAdmission.close();
     for (const stop of auditPresentationStops) {
       stop();
@@ -732,10 +720,14 @@ async function installExtensions() {
   }
 }
 */
-async function checkForUpdates() {
+function shouldRunAutomaticStartupUpdates(): boolean {
+  return app.isPackaged || isManualUpdateMockEnabled() || isManualUpdateForceEnabled();
+}
+
+async function runStartupUpdateCheck(): Promise<void> {
   const isMockingManualUpdate = isManualUpdateMockEnabled();
   const isForcingManualUpdate = isManualUpdateForceEnabled();
-  if (!app.isPackaged && !isMockingManualUpdate && !isForcingManualUpdate) {
+  if (!shouldRunAutomaticStartupUpdates()) {
     logger.info('Update: Skipping startup update check in development');
     return;
   }
@@ -784,6 +776,21 @@ async function checkForUpdates() {
   }
 
   emitManualUpdateNotification(result.update);
+}
+
+const periodicUpdateScheduler = createPeriodicUpdateScheduler({
+  isReadyToInstall: isElectronUpdaterDownloadReady,
+  runCheck: runStartupUpdateCheck,
+});
+
+function checkForUpdates(): void {
+  if (!shouldRunAutomaticStartupUpdates()) {
+    logger.info('Update: Skipping startup update check in development');
+    return;
+  }
+
+  periodicUpdateScheduler.start();
+  periodicUpdateScheduler.runNow();
 }
 
 async function setupORPC() {

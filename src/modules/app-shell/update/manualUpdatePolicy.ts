@@ -1,4 +1,8 @@
 import semver from 'semver';
+import {
+  getGitHubRepositoryPath,
+  getGitHubRepositoryUrl,
+} from '@/shared/packaging/githubRepository';
 import type {
   GitHubRelease,
   ManualUpdateInfo,
@@ -8,8 +12,8 @@ import type {
 } from './types';
 
 const MANUAL_UPDATE_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
-const RELEASE_TAG_URL_PREFIX = 'https://github.com/Draculabo/AntigravityManager/releases/tag/';
-const RELEASE_TAG_PATH_PREFIX = '/Draculabo/AntigravityManager/releases/tag/';
+const RELEASE_TAG_URL_PREFIX = `${getGitHubRepositoryUrl()}/releases/tag/`;
+const RELEASE_TAG_PATH_PREFIX = `${getGitHubRepositoryPath()}/releases/tag/`;
 
 interface BuildManualUpdateInfoInput {
   currentVersion: string;

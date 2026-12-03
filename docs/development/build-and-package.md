@@ -127,11 +127,10 @@ are included in `pnpm run test:acceptance unit`.
 
 ### Publish a new version
 
-Dispatch [Release](../../.github/workflows/release.yml) on `main` for a stable release or `beta`
-for a prerelease. For a normal release, select `operation=release` and leave both version fields
-empty. The workflow previews Semantic Release and builds the candidate's exact source commit
-and version. Use `dry_run=true` to rehearse the candidate build and artifact verification. If
-there is no new candidate, the workflow ends after planning.
+Two release entry points share the [Publish Release](../../.github/workflows/publish.yaml) packaging matrix:
+
+- **Tag-driven releases (`git push origin vX.Y.Z`)**: [Tag Release](../../.github/workflows/tag-release.yml) runs on pushed SemVer tags, skips tags whose target commit already carries an `AGM-Release-Candidate:` trailer from the managed workflow, packages all six targets with the build repository resolved from `AGM_GITHUB_REPOSITORY` or `GITHUB_REPOSITORY`, creates and publishes a verified GitHub Release using `GITHUB_TOKEN`, and updates the `release-updates` branch (`RELEASES` and `latest.yml`) for stable tags so installed Windows clients update automatically inside the app.
+- **Managed channel releases**: Dispatch [Release](../../.github/workflows/release.yml) on `main` for a stable release or `beta` for a prerelease. For a normal release, select `operation=release` and leave both version fields empty. The workflow previews Semantic Release and builds the candidate's exact source commit and version. Use `dry_run=true` to rehearse the candidate build and artifact verification. If there is no new candidate, the workflow ends after planning.
 
 After the build and verification succeed, the publish job enters the `release` environment.
 The job records the release commit and tag, creates a draft, and uploads the required assets.

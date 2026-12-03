@@ -1,6 +1,7 @@
 import type { ManualUpdateInfo, ManualUpdatePlatform, UpdateNotificationState } from './types';
+import { getGitHubRepositoryUrl } from '@/shared/packaging/githubRepository';
 
-const RELEASE_TAG_URL_PREFIX = 'https://github.com/Draculabo/AntigravityManager/releases/tag/';
+const RELEASE_TAG_URL_PREFIX = `${getGitHubRepositoryUrl()}/releases/tag/`;
 
 interface BuildElectronUpdaterNotificationInput {
   state: UpdateNotificationState;

@@ -75,6 +75,8 @@ error-only reporting available and never substitutes original logs or uploads an
 
 ## Update delivery and release-note rendering
 
+Update feeds, release-note endpoints and external GitHub links are resolved at build time by [githubRepository.ts](../../../src/shared/packaging/githubRepository.ts) using `AGM_GITHUB_REPOSITORY`, `GITHUB_REPOSITORY`, or the default repository slug, with validated `owner/name` syntax. Shipped desktop binaries ignore runtime `GITHUB_REPOSITORY` or `AGM_GITHUB_REPOSITORY` environment variables so installed clients cannot be redirected after packaging. Packaged builds also run a single-flight periodic background update check every four hours while the application remains running and stop polling once a verified package is ready to install; forced state transitions (such as `downloaded`) buffered while minimized to the tray are delivered when the window becomes visible again.
+
 Windows automatic updates use separate Squirrel and NSIS feeds. Only a recognized installed
 package activates its matching updater; MSI and unpacked builds cannot invoke either automatic
 installer. The release feed generator verifies the NSIS installer's size and SHA-512 against its

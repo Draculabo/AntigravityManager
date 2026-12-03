@@ -1,5 +1,9 @@
 const { readFileSync } = process.getBuiltinModule('node:fs');
+const { createRequire } = process.getBuiltinModule('node:module');
 const path = process.getBuiltinModule('node:path');
+const { resolveBuildGitHubRepository } = createRequire(__filename)(
+  './src/shared/packaging/githubRepository.ts',
+);
 
 const arch = process.env.AGM_NSIS_ARCH;
 
@@ -50,7 +54,7 @@ module.exports = {
   publish: [
     {
       provider: 'generic',
-      url: `https://raw.githubusercontent.com/Draculabo/AntigravityManager/release-updates/nsis/win32/${arch}`,
+      url: `https://raw.githubusercontent.com/${resolveBuildGitHubRepository().repository}/release-updates/nsis/win32/${arch}`,
     },
   ],
 };
