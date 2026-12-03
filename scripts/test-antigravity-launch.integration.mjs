@@ -140,6 +140,7 @@ class Fixture { static void Main(string[] args) {
     'runtimePaths',
     'windowsUpdate',
     'windowsNormalClose',
+    'windowsSwitchProcessHandles',
     'stop',
     'stopNativeProcessTree',
     'stopWindowsClientForSwitch',

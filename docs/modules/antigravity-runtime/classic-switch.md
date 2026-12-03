@@ -59,10 +59,11 @@ termination still requires a fresh snapshot and ownership check.
 On native Windows, if a snapshot expires at the end of the normal-close phase, the bounded
 cleanup phase obtains a fresh snapshot before deciding whether any captured process needs to be
 terminated. Missing identity evidence still prevents forced termination.
-If the Windows tree command fails while the captured PID still matches, the native Windows path
-can terminate that PID individually and verify exit again.
-If Windows finishes the termination command but its immediate exit snapshot expires, one final
-bounded check can confirm exit. It cannot issue another termination command.
+Native Windows checks ancestry against process creation times and skips stale parent PID
+references. The close operation holds a handle for each verified process across normal close and
+forced cleanup. Forced cleanup terminates only those verified processes and confirms their exit
+before the account write. If the exit snapshot expires after termination was dispatched, one
+final bounded check can confirm exit. That check has no authority to terminate a process.
 Before writing or rolling back terms state, the Windows terms owner independently confirms that
 the client is stopped. Each full process snapshot for this check has a fifteen-second deadline.
 Native Windows launch preflight checks for an updater and resolves the client from the same

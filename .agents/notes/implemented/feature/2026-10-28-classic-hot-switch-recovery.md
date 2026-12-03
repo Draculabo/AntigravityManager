@@ -47,9 +47,13 @@ snapshot. A missing process requires no action. A survivor still requires verifi
 executable and ownership evidence before termination. Initial observation failures remain terminal.
 After Windows reports a successful forced close, an expired readback permits a separate bounded
 exit confirmation. That confirmation cannot dispatch another termination.
-When Windows rejects the tree command but a new snapshot still confirms the captured PID, use a
-single-process native termination within the same cleanup budget. This avoids relying on the tree
-command's second enumeration of descendants that are already exiting.
+The 2026-12-03 follow-up excludes a stale parent PID edge when a verified child creation time
+predates the current parent. An official Classic 2.37.0 A-B-A run otherwise stopped before close
+on this case. Native forced cleanup uses handles pinned during tree discovery. Windows can
+recycle a PID after process exit, and the discovery library reports creation time in seconds.
+Native creation time and ancestry qualify each handle, and termination verifies that identity
+again on the handle it signals. This avoids asking a PID-based tree command to enumerate and
+terminate descendants independently.
 Launch preflight uses one native snapshot for installer detection and client identity. This keeps
 the installer guard active without making a second full process enumeration consume the deadline.
 Classic 2.36.0 retained its modern consent slot after replacing AI services during live checks.

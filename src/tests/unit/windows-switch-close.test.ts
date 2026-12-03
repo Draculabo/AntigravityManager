@@ -10,8 +10,17 @@ const mocks = vi.hoisted(() => ({
   close: vi.fn(),
   exec: vi.fn(),
   bridge: vi.fn(),
+  pin: vi.fn(),
+  parents: vi.fn(),
+  terminate: vi.fn(),
+  release: vi.fn(),
 }));
-vi.mock('@/shared/platform/nativeProcessQuery', () => ({ readNativeProcessSnapshot: mocks.read }));
+vi.mock('@/shared/platform/nativeProcessQuery', () => ({
+  readNativeProcessSnapshot: async (timeout: number) => {
+    snapshotRows = await mocks.read(timeout);
+    return snapshotRows;
+  },
+}));
 vi.mock('@/modules/antigravity-runtime/launchContext', async (original) => ({
   ...(await original<typeof import('@/modules/antigravity-runtime/launchContext')>()),
   assertContextProcesses: mocks.assert,
@@ -27,6 +36,13 @@ vi.mock('@/modules/antigravity-runtime/windowsNormalClose', () => ({
 vi.mock('@/modules/antigravity-runtime/windowsInterop', () => ({
   readWslWindowsProcesses: mocks.bridge,
 }));
+vi.mock('@/modules/antigravity-runtime/windowsSwitchProcessHandles', () => ({
+  openWindowsSwitchProcessHandles: async () => ({
+    pin: mocks.pin,
+    parents: mocks.parents,
+    close: mocks.release,
+  }),
+}));
 vi.mock('node:child_process', () => ({ execFile: mocks.exec, default: { execFile: mocks.exec } }));
 vi.mock('@/shared/logging/logger', () => ({ logger: { warn: vi.fn() } }));
 
@@ -36,7 +52,9 @@ const root = { pid: main.pid, executablePath: main.exe, startTime: main.startTim
 const context = { ...switchContext, executablePath: main.exe, processes: [root] };
 const platform = process.platform;
 let rows: (typeof main)[];
+let snapshotRows: (typeof main)[];
 let commands: string[][];
+let forced: number[];
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
@@ -44,6 +62,7 @@ beforeEach(() => {
   vi.stubEnv('SystemRoot', 'C:\\Windows');
   rows = [main, child];
   commands = [];
+  forced = [];
   mocks.read.mockImplementation(async () => rows);
   mocks.observe.mockImplementation(async () =>
     rows
@@ -51,6 +70,27 @@ beforeEach(() => {
       .map((r) => ({ pid: r.pid, executablePath: r.exe, startTime: r.startTime, args: [] })),
   );
   mocks.close.mockResolvedValue(undefined);
+  mocks.parents.mockImplementation(() => ({
+    byPid: new Map(snapshotRows.map((row) => [row.pid, row.parentPid])),
+    observedAt: 1000n,
+  }));
+  mocks.pin.mockImplementation((pid: number, startTime: bigint) => {
+    const hasExited = () => !rows.some((row) => row.pid === pid && row.startTime === startTime);
+    return {
+      creationTime: startTime,
+      hasExited,
+      terminate: () => {
+        if (!hasExited()) {
+          mocks.terminate(pid);
+        }
+      },
+      close: () => {},
+    };
+  });
+  mocks.terminate.mockImplementation((pid: number) => {
+    forced.push(pid);
+    rows = rows.filter((row) => row.pid !== pid);
+  });
   mocks.exec.mockImplementation((_file, args: string[], _options, callback) => {
     commands.push(args);
     rows = [];
@@ -67,7 +107,7 @@ it('allows a refused save prompt to reach forced cleanup and confirms tree exit'
   const result = expect(stopWindowsClientForSwitch(context, [root], 500)).resolves.toBeUndefined();
   await vi.advanceTimersByTimeAsync(500);
   await result;
-  expect(commands).toEqual([['/F', '/T', '/PID', '421']]);
+  expect(forced).toEqual([421, 422]);
   expect(mocks.close).toHaveBeenCalledExactlyOnceWith(421);
   expect(vi.getTimerCount()).toBe(0);
 });
@@ -75,7 +115,7 @@ it('allows a refused save prompt to reach forced cleanup and confirms tree exit'
 it('forces a verified windowless client without waiting for a window', async () => {
   mocks.close.mockRejectedValue(processError('no-closable-window'));
   await stopWindowsClientForSwitch(context, [root], 500);
-  expect(commands).toEqual([['/F', '/T', '/PID', '421']]);
+  expect(forced).toEqual([421, 422]);
 });
 
 it('confirms only the captured profile exits while another workspace stays alive', async () => {
@@ -92,14 +132,9 @@ it('confirms only the captured profile exits while another workspace stays alive
         args: row.pid === peer.pid ? ['--user-data-dir=C:\\workspace-peer'] : [],
       })),
   );
-  mocks.exec.mockImplementation((_file, args: string[], _options, callback) => {
-    commands.push(args);
-    rows = [peer];
-    callback(null);
-  });
   await stopWindowsClientForSwitch(context, [root], 500);
-  expect({ commands, survivors: rows }).toEqual({
-    commands: [['/F', '/T', '/PID', '421']],
+  expect({ forced, survivors: rows }).toEqual({
+    forced: [421, 422],
     survivors: [peer],
   });
 });
@@ -110,6 +145,25 @@ it('does not force an accepting client whose complete tree exits normally', asyn
   });
   await stopWindowsClientForSwitch(context, [root], 500);
   expect(commands).toEqual([]);
+});
+
+it('closes the verified client while leaving a process with a stale parent PID running', async () => {
+  const unrelated = {
+    pid: 423,
+    parentPid: main.pid,
+    exe: 'C:\\Apps\\background.exe',
+    startTime: 9n,
+  };
+  rows = [main, child, unrelated];
+  mocks.close.mockImplementation(async () => {
+    rows = [unrelated];
+  });
+
+  await stopWindowsClientForSwitch(context, [root], 500);
+
+  expect(mocks.close).toHaveBeenCalledExactlyOnceWith(main.pid);
+  expect(commands).toEqual([]);
+  expect(rows).toEqual([unrelated]);
 });
 
 it.each(['exited', 'surviving', 'unreadable'] as const)(
@@ -140,7 +194,7 @@ it.each(['exited', 'surviving', 'unreadable'] as const)(
     } else {
       expect(await pending).toEqual({ exited: true });
     }
-    expect(commands).toEqual(state === 'surviving' ? [['/F', '/T', '/PID', '421']] : []);
+    expect(forced).toEqual(state === 'surviving' ? [421, 422] : []);
   },
 );
 
@@ -197,8 +251,8 @@ it.each([{ exe: undefined }, { startTime: undefined }])(
   },
 );
 
-it('aborts without controlling a descendant whose creation identity is unavailable', async () => {
-  mocks.read.mockResolvedValue([main, { ...child, startTime: undefined }]);
+it.each([undefined, 0n])('aborts when a descendant creation time is %s', async (startTime) => {
+  mocks.read.mockResolvedValue([main, { ...child, startTime }]);
   const pending = expect(stopWindowsClientForSwitch(context, [root], 500)).rejects.toMatchObject({
     messageKey: 'process-runtime.probe-failed',
   });
@@ -232,7 +286,7 @@ it('cleans up an initially unreadable orphan after its captured identity becomes
   const pending = expect(stopWindowsClientForSwitch(context, [root], 500)).resolves.toBeUndefined();
   await vi.advanceTimersByTimeAsync(500);
   await pending;
-  expect(commands).toEqual([['/F', '/T', '/PID', '422']]);
+  expect(forced).toEqual([422]);
 });
 
 it('tracks readable descendants in other branches while one path is unreadable', async () => {
@@ -244,7 +298,7 @@ it('tracks readable descendants in other branches while one path is unreadable',
   const pending = expect(stopWindowsClientForSwitch(context, [root], 500)).resolves.toBeUndefined();
   await vi.advanceTimersByTimeAsync(500);
   await pending;
-  expect(commands).toEqual([['/F', '/T', '/PID', '423']]);
+  expect(forced).toEqual([423]);
 });
 
 it('rejects an installer revealed when an unreadable orphan resolves', async () => {
@@ -293,7 +347,7 @@ it('cleans up a captured service reparented after the main window exits', async 
   const result = expect(stopWindowsClientForSwitch(context, [root], 500)).resolves.toBeUndefined();
   await vi.advanceTimersByTimeAsync(500);
   await result;
-  expect(commands).toEqual([['/F', '/T', '/PID', '422']]);
+  expect(forced).toEqual([422]);
 });
 
 it('forces a surviving orphan before departed descendants exhaust the cleanup budget', async () => {
@@ -322,7 +376,7 @@ it('forces a surviving orphan before departed descendants exhaust the cleanup bu
   await vi.runAllTimersAsync();
   expect(await result).toEqual({ ok: true });
 
-  expect(commands).toEqual([['/F', '/T', '/PID', '900']]);
+  expect(forced).toEqual([900]);
   expect(rows).toEqual([]);
   expect(vi.getTimerCount()).toBe(0);
 });
@@ -348,21 +402,21 @@ it('uses the forced-close snapshot for the first command and confirms exit withi
   );
   await vi.advanceTimersByTimeAsync(500);
   expect(await pending).toEqual({ exited: true });
-  expect(commands).toEqual([['/F', '/T', '/PID', '421']]);
+  expect(forced).toEqual([421, 422]);
 });
 
 it.each([false, true])(
   'only verifies exit after a successful forced close exceeds its readback deadline (survivor=%s)',
   async (survives) => {
+    rows = [main];
     mocks.close.mockRejectedValue(processError('no-closable-window'));
-    mocks.exec.mockImplementation((_file, args: string[], _options, callback) => {
-      commands.push(args);
+    mocks.terminate.mockImplementation((pid: number) => {
+      forced.push(pid);
       rows = survives ? [child] : [];
       mocks.read.mockImplementationOnce(async () => {
         vi.setSystemTime(Date.now() + 15000);
         throw new Error('Native snapshot timed out while the process was exiting');
       });
-      callback(null);
     });
     const stopping = stopWindowsClientForSwitch(context, [root], 500);
     if (survives) {
@@ -372,7 +426,7 @@ it.each([false, true])(
     } else {
       await expect(stopping).resolves.toBeUndefined();
     }
-    expect(commands).toEqual([['/F', '/T', '/PID', '421']]);
+    expect(forced).toEqual([421]);
   },
 );
 
@@ -436,67 +490,54 @@ it('does not force a client tree after an update installer appears during normal
 
 it('fails when forced termination is denied and the captured process survives', async () => {
   mocks.close.mockRejectedValue(processError('no-closable-window'));
-  mocks.exec.mockImplementation((_file, args, _options, callback) => {
-    commands.push(args);
-    callback(new Error('denied'));
+  mocks.terminate.mockImplementation(() => {
+    throw processError('close-failed');
   });
-  const kill = vi.spyOn(process, 'kill').mockImplementation(() => {
-    throw new Error('Native termination denied');
+  await expect(stopWindowsClientForSwitch(context, [root], 500)).rejects.toMatchObject({
+    messageKey: 'process-runtime.close-failed',
   });
-  try {
-    await expect(stopWindowsClientForSwitch(context, [root], 500)).rejects.toMatchObject({
-      messageKey: 'process-runtime.close-failed',
-    });
-    expect(commands).toEqual([['/F', '/T', '/PID', '421']]);
-    expect(kill).toHaveBeenCalledExactlyOnceWith(421, 'SIGKILL');
-  } finally {
-    kill.mockRestore();
-  }
+  expect(mocks.terminate).toHaveBeenCalledExactlyOnceWith(421);
+  expect(commands).toEqual([]);
+  expect(mocks.release).toHaveBeenCalledOnce();
 });
 
-it('reconciles a failed Windows tree command by terminating only surviving verified identities', async () => {
-  mocks.close.mockRejectedValue(processError('no-closable-window'));
-  mocks.exec.mockImplementation((_file, args: string[], _options, callback) => {
-    commands.push(args);
-    callback(new Error('A member of the tree exited during taskkill'));
+it('does not send termination to a reused descendant PID after the force snapshot', async () => {
+  const unrelated = { ...child, parentPid: 1, exe: 'C:\\Other\\app.exe', startTime: 29n };
+  mocks.close.mockImplementation(async () => {
+    mocks.observe.mockImplementationOnce(async () => {
+      rows = [main, unrelated];
+      return [root];
+    });
+    throw processError('no-closable-window');
   });
-  const kill = vi.spyOn(process, 'kill').mockImplementation((pid) => {
-    rows = rows.filter((row) => row.pid !== pid);
-    return true;
-  });
-  try {
-    await stopWindowsClientForSwitch(context, [root], 500);
-    expect(commands).toEqual([
-      ['/F', '/T', '/PID', '421'],
-      ['/F', '/T', '/PID', '422'],
-    ]);
-    expect(kill.mock.calls).toEqual([
-      [421, 'SIGKILL'],
-      [422, 'SIGKILL'],
-    ]);
-    expect(rows).toEqual([]);
-  } finally {
-    kill.mockRestore();
-  }
+  await stopWindowsClientForSwitch(context, [root], 500);
+  expect(forced).toEqual([421]);
+  expect(rows).toEqual([unrelated]);
+  expect(commands).toEqual([]);
 });
 
-it('never retries native termination for a PID replaced after the tree command', async () => {
-  mocks.close.mockRejectedValue(processError('no-closable-window'));
-  mocks.exec.mockImplementation((_file, args: string[], _options, callback) => {
-    commands.push(args);
-    rows = [{ ...main, startTime: 20n }];
-    callback(new Error('Original tree exited'));
+it('does not close a pinned root whose profile cannot be revalidated', async () => {
+  mocks.observe.mockResolvedValue([]);
+  await expect(stopWindowsClientForSwitch(context, [root], 500)).rejects.toMatchObject({
+    messageKey: 'process-runtime.exit-unconfirmed',
   });
-  const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
-  try {
-    await expect(stopWindowsClientForSwitch(context, [root], 500)).rejects.toMatchObject({
-      messageKey: 'process-runtime.exit-unconfirmed',
-    });
-    expect(commands).toEqual([['/F', '/T', '/PID', '421']]);
-    expect(kill).not.toHaveBeenCalled();
-  } finally {
-    kill.mockRestore();
-  }
+  expect(mocks.close).not.toHaveBeenCalled();
+  expect(forced).toEqual([]);
+  expect(mocks.release).toHaveBeenCalledOnce();
+});
+
+it('excludes a stale edge even when the native snapshot rounded both times to the same second', async () => {
+  const unrelated = { ...child, pid: 423, startTime: main.startTime };
+  const pin = mocks.pin.getMockImplementation()!;
+  mocks.pin.mockImplementation((pid: number, time: bigint) => ({
+    ...pin(pid, time),
+    creationTime: pid === unrelated.pid ? 90n : time * 10n,
+  }));
+  rows = [main, child, unrelated];
+  mocks.close.mockRejectedValue(processError('no-closable-window'));
+  await stopWindowsClientForSwitch(context, [root], 500);
+  expect(forced).toEqual([421, 422]);
+  expect(rows).toEqual([unrelated]);
 });
 
 it('requires captured start-time evidence before controlling the tree', async () => {

@@ -80,6 +80,10 @@ function loadProductionModule(file, dependencies = {}) {
 const processErrors = loadProductionModule('src/modules/antigravity-runtime/processErrors.ts', {
   '@/shared/errors/appError': loadProductionModule('src/shared/errors/appError.ts'),
 });
+const nativeHandles = loadProductionModule(
+  'src/modules/antigravity-runtime/windowsSwitchProcessHandles.ts',
+  { './processErrors': processErrors },
+);
 const nativeClose = loadProductionModule('src/modules/antigravity-runtime/windowsNormalClose.ts', {
   './processErrors': processErrors,
   '@/shared/observability/processDiagnostic': loadProductionModule(
@@ -119,6 +123,7 @@ const dependencies = {
   './runtimePlatform': { usesWindowsRuntime: () => true },
   './stopNativeProcessTree': { stopNativeProcessTree: () => assert.fail('Unexpected Linux path') },
   './windowsNormalClose': nativeClose,
+  './windowsSwitchProcessHandles': nativeHandles,
   '@/shared/platform/nativeProcessQuery': {
     readNativeProcessSnapshot: async (timeout) =>
       (await nativeQuery.readNativeProcessSnapshot(timeout)).map((row) =>
