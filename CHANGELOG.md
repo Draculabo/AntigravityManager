@@ -2,6 +2,52 @@
 
 # Changelog
 
+# 🚀 Antigravity Manager Release v0.36.0
+
+**Release Date:** 2026-12-03
+**Since v0.35.0:** 20 commits · 2 merged PRs · 1 verified contributor
+
+> This release includes updates in Desktop & User Experience, Accounts & Core.
+
+---
+
+## ✨ Highlights
+
+- **Fix** — Merge dev into main ([#488](https://github.com/Draculabo/AntigravityManager/pull/488))
+- **Maintenance** — update package metadata to v0.35.0 ([#475](https://github.com/Draculabo/AntigravityManager/pull/475))
+
+---
+
+## 🖥️ Desktop & User Experience
+
+- **Maintenance** — update package metadata to v0.35.0 ([#475](https://github.com/Draculabo/AntigravityManager/pull/475))
+
+---
+
+## 🏗️ Accounts & Core
+
+- **Fix** — Merge dev into main ([#488](https://github.com/Draculabo/AntigravityManager/pull/488))
+
+---
+
+## 👥 Contributors
+
+Thanks to everyone who contributed to this release.
+
+@Draculabo
+
+<details>
+<summary>Merged pull requests and authors</summary>
+
+- chore(linux): update package metadata to v0.35.0 by @Draculabo ([#475](https://github.com/Draculabo/AntigravityManager/pull/475))
+- Merge dev into main by @Draculabo ([#488](https://github.com/Draculabo/AntigravityManager/pull/488))
+
+</details>
+
+---
+
+**Full Changelog:** https://github.com/Draculabo/AntigravityManager/compare/v0.35.0...v0.36.0
+
 # 🚀 Antigravity Manager Release v0.35.0
 
 **Release Date:** 2026-12-02
