@@ -198,7 +198,7 @@ export class StandaloneCoreOAuthLogin {
           );
           const account = accounts.find((entry) => entry.id === status.account.id);
           if (account && !this.stopping) {
-            return CloudAccountViewSchema.parse(account);
+            return CloudAccountViewSchema.strip().parse(account);
           }
           throw new DesktopOAuthLoginError(this.stopping ? 'login-cancelled' : 'login-failed');
         }

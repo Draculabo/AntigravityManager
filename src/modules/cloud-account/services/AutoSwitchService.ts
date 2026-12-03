@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
 import { isAccountOAuthRecoveryBlocked } from '@/modules/cloud-account/persistence/oauth-recovery-service';
 import { CloudAccountSettingsStore } from '@/modules/cloud-account/persistence/cloud-account-settings-store';
+import type { CloudAccountAutoSwitchTrigger } from '@/modules/cloud-account/cloud-account-switch-history.schema';
 import {
   AutoSwitchModelsConfigSchema,
   type AutoSwitchModelConfig,
@@ -17,6 +18,7 @@ import {
   getMinimumQuotaPercentage,
 } from '@/modules/cloud-account/utils/quota-groups';
 import { getQuotaModelFamilyId } from '@/modules/cloud-account/utils/quota-model-families';
+import { getCloudAutoSwitchScope } from './cloud-account-auto-switch-scope';
 
 interface AccountSelectionScore {
   priorityScore: number | null;
@@ -30,12 +32,19 @@ const AUTO_SWITCH_DEPLETION_THRESHOLD_PERCENT = 5;
 
 export class AutoSwitchService {
   private static effects = {
-    switchAccount: (accountId: string, target?: AntigravityAppTarget) =>
-      switchCloudAccountCore(accountId, target, { presentationReason: 'auto' }),
+    switchAccount: (
+      accountId: string,
+      target: AntigravityAppTarget | undefined,
+      trigger: CloudAccountAutoSwitchTrigger,
+    ) => switchCloudAccountCore(accountId, target, { presentationReason: 'auto', trigger }),
     onSwitched: (_accountId: string, _email: string, _target?: AntigravityAppTarget): void => {},
   };
   static configureEffects(effects: {
-    switchAccount(accountId: string, target?: AntigravityAppTarget): Promise<void>;
+    switchAccount(
+      accountId: string,
+      target: AntigravityAppTarget | undefined,
+      trigger: CloudAccountAutoSwitchTrigger,
+    ): Promise<void>;
     onSwitched(accountId: string, email: string, target?: AntigravityAppTarget): void;
   }): void {
     this.effects = effects;
@@ -48,7 +57,10 @@ export class AutoSwitchService {
    * 3. Has quota > 5% in the best available model of every enabled quota group.
    * 4. Sorted by priority models quota first, falling back to enabled models.
    */
-  static async findBestAccount(currentAccountId: string): Promise<CloudAccount | null> {
+  static async findBestAccount(
+    currentAccountId: string,
+    allowedAccountIds?: ReadonlySet<string>,
+  ): Promise<CloudAccount | null> {
     const accounts = await CloudAccountRepo.getAccounts();
     const config =
       CloudAccountSettingsStore.getSetting(
@@ -63,6 +75,9 @@ export class AutoSwitchService {
         return false;
       }
       if (acc.id === currentAccountId) return false;
+      if (allowedAccountIds && !allowedAccountIds.has(acc.id)) {
+        return false;
+      }
       if (acc.status !== 'active') return false; // Rate limited or expired accounts are skipped
       if (!acc.quota) return false; // No quota data means risky
 
@@ -208,21 +223,40 @@ export class AutoSwitchService {
 
     // If no active account, maybe we should pick one?
     if (!currentAccount) return false;
+    const scope = getCloudAutoSwitchScope();
+    if (scope.mode === 'selected' && !scope.accountIds.includes(currentAccount.id)) {
+      return false;
+    }
 
     // Check if current is depleted
     const isDepleted = this.isAccountDepleted(currentAccount);
 
-    if (isDepleted || currentAccount.status === 'rate_limited') {
+    const isRateLimited = currentAccount.status === 'rate_limited';
+    if (isDepleted || isRateLimited) {
       logger.info(
         `AutoSwitch: Current account ${currentAccount.email} is depleted or rate limited.`,
       );
 
-      const nextAccount = await this.findBestAccount(currentAccount.id);
+      const allowed = scope.mode === 'selected' ? new Set(scope.accountIds) : undefined;
+      const nextAccount = await this.findBestAccount(currentAccount.id, allowed);
       if (nextAccount) {
+        const latestScope = getCloudAutoSwitchScope();
+        if (
+          latestScope.mode === 'selected' &&
+          (!latestScope.accountIds.includes(currentAccount.id) ||
+            !latestScope.accountIds.includes(nextAccount.id))
+        ) {
+          return false;
+        }
         logger.info(`AutoSwitch: Switching to ${nextAccount.email}...`);
 
         // Perform the switch
-        await this.effects.switchAccount(nextAccount.id, appTarget);
+        const trigger = isRateLimited
+          ? isDepleted
+            ? 'quota-and-rate-limited'
+            : 'rate-limited'
+          : 'quota';
+        await this.effects.switchAccount(nextAccount.id, appTarget, trigger);
 
         // Show Desktop Notification to alert the user of the switch
         try {

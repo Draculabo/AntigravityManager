@@ -101,8 +101,11 @@ describe('Responses input compatibility', () => {
 
     expect(buildResponsesChatRequest({ input }).messages).toEqual([
       {
-        role: 'assistant', content: '',
-        tool_calls: [{ id: 'call_read', type: 'function', function: { name: 'read', arguments: '{}' } }],
+        role: 'assistant',
+        content: '',
+        tool_calls: [
+          { id: 'call_read', type: 'function', function: { name: 'read', arguments: '{}' } },
+        ],
       },
       { role: 'assistant', content: 'This is an answer.' },
       { role: 'tool', tool_call_id: 'call_read', name: 'read', content: 'contents' },

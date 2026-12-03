@@ -43,6 +43,23 @@ test('Classic acceptance requires the selected account and both durable fields',
         },
         { state: 'unreadable' },
       ],
+      [
+        {
+          'agy.onboarding.lastLoginUsername': 'b@example.invalid',
+          'agy.onboarding.lastLoginIsGcpTos': 'true',
+          'jetski.onboarding.lastLoginUsername': 'a@example.invalid',
+          'jetski.onboarding.lastLoginIsGcpTos': 'false',
+        },
+        { state: 'recorded', tosType: 'gcp' },
+      ],
+      [
+        {
+          'agy.onboarding.lastLoginUsername': 'a@example.invalid',
+          'jetski.onboarding.lastLoginUsername': 'b@example.invalid',
+          'jetski.onboarding.lastLoginIsGcpTos': 'false',
+        },
+        { state: 'not-recorded' },
+      ],
     ]) {
       const original = JSON.stringify(content);
       await fs.writeFile(file, original);

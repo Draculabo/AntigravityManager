@@ -7,15 +7,20 @@ import type { WorkspaceProfile } from '@/modules/workspace/types';
 import { reserveSwitch } from '@/modules/antigravity-runtime/operation';
 import { createWorkspaceLifecycleService } from '@/modules/workspace/services/workspace-lifecycle.service';
 
+const originalPlatform = process.platform;
+
 const state = vi.hoisted(() => ({
   prepare: vi.fn(),
   prepareWrite: vi.fn(),
+  prepareStandaloneWrite: vi.fn(),
+  writeStandalone: vi.fn(),
   write: vi.fn(),
   start: vi.fn(),
   stop: vi.fn(),
   share: vi.fn(),
   account: vi.fn(),
   observe: vi.fn(),
+  inspectIdentity: vi.fn(),
   extensions: vi.fn(),
 }));
 
@@ -26,8 +31,10 @@ vi.mock('@/modules/antigravity-runtime', async () => ({
   canonicalPath: (value: string) => path.resolve(value).toLowerCase(),
   getProcessUserDataDir: (process: { args: string[] }) => process.args[0] ?? null,
   observeProcesses: state.observe,
+  inspectIdeAccountIdentities: state.inspectIdentity,
   buildAntigravityCredentialPayload: () => '{}',
   prepareClientAccountWrite: state.prepareWrite,
+  prepareWorkspaceIdeStandaloneTokenWrite: state.prepareStandaloneWrite,
   prepareLaunchContext: state.prepare,
   runProcessOperation: (await import('@/modules/antigravity-runtime/operation'))
     .runProcessOperation,
@@ -72,6 +79,7 @@ describe('workspace lifecycle ownership', () => {
     };
     state.prepare.mockResolvedValue(context);
     state.prepareWrite.mockResolvedValue({ storage: 'sqlite', write: state.write });
+    state.prepareStandaloneWrite.mockReturnValue(state.writeStandalone);
     state.write.mockResolvedValue(undefined);
     state.start.mockResolvedValue({ pid: 100 });
     state.account.mockResolvedValue({ email: 'a@example.invalid', token: {} });
@@ -85,6 +93,7 @@ describe('workspace lifecycle ownership', () => {
     release?.();
     release = undefined;
     vi.restoreAllMocks();
+    Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
     fs.rmSync(root, { recursive: true, force: true });
   });
   const service = (profile: WorkspaceProfile) =>
@@ -113,9 +122,61 @@ describe('workspace lifecycle ownership', () => {
   });
 
   it('returns the confirmed running instance without rewriting its credentials', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     state.prepare.mockResolvedValueOnce({ ...context, processes: [{ pid: 42 }] });
     await expect(service(profile).launch(profile.id)).resolves.toEqual({ pid: 42 });
     expect(state.write).not.toHaveBeenCalled();
+    expect(state.prepareStandaloneWrite).not.toHaveBeenCalled();
+    expect(state.start).not.toHaveBeenCalled();
+  });
+
+  it('launches Windows workspace IDEs with file credentials prepared for their own home', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    const isolatedHome = path.join(profile.userDataDir, 'home');
+    const token = { access_token: 'workspace-a' };
+    state.account.mockResolvedValueOnce({ email: 'a@example.invalid', token });
+    state.prepare.mockImplementationOnce(async (_target, options) => ({
+      ...context,
+      env: options.env,
+    }));
+    state.start.mockImplementationOnce(async (launch: LaunchContext) => {
+      expect(launch.env).toEqual({
+        HOME: isolatedHome,
+        USERPROFILE: isolatedHome,
+        DBUS_SESSION_BUS_ADDRESS: 'disabled:',
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+        ANTIGRAVITY_GEMINI_DIR: undefined,
+        ANTIGRAVITY_APP_DATA_DIR: undefined,
+      });
+      expect(state.write).toHaveBeenCalledTimes(1);
+      expect(state.writeStandalone).toHaveBeenCalledTimes(1);
+      return { pid: 100 };
+    });
+
+    await expect(service(profile).launch(profile.id)).resolves.toEqual({ pid: 100 });
+    expect(state.prepareStandaloneWrite).toHaveBeenCalledExactlyOnceWith(token, isolatedHome);
+  });
+
+  it('rejects an unsafe Windows workspace credential path before writing or launching', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    state.prepareStandaloneWrite.mockImplementationOnce(() => {
+      throw new Error('unsafe credential destination');
+    });
+
+    await expect(service(profile).launch(profile.id)).rejects.toThrow(
+      'unsafe credential destination',
+    );
+    expect(state.write).not.toHaveBeenCalled();
+    expect(state.start).not.toHaveBeenCalled();
+  });
+
+  it('does not launch when writing Windows workspace file credentials fails', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    state.writeStandalone.mockImplementationOnce(() => {
+      throw new Error('credential write failed');
+    });
+
+    await expect(service(profile).launch(profile.id)).rejects.toThrow('credential write failed');
     expect(state.start).not.toHaveBeenCalled();
   });
 
@@ -267,6 +328,35 @@ describe('workspace lifecycle ownership', () => {
       { running: false, unknown: true },
       { running: false, unknown: true },
     ]);
+  });
+
+  it('reports the running profile account mismatch without reserving the ordinary switch lock', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    const instance = {
+      pid: 42,
+      startTime: 12n,
+      executablePath: context.executablePath,
+      args: [profile.userDataDir],
+    };
+    state.observe.mockResolvedValueOnce([instance]);
+    const inspection = Promise.withResolvers<['mismatch']>();
+    state.inspectIdentity.mockReturnValueOnce(inspection.promise);
+    const status = service(profile).getStatus(profile, 'a@example.invalid');
+    try {
+      await expect.poll(() => state.inspectIdentity.mock.calls.length).toBe(1);
+      release = reserveSwitch('ide');
+    } finally {
+      inspection.resolve(['mismatch']);
+    }
+    await expect(status).resolves.toEqual({ running: true, pid: 42, agentIdentity: 'mismatch' });
+    expect(state.inspectIdentity).toHaveBeenCalledWith([
+      expect.objectContaining({
+        process: instance,
+        expectedEmail: 'a@example.invalid',
+        discoveryHome: path.join(profile.userDataDir, 'home'),
+      }),
+    ]);
+    expect(state.write).not.toHaveBeenCalled();
   });
 
   it('does not recreate a profile removed before launch acquired ownership', async () => {

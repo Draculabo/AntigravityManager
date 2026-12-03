@@ -61,8 +61,10 @@ describe('IPC audit recording and drain', () => {
       ['cloud', 'oauthSession', 'wait'],
       ['cloud', 'oauthSession', 'submit'],
       ['cloud', 'credentialImport', 'importToken'],
+      ['cloud', 'listCloudAccounts'],
+      ['cloud', 'updateOrganization'],
     ].map((path) => ({ path })),
-  )('omits account enrollment payloads at $path', async ({ path }) => {
+  )('omits private account payloads at $path', async ({ path }) => {
     const { source, recorder } = fixture();
     const input = {
       sessionId: 'private-session',

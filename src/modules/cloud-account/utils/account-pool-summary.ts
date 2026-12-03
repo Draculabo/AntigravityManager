@@ -1,9 +1,6 @@
 import { mean, sumBy } from 'lodash-es';
 import type { CloudAccountView } from '../services/cloud-account-view';
-import {
-  aggregateVisibleQuotaModelFamilies,
-  getQuotaModelFamilyId,
-} from './quota-model-families';
+import { aggregateVisibleQuotaModelFamilies, getQuotaModelFamilyId } from './quota-model-families';
 import { getDedicatedQuotaGroupFamilyId } from './quota-groups';
 import { isExhaustedQuotaWindow, isWeeklyWindow, modelQuotaWindows } from './quota-windows';
 
@@ -111,13 +108,15 @@ function accountFamilyQuota(
         quota_groups: account.quota.quota_groups?.filter((group) => {
           const dedicatedFamily = getDedicatedQuotaGroupFamilyId(group);
           const hasFamilyEvidence =
-            models.length > 0 || dedicatedFamily === familyId ||
+            models.length > 0 ||
+            dedicatedFamily === familyId ||
             group.model_ids?.some((id) => getQuotaModelFamilyId(id) === familyId);
           if (!hasFamilyEvidence) {
             return false;
           }
           return (
-            group.model_ids !== undefined || dedicatedFamily === undefined ||
+            group.model_ids !== undefined ||
+            dedicatedFamily === undefined ||
             dedicatedFamily === familyId
           );
         }),
@@ -128,11 +127,12 @@ function accountFamilyQuota(
     .map(([, info]) => info.percentage)
     .filter((value) => Number.isFinite(value) && value >= 0 && value <= 100);
   const fiveHourBucketPercentages = buckets
-    .filter((bucket) =>
-      !isWeeklyWindow(bucket) &&
-      /(?:^|[\s_-])(?:5[\s_-]*h(?:ours?)?|five[\s_-]?hours?)(?:$|[\s_-])/i.test(
-        `${bucket.window} ${bucket.bucket_id}`,
-      ),
+    .filter(
+      (bucket) =>
+        !isWeeklyWindow(bucket) &&
+        /(?:^|[\s_-])(?:5[\s_-]*h(?:ours?)?|five[\s_-]?hours?)(?:$|[\s_-])/i.test(
+          `${bucket.window} ${bucket.bucket_id}`,
+        ),
     )
     .map((bucket) => bucket.remaining_fraction * 100);
   // A model percentage can be synthesized from a non-5H bucket, so it is only a fallback without window evidence.
@@ -185,7 +185,10 @@ export function summarizeAccountPool({
   now: number;
 }): AccountPoolSummary {
   const states: AccountPoolSummary['states'] = {
-    'enabled-normal': 0, disabled: 0, exception: 0, unknown: 0,
+    'enabled-normal': 0,
+    disabled: 0,
+    exception: 0,
+    unknown: 0,
   };
   const normalAccounts: CloudAccountView[] = [];
   const accountStates = accounts.map((account) => {
@@ -203,7 +206,8 @@ export function summarizeAccountPool({
   const familyLabels = new Map<string, string>();
   for (const account of accounts) {
     const visibleFamilies = aggregateVisibleQuotaModelFamilies(
-      account.quota?.models ?? {}, modelVisibility,
+      account.quota?.models ?? {},
+      modelVisibility,
     );
     for (const [familyId, info] of Object.entries(visibleFamilies)) {
       if (modelVisibility[familyId] !== false) {
@@ -237,31 +241,44 @@ export function summarizeAccountPool({
     );
     const weightTotal = sumBy(weightedValues, (value) => value.weight ?? 0);
     const readiness: AccountPoolFamilySummary['readiness'] = {
-      ready: 0, exhausted: 0, cooling: 0, unknown: 0,
+      ready: 0,
+      exhausted: 0,
+      cooling: 0,
+      unknown: 0,
     };
     for (const value of values) {
       readiness[value.readiness] += 1;
     }
     return {
-      id, label, totalAccounts: values.length,
+      id,
+      label,
+      totalAccounts: values.length,
       fiveHour: metric(values.map((value) => value.fiveHour)),
       weekly: metric(values.map((value) => value.weekly)),
       effective: metric(values.map((value) => value.effective)),
       weighted: {
-        percentage: weightTotal > 0
-          ? sumBy(weightedValues, (value) => (value.effective ?? 0) * (value.weight ?? 0)) / weightTotal
-          : null,
+        percentage:
+          weightTotal > 0
+            ? sumBy(weightedValues, (value) => (value.effective ?? 0) * (value.weight ?? 0)) /
+              weightTotal
+            : null,
         knownAccounts: weightedValues.length,
       },
-      unknownTiers: values.filter((value) => value.effective !== null && value.weight === null).length,
+      unknownTiers: values.filter((value) => value.effective !== null && value.weight === null)
+        .length,
       readiness,
       staleAccounts: values.filter((value) => value.stale).length,
     };
   }).sort((left, right) => left.label.localeCompare(right.label));
   return {
-    totalAccounts: accounts.length, sourceAccountCount, states, accounts: accountStates,
+    totalAccounts: accounts.length,
+    sourceAccountCount,
+    states,
+    accounts: accountStates,
     currentClientAccounts: accounts.filter((account) => account.is_active).length,
     rateLimitedAccounts: accounts.filter((account) => account.status === 'rate_limited').length,
-    scope, scopeAccountCount: normalAccounts.length, families,
+    scope,
+    scopeAccountCount: normalAccounts.length,
+    families,
   };
 }

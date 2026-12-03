@@ -289,25 +289,29 @@ export function inspectClaudeCoworkRuntime(
     if (canonicalize(candidate.canonicalPath) !== candidate.canonicalPath) {
       throw new Error('Runtime no longer matches the selected canonical path');
     }
-    const status = withRuntimeFile(candidate.canonicalPath, (descriptor, bytes): ClaudeCoworkRuntimeStatus => {
-      if (bytes !== candidate.bytes) {
-        throw new Error('Runtime no longer matches the selected candidate');
-      }
-      const read = (offset: number, length: number) => readRuntimeRange(descriptor, offset, length);
-      const contents = candidate.sha256 && bytes <= MAX_SOURCE_BYTES ? read(0, bytes) : null;
-      if (contents && createHash('sha256').update(contents).digest('hex') !== candidate.sha256) {
-        throw new Error('Runtime no longer matches the selected candidate');
-      }
-      const nativePayload = locateClaudeCoworkNativePayload(bytes, read);
-      if (nativePayload) {
-        return { candidate, state: 'unsupported', matchedFunctions: 0, nativePayload };
-      }
-      if (!contents) {
-        throw new Error('Runtime was not admitted for source inspection');
-      }
-      const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(contents);
-      return { candidate, ...classifyClaudeCoworkSource(source) };
-    });
+    const status = withRuntimeFile(
+      candidate.canonicalPath,
+      (descriptor, bytes): ClaudeCoworkRuntimeStatus => {
+        if (bytes !== candidate.bytes) {
+          throw new Error('Runtime no longer matches the selected candidate');
+        }
+        const read = (offset: number, length: number) =>
+          readRuntimeRange(descriptor, offset, length);
+        const contents = candidate.sha256 && bytes <= MAX_SOURCE_BYTES ? read(0, bytes) : null;
+        if (contents && createHash('sha256').update(contents).digest('hex') !== candidate.sha256) {
+          throw new Error('Runtime no longer matches the selected candidate');
+        }
+        const nativePayload = locateClaudeCoworkNativePayload(bytes, read);
+        if (nativePayload) {
+          return { candidate, state: 'unsupported', matchedFunctions: 0, nativePayload };
+        }
+        if (!contents) {
+          throw new Error('Runtime was not admitted for source inspection');
+        }
+        const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(contents);
+        return { candidate, ...classifyClaudeCoworkSource(source) };
+      },
+    );
     if (canonicalize(candidate.canonicalPath) !== candidate.canonicalPath) {
       throw new Error('Runtime no longer matches the selected canonical path');
     }

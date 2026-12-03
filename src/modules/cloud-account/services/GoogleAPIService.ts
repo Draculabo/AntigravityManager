@@ -53,14 +53,12 @@ const PROJECT_CONTEXT_ENDPOINTS = [
 const QUOTA_API_ENDPOINTS = [
   'https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels',
   'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:fetchAvailableModels',
-  'https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels',
 ];
 
 // Daily is the host the Antigravity app queries and the only one observed to return every group.
 const QUOTA_SUMMARY_ENDPOINTS = [
   'https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary',
   'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:retrieveUserQuotaSummary',
-  'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary',
 ];
 
 // Request timeout in milliseconds (30 seconds)
@@ -412,7 +410,7 @@ const LoadProjectResponseSchema = z.object({
 const ProviderThinkingLevelSchema = z
   .union([z.string(), z.number().int()])
   .nullish()
-  .transform((value, context): ModelQuotaInfo['thinking_level'] => {
+  .transform((value): ModelQuotaInfo['thinking_level'] => {
     if (value === null || value === undefined) {
       return undefined;
     }
@@ -425,12 +423,14 @@ const ProviderThinkingLevelSchema = z
         return 'medium';
       case '3':
       case 'high':
+      case '100':
+        // Discovery reports XHigh as 100. The current gateway level transport uses high.
         return 'high';
       default:
-        context.addIssue({ code: 'custom', message: 'Unsupported provider thinking level' });
-        return z.NEVER;
+        return undefined;
     }
-  });
+  })
+  .catch(undefined);
 
 const ModelInfoRawSchema = z.object({
   quotaInfo: z

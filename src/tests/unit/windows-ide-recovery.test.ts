@@ -9,6 +9,7 @@ import {
 } from '@/modules/antigravity-runtime/credentials/windowsIdeRecovery';
 import {
   getIdeStandaloneTokenPath,
+  prepareWorkspaceIdeStandaloneTokenWrite,
   writeIdeStandaloneToken,
 } from '@/modules/antigravity-runtime/credentials/ideStandaloneToken';
 import type { WindowsCredentialSnapshot } from '@/modules/antigravity-runtime/credentials/windowsCredentialStore';
@@ -83,6 +84,54 @@ afterEach(() => {
 });
 // Keep fixture paths native to the host while exercising Windows credential behavior.
 const options = () => ({ userDataDir: directory, platform });
+
+describe('Windows workspace Agent credential file', () => {
+  const token = {
+    access_token: 'workspace-access',
+    refresh_token: 'workspace-refresh',
+    expiry_timestamp: 1_800_000_000,
+    id_token: 'workspace-id',
+  };
+
+  it('replaces only the selected workspace credential with the official file-mode payload', () => {
+    const host = getIdeStandaloneTokenPath();
+    const workspace = path.join(directory, 'workspace', 'home');
+    const target = path.join(workspace, '.gemini', path.basename(host));
+    fs.mkdirSync(path.dirname(host), { recursive: true });
+    fs.writeFileSync(host, 'host');
+
+    const write = prepareWorkspaceIdeStandaloneTokenWrite(token, workspace);
+    expect(fs.existsSync(target)).toBe(false);
+    write();
+    expect(JSON.parse(fs.readFileSync(target, 'utf8'))).toEqual({
+      auth_method: 'consumer',
+      token: {
+        access_token: 'workspace-access',
+        refresh_token: 'workspace-refresh',
+        token_type: 'Bearer',
+        expiry: '2027-01-15T08:00:00.000000Z',
+        id_token: 'workspace-id',
+      },
+    });
+    prepareWorkspaceIdeStandaloneTokenWrite({ ...token, access_token: 'next' }, workspace)();
+    expect(JSON.parse(fs.readFileSync(target, 'utf8')).token.access_token).toBe('next');
+    expect(fs.readFileSync(host, 'utf8')).toBe('host');
+    expect(mocks.read).not.toHaveBeenCalled();
+    expect(mocks.restore).not.toHaveBeenCalled();
+  });
+
+  it('rejects a workspace credentials directory redirected to the host', () => {
+    const host = getIdeStandaloneTokenPath();
+    const workspace = path.join(directory, 'workspace', 'home');
+    fs.mkdirSync(path.dirname(host), { recursive: true });
+    fs.writeFileSync(host, 'host');
+    fs.mkdirSync(workspace, { recursive: true });
+    fs.symlinkSync(path.dirname(host), path.join(workspace, '.gemini'), 'junction');
+
+    expect(() => prepareWorkspaceIdeStandaloneTokenWrite(token, workspace)).toThrow();
+    expect(fs.readFileSync(host, 'utf8')).toBe('host');
+  });
+});
 
 describe('Windows IDE credential recovery', () => {
   it('captures fresh stopped-client credentials once and restores exact file bytes', async () => {

@@ -7,7 +7,10 @@ import { ProxyRiskConfirmation, useProxyRiskConfirmation } from './ProxyRiskConf
 import { useToast } from '@/components/ui/use-toast';
 import { ipc } from '@/ipc/manager';
 import type { ServiceConfigSnapshot } from '@/modules/config/service-config.schema';
-import type { GatewayChoicePersistence, GatewayRememberChoice } from '../services/gateway-management.schema';
+import type {
+  GatewayChoicePersistence,
+  GatewayRememberChoice,
+} from '../services/gateway-management.schema';
 
 interface ProxyServiceControlProps {
   config: ServiceConfigSnapshot['proxy'];
@@ -16,7 +19,12 @@ interface ProxyServiceControlProps {
   onError: (message: string | null) => void;
 }
 
-export function ProxyServiceControl({ config, running, onRuntimeChange, onError }: ProxyServiceControlProps) {
+export function ProxyServiceControl({
+  config,
+  running,
+  onRuntimeChange,
+  onError,
+}: ProxyServiceControlProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -40,7 +48,13 @@ export function ProxyServiceControl({ config, running, onRuntimeChange, onError 
         ? t('proxy.service.persistence-failed-started')
         : t('proxy.service.persistence-failed-stopped');
       onError(description);
-      toast({ title: description, description: t('proxy.service.persistence-diagnostic', { diagnosticId: result.diagnosticId }), variant: 'destructive' });
+      toast({
+        title: description,
+        description: t('proxy.service.persistence-diagnostic', {
+          diagnosticId: result.diagnosticId,
+        }),
+        variant: 'destructive',
+      });
     } else if (result.state === 'saved') {
       setUnsaved(null);
       onError(null);
@@ -98,9 +112,10 @@ export function ProxyServiceControl({ config, running, onRuntimeChange, onError 
       } else {
         const result = await ipc.client.gateway.manualStart({ port: config.port });
         if (!result.operation.success) {
-          const description = result.operation.reason === 'address-in-use'
-            ? t('proxy.service.port_in_use_description', { port: result.operation.port })
-            : t('proxy.service.start_failed');
+          const description =
+            result.operation.reason === 'address-in-use'
+              ? t('proxy.service.port_in_use_description', { port: result.operation.port })
+              : t('proxy.service.start_failed');
           onError(description);
           toast({ title: t('proxy.service.start_failed'), description, variant: 'destructive' });
           return;
@@ -135,7 +150,13 @@ export function ProxyServiceControl({ config, running, onRuntimeChange, onError 
 
   return (
     <>
-      <Button ref={toggleButton} variant={active ? 'destructive' : 'default'} disabled={pending} aria-busy={pending} onClick={requestToggle}>
+      <Button
+        ref={toggleButton}
+        variant={active ? 'destructive' : 'default'}
+        disabled={pending}
+        aria-busy={pending}
+        onClick={requestToggle}
+      >
         {pending && <Loader2 className="animate-spin" aria-hidden="true" />}
         {active ? t('proxy.service.stop') : t('proxy.service.start')}
       </Button>
@@ -150,7 +171,13 @@ export function ProxyServiceControl({ config, running, onRuntimeChange, onError 
           {t('proxy.service.retry-save')}
         </Button>
       )}
-      <ProxyRiskConfirmation open={risk.open} onOpenChange={risk.setOpen} onConfirm={confirmStart} pending={pending} returnFocus={() => toggleButton.current?.focus()} />
+      <ProxyRiskConfirmation
+        open={risk.open}
+        onOpenChange={risk.setOpen}
+        onConfirm={confirmStart}
+        pending={pending}
+        returnFocus={() => toggleButton.current?.focus()}
+      />
     </>
   );
 }

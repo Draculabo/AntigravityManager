@@ -5,7 +5,7 @@ import {
   type IncrementalAuditPayloadKind,
   AUDIT_BODY_CHUNK_BYTES,
 } from './incremental-audit-serializer';
-import { isAccountEnrollmentIpc, readIpcSessionId } from './ipc-audit-policy';
+import { isPrivateAccountIpc, readIpcSessionId } from './ipc-audit-policy';
 import { runWithRemoteIpcCapture } from './ipc-capture-transport-context';
 import { extractAuditModel, serializeAuditError } from './audit-parent-metadata';
 import type { IpcCaptureCapability } from './ipc-capture.schema';
@@ -71,7 +71,7 @@ export function createRemoteIpcAuditRecorder(
       next: () => TResult | PromiseLike<TResult>,
     ): Promise<TResult> {
       const auditPath = path.join('/');
-      if (isAccountEnrollmentIpc(auditPath)) {
+      if (isPrivateAccountIpc(auditPath)) {
         return next();
       }
       const metadata = {

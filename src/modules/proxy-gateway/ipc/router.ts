@@ -12,10 +12,19 @@ import type { AgentToolsOperations } from '../agent-tools/agent-tools.service';
 import { getAuditAdapter } from './audit-adapter';
 import { UsageRangeInputSchema, UsageRangeResultSchema } from '../audit/usage-range.schema';
 import {
-  UsageActivityDaysSchema, UsageActivityInputSchema, UsageTrendsInputSchema, UsageTrendsResultSchema,
+  UsageActivityDaysSchema,
+  UsageActivityInputSchema,
+  UsageTrendsInputSchema,
+  UsageTrendsResultSchema,
 } from '../audit/usage-trends.schema';
-import { UsageOverviewInputSchema, UsageOverviewResultSchema } from '../audit/usage-overview.schema';
-import { AuditSessionOptionsInputSchema, AuditSessionOptionsResultSchema } from '../audit/audit-session-options.schema';
+import {
+  UsageOverviewInputSchema,
+  UsageOverviewResultSchema,
+} from '../audit/usage-overview.schema';
+import {
+  AuditSessionOptionsInputSchema,
+  AuditSessionOptionsResultSchema,
+} from '../audit/audit-session-options.schema';
 import { AuditIdInputSchema } from '../audit/audit-owner.schema';
 import { createOpenCodeOwnerRouter } from '../opencode-sync/opencode-owner.router';
 import type { OpenCodeOperations } from '../opencode-sync/opencode-owner.service';
@@ -46,7 +55,12 @@ import { copyAuditCurl } from '../traffic-monitor/copy-audit-curl';
 import { createPlaygroundRouter } from '../playground/playground.router';
 import { createDshOwnerRouter } from '../dsh-sync/dsh-owner.router';
 import type { DshOperations } from '../dsh-sync/dsh-owner.service';
-import { GatewayRememberChoiceSchema, GatewayManualStartResultSchema, GatewayManualStopResultSchema, GatewayChoicePersistenceSchema } from '../services/gateway-management.schema';
+import {
+  GatewayRememberChoiceSchema,
+  GatewayManualStartResultSchema,
+  GatewayManualStopResultSchema,
+  GatewayChoicePersistenceSchema,
+} from '../services/gateway-management.schema';
 export const gatewayAuditMiddleware = os.middleware(({ next, path }, input) =>
   ipcAuditRecorder.run(path, input, () => next({})),
 );
@@ -76,12 +90,16 @@ const selectedAgentTools: AgentToolsOperations = {
 };
 
 export const gatewayRouter = os.prefix('/gateway').router({
-  manualStart: os.input(z.strictObject({ port: z.number().int().min(1024).max(65535) }))
+  manualStart: os
+    .input(z.strictObject({ port: z.number().int().min(1024).max(65535) }))
     .output(GatewayManualStartResultSchema)
     .handler(({ input }) => getGatewayAdapter().manualStart(input.port)),
-  manualStop: os.output(GatewayManualStopResultSchema)
+  manualStop: os
+    .output(GatewayManualStopResultSchema)
     .handler(() => getGatewayAdapter().manualStop()),
-  retrySaveChoice: os.input(GatewayRememberChoiceSchema).output(GatewayChoicePersistenceSchema)
+  retrySaveChoice: os
+    .input(GatewayRememberChoiceSchema)
+    .output(GatewayChoicePersistenceSchema)
     .handler(({ input }) => getGatewayAdapter().retrySaveChoice(input)),
   agentTools: createAgentToolsRouter(selectedAgentTools),
   userTokens: createGatewayUserTokenRouter({

@@ -21,6 +21,12 @@ transaction and backup for an existing database. Do not manufacture accepted-ter
 [prepared-storage decision](../architecture/2026-10-02-prepared-client-account-storage.md)'s other
 snapshot and Classic obligations.
 
+Use the official Agent's `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` mode for Windows workspace IDEs.
+The launch supplies the workspace home and removes inherited directory overrides for that process
+tree. It stages the standalone Agent credential inside the same workspace as the SQLite database.
+Reject linked destinations before writing either store. A stopped-profile retry stages the current
+binding in both stores again. A running profile keeps its existing credential state.
+
 Acquire profile operation ownership before fresh process observation or provisioning. Re-read
 profile existence and binding under that lock. Preserve primary-versus-profile process scope
 through preparation, service replacement, start confirmation and captured-tree cleanup. Exclude
@@ -59,10 +65,10 @@ metadata and an error rather than restoring against an uncertain process. Lists 
 snapshot and represent unknown observation explicitly. These are lifecycle contracts rather than
 additional credential authorities or an alternative hot-switch implementation.
 
-Workspace process ownership is profile-scoped, but Windows IDE 2.6 Agent credentials remain shared.
-Earlier desktop SQLite and sign-in observations below do not prove concurrent Agent account
-isolation. That problem is deferred; ordinary switching follows the revised
-[prepared-storage decision](../architecture/2026-10-02-prepared-client-account-storage.md).
+The Windows workspaces and the ordinary client have distinct credential destinations. Agent identity
+confirmation is independent of process startup. Support for file storage depends on the embedded
+Agent build, so validate its reported identity when updating the client. Ordinary switching follows
+the [prepared-storage decision](../architecture/2026-10-02-prepared-client-account-storage.md).
 Customization sharing remains intentional and does not provide OS-user security isolation. Classic keeps its existing
 single hot attempt, full restart fallback and closed diagnostic timeline. Workspace launch does
 not retry an uncertain dispatch. No existing client credential format or workspace row is migrated.
@@ -73,6 +79,14 @@ propagate, and code rollback cannot recover removed files. Current behavior and 
 the [workspace runtime reference](../../../../docs/modules/workspace/runtime.md).
 
 ## Verification
+
+On Windows IDE 2.9.0, the Manager workspace router launched two profiles under one Windows user
+with different authorized Google accounts. Each running window's Agent returned its expected
+identity. Stopping and relaunching A preserved B's process and identity. The shared Windows
+credential was unchanged. Focused regressions cover private file write and readback, junction
+rejection, child environment scoping, launch refusal on write failure, and preserving an already
+running workspace. Ordinary switching during the live workspace session and token refresh require
+separate evidence.
 
 The historical Windows observations in this section establish desktop OAuth only. Later inspection
 and Agent identity checks show that the embedded agy backend uses shared native credentials and

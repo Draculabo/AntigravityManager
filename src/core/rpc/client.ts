@@ -28,7 +28,10 @@ import {
   AuditFileOwnerError,
   AuditFileExportResultSchema,
 } from '@/modules/proxy-gateway/audit/audit-file-owner.schema';
-import { CloudAccountSwitchStatusSchema } from '@/modules/cloud-account/services/cloud-account-switch-status.schema';
+import {
+  CloudAccountSwitchStatusSchema,
+  type CloudAccountSwitchStatusInput,
+} from '@/modules/cloud-account/services/cloud-account-switch-status.schema';
 import {
   CloudAccountAlertPolicySchema,
   type CloudAccountAlertPolicyUpdate,
@@ -56,11 +59,14 @@ import {
   CloudMonitorModelsSchema,
   CloudMonitorWarmupSchema,
   CloudMonitorMutationResultSchema,
+  CloudAutoSwitchScopeSchema,
+  type CloudAutoSwitchScope,
 } from '@/modules/cloud-account/services/cloud-account-monitor.schema';
 import type { AutoSwitchModelConfig } from '@/modules/cloud-account/types';
 import type { WeeklyWarmupConfig } from '@/modules/cloud-account/services/weekly-warmup-contract';
 import {
   CloudAccountImportSummarySchema,
+  CloudAccountImportProgressSchema,
   type CloudAccountImportSummary,
   type ImportStrategy,
 } from '@/modules/cloud-account/services/cloud-account-file.schema';
@@ -71,6 +77,10 @@ import { z } from 'zod';
 import { getManagementEndpoint } from '@/core/management/endpoint';
 import { CloudAccountSummarySchema } from '@/modules/cloud-account/services/cloud-account-summary.schema';
 import { CloudAccountViewSchema } from '@/modules/cloud-account/services/cloud-account-view';
+import {
+  OrganizedCloudAccountViewSchema,
+  type UpdateCloudAccountOrganizationInput,
+} from '@/modules/cloud-account/cloud-account-organization.schema';
 import { CloudAccountMutationResultSchema } from '@/modules/cloud-account/services/cloud-account-mutation.schema';
 import {
   AccountProjectIdResultSchema,
@@ -281,18 +291,39 @@ export class CoreRpcClient {
   async importAccountFile(
     filePath: string,
     strategy: ImportStrategy,
+    operationId?: string,
   ): Promise<CloudAccountImportSummary> {
     return CloudAccountImportSummarySchema.parse(
-      await this.accountMutationRpc.accountFileImport({ filePath, strategy }),
+      await this.accountMutationRpc.accountFileImport({ filePath, strategy, operationId }),
     );
   }
 
-  async exportAccountFile(filePath: string, stripTokens: boolean): Promise<{ status: 'saved' }> {
-    return z
-      .strictObject({ status: z.literal('saved') })
-      .parse(await this.accountMutationRpc.accountFileExport({ filePath, stripTokens }));
+  async getAccountFileImportProgress(operationId: string) {
+    return CloudAccountImportProgressSchema.nullable().parse(
+      await this.rpc.accountFileImportProgress({ operationId }),
+    );
   }
 
+  async exportAccountFile(
+    filePath: string,
+    stripTokens: boolean,
+    accountIds?: string[],
+  ): Promise<{ status: 'saved' }> {
+    return z
+      .strictObject({ status: z.literal('saved') })
+      .parse(
+        await this.accountMutationRpc.accountFileExport({ filePath, stripTokens, accountIds }),
+      );
+  }
+
+  async getAutoSwitchScope() {
+    return CloudAutoSwitchScopeSchema.parse(await this.rpc.monitorGetAutoSwitchScope());
+  }
+  async setAutoSwitchScope(scope: CloudAutoSwitchScope): Promise<void> {
+    CloudMonitorMutationResultSchema.parse(
+      await this.accountMutationRpc.monitorSetAutoSwitchScope(scope),
+    );
+  }
   async getAutoSwitchEnabled(): Promise<boolean> {
     return z.boolean().parse(await this.rpc.monitorGetAutoSwitchEnabled());
   }
@@ -351,8 +382,8 @@ export class CoreRpcClient {
     );
   }
 
-  async accountSwitchStatus() {
-    return CloudAccountSwitchStatusSchema.parse(await this.rpc.accountSwitchStatus());
+  async accountSwitchStatus(input?: CloudAccountSwitchStatusInput) {
+    return CloudAccountSwitchStatusSchema.parse(await this.rpc.accountSwitchStatus(input));
   }
 
   async ping(): Promise<'pong'> {
@@ -397,8 +428,14 @@ export class CoreRpcClient {
     return z.array(CloudAccountSummarySchema).parse(await this.rpc.accountSummaries());
   }
 
-  async accountViews(): Promise<z.infer<typeof CloudAccountViewSchema>[]> {
-    return z.array(CloudAccountViewSchema).parse(await this.rpc.accountViews());
+  async accountViews() {
+    return z.array(OrganizedCloudAccountViewSchema).parse(await this.rpc.accountViews());
+  }
+
+  async updateAccountOrganization(input: UpdateCloudAccountOrganizationInput): Promise<void> {
+    CloudAccountMutationResultSchema.parse(
+      await this.accountMutationRpc.accountUpdateOrganization(input),
+    );
   }
 
   async accountSecurityStatus(): Promise<z.infer<typeof CloudAccountSecurityStatusSchema>> {

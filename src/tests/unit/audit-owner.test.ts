@@ -148,15 +148,32 @@ describe('selected audit owner', () => {
       prices: [{ model: 'physical-model', inputPerMillion: 2, outputPerMillion: 3 }],
     };
     const totals = {
-      requests: 1, attempts: 2, retriedRequests: 1, failedRequests: 0, incompleteRequests: 1,
-      inputTokens: 20, peakInputTokens: 20, outputTokens: 10, cacheReadTokens: 0, cacheInputTokens: 0,
-      cacheMeasuredAttempts: 0, reasoningTokens: 0, reasoningMeasuredAttempts: 0,
-      estimatedCostUsd: 0.00007, pricedAttempts: 1,
+      requests: 1,
+      attempts: 2,
+      retriedRequests: 1,
+      failedRequests: 0,
+      incompleteRequests: 1,
+      inputTokens: 20,
+      peakInputTokens: 20,
+      outputTokens: 10,
+      cacheReadTokens: 0,
+      cacheInputTokens: 0,
+      cacheMeasuredAttempts: 0,
+      reasoningTokens: 0,
+      reasoningMeasuredAttempts: 0,
+      estimatedCostUsd: 0.00007,
+      pricedAttempts: 1,
     };
     const emptyGroup = { rows: [], truncated: false };
     const result = {
-      from: input.from, to: input.to, bucketMs: 3600000 as const, totals, buckets: [],
-      accounts: emptyGroup, models: emptyGroup, sessions: emptyGroup,
+      from: input.from,
+      to: input.to,
+      bucketMs: 3600000 as const,
+      totals,
+      buckets: [],
+      accounts: emptyGroup,
+      models: emptyGroup,
+      sessions: emptyGroup,
     };
     source.usageOverview.mockResolvedValue(result);
     expect(await owner.usageOverview(input)).toEqual(result);
@@ -164,8 +181,12 @@ describe('selected audit owner', () => {
     expect(await getAuditAdapter().usageOverview(input)).toEqual(result);
     expect(source.usageOverview.mock.calls).toEqual([[input], [input]]);
     const drilldown = {
-      limit: 20, offset: 0, attemptAccountId: 'account-one', attemptModel: 'physical-model',
-      usageAsOf: input.to, usageState: 'retried' as const,
+      limit: 20,
+      offset: 0,
+      attemptAccountId: 'account-one',
+      attemptModel: 'physical-model',
+      usageAsOf: input.to,
+      usageState: 'retried' as const,
     };
     expect(await getAuditAdapter().list(drilldown)).toEqual({ items: [], total: 0 });
     expect(source.list).toHaveBeenLastCalledWith(drilldown);
@@ -196,12 +217,14 @@ describe('selected audit owner', () => {
       coverage: 'retained-local-records',
       totals: metrics,
       buckets: [],
-      modelFamilies: [{
-        family: 'claude-sonnet-4-6',
-        ...metrics,
-        variants: [{ model: 'claude-sonnet-4-6-thinking', ...metrics }],
-        variantsTruncated: false,
-      }],
+      modelFamilies: [
+        {
+          family: 'claude-sonnet-4-6',
+          ...metrics,
+          variants: [{ model: 'claude-sonnet-4-6-thinking', ...metrics }],
+          variantsTruncated: false,
+        },
+      ],
       modelFamiliesTruncated: false,
       activity: Array.from({ length: 365 }, (_, index) => ({
         date: new Date(Date.UTC(2025, 0, 6 + index)).toISOString().slice(0, 10),

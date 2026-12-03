@@ -92,7 +92,10 @@ export class CoworkBackupStore {
     if (fs.lstatSync(this.root).isSymbolicLink() || fs.lstatSync(directory).isSymbolicLink()) {
       throw new CoworkOperationError('backup-invalid');
     }
-    if (fs.realpathSync.native(directory) !== path.join(fs.realpathSync.native(this.root), path.basename(directory))) {
+    if (
+      fs.realpathSync.native(directory) !==
+      path.join(fs.realpathSync.native(this.root), path.basename(directory))
+    ) {
       throw new CoworkOperationError('backup-invalid');
     }
     return directory;
@@ -105,8 +108,11 @@ export class CoworkBackupStore {
     const directory = path.join(this.targetDirectory(targetPath, create), originalSha256);
     if (create) {
       ensurePrivateDirectory(directory);
-    } else if (!fs.existsSync(directory) || fs.lstatSync(directory).isSymbolicLink() ||
-      !fs.statSync(directory).isDirectory()) {
+    } else if (
+      !fs.existsSync(directory) ||
+      fs.lstatSync(directory).isSymbolicLink() ||
+      !fs.statSync(directory).isDirectory()
+    ) {
       throw new CoworkOperationError('backup-invalid');
     }
     if (fs.realpathSync.native(directory) !== directory) {
@@ -125,10 +131,19 @@ export class CoworkBackupStore {
     }
     const directory = this.backupDirectory(journal.targetPath, journal.originalSha256, true);
     immutableFile(path.join(directory, 'original.source'), original);
-    immutableFile(path.join(directory, 'identity.json'), Buffer.from(JSON.stringify({
-      format: 1, targetPath: journal.targetPath, packageId: journal.packageId,
-      version: journal.version, originalSha256: journal.originalSha256, mode: journal.mode,
-    })));
+    immutableFile(
+      path.join(directory, 'identity.json'),
+      Buffer.from(
+        JSON.stringify({
+          format: 1,
+          targetPath: journal.targetPath,
+          packageId: journal.packageId,
+          version: journal.version,
+          originalSha256: journal.originalSha256,
+          mode: journal.mode,
+        }),
+      ),
+    );
     this.writeJournal(journal);
     return directory;
   }
@@ -164,9 +179,15 @@ export class CoworkBackupStore {
 
   assertCurrentJournal(journal: CoworkJournal): void {
     const current = this.readJournal(journal.targetPath);
-    if (!current || current.packageId !== journal.packageId || current.version !== journal.version ||
-      current.originalSha256 !== journal.originalSha256 || current.patchedSha256 !== journal.patchedSha256 ||
-      current.mode !== journal.mode || current.phase !== journal.phase) {
+    if (
+      !current ||
+      current.packageId !== journal.packageId ||
+      current.version !== journal.version ||
+      current.originalSha256 !== journal.originalSha256 ||
+      current.patchedSha256 !== journal.patchedSha256 ||
+      current.mode !== journal.mode ||
+      current.phase !== journal.phase
+    ) {
       throw new CoworkOperationError('stale-target');
     }
   }
@@ -179,10 +200,16 @@ export class CoworkBackupStore {
         throw new CoworkOperationError('backup-invalid');
       }
       const identityPath = path.join(directory, 'identity.json');
-      const identity = Buffer.from(JSON.stringify({
-        format: 1, targetPath: journal.targetPath, packageId: journal.packageId,
-        version: journal.version, originalSha256: journal.originalSha256, mode: journal.mode,
-      }));
+      const identity = Buffer.from(
+        JSON.stringify({
+          format: 1,
+          targetPath: journal.targetPath,
+          packageId: journal.packageId,
+          version: journal.version,
+          originalSha256: journal.originalSha256,
+          mode: journal.mode,
+        }),
+      );
       if (!readCoworkSource(identityPath).equals(identity)) {
         throw new CoworkOperationError('backup-invalid');
       }

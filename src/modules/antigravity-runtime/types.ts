@@ -18,7 +18,7 @@ export interface RuntimeProcess {
 export interface LaunchContextOptions {
   readonly userDataDir?: string;
   readonly projectPath?: string;
-  readonly env?: Record<string, string>;
+  readonly env?: Readonly<NodeJS.ProcessEnv>;
   readonly extensionsDir?: string;
 }
 
@@ -33,6 +33,6 @@ export interface LaunchContext {
   readonly pathOptions: Readonly<PathResolutionOptions>;
   readonly processes: readonly RuntimeProcess[];
   readonly projectPath?: string;
-  readonly env?: Readonly<Record<string, string>>;
+  readonly env?: LaunchContextOptions['env'];
   readonly extensionsDir?: string;
 }

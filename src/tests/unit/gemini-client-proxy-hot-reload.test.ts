@@ -662,6 +662,34 @@ describe('GeminiClient internal endpoint selection', () => {
     );
   });
 
+  it('stops default generation failover after Daily and Sandbox both fail', async () => {
+    const unavailable = {
+      response: { status: 503, headers: {}, data: { error: { status: 'UNAVAILABLE' } } },
+    };
+    axiosMock.post.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable);
+    const client = new GeminiClient(new Upstream4xxCaptureService());
+
+    await expect(client.generateInternal(body, 'synthetic-token')).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(axiosMock.post.mock.calls.map(([url]) => url)).toEqual([
+      'https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent',
+      'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:generateContent',
+    ]);
+  });
+
+  it('honors an explicit production endpoint override', async () => {
+    vi.stubEnv('PROXY_INTERNAL_BASE_URLS', 'https://cloudcode-pa.googleapis.com/v1internal');
+    const client = new GeminiClient(new Upstream4xxCaptureService());
+
+    await expect(client.generateInternal(body, 'synthetic-token')).resolves.toEqual({
+      candidates: [],
+    });
+    expect(axiosMock.post.mock.calls.map(([url]) => url)).toEqual([
+      'https://cloudcode-pa.googleapis.com/v1internal:generateContent',
+    ]);
+  });
+
   it.each(['json', 'stream'])(
     'stops endpoint failover on explicit long quota failures with a %s body and auditing disabled',
     async (mode) => {

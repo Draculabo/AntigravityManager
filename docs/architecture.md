@@ -22,11 +22,25 @@ and do not supply credentials, provider bodies or arbitrary metadata to reportin
 
 The desktop public envelope preserves validated `loginCode`/`switchCode` and the safe diagnostic.
 Standalone management and RPC carry the coordinator's identity; consumers reject mismatched
-identities. Management response version is `2` and owner compatibility is `20`. The handshake
+identities. Management response version is `2` and owner compatibility is `30`. The handshake
 envelope format and diagnostic schema remain `1`. Compatibility `6` includes the required
 independent Thought Store disk setting and coordinated management contracts.
 An incompatible owner fails startup verification before
 account mutations, with no local owner fallback.
+
+Owner compatibility `30` projects account groups and tags in cloud account lists and lets the
+selected owner update them. The binding uses the account's existing stable ID.
+
+Owner compatibility `29` carries scoped account export, per-operation file import progress and
+the selected-account policy for automatic client switching. Profile account files and paths
+still stay with Electron main and the selected owner.
+
+Owner compatibility `28` lets the Accounts page request recent switches from its selected
+account owner. A status call without this option returns the existing process diagnostics.
+
+Owner compatibility `27` accepts enablement-only account routing updates through the existing
+routing operation. Batch proxy actions change gateway participation while preserving the priority
+columns set by the account editor.
 
 Owner compatibility `20` exposes the usage overview and exact upstream-attempt filters
 through the selected audit owner. The audit Worker reads retained metadata in a bounded
@@ -517,7 +531,7 @@ Cloud-account switching runs in the [Node-safe feature service](../src/modules/c
 
 Cloud-account identity-profile reads and mutations run through the [account-owned profile service](../src/modules/cloud-account/services/cloud-account-identity-profile.service.ts). The account adapter selects desktop-embedded execution or private core RPC with the same capture, generation, binding, history and baseline policy. Renderer and core RPC use strict, bounded profile transport schemas while the existing persistence codecs continue to normalize legacy stored profiles. Core shutdown drains admitted profile mutations before account persistence stops. Opening the identity storage folder remains a desktop-only shell action.
 
-Cloud-account backup and restore use the [owner-side file service](../src/modules/cloud-account/services/cloud-account-file.service.ts). Electron main opens system file dialogs and captures the selected account adapter before selection. The desktop-embedded owner reads or atomically writes the file; the standalone-core adapter sends only a bounded path and operation options over private RPC. React receives saved/cancelled status or a bounded import summary, never file contents or paths. Import reads at most 5 MiB plus one detection byte and preserves the existing merge, overwrite and skip-existing rules. The owner schedules quota hydration, warmup and account-cache reload for successfully imported accounts. Standalone-core imports join account-mutation admission and drain. Electron still selects desktop-embedded ownership.
+Cloud-account backup and restore use the [owner-side file service](../src/modules/cloud-account/services/cloud-account-file.service.ts). Electron main opens system file dialogs and captures the selected account adapter before selection. The desktop-embedded owner reads or atomically writes the file; the standalone-core adapter sends only a bounded path and operation options over private RPC. React receives saved/cancelled status or a bounded import summary, never file contents or paths. The owner parses the backup and applies the merge, overwrite or skip-existing strategy. The owner schedules quota hydration, warmup and account-cache reload for successfully imported accounts. Standalone-core imports join account-mutation admission and drain. Electron still selects desktop-embedded ownership.
 
 Auto-switch settings, model policy, force polling and weekly-warmup configuration follow the selected account adapter. The [Node-safe monitor](../src/modules/cloud-account/services/CloudMonitorService.ts) preserves token/quota/status polling, target selection, five-minute scheduling, focus debounce and one active poll. The standalone core starts recurring maintenance only when auto-switch or weekly warmup is enabled. Auto-switch calls the owner-side switch policy directly. Electron configures [desktop effects](../src/modules/cloud-account/ipc/cloud-monitor-desktop-effects.ts) for quota/credit/switch notifications and tray updates; the core has no OS notification delivery. Window focus starts local polling only for desktop-embedded ownership, while explicit refresh delegates to the selected owner. Disabling both background features stops the scheduler. Shutdown closes monitor admission and drains admitted polling and warmups before releasing persistence and ownership. Settings writes and force poll use the long account-work RPC contract and stable errors. The Electron owner selector remains desktop-embedded.
 
@@ -782,7 +796,7 @@ Native Linux shutdown captures descendants of the verified main processes before
 
 ## Client account storage
 
-Internal Cloud Code generation uses Daily, Sandbox, then production. Explicit
+Internal Cloud Code generation defaults to Daily, then Sandbox. Explicit
 `PROXY_INTERNAL_BASE_URLS` or `ANTIGRAVITY_INTERNAL_BASE_URLS` values retain their normalized,
 deduplicated order, limited to eight HTTP(S) candidates and 8 KiB without URL credentials,
 query, fragment or control characters. Invalid routing fails before explicit cache creation

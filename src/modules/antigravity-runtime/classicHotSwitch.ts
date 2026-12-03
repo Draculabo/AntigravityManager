@@ -11,13 +11,17 @@ import type { LaunchContext, RuntimeProcess } from './types';
 const sameProcess = (left: ProcessInfo, right: ProcessInfo) =>
   left.pid === right.pid && left.startTime === right.startTime && left.exe === right.exe;
 
+const WINDOWS_OWNERSHIP_PROBE_MS = 5000;
+
 /** Recovery requires the original main instance, independently of failed service observations. */
 export async function assertClassicRestartOwnership(context: LaunchContext): Promise<void> {
   let current: RuntimeProcess[];
   try {
     current = await observeProcesses(
       'classic',
-      getProcessProbeTimeout('classic', context.executablePath),
+      process.platform === 'win32'
+        ? WINDOWS_OWNERSHIP_PROBE_MS
+        : getProcessProbeTimeout('classic', context.executablePath),
       context.executablePath,
     );
   } catch (error) {
@@ -56,7 +60,7 @@ export async function assertClassicRestartOwnership(context: LaunchContext): Pro
       matchedCount: matched.length,
     });
   }
-  await assertNoWindowsUpdate('classic');
+  await assertNoWindowsUpdate('classic', WINDOWS_OWNERSHIP_PROBE_MS);
 }
 
 function servicesIn(rows: ProcessInfo[], roots: ProcessInfo[]): ProcessInfo[] {

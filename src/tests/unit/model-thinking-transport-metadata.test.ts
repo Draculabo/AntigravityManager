@@ -53,9 +53,9 @@ function token(
 }
 
 describe('provider thinking metadata boundary', () => {
-  it('retains the last stored quota snapshot after an unsupported discovery level', async () => {
-    const stored: CloudAccount = {
-      id: 'd09-discovery-rejection',
+  function createStoredAccount(id: string): CloudAccount {
+    return {
+      id,
       provider: 'google',
       email: 'synthetic@example.invalid',
       token: {
@@ -75,18 +75,66 @@ describe('provider thinking metadata boundary', () => {
         },
       },
     };
+  }
+
+  it('refreshes and saves quota for ordinary and XHigh models alongside an unknown level', async () => {
+    const stored = createStoredAccount('d09-discovery-mixed-levels');
+    vi.spyOn(CloudAccountRepo, 'getAccount').mockResolvedValue(stored);
+    vi.spyOn(CloudAccountRepo, 'assertCurrentAccount').mockImplementation((_id, guard) =>
+      guard(stored),
+    );
+    vi.spyOn(CloudAccountRepo, 'updateLastUsed').mockImplementation(() => {});
+    vi.spyOn(CloudAccountRepo, 'setAccountStatus').mockResolvedValue();
+    vi.spyOn(GoogleAPIService, 'fetchAICredits').mockResolvedValue(null);
+    const write = vi.spyOn(CloudAccountRepo, 'updateQuota').mockResolvedValue();
+    installModelResponse({
+      'gemini-4-hydrogen-high': {
+        quotaInfo: { remainingFraction: 0.8 },
+        thinkingLevel: 3,
+      },
+      'gemini-4-hydrogen-xhigh': {
+        quotaInfo: { remainingFraction: 0.6 },
+        thinkingLevel: 100,
+      },
+      'gemini-4-hydrogen-tiered-xhigh': {
+        quotaInfo: { remainingFraction: 0.5 },
+        thinkingLevel: 100,
+      },
+      'gemini-future-level': {
+        quotaInfo: { remainingFraction: 0.4 },
+        thinkingLevel: 'unknown-new-level',
+      },
+    });
+
+    const refreshed = await refreshAccountQuotaCore(stored.id);
+
+    expect(write).toHaveBeenCalledExactlyOnceWith(stored.id, refreshed.quota, expect.any(Function));
+    expect(JSON.parse(JSON.stringify(refreshed.quota?.models))).toEqual({
+      'gemini-4-hydrogen-high': { percentage: 80, resetTime: '', thinking_level: 'high' },
+      'gemini-4-hydrogen-xhigh': { percentage: 60, resetTime: '', thinking_level: 'high' },
+      'gemini-4-hydrogen-tiered-xhigh': { percentage: 50, resetTime: '', thinking_level: 'high' },
+      'gemini-future-level': { percentage: 40, resetTime: '' },
+    });
+  });
+
+  it('retains the last stored quota snapshot when a quota field is malformed', async () => {
+    const stored = createStoredAccount('d09-discovery-rejection');
     const originalQuota = structuredClone(stored.quota);
     vi.spyOn(CloudAccountRepo, 'getAccount').mockResolvedValue(stored);
     const write = vi.spyOn(CloudAccountRepo, 'updateQuota').mockResolvedValue();
-    installModelResponse({
+    const transport = installModelResponse({
       'gemini-4-argon-high': {
-        quotaInfo: { remainingFraction: 1 },
-        thinkingLevel: 'unknown-new-level',
+        quotaInfo: { remainingFraction: 'invalid' },
+        thinkingLevel: 3,
       },
     });
     await expect(refreshAccountQuotaCore(stored.id)).rejects.toThrow('malformed quota response');
     expect(write).not.toHaveBeenCalled();
     expect(stored.quota).toEqual(originalQuota);
+    expect(transport.mock.calls.map(([request]) => request.url)).toEqual([
+      'https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels',
+      'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:fetchAvailableModels',
+    ]);
   });
 
   it.each([
@@ -96,6 +144,7 @@ describe('provider thinking metadata boundary', () => {
     ['1', 'low'],
     ['2', 'medium'],
     ['3', 'high'],
+    ['100', 'high'],
     [' LOW ', 'low'],
     ['Medium', 'medium'],
     ['HIGH', 'high'],
@@ -122,8 +171,8 @@ describe('provider thinking metadata boundary', () => {
     },
   );
 
-  it.each([null, undefined])(
-    'retains missing thinking metadata when the provider returns %j',
+  it.each([null, undefined, 'ULTRA', 4, 1.5, true, {}])(
+    'keeps quota without thinking metadata when the provider returns %j',
     async (raw) => {
       installModelResponse({
         'gemini-4-argon-high': { quotaInfo: { remainingFraction: 1 }, thinkingLevel: raw },
@@ -134,23 +183,6 @@ describe('provider thinking metadata boundary', () => {
           JSON.parse(JSON.stringify(result.models['gemini-4-argon-high'])),
         ),
       ).toEqual({ percentage: 100, resetTime: '' });
-    },
-  );
-
-  it.each(['ULTRA', 4, 1.5, true, {}])(
-    'rejects unsupported provider level %j through the existing quota error owner',
-    async (raw) => {
-      const transport = installModelResponse({
-        'gemini-4-argon-high': { quotaInfo: { remainingFraction: 1 }, thinkingLevel: raw },
-      });
-      await expect(GoogleAPIService.fetchQuota('synthetic-token')).rejects.toThrow(
-        'malformed quota response',
-      );
-      expect(transport.mock.calls.map(([request]) => request.url)).toEqual([
-        'https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels',
-        'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:fetchAvailableModels',
-        'https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels',
-      ]);
     },
   );
 });

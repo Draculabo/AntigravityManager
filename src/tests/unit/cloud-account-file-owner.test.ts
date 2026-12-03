@@ -15,7 +15,6 @@ import {
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
 import { CloudAccountRefreshService } from '@/modules/cloud-account/services/CloudAccountRefreshService';
 import { localAccountPostImportService } from '@/modules/cloud-account/local-import/local-account-post-import.service';
-import { CLOUD_ACCOUNT_IMPORT_MAX_BYTES } from '@/modules/cloud-account/services/cloud-account-file.schema';
 import type { CloudAccount } from '@/modules/cloud-account/types';
 import { mockCoreGatewayLifecycle } from '../support/core-gateway-lifecycle';
 
@@ -108,10 +107,10 @@ function chooseImport(filePath: string) {
 function chooseExport(filePath: string) {
   vi.mocked(dialog.showSaveDialog).mockResolvedValueOnce({ canceled: false, filePath });
 }
-async function importDocument(entries: unknown[], padding = 0) {
+async function importDocument(entries: unknown[]) {
   const filePath = path.join(directory, 'import.json');
   const content = JSON.stringify({ version: '1.0', exportedAt: 1, accounts: entries });
-  await fs.writeFile(filePath, content + ' '.repeat(padding));
+  await fs.writeFile(filePath, content);
   chooseImport(filePath);
   return filePath;
 }
@@ -138,6 +137,78 @@ describe.each(['desktop-embedded', 'standalone-core'] as const)(
       if (mode === 'standalone-core') {
         await startRemote();
       }
+    });
+
+    it('exports only the selected accounts and rejects a selection that no longer exists', async () => {
+      accounts.push({ ...structuredClone(account), id: 'another', email: 'other@example.test' });
+      const filePath = path.join(directory, 'selected.json');
+      chooseExport(filePath);
+      expect(
+        await renderer.exportCloudAccounts({ stripTokens: true, accountIds: ['another'] }),
+      ).toEqual({ status: 'saved' });
+      const content = await fs.readFile(filePath, 'utf8');
+      expect(JSON.parse(content).accounts).toEqual([
+        expect.objectContaining({ email: 'other@example.test' }),
+      ]);
+      expect(content).not.toContain('fixture-access-secret');
+
+      chooseExport(filePath);
+      await fails(
+        () => renderer.exportCloudAccounts({ accountIds: ['another', 'removed'] }),
+        'write-failed',
+      );
+      expect(await fs.readFile(filePath, 'utf8')).toBe(content);
+    });
+
+    it('reports import progress by operation and clears it when the import finishes', async () => {
+      const operationId = 'e52b081a-a6df-4a06-9a14-d2f72bc31347';
+      const unrelatedId = '7f9fecf1-4b5b-47aa-92da-92213170dab8';
+      const first = Promise.withResolvers<void>();
+      const second = Promise.withResolvers<void>();
+      const enteredFirst = Promise.withResolvers<void>();
+      const enteredSecond = Promise.withResolvers<void>();
+      await importDocument([
+        { ...exportedAccount(), email: 'one@example.test' },
+        { ...exportedAccount(), email: 'two@example.test' },
+      ]);
+      vi.mocked(CloudAccountRepo.addAccount)
+        .mockImplementationOnce(() => {
+          enteredFirst.resolve();
+          return first.promise;
+        })
+        .mockImplementationOnce(() => {
+          enteredSecond.resolve();
+          return second.promise;
+        });
+      const importing = renderer.importCloudAccounts({ operationId });
+      try {
+        await Promise.race([enteredFirst.promise, importing]);
+        expect(await renderer.getCloudAccountImportProgress({ operationId })).toMatchObject({
+          phase: 'processing',
+          processed: 0,
+          total: 2,
+        });
+        expect(
+          await renderer.getCloudAccountImportProgress({ operationId: unrelatedId }),
+        ).toBeNull();
+        first.resolve();
+        await Promise.race([enteredSecond.promise, importing]);
+        expect(await renderer.getCloudAccountImportProgress({ operationId })).toEqual({
+          phase: 'processing',
+          processed: 1,
+          total: 2,
+          imported: 1,
+          skipped: 0,
+          updated: 0,
+          failed: 0,
+        });
+      } finally {
+        first.resolve();
+        second.resolve();
+        await importing;
+      }
+      expect(await importing).toMatchObject({ status: 'imported', imported: 2 });
+      expect(await renderer.getCloudAccountImportProgress({ operationId })).toBeNull();
     });
 
     it('exports secrets only to disk and supports stripped backups without renderer content or paths', async () => {
@@ -245,27 +316,39 @@ describe.each(['desktop-embedded', 'standalone-core'] as const)(
       expect(accounts[0].status_reason).toBe('TOS_VIOLATION');
     });
 
-    it('accepts exactly 5 MiB, rejects larger files and never transports the document in RPC', async () => {
-      const content = JSON.stringify({
-        version: '1.0',
-        exportedAt: 1,
-        accounts: [exportedAccount()],
-      });
-      const filePath = await importDocument(
-        [exportedAccount()],
-        CLOUD_ACCOUNT_IMPORT_MAX_BYTES - Buffer.byteLength(content),
-      );
-      expect(await renderer.importCloudAccounts({ strategy: 'merge' })).toEqual({
+    it('reimports a selected backup larger than 5 MiB through the account owner', async () => {
+      const quota = {
+        models: {
+          'fixture-model': {
+            percentage: 50,
+            resetTime: '',
+            display_name: 'x'.repeat(2_800_000),
+          },
+        },
+      };
+      accounts = [
+        { ...account, quota },
+        { ...account, id: 'account-2', email: 'other@example.test', quota },
+      ];
+      const filePath = path.join(directory, 'selected-large.json');
+      chooseExport(filePath);
+      expect(
+        await renderer.exportCloudAccounts({
+          stripTokens: true,
+          accountIds: ['account-1', 'account-2'],
+        }),
+      ).toEqual({ status: 'saved' });
+      expect((await fs.stat(filePath)).size).toBeGreaterThan(5 * 1024 * 1024);
+
+      chooseImport(filePath);
+      expect(await renderer.importCloudAccounts({ strategy: 'skip-existing' })).toEqual({
         status: 'imported',
         imported: 0,
-        updated: 1,
-        skipped: 0,
+        updated: 0,
+        skipped: 2,
         failed: 0,
         errors: [],
       });
-      await fs.appendFile(filePath, ' ');
-      chooseImport(filePath);
-      await fails(() => renderer.importCloudAccounts({ strategy: 'merge' }), 'file-too-large');
     });
 
     it('sanitizes malformed input, file IO, repository and account failures', async () => {

@@ -1,21 +1,32 @@
 import { getCloudAccountSwitchStatus } from '../services/cloud-account-switch-status.service';
 import type { SetCloudAccountRoutingInput } from '../services/cloud-account-routing.schema';
 import { setCloudAccountRouting } from '../services/cloud-account-routing.service';
-import type { CloudAccountSwitchStatus } from '../services/cloud-account-switch-status.schema';
+import type {
+  CloudAccountSwitchStatus,
+  CloudAccountSwitchStatusInput,
+} from '../services/cloud-account-switch-status.schema';
 import { localAccountImportCoordinator } from '../local-import/local-account-import-coordinator.service';
 import type { LocalAccountImportOwner } from '../local-import/transport.router';
 import type { CloudAccountCredentialImport } from '../services/cloud-account-credential-import.schema';
 import { importCloudAccountRefreshToken } from '../services/cloud-account-credential-import.service';
 import { cloudAccountMonitorControl } from '../services/cloud-account-monitor-control.service';
+import type { CloudAutoSwitchScope } from '../services/cloud-account-monitor.schema';
+import type {
+  OrganizedCloudAccountView,
+  UpdateCloudAccountOrganizationInput,
+} from '../cloud-account-organization.schema';
+import { updateCloudAccountOrganization } from '../persistence/cloud-account-organization';
 import type { AutoSwitchModelConfig } from '../types';
 import type { WeeklyWarmupConfig } from '../services/weekly-warmup-contract';
 import {
   importCloudAccountFile,
   exportCloudAccountFile,
+  getCloudAccountImportProgress,
 } from '../services/cloud-account-file.service';
 import type {
   ImportStrategy,
   CloudAccountImportSummary,
+  CloudAccountImportProgress,
 } from '../services/cloud-account-file.schema';
 import type { CoreRpcClient } from '@/core/rpc/client';
 import type { ManagementClient } from '@/core/management/client';
@@ -54,23 +65,35 @@ import type { PreparedDesktopOAuthOperations } from './prepared-desktop-oauth';
 
 export interface CloudAccountAdapter extends CloudAccountProjectIdOperations {
   importCredential: CloudAccountCredentialImport;
-  getSwitchStatus(): Promise<CloudAccountSwitchStatus>;
+  getSwitchStatus(input?: CloudAccountSwitchStatusInput): Promise<CloudAccountSwitchStatus>;
   localImport: LocalAccountImportOwner;
   getAutoSwitchEnabled(): Promise<boolean>;
+  getAutoSwitchScope(): Promise<CloudAutoSwitchScope>;
+  setAutoSwitchScope(scope: CloudAutoSwitchScope): Promise<void>;
   setAutoSwitchEnabled(enabled: boolean): Promise<void>;
   getAutoSwitchModelsConfig(): Promise<Record<string, AutoSwitchModelConfig>>;
   setAutoSwitchModelsConfig(config: Record<string, AutoSwitchModelConfig>): Promise<void>;
   forcePoll(): Promise<void>;
   getWeeklyWarmupConfig(): Promise<WeeklyWarmupConfig>;
   setWeeklyWarmupConfig(config: WeeklyWarmupConfig): Promise<void>;
-  importFile(filePath: string, strategy: ImportStrategy): Promise<CloudAccountImportSummary>;
-  exportFile(filePath: string, stripTokens: boolean): Promise<{ status: 'saved' }>;
+  importFile(
+    filePath: string,
+    strategy: ImportStrategy,
+    operationId?: string,
+  ): Promise<CloudAccountImportSummary>;
+  exportFile(
+    filePath: string,
+    stripTokens: boolean,
+    accountIds?: string[],
+  ): Promise<{ status: 'saved' }>;
+  getImportProgress(operationId: string): Promise<CloudAccountImportProgress | null>;
   getOAuthSession(): Promise<PreparedDesktopOAuthOperations>;
   startLogin(oauthClientKey?: string): Promise<CloudAccountView>;
   submitLoginCode(code: string): Promise<void>;
   stopLogin(): Promise<void>;
   switchAccount(accountId: string, appTarget?: AntigravityAppTarget): Promise<void>;
-  listViews(): Promise<CloudAccountView[]>;
+  listViews(): Promise<OrganizedCloudAccountView[]>;
+  updateOrganization?(input: UpdateCloudAccountOrganizationInput): Promise<void>;
   refreshQuota(accountId: string): Promise<CloudAccountView>;
   clearServiceDisabled(accountId: string): Promise<void>;
   syncFromIde(appTarget?: AntigravityAppTarget): Promise<CloudAccountView | null>;
@@ -99,6 +122,8 @@ type StandaloneCoreCloudAccountClient = Pick<
   | 'localImportDiscard'
   | 'localImportStatus'
   | 'getAutoSwitchEnabled'
+  | 'getAutoSwitchScope'
+  | 'setAutoSwitchScope'
   | 'readAccountOwnerEvents'
   | 'setAutoSwitchEnabled'
   | 'getAutoSwitchModelsConfig'
@@ -108,6 +133,7 @@ type StandaloneCoreCloudAccountClient = Pick<
   | 'setWeeklyWarmupConfig'
   | 'importAccountFile'
   | 'exportAccountFile'
+  | 'getAccountFileImportProgress'
   | 'accountViews'
   | 'refreshAccountQuota'
   | 'clearServiceDisabled'
@@ -132,6 +158,7 @@ type StandaloneCoreCloudAccountClient = Pick<
   | 'deleteIdentityProfileRevision'
 > & {
   setAccountRouting?: CoreRpcClient['setAccountRouting'];
+  updateAccountOrganization?: CoreRpcClient['updateAccountOrganization'];
   importCloudAccountCredential?: CoreRpcClient['importCloudAccountCredential'];
 };
 
@@ -156,8 +183,10 @@ function createDesktopEmbeddedAdapter(): CloudAccountAdapter {
       discard: (id) => localAccountImportCoordinator.discard(id),
       getPostImportStatus: (id) => localAccountImportCoordinator.getPostImportStatus(id),
     },
-    getSwitchStatus: async () => getCloudAccountSwitchStatus(),
+    getSwitchStatus: async (input) => getCloudAccountSwitchStatus(input),
     getAutoSwitchEnabled: async () => cloudAccountMonitorControl.getAutoSwitchEnabled(),
+    getAutoSwitchScope: async () => cloudAccountMonitorControl.getAutoSwitchScope(),
+    setAutoSwitchScope: cloudAccountMonitorControl.setAutoSwitchScope,
     setAutoSwitchEnabled: cloudAccountMonitorControl.setAutoSwitchEnabled,
     getAutoSwitchModelsConfig: async () => cloudAccountMonitorControl.getAutoSwitchModelsConfig(),
     setAutoSwitchModelsConfig: cloudAccountMonitorControl.setAutoSwitchModelsConfig,
@@ -166,6 +195,7 @@ function createDesktopEmbeddedAdapter(): CloudAccountAdapter {
     setWeeklyWarmupConfig: cloudAccountMonitorControl.setWeeklyWarmupConfig,
     importFile: importCloudAccountFile,
     exportFile: exportCloudAccountFile,
+    getImportProgress: async (operationId) => getCloudAccountImportProgress(operationId),
     getOAuthSession: async () => (await getLogin()).prepared,
     startLogin: async (oauthClientKey) => (await getLogin()).start(oauthClientKey),
     submitLoginCode: async (code) => {
@@ -177,6 +207,7 @@ function createDesktopEmbeddedAdapter(): CloudAccountAdapter {
       await switchCloudAccountForDesktop(accountId, appTarget);
     },
     listViews: () => cloudAccountListService.listViews(),
+    updateOrganization: async (input) => updateCloudAccountOrganization(input),
     refreshQuota: async (accountId) => {
       const { refreshAccountQuotaForDesktop } = await import('./quota-refresh-desktop');
       return projectCloudAccountView(await refreshAccountQuotaForDesktop(accountId));
@@ -238,16 +269,21 @@ function createStandaloneCoreAdapter(
       discard: (sessionId) => client.localImportDiscard(sessionId),
       getPostImportStatus: (taskId) => client.localImportStatus(taskId),
     },
-    getSwitchStatus: () => client.accountSwitchStatus(),
+    getSwitchStatus: (input) => client.accountSwitchStatus(input),
     getAutoSwitchEnabled: () => client.getAutoSwitchEnabled(),
+    getAutoSwitchScope: () => client.getAutoSwitchScope(),
+    setAutoSwitchScope: (scope) => client.setAutoSwitchScope(scope),
     setAutoSwitchEnabled: (enabled) => client.setAutoSwitchEnabled(enabled),
     getAutoSwitchModelsConfig: () => client.getAutoSwitchModelsConfig(),
     setAutoSwitchModelsConfig: (config) => client.setAutoSwitchModelsConfig(config),
     forcePoll: () => client.forcePoll(),
     getWeeklyWarmupConfig: () => client.getWeeklyWarmupConfig(),
     setWeeklyWarmupConfig: (config) => client.setWeeklyWarmupConfig(config),
-    importFile: (filePath, strategy) => client.importAccountFile(filePath, strategy),
-    exportFile: (filePath, stripTokens) => client.exportAccountFile(filePath, stripTokens),
+    importFile: (filePath, strategy, operationId) =>
+      client.importAccountFile(filePath, strategy, operationId),
+    exportFile: (filePath, stripTokens, accountIds) =>
+      client.exportAccountFile(filePath, stripTokens, accountIds),
+    getImportProgress: (operationId) => client.getAccountFileImportProgress(operationId),
     getOAuthSession: async () => (await getStandaloneCoreLogin()).prepared,
     startLogin: async (oauthClientKey) => (await getStandaloneCoreLogin()).start(oauthClientKey),
     submitLoginCode: async (code) => (await getStandaloneCoreLogin()).submitCode(code),
@@ -256,6 +292,12 @@ function createStandaloneCoreAdapter(
     },
     switchAccount: (accountId, appTarget) => client.switchCloudAccount(accountId, appTarget),
     listViews: () => client.accountViews(),
+    updateOrganization: async (input) => {
+      if (!client.updateAccountOrganization) {
+        throw new Error('The account owner does not support account organization');
+      }
+      await client.updateAccountOrganization(input);
+    },
     refreshQuota: async (accountId) => {
       const account = await client.refreshAccountQuota(accountId);
       import('@/modules/app-shell/ipc/tray/handler')

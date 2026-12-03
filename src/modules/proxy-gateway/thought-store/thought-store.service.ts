@@ -1003,8 +1003,19 @@ export class ThoughtStoreService {
     try {
       return await this.hydrationLoads.run(async () => {
         const snapshot = ThoughtToolRecoverySnapshotSchema.parse(
-          await this.request('toolRecoverySnapshot', { sessionKey, operationIds,
-            layouts: records.flatMap((record) => record.operationId ? [{ operationId: record.operationId, digest: thoughtToolLayoutDigest(record.partSignatures) }] : []),
+          await this.request('toolRecoverySnapshot', {
+            sessionKey,
+            operationIds,
+            layouts: records.flatMap((record) =>
+              record.operationId
+                ? [
+                    {
+                      operationId: record.operationId,
+                      digest: thoughtToolLayoutDigest(record.partSignatures),
+                    },
+                  ]
+                : [],
+            ),
           }),
         );
         return this.toolRecovery.apply(records, snapshot);

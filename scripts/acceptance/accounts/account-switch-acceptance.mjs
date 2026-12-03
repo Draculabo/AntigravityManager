@@ -152,7 +152,8 @@ let credentialRecovery;
 let stage = 'startup';
 
 const command = createCommand(environment);
-const ideSwitchTimeout = process.platform === 'win32' ? 180_000 : undefined;
+// Allow the full five-minute Core mutation deadline plus transport and CLI startup overhead.
+const windowsDesktopSwitchTimeout = process.platform === 'win32' ? 330_000 : undefined;
 
 async function connect(port) {
   return connectBrowser(port, () => {
@@ -184,7 +185,7 @@ async function invoke(name, input, timeout) {
 }
 
 async function switchAccount(id, target, source = 'cloud') {
-  const timeout = target === 'ide' ? ideSwitchTimeout : undefined;
+  const timeout = target === 'agy' ? undefined : windowsDesktopSwitchTimeout;
   const before =
     options.keepClientRunning && target !== 'agy'
       ? await library.prepareLaunchContext(target)

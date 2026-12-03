@@ -157,109 +157,110 @@ function handleConnection(
         const tokenState = token
           ? createGatewayUserTokenRequest(token, { ...context, method: 'POST' }, payload)
           : undefined;
-        const handleFrame = () => thoughtContext.run(payload, context, async () => {
-          const audit = dependencies.createAudit?.(payload, context);
-          let frameError: unknown;
-          const deadline = new GenerationDeadlineScope(getGenerationTimeoutMs(), abort.signal);
-          const signal = deadline.signal;
-          try {
-            const action = await protocol.accept(payload, signal);
-            if (!thoughtContext.mayRetain()) {
-              throw new Error('Responses history was invalidated');
-            }
-            if (action.kind === 'local') {
-              for (const event of action.events) {
-                audit?.record(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-              }
-              await sendEvents(socket, action.events, failTransport);
-              return;
-            }
-
-            const pendingStream = dependencies.streamRequest(action.request, signal, context);
-            pendingStream.then(
-              (lateStream) => {
-                if (signal.aborted && lateStream instanceof FlowControlledSseStream) {
-                  lateStream.destroy();
-                }
-              },
-              () => {},
-            );
-            const stream = await awaitRequestOperation(pendingStream, signal);
-            throwIfRequestAborted(signal);
-            if (!isObservable(stream)) {
-              throw new Error('Responses WebSocket upstream did not return a stream');
-            }
-            const parseUpstreamChunk = createUpstreamEventParser();
-            output = new ResponsesWebSocketOutput(
-              socket,
-              stream instanceof FlowControlledSseStream ? stream : null,
-              failTransport,
-            );
-            const currentOutput = output;
-            let cancel: (() => void) | undefined;
+        const handleFrame = () =>
+          thoughtContext.run(payload, context, async () => {
+            const audit = dependencies.createAudit?.(payload, context);
+            let frameError: unknown;
+            const deadline = new GenerationDeadlineScope(getGenerationTimeoutMs(), abort.signal);
+            const signal = deadline.signal;
             try {
-              await new Promise<void>((resolve, reject) => {
-                cancel = (): void => reject(signal.reason);
-                signal.addEventListener('abort', cancel, { once: true });
-                const subscriber = new Subscriber<unknown>({
-                  next: (chunk) => {
-                    try {
-                      const canonical = takeSerializedResponsesFrame(stream, chunk);
-                      if (canonical) {
-                        audit?.record(canonical.sse);
-                        currentOutput.enqueueSerialized(canonical.json);
-                        if (
-                          !signal.aborted &&
-                          thoughtContext.mayRetain() &&
-                          canonical.completedState
-                        ) {
-                          protocol.complete(canonical.completedState);
-                        }
-                        return;
-                      }
-                      for (const event of parseUpstreamChunk(chunk)) {
-                        audit?.record(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-                        currentOutput.enqueue(event);
-                        if (signal.aborted) {
-                          break;
-                        }
-                        if (event.type === 'response.completed' && thoughtContext.mayRetain()) {
-                          protocol.complete(event.response);
-                        }
-                      }
-                    } catch {
-                      failTransport(
-                        new Error('Responses WebSocket upstream event exceeds decode budget'),
-                      );
-                    }
-                  },
-                  error: reject,
-                  complete: () => currentOutput.end(resolve),
-                });
-                activeSubscription = subscriber;
-                stream.subscribe(subscriber);
-              });
-            } finally {
-              if (cancel) {
-                signal.removeEventListener('abort', cancel);
+              const action = await protocol.accept(payload, signal);
+              if (!thoughtContext.mayRetain()) {
+                throw new Error('Responses history was invalidated');
               }
-              activeSubscription?.unsubscribe();
-              activeSubscription = null;
-              currentOutput.stop();
-              output = null;
+              if (action.kind === 'local') {
+                for (const event of action.events) {
+                  audit?.record(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+                }
+                await sendEvents(socket, action.events, failTransport);
+                return;
+              }
+
+              const pendingStream = dependencies.streamRequest(action.request, signal, context);
+              pendingStream.then(
+                (lateStream) => {
+                  if (signal.aborted && lateStream instanceof FlowControlledSseStream) {
+                    lateStream.destroy();
+                  }
+                },
+                () => {},
+              );
+              const stream = await awaitRequestOperation(pendingStream, signal);
+              throwIfRequestAborted(signal);
+              if (!isObservable(stream)) {
+                throw new Error('Responses WebSocket upstream did not return a stream');
+              }
+              const parseUpstreamChunk = createUpstreamEventParser();
+              output = new ResponsesWebSocketOutput(
+                socket,
+                stream instanceof FlowControlledSseStream ? stream : null,
+                failTransport,
+              );
+              const currentOutput = output;
+              let cancel: (() => void) | undefined;
+              try {
+                await new Promise<void>((resolve, reject) => {
+                  cancel = (): void => reject(signal.reason);
+                  signal.addEventListener('abort', cancel, { once: true });
+                  const subscriber = new Subscriber<unknown>({
+                    next: (chunk) => {
+                      try {
+                        const canonical = takeSerializedResponsesFrame(stream, chunk);
+                        if (canonical) {
+                          audit?.record(canonical.sse);
+                          currentOutput.enqueueSerialized(canonical.json);
+                          if (
+                            !signal.aborted &&
+                            thoughtContext.mayRetain() &&
+                            canonical.completedState
+                          ) {
+                            protocol.complete(canonical.completedState);
+                          }
+                          return;
+                        }
+                        for (const event of parseUpstreamChunk(chunk)) {
+                          audit?.record(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+                          currentOutput.enqueue(event);
+                          if (signal.aborted) {
+                            break;
+                          }
+                          if (event.type === 'response.completed' && thoughtContext.mayRetain()) {
+                            protocol.complete(event.response);
+                          }
+                        }
+                      } catch {
+                        failTransport(
+                          new Error('Responses WebSocket upstream event exceeds decode budget'),
+                        );
+                      }
+                    },
+                    error: reject,
+                    complete: () => currentOutput.end(resolve),
+                  });
+                  activeSubscription = subscriber;
+                  stream.subscribe(subscriber);
+                });
+              } finally {
+                if (cancel) {
+                  signal.removeEventListener('abort', cancel);
+                }
+                activeSubscription?.unsubscribe();
+                activeSubscription = null;
+                currentOutput.stop();
+                output = null;
+              }
+            } catch (error) {
+              frameError = error;
+              if (audit && !abort.signal.aborted) {
+                const event = createWebSocketErrorEvent(error);
+                audit.record(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+              }
+              throw error;
+            } finally {
+              deadline.dispose();
+              await audit?.finish(frameError, abort.signal.aborted);
             }
-          } catch (error) {
-            frameError = error;
-            if (audit && !abort.signal.aborted) {
-              const event = createWebSocketErrorEvent(error);
-              audit.record(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-            }
-            throw error;
-          } finally {
-            deadline.dispose();
-            await audit?.finish(frameError, abort.signal.aborted);
-          }
-        });
+          });
         if (!tokenState) {
           return handleFrame();
         }
@@ -298,7 +299,9 @@ function createWebSocketErrorEvent(error: unknown): OpenAIResponsesWebSocketEven
   return {
     type: 'error',
     error: {
-      message: publicProxyErrorMessage(message ?? (error instanceof Error ? error.message : String(error))),
+      message: publicProxyErrorMessage(
+        message ?? (error instanceof Error ? error.message : String(error)),
+      ),
       ...openAIHttpErrorFields(
         error instanceof HttpException
           ? error.getStatus()

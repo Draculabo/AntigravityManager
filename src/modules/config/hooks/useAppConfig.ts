@@ -3,7 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from '@/components/ui/use-toast';
 import { ipc } from '@/ipc/manager';
-import type { DesktopPreferences, ServiceConfigSnapshot, ServiceConfigWriteResult, SettingsConfig } from '../service-config.schema';
+import type {
+  DesktopPreferences,
+  ServiceConfigSnapshot,
+  ServiceConfigWriteResult,
+  SettingsConfig,
+} from '../service-config.schema';
 import {
   applySettingsChange,
   mergeSettingsChanges,
@@ -17,25 +22,48 @@ import type { CloudAccountAlertPolicy } from '@/modules/cloud-account/services/c
 import { desktopPreferencesQuery, saveDesktopPreferences } from '../desktop-preferences-client';
 
 const SAVE_DEBOUNCE_MS = 400;
-const emptyChange = (): SettingsChange => ({ service: null, desktop: null, accountAlertPolicy: null });
+const emptyChange = (): SettingsChange => ({
+  service: null,
+  desktop: null,
+  accountAlertPolicy: null,
+});
 type SettingsOwner = keyof SettingsChange;
-type SaveOutcome = { owner: SettingsOwner; state: 'saved' } | { owner: SettingsOwner; state: 'failed'; error: unknown };
+type SaveOutcome =
+  | { owner: SettingsOwner; state: 'saved' }
+  | { owner: SettingsOwner; state: 'failed'; error: unknown };
 
 export function useAppConfig() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const desktop = useQuery(desktopPreferencesQuery);
-  const service = useQuery({ queryKey: ['serviceConfig'], queryFn: () => ipc.client.config.service.read(), retry: false });
-  const accountAlertPolicy = useQuery({ queryKey: ['accountAlertPolicy'], queryFn: () => ipc.client.config.accountAlertPolicy.read(), retry: false });
+  const service = useQuery({
+    queryKey: ['serviceConfig'],
+    queryFn: () => ipc.client.config.service.read(),
+    retry: false,
+  });
+  const accountAlertPolicy = useQuery({
+    queryKey: ['accountAlertPolicy'],
+    queryFn: () => ipc.client.config.accountAlertPolicy.read(),
+    retry: false,
+  });
   const [draft, setDraft] = useState<SettingsConfig | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveOutcomes, setSaveOutcomes] = useState<SaveOutcome[]>([]);
-  const [application, setApplication] = useState<Pick<ServiceConfigWriteResult, 'state' | 'issues' | 'restartFields'> | null>(null);
-  const loaded = useMemo(() => desktop.data ? {
-    ...desktop.data,
-    ...(service.data ?? serviceConfigPlaceholder()),
-    ...(accountAlertPolicy.data ?? DEFAULT_CLOUD_ACCOUNT_ALERT_POLICY),
-  } : undefined, [desktop.data, service.data, accountAlertPolicy.data]);
+  const [application, setApplication] = useState<Pick<
+    ServiceConfigWriteResult,
+    'state' | 'issues' | 'restartFields'
+  > | null>(null);
+  const loaded = useMemo(
+    () =>
+      desktop.data
+        ? {
+            ...desktop.data,
+            ...(service.data ?? serviceConfigPlaceholder()),
+            ...(accountAlertPolicy.data ?? DEFAULT_CLOUD_ACCOUNT_ALERT_POLICY),
+          }
+        : undefined,
+    [desktop.data, service.data, accountAlertPolicy.data],
+  );
   const config = draft ?? loaded;
   const latestConfigRef = useRef<SettingsConfig | null>(null);
   const stableRef = useRef<SettingsConfig | null>(null);
@@ -56,7 +84,13 @@ export function useAppConfig() {
   }, [loaded]);
 
   const updateConfig = useMutation({
-    mutationFn: async ({ change, previous }: { change: SettingsChange; previous: SettingsConfig }) => {
+    mutationFn: async ({
+      change,
+      previous,
+    }: {
+      change: SettingsChange;
+      previous: SettingsConfig;
+    }) => {
       let result = previous;
       const outcomes: SaveOutcome[] = [];
       let applied: ServiceConfigWriteResult | null = null;
@@ -80,7 +114,9 @@ export function useAppConfig() {
             if (!accountAlertPolicy.data) {
               throw new Error('Account alert settings are unavailable.');
             }
-            const saved = await ipc.client.config.accountAlertPolicy.update(change.accountAlertPolicy);
+            const saved = await ipc.client.config.accountAlertPolicy.update(
+              change.accountAlertPolicy,
+            );
             queryClient.setQueryData(['accountAlertPolicy'], saved);
             result = { ...result, ...saved };
           }
@@ -100,101 +136,124 @@ export function useAppConfig() {
   });
   const mutateConfig = updateConfig.mutateAsync;
 
-  const flushPendingSave = useCallback(async function flushPendingSave() {
-    if (saveInFlightRef.current || pendingResolversRef.current.length === 0) {
-      return;
-    }
-    saveInFlightRef.current = true;
-    const batch = pendingResolversRef.current.splice(0);
-    const change = pendingChangeRef.current;
-    pendingChangeRef.current = emptyChange();
-    const submitted = latestConfigRef.current;
-    const previous = stableRef.current;
-    try {
-      if (!previous || !submitted) {
-        throw new Error('Settings are not ready.');
+  const flushPendingSave = useCallback(
+    async function flushPendingSave() {
+      if (saveInFlightRef.current || pendingResolversRef.current.length === 0) {
+        return;
       }
-      const saved = await mutateConfig({ change, previous });
-      stableRef.current = saved.config;
-      setSaveOutcomes((current) => [
-        ...current.filter((outcome) => !saved.outcomes.some((next) => next.owner === outcome.owner)),
-        ...saved.outcomes,
-      ]);
-      if (saved.applied) {
-        setApplication(saved.applied);
-      }
-      const confirmed = emptyChange();
-      for (const outcome of saved.outcomes) {
-        if (outcome.state === 'saved') {
-          Reflect.set(confirmed, outcome.owner, change[outcome.owner]);
+      saveInFlightRef.current = true;
+      const batch = pendingResolversRef.current.splice(0);
+      const change = pendingChangeRef.current;
+      pendingChangeRef.current = emptyChange();
+      const submitted = latestConfigRef.current;
+      const previous = stableRef.current;
+      try {
+        if (!previous || !submitted) {
+          throw new Error('Settings are not ready.');
         }
-      }
-      unsavedChangeRef.current = remainingSettingsChanges(unsavedChangeRef.current, confirmed);
-      setHasUnsavedChanges(Object.values(unsavedChangeRef.current).some(Boolean));
-      if (saved.applied?.snapshot.auditRevision) {
-        for (const outstanding of [unsavedChangeRef.current, pendingChangeRef.current]) {
-          if (outstanding.service?.proxy?.traffic_audit) {
-            outstanding.service.expectedAuditRevision = saved.applied.snapshot.auditRevision;
+        const saved = await mutateConfig({ change, previous });
+        stableRef.current = saved.config;
+        setSaveOutcomes((current) => [
+          ...current.filter(
+            (outcome) => !saved.outcomes.some((next) => next.owner === outcome.owner),
+          ),
+          ...saved.outcomes,
+        ]);
+        if (saved.applied) {
+          setApplication(saved.applied);
+        }
+        const confirmed = emptyChange();
+        for (const outcome of saved.outcomes) {
+          if (outcome.state === 'saved') {
+            Reflect.set(confirmed, outcome.owner, change[outcome.owner]);
           }
         }
-      }
-      const rebased = applySettingsChange(saved.config, unsavedChangeRef.current);
-      latestConfigRef.current = rebased;
-      const failures = saved.outcomes.filter((outcome) => outcome.state === 'failed');
-      setDraft(Object.values(unsavedChangeRef.current).some(Boolean) ? rebased : null);
-      if (failures.length) {
-        toast({ title: t('settings.toast.saveFailed.title'), description: t('settings.partial-save-failed'), variant: 'destructive' });
-        for (const item of batch) {
-          item.reject(new Error(t('settings.partial-save-failed')));
+        unsavedChangeRef.current = remainingSettingsChanges(unsavedChangeRef.current, confirmed);
+        setHasUnsavedChanges(Object.values(unsavedChangeRef.current).some(Boolean));
+        if (saved.applied?.snapshot.auditRevision) {
+          for (const outstanding of [unsavedChangeRef.current, pendingChangeRef.current]) {
+            if (outstanding.service?.proxy?.traffic_audit) {
+              outstanding.service.expectedAuditRevision = saved.applied.snapshot.auditRevision;
+            }
+          }
         }
-      } else {
-        const state = saved.applied?.state ?? 'applied';
+        const rebased = applySettingsChange(saved.config, unsavedChangeRef.current);
+        latestConfigRef.current = rebased;
+        const failures = saved.outcomes.filter((outcome) => outcome.state === 'failed');
+        setDraft(Object.values(unsavedChangeRef.current).some(Boolean) ? rebased : null);
+        if (failures.length) {
+          toast({
+            title: t('settings.toast.saveFailed.title'),
+            description: t('settings.partial-save-failed'),
+            variant: 'destructive',
+          });
+          for (const item of batch) {
+            item.reject(new Error(t('settings.partial-save-failed')));
+          }
+        } else {
+          const state = saved.applied?.state ?? 'applied';
+          toast({
+            title: Object.values(unsavedChangeRef.current).some(Boolean)
+              ? t('settings.partial-save-failed')
+              : state === 'partial-failure'
+                ? t('settings.service-apply-failed')
+                : state === 'restart-required'
+                  ? t('settings.service-restart-required')
+                  : t('settings.toast.saved.title'),
+            description: state === 'applied' ? t('settings.toast.saved.description') : undefined,
+            ...(state === 'partial-failure' ? { variant: 'destructive' as const } : {}),
+          });
+          for (const item of batch) {
+            item.resolve();
+          }
+        }
+      } catch (error) {
+        // Keep the submitted draft. Retrying is an explicit user action, never an automatic replay.
         toast({
-          title: Object.values(unsavedChangeRef.current).some(Boolean) ? t('settings.partial-save-failed') : state === 'partial-failure' ? t('settings.service-apply-failed') : state === 'restart-required' ? t('settings.service-restart-required') : t('settings.toast.saved.title'),
-          description: state === 'applied' ? t('settings.toast.saved.description') : undefined,
-          ...(state === 'partial-failure' ? { variant: 'destructive' as const } : {}),
+          error,
+          title: t('settings.toast.saveFailed.title'),
+          description: t('settings.service-unavailable'),
+          variant: 'destructive',
         });
         for (const item of batch) {
-          item.resolve();
+          item.reject(error instanceof Error ? error : new Error('Failed to save settings.'));
+        }
+      } finally {
+        saveInFlightRef.current = false;
+        if (pendingResolversRef.current.length && debounceTimerRef.current === null) {
+          flushPendingSave();
         }
       }
-    } catch (error) {
-      // Keep the submitted draft. Retrying is an explicit user action, never an automatic replay.
-      toast({ error, title: t('settings.toast.saveFailed.title'), description: t('settings.service-unavailable'), variant: 'destructive' });
-      for (const item of batch) {
-        item.reject(error instanceof Error ? error : new Error('Failed to save settings.'));
-      }
-    } finally {
-      saveInFlightRef.current = false;
-      if (pendingResolversRef.current.length && debounceTimerRef.current === null) {
-        flushPendingSave();
-      }
-    }
-  }, [mutateConfig, t]);
+    },
+    [mutateConfig, t],
+  );
 
-  const saveConfig = useCallback((next: SettingsConfig) => {
-    const shown = config;
-    if (!shown || pendingResolversRef.current.length >= 32) {
-      return Promise.reject(new Error('Settings are not ready or too many saves are pending.'));
-    }
-    // Diff against what the user edited, not a later response or another page's snapshot.
-    const change = splitSettingsChange(shown, next);
-    pendingChangeRef.current = mergeSettingsChanges(pendingChangeRef.current, change);
-    unsavedChangeRef.current = mergeSettingsChanges(unsavedChangeRef.current, change);
-    setHasUnsavedChanges(Object.values(unsavedChangeRef.current).some(Boolean));
-    latestConfigRef.current = next;
-    setDraft(next);
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    return new Promise<void>((resolve, reject) => {
-      pendingResolversRef.current.push({ resolve, reject });
-      debounceTimerRef.current = setTimeout(() => {
-        debounceTimerRef.current = null;
-        flushPendingSave();
-      }, SAVE_DEBOUNCE_MS);
-    });
-  }, [config, flushPendingSave]);
+  const saveConfig = useCallback(
+    (next: SettingsConfig) => {
+      const shown = config;
+      if (!shown || pendingResolversRef.current.length >= 32) {
+        return Promise.reject(new Error('Settings are not ready or too many saves are pending.'));
+      }
+      // Diff against what the user edited, not a later response or another page's snapshot.
+      const change = splitSettingsChange(shown, next);
+      pendingChangeRef.current = mergeSettingsChanges(pendingChangeRef.current, change);
+      unsavedChangeRef.current = mergeSettingsChanges(unsavedChangeRef.current, change);
+      setHasUnsavedChanges(Object.values(unsavedChangeRef.current).some(Boolean));
+      latestConfigRef.current = next;
+      setDraft(next);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      return new Promise<void>((resolve, reject) => {
+        pendingResolversRef.current.push({ resolve, reject });
+        debounceTimerRef.current = setTimeout(() => {
+          debounceTimerRef.current = null;
+          flushPendingSave();
+        }, SAVE_DEBOUNCE_MS);
+      });
+    },
+    [config, flushPendingSave],
+  );
 
   const retrySave = useCallback(() => {
     const next = latestConfigRef.current;
@@ -205,7 +264,10 @@ export function useAppConfig() {
     if (pendingResolversRef.current.length >= 32) {
       return Promise.reject(new Error('Too many saves are pending.'));
     }
-    pendingChangeRef.current = mergeSettingsChanges(pendingChangeRef.current, unsavedChangeRef.current);
+    pendingChangeRef.current = mergeSettingsChanges(
+      pendingChangeRef.current,
+      unsavedChangeRef.current,
+    );
     return new Promise<void>((resolve, reject) => {
       pendingResolversRef.current.push({ resolve, reject });
       flushPendingSave();

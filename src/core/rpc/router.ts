@@ -52,7 +52,10 @@ import {
   createAccountAlertPolicyRouter,
 } from '@/modules/config/service-config.router';
 import { cloudAccountAlertPolicy } from '@/modules/cloud-account/services/cloud-account-alert-policy.service';
-import { CloudAccountSwitchStatusSchema } from '@/modules/cloud-account/services/cloud-account-switch-status.schema';
+import {
+  CloudAccountSwitchStatusInputSchema,
+  CloudAccountSwitchStatusSchema,
+} from '@/modules/cloud-account/services/cloud-account-switch-status.schema';
 import { toCloudAccountSwitchStatusError } from '@/modules/cloud-account/services/cloud-account-switch-status.error';
 import { localAccountImportCoordinator } from '@/modules/cloud-account/local-import/local-account-import-coordinator.service';
 import { createLocalAccountImportRouter } from '@/modules/cloud-account/local-import/transport.router';
@@ -69,15 +72,23 @@ import { cloudAccountMonitorControl } from '@/modules/cloud-account/services/clo
 import {
   importCloudAccountFile,
   exportCloudAccountFile,
+  getCloudAccountImportProgress,
 } from '@/modules/cloud-account/services/cloud-account-file.service';
 import { localAccountPostImportService } from '@/modules/cloud-account/local-import/local-account-post-import.service';
 import {
   CloudAccountImportFileInputSchema,
   CloudAccountExportFileInputSchema,
   CloudAccountImportSummarySchema,
+  CloudAccountImportProgressInputSchema,
+  CloudAccountImportProgressSchema,
 } from '@/modules/cloud-account/services/cloud-account-file.schema';
 import { toCloudAccountFileORPCError } from '@/modules/cloud-account/services/cloud-account-file.error';
-import { os } from '@orpc/server';
+import {
+  OrganizedCloudAccountViewSchema,
+  UpdateCloudAccountOrganizationInputSchema,
+} from '@/modules/cloud-account/cloud-account-organization.schema';
+import { updateCloudAccountOrganization } from '@/modules/cloud-account/persistence/cloud-account-organization';
+import { ORPCError, os } from '@orpc/server';
 import { z } from 'zod';
 import { getNestServerStatus } from '@/server/main';
 import { explicitContextCacheManager } from '@/server/gateway/modules/gemini/explicit-context-cache.store';
@@ -268,6 +279,8 @@ export function createCoreRpcOperations(
     accountEvents: (epoch, after) => accountOwnerEvents.read(epoch, after),
     monitor: {
       ...cloudAccountMonitorControl,
+      setAutoSwitchScope: (scope) =>
+        runAccountMutation(() => cloudAccountMonitorControl.setAutoSwitchScope(scope)),
       forcePoll: () => runAccountMutation(cloudAccountMonitorControl.forcePoll),
       setAutoSwitchEnabled: (enabled) =>
         runAccountMutation(() => cloudAccountMonitorControl.setAutoSwitchEnabled(enabled)),
@@ -293,9 +306,10 @@ export function createCoreRpcOperations(
     },
     accountSummaries: listCloudAccountSummaries,
     accountViews: () => cloudAccountListService.listViews(),
-    accountFileImport: (filePath, strategy) =>
-      runAccountMutation(() => importCloudAccountFile(filePath, strategy)),
+    accountFileImport: (filePath, strategy, operationId) =>
+      runAccountMutation(() => importCloudAccountFile(filePath, strategy, operationId)),
     accountFileExport: exportCloudAccountFile,
+    accountFileImportProgress: getCloudAccountImportProgress,
     accountSecurityStatus: () => ({ state: 'plaintext' }),
     accountValidationUrl: async (accountId) => {
       try {
@@ -356,6 +370,11 @@ export function createCoreRpcOperations(
     accountSetRouting: (input) =>
       runAccountMutation(async () => {
         await setCloudAccountRouting(input);
+        return { success: true };
+      }),
+    accountUpdateOrganization: (input) =>
+      runAccountMutation(async () => {
+        updateCloudAccountOrganization(input);
         return { success: true };
       }),
     accountDelete: (accountId) =>
@@ -421,17 +440,29 @@ export function createCoreRpcRouter(operations: CoreRpcOperations) {
       .output(CloudAccountImportSummarySchema)
       .handler(async ({ input }) => {
         try {
-          return await operations.accountFileImport(input.filePath, input.strategy);
+          return await operations.accountFileImport(
+            input.filePath,
+            input.strategy,
+            input.operationId,
+          );
         } catch (error) {
           throw toCloudAccountFileORPCError(error, 'import-failed');
         }
       }),
+    accountFileImportProgress: os
+      .input(CloudAccountImportProgressInputSchema)
+      .output(CloudAccountImportProgressSchema.nullable())
+      .handler(({ input }) => operations.accountFileImportProgress?.(input.operationId) ?? null),
     accountFileExport: os
       .input(CloudAccountExportFileInputSchema)
       .output(z.strictObject({ status: z.literal('saved') }))
       .handler(async ({ input }) => {
         try {
-          return await operations.accountFileExport(input.filePath, input.stripTokens);
+          return await operations.accountFileExport(
+            input.filePath,
+            input.stripTokens,
+            input.accountIds,
+          );
         } catch (error) {
           throw toCloudAccountFileORPCError(error, 'write-failed');
         }
@@ -441,13 +472,16 @@ export function createCoreRpcRouter(operations: CoreRpcOperations) {
       operations.importCloudAccountCredential,
     ),
     ...createCloudMonitorCoreRouter(operations.monitor),
-    accountSwitchStatus: os.output(CloudAccountSwitchStatusSchema).handler(() => {
-      try {
-        return operations.accountSwitchStatus();
-      } catch {
-        throw toCloudAccountSwitchStatusError();
-      }
-    }),
+    accountSwitchStatus: os
+      .input(CloudAccountSwitchStatusInputSchema.optional())
+      .output(CloudAccountSwitchStatusSchema)
+      .handler(({ input }) => {
+        try {
+          return operations.accountSwitchStatus(input);
+        } catch {
+          throw toCloudAccountSwitchStatusError();
+        }
+      }),
     accountEvents: os
       .input(AccountOwnerEventReadInputSchema)
       .output(AccountOwnerEventBatchSchema)
@@ -461,8 +495,23 @@ export function createCoreRpcRouter(operations: CoreRpcOperations) {
       .output(z.array(CloudAccountSummarySchema))
       .handler(() => operations.accountSummaries()),
     accountViews: os
-      .output(z.array(CloudAccountViewSchema))
+      .output(z.array(OrganizedCloudAccountViewSchema))
       .handler(() => operations.accountViews()),
+    accountUpdateOrganization: os
+      .input(UpdateCloudAccountOrganizationInputSchema)
+      .output(CloudAccountMutationResultSchema)
+      .handler(async ({ input }) => {
+        try {
+          if (!operations.accountUpdateOrganization) {
+            throw new Error('Account organization is unavailable');
+          }
+          return await operations.accountUpdateOrganization(input);
+        } catch {
+          throw new ORPCError('INTERNAL_SERVER_ERROR', {
+            message: 'Could not update account organization',
+          });
+        }
+      }),
     accountSecurityStatus: os
       .output(CloudAccountSecurityStatusSchema)
       .handler(() => operations.accountSecurityStatus()),

@@ -5,9 +5,11 @@ import { logger } from '@/shared/logging/logger';
 import {
   canonicalPath,
   getProcessUserDataDir,
+  inspectIdeAccountIdentities,
   observeProcesses,
   prepareClientAccountWrite,
   prepareLaunchContext,
+  prepareWorkspaceIdeStandaloneTokenWrite,
   runProcessOperation,
   startFromContext,
   stopFromContext,
@@ -47,12 +49,20 @@ export function createWorkspaceLifecycleService(
   };
   const startProfile = async (profile: WorkspaceProfile): Promise<{ pid: number }> => {
     const isolatedHome = path.join(profile.userDataDir, 'home');
+    const useFileCredential = process.platform === 'win32';
     const context = await prepareLaunchContext('ide', {
       userDataDir: profile.userDataDir,
       projectPath: profile.projectPath,
       env: {
         HOME: isolatedHome,
-        ...(process.platform === 'win32' ? { USERPROFILE: isolatedHome } : {}),
+        ...(useFileCredential
+          ? {
+              USERPROFILE: isolatedHome,
+              AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+              ANTIGRAVITY_GEMINI_DIR: undefined,
+              ANTIGRAVITY_APP_DATA_DIR: undefined,
+            }
+          : {}),
         DBUS_SESSION_BUS_ADDRESS: 'disabled:',
       },
     });
@@ -82,7 +92,11 @@ export function createWorkspaceLifecycleService(
       context.pathOptions,
       'workspace',
     );
+    const writeFileCredential = useFileCredential
+      ? prepareWorkspaceIdeStandaloneTokenWrite(credentials.token, isolatedHome)
+      : undefined;
     await preparedWrite.write();
+    writeFileCredential?.();
 
     fs.mkdirSync(isolatedHome, { recursive: true });
 
@@ -130,34 +144,71 @@ export function createWorkspaceLifecycleService(
     );
     return { pid: result.pid };
   };
-  const statuses = async (profiles: WorkspaceProfile[]): Promise<WorkspaceProfileStatus[]> => {
+  const statuses = async (
+    profiles: WorkspaceProfile[],
+    expectedEmails?: ReadonlyMap<string, string>,
+  ): Promise<WorkspaceProfileStatus[]> => {
     if (!profiles.length) {
       return [];
     }
-    try {
-      const processes = await observeProcesses('ide');
-      return profiles.map((profile) => {
-        const target = canonicalPath(profile.userDataDir);
-        const process = processes.find((item) => {
-          try {
-            const directory = getProcessUserDataDir(item);
-            return directory !== null && canonicalPath(directory) === target;
-          } catch {
-            return false;
-          }
-        });
-        return process ? { running: true, pid: process.pid } : { running: false };
-      });
-    } catch (error) {
+    const observed = await observeProcesses('ide').catch((error: unknown) => {
       logger.warn('Workspace process observation unavailable', error);
+      return null;
+    });
+    if (!observed) {
       return profiles.map(() => ({ running: false, unknown: true }));
     }
+    const processes = profiles.map((profile) => {
+      const target = canonicalPath(profile.userDataDir);
+      return observed.find((item) => {
+        try {
+          const directory = getProcessUserDataDir(item);
+          return directory !== null && canonicalPath(directory) === target;
+        } catch {
+          return false;
+        }
+      });
+    });
+    const result: WorkspaceProfileStatus[] = processes.map((instance) =>
+      instance ? { running: true, pid: instance.pid } : { running: false },
+    );
+    if (process.platform !== 'win32' || !expectedEmails) {
+      return result;
+    }
+    const checks = profiles.flatMap((profile, index) => {
+      const instance = processes[index];
+      if (!instance) {
+        return [];
+      }
+      result[index].agentIdentity = 'unavailable';
+      const expectedEmail = expectedEmails.get(profile.accountId);
+      return expectedEmail
+        ? [
+            {
+              index,
+              process: instance,
+              expectedEmail,
+              discoveryHome: path.join(profile.userDataDir, 'home'),
+            },
+          ]
+        : [];
+    });
+    const identities = await inspectIdeAccountIdentities(checks);
+    for (const [offset, check] of checks.entries()) {
+      result[check.index].agentIdentity = identities[offset] ?? 'unavailable';
+    }
+    return result;
   };
 
   return {
     getStatuses: statuses,
-    async getStatus(profile) {
-      return (await statuses([profile]))[0];
+    async getStatus(profile, expectedEmail) {
+      return (
+        await statuses(
+          [profile],
+          new Map(expectedEmail ? [[profile.accountId, expectedEmail]] : []),
+        )
+      )[0];
     },
     async launch(profileId) {
       const profile = await readProfile(profileId);

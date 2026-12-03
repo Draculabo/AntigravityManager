@@ -30,10 +30,12 @@ export function ensureGoogleUsageIdentitySchema(database: Database.Database, pat
   } finally {
     fs.closeSync(backupDescriptor);
   }
-  database.transaction(() => {
-    const current = TableInfoRowSchema.array().parse(database.pragma('table_info(accounts)'));
-    if (!current.some((column) => column.name === 'google_usage_identity_json')) {
-      database.exec('ALTER TABLE accounts ADD COLUMN google_usage_identity_json TEXT');
-    }
-  }).immediate();
+  database
+    .transaction(() => {
+      const current = TableInfoRowSchema.array().parse(database.pragma('table_info(accounts)'));
+      if (!current.some((column) => column.name === 'google_usage_identity_json')) {
+        database.exec('ALTER TABLE accounts ADD COLUMN google_usage_identity_json TEXT');
+      }
+    })
+    .immediate();
 }

@@ -96,7 +96,9 @@ export function useCoworkRuntimeController() {
       }
     } catch (cause) {
       if (mounted.current && request.current === id) {
-        const code = CoworkFailureCodeSchema.safeParse(cause instanceof Error ? cause.message : null);
+        const code = CoworkFailureCodeSchema.safeParse(
+          cause instanceof Error ? cause.message : null,
+        );
         setError(code.success ? code.data : 'read-error');
       }
     } finally {
@@ -106,8 +108,11 @@ export function useCoworkRuntimeController() {
 
   const read = async (action: 'inspect' | 'apply' | 'restore' | 'lifecycle') => {
     const target = selected;
-    if (!target || currentSelection.current !== target.selectionId ||
-      (action === 'apply' && target.recovery === 'interrupted')) {
+    if (
+      !target ||
+      currentSelection.current !== target.selectionId ||
+      (action === 'apply' && target.recovery === 'interrupted')
+    ) {
       return;
     }
     if (!begin(action === 'apply' || action === 'restore' ? 'preview' : action)) {
@@ -134,9 +139,11 @@ export function useCoworkRuntimeController() {
       }
       if (isCurrent() && action !== 'lifecycle') {
         setSelected(inspected);
-        setCandidates((current) => current.map((candidate) =>
-          candidate.selectionId === inspected.selectionId ? inspected : candidate,
-        ));
+        setCandidates((current) =>
+          current.map((candidate) =>
+            candidate.selectionId === inspected.selectionId ? inspected : candidate,
+          ),
+        );
       }
       if (isCurrent() && inspected.eligibility.kind === 'eligible') {
         const process = await ipc.client.coworkRuntime.lifecycle({
@@ -149,7 +156,9 @@ export function useCoworkRuntimeController() {
       }
     } catch (cause) {
       if (isCurrent()) {
-        const code = CoworkFailureCodeSchema.safeParse(cause instanceof Error ? cause.message : null);
+        const code = CoworkFailureCodeSchema.safeParse(
+          cause instanceof Error ? cause.message : null,
+        );
         setError(code.success ? code.data : 'read-error');
       }
     } finally {
@@ -157,11 +166,17 @@ export function useCoworkRuntimeController() {
     }
   };
 
-  const canWrite = preview !== null && preview.state === 'ready' && preview.previewId !== null &&
-    preview.selectionId === selected?.selectionId && preview.target.eligibility.kind === 'eligible' &&
+  const canWrite =
+    preview !== null &&
+    preview.state === 'ready' &&
+    preview.previewId !== null &&
+    preview.selectionId === selected?.selectionId &&
+    preview.target.eligibility.kind === 'eligible' &&
     (preview.action === 'restore' || preview.target.recovery !== 'interrupted') &&
-    preview.signature === 'not-required' && preview.lifecycle === 'selected-instance' &&
-    lifecycle?.selectionId === preview.selectionId && lifecycle.code === null &&
+    preview.signature === 'not-required' &&
+    preview.lifecycle === 'selected-instance' &&
+    lifecycle?.selectionId === preview.selectionId &&
+    lifecycle.code === null &&
     (lifecycle.state === 'running' || lifecycle.state === 'stopped');
 
   const reviewWrite = () => {
@@ -171,10 +186,14 @@ export function useCoworkRuntimeController() {
   };
 
   const reviewLifecycle = (action: 'stop' | 'start') => {
-    if (!gate.current && selected?.eligibility.kind === 'eligible' &&
+    if (
+      !gate.current &&
+      selected?.eligibility.kind === 'eligible' &&
       (action !== 'start' || selected.recovery !== 'interrupted') &&
-      lifecycle?.selectionId === selected.selectionId && lifecycle.code === null &&
-      lifecycle.state === (action === 'stop' ? 'running' : 'stopped')) {
+      lifecycle?.selectionId === selected.selectionId &&
+      lifecycle.code === null &&
+      lifecycle.state === (action === 'stop' ? 'running' : 'stopped')
+    ) {
       setConfirmation({ kind: 'lifecycle', target: selected, action });
     }
   };
@@ -206,10 +225,15 @@ export function useCoworkRuntimeController() {
     setResult(null);
     try {
       if (plan.kind === 'write' && plan.preview.previewId) {
-        const input = { selectionId: target.selectionId, previewId: plan.preview.previewId, restart };
-        const receipt = plan.preview.action === 'apply'
-          ? await ipc.client.coworkRuntime.apply(input)
-          : await ipc.client.coworkRuntime.restore(input);
+        const input = {
+          selectionId: target.selectionId,
+          previewId: plan.preview.previewId,
+          restart,
+        };
+        const receipt =
+          plan.preview.action === 'apply'
+            ? await ipc.client.coworkRuntime.apply(input)
+            : await ipc.client.coworkRuntime.restore(input);
         // A dispatched mutation owns its result even when read requests are invalidated.
         if (mounted.current) {
           setResult({ kind: 'receipt', target, receipt });
@@ -227,7 +251,8 @@ export function useCoworkRuntimeController() {
     } catch {
       if (mounted.current) {
         setResult({
-          kind: 'unknown', target,
+          kind: 'unknown',
+          target,
           action: plan.kind === 'write' ? plan.preview.action : plan.action,
         });
       }
@@ -237,9 +262,9 @@ export function useCoworkRuntimeController() {
           // Discovery binds the old hash even when a write reply is lost.
           currentSelection.current = null;
           setSelected(null);
-          setCandidates((current) => current.filter(
-            (candidate) => candidate.selectionId !== target.selectionId,
-          ));
+          setCandidates((current) =>
+            current.filter((candidate) => candidate.selectionId !== target.selectionId),
+          );
           setScanned(false);
         }
         setConfirmation(null);
@@ -249,7 +274,22 @@ export function useCoworkRuntimeController() {
   };
 
   return {
-    candidates, selected, scanned, pending, preview, lifecycle, confirmation, result, error,
-    canWrite, select, scan, read, reviewWrite, reviewLifecycle, dismiss, confirm,
+    candidates,
+    selected,
+    scanned,
+    pending,
+    preview,
+    lifecycle,
+    confirmation,
+    result,
+    error,
+    canWrite,
+    select,
+    scan,
+    read,
+    reviewWrite,
+    reviewLifecycle,
+    dismiss,
+    confirm,
   };
 }

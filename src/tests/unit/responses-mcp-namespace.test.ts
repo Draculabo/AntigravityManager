@@ -15,15 +15,10 @@ import {
   geminiStreamFrame,
 } from './proxy-real-path.harness';
 
-vi.mock(
-  '@/server/gateway/common/utils/request-user-agent',
-  async (importOriginal) => ({
-    ...(await importOriginal<
-      typeof import('@/server/gateway/common/utils/request-user-agent')
-    >()),
-    resolveRequestUserAgent: async () => 'controlled-namespace-fixture/0.0.0',
-  }),
-);
+vi.mock('@/server/gateway/common/utils/request-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/server/gateway/common/utils/request-user-agent')>()),
+  resolveRequestUserAgent: async () => 'controlled-namespace-fixture/0.0.0',
+}));
 
 describe('Responses MCP namespace through the production request path', () => {
   afterEach(() => {

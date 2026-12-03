@@ -1,7 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@/components/ui/use-toast';
 import { getLocalizedErrorMessage } from '@/shared/utils/errorMessages';
-import type { useRefreshQuota, useDeleteCloudAccount } from './useCloudAccounts';
+import {
+  useSetAccountRouting,
+  type useRefreshQuota,
+  type useDeleteCloudAccount,
+} from './useCloudAccounts';
+import type { CloudAccountView } from '../services/cloud-account-view';
 import { useAccountSelectionStore } from '../stores/AccountSelectionProvider';
 import { getSelectedVisibleAccountIds } from '../stores/account-selection';
 
@@ -9,6 +14,13 @@ interface BatchActionsInput {
   visibleAccountIds: string[];
   refreshMutation: ReturnType<typeof useRefreshQuota>;
   deleteMutation: ReturnType<typeof useDeleteCloudAccount>;
+}
+
+export type BatchAccount = Pick<CloudAccountView, 'id' | 'email'>;
+
+export interface BatchProxyResult {
+  successful: number;
+  failures: Array<BatchAccount & { message: string }>;
 }
 
 export function useCloudAccountBatchActions({
@@ -19,6 +31,7 @@ export function useCloudAccountBatchActions({
   const { t } = useTranslation();
   const { toast } = useToast();
   const selectionStore = useAccountSelectionStore();
+  const routingMutation = useSetAccountRouting();
   const refreshSelectedAccounts = async () => {
     const ids = getSelectedVisibleAccountIds(
       selectionStore.getState().selectedIds,
@@ -90,5 +103,27 @@ export function useCloudAccountBatchActions({
     selectionStore.getState().clear();
   };
 
-  return { refreshSelectedAccounts, deleteSelectedAccounts };
+  const setSelectedProxyEnabled = async (
+    accounts: readonly BatchAccount[],
+    enabled: boolean,
+  ): Promise<BatchProxyResult> => {
+    const result: BatchProxyResult = { successful: 0, failures: [] };
+    for (const account of accounts) {
+      try {
+        await routingMutation.mutateAsync({ accountId: account.id, proxyEnabled: enabled });
+      } catch (error) {
+        result.failures.push({
+          id: account.id,
+          email: account.email,
+          message: getLocalizedErrorMessage(error, t),
+        });
+        continue;
+      }
+      result.successful += 1;
+      selectionStore.getState().setSelected(account.id, false);
+    }
+    return result;
+  };
+
+  return { refreshSelectedAccounts, deleteSelectedAccounts, setSelectedProxyEnabled };
 }

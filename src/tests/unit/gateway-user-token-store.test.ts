@@ -70,8 +70,7 @@ describe('gateway user token storage', () => {
     expect(store.hasTokens()).toBe(false);
     const issued = store.create({ ...settings, expiresAt: start + 1_000 }, start);
     const id = issued.token.id;
-    const rawRows = JSON.stringify(database.prepare('SELECT * FROM gateway_user_tokens').all());
-    expect(rawRows).not.toContain(issued.secret);
+    expect(database.serialize().includes(Buffer.from(issued.secret))).toBe(false);
     expect(issued.token.suffix).toBe(issued.secret.slice(-4));
     expect(store.hasTokens()).toBe(true);
     expect(store.authenticate(issued.secret, start)).toMatchObject({

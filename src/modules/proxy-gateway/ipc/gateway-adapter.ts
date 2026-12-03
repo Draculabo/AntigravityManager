@@ -9,7 +9,12 @@ import type { z } from 'zod';
 import { getContextCacheStatus, getGatewayStatus, startGateway, stopGateway } from './handlers';
 import { playgroundService, type PlaygroundOperations } from '../playground/playground.service';
 import { gatewayLifecycleService } from '../services/gateway-lifecycle.service';
-import type { GatewayManualStartResult, GatewayManualStopResult, GatewayRememberChoice, GatewayChoicePersistence } from '../services/gateway-management.schema';
+import type {
+  GatewayManualStartResult,
+  GatewayManualStopResult,
+  GatewayRememberChoice,
+  GatewayChoicePersistence,
+} from '../services/gateway-management.schema';
 
 type GatewayStatus = z.infer<typeof GatewayStatusSchema>;
 type ContextCacheStatus = z.infer<typeof ContextCacheStatusSchema>;
@@ -29,8 +34,14 @@ export interface GatewayAdapter {
 
 type StandaloneCoreGatewayOperations = Pick<
   CoreRpcClient,
-  'gatewayStatus' | 'contextCacheStatus' | 'startGateway' | 'stopGateway' | 'playground' |
-  'manualStartGateway' | 'manualStopGateway' | 'retryGatewaySaveChoice'
+  | 'gatewayStatus'
+  | 'contextCacheStatus'
+  | 'startGateway'
+  | 'stopGateway'
+  | 'playground'
+  | 'manualStartGateway'
+  | 'manualStopGateway'
+  | 'retryGatewaySaveChoice'
 >;
 
 export type GatewaySelection =

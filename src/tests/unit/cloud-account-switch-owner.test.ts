@@ -11,6 +11,10 @@ import { cloudRouter } from '@/modules/cloud-account/ipc/router';
 import { selectCloudAccountAdapter } from '@/modules/cloud-account/ipc/cloud-account-adapter';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
 import {
+  listCloudAccountSwitchHistory,
+  recordCloudAccountSwitchHistory,
+} from '@/modules/cloud-account/persistence/cloud-account-switch-history';
+import {
   CloudAccountRefreshBlockedError,
   CloudAccountRefreshService,
 } from '@/modules/cloud-account/services/CloudAccountRefreshService';
@@ -30,6 +34,94 @@ import { prepareClientAccountWrite } from '@/modules/antigravity-runtime/credent
 import { processError } from '@/modules/antigravity-runtime/processErrors';
 
 describe('core-owned cloud account switching', () => {
+  it('returns only terminal metadata from the standalone switch status RPC', async () => {
+    const owner = await startOwner();
+    const successId = '11111111-1111-4111-8111-111111111112';
+    const failureId = '11111111-1111-4111-8111-111111111113';
+    await switchCloudAccountCore(account.id, 'agy', { diagnosticId: successId });
+    vi.mocked(CloudAccountRepo.finalizeSwitch).mockImplementationOnce(() => {
+      throw new Error('discard this private failure detail');
+    });
+    await expect(
+      switchCloudAccountCore(account.id, 'agy', {
+        diagnosticId: failureId,
+        presentationReason: 'auto',
+        trigger: 'quota-and-rate-limited',
+      }),
+    ).rejects.toMatchObject({ diagnostic: { diagnosticId: failureId, stage: 'account-finalize' } });
+
+    const status = await owner.accountSwitchStatus({ includeRecentSwitches: true });
+    expect(status.recentSwitches).toEqual([
+      {
+        id: failureId,
+        accountId: account.id,
+        target: 'agy',
+        trigger: 'quota-and-rate-limited',
+        timestamp: expect.any(Number),
+        durationMs: expect.any(Number),
+        result: 'failed',
+        stage: 'account-finalize',
+      },
+      {
+        id: successId,
+        accountId: account.id,
+        target: 'agy',
+        trigger: 'manual',
+        timestamp: expect.any(Number),
+        durationMs: expect.any(Number),
+        result: 'succeeded',
+      },
+    ]);
+  });
+
+  it('preserves the original switch outcome if history storage is unavailable', async () => {
+    const storageFailure = new Error('discard this private storage failure detail');
+    vi.mocked(recordCloudAccountSwitchHistory)
+      .mockImplementationOnce(() => {
+        throw storageFailure;
+      })
+      .mockImplementationOnce(() => {
+        throw storageFailure;
+      });
+    await expect(switchCloudAccountCore(account.id, 'agy')).resolves.toBeUndefined();
+
+    vi.mocked(CloudAccountRepo.getAccount).mockResolvedValueOnce(undefined);
+    await expect(switchCloudAccountCore(account.id, 'agy')).rejects.toMatchObject({
+      switchCode: 'account-not-found',
+      diagnostic: { stage: 'account-load' },
+    });
+    expect(
+      vi
+        .mocked(logger.warn)
+        .mock.calls.filter(
+          ([message]) => message === 'Failed to record cloud account switch history',
+        ),
+    ).toEqual([
+      ['Failed to record cloud account switch history'],
+      ['Failed to record cloud account switch history'],
+    ]);
+  });
+
+  it('keeps unconfirmed lookup input out of switch history', async () => {
+    vi.mocked(CloudAccountRepo.getAccount).mockResolvedValueOnce(undefined);
+    const diagnosticId = '11111111-1111-4111-8111-111111111115';
+    await expect(
+      switchCloudAccountCore('unconfirmed-token-like-input', 'agy', { diagnosticId }),
+    ).rejects.toMatchObject({ switchCode: 'account-not-found' });
+    expect(listCloudAccountSwitchHistory()).toEqual([
+      {
+        id: diagnosticId,
+        accountId: null,
+        target: 'agy',
+        trigger: 'manual',
+        timestamp: expect.any(Number),
+        durationMs: expect.any(Number),
+        result: 'failed',
+        stage: 'account-load',
+      },
+    ]);
+  });
+
   it('presents active status only after successful atomic finalization', async () => {
     vi.mocked(CloudAccountRepo.getAccount).mockResolvedValue({
       ...account,
@@ -186,13 +278,17 @@ describe('core-owned cloud account switching', () => {
       }
     },
   );
-  it('keeps a reference for a rejected concurrent switch without entering account storage', async () => {
+  it('records a rejected concurrent switch without loading the account', async () => {
     const release = Promise.withResolvers<void>();
     const active = runWithSwitchGuard('local-account-switch', () => release.promise);
+    const diagnosticId = '11111111-1111-4111-8111-111111111114';
     try {
-      await expect(switchCloudAccountCore(account.id, 'ide')).rejects.toMatchObject({
+      await expect(
+        switchCloudAccountCore(account.id, 'ide', { diagnosticId }),
+      ).rejects.toMatchObject({
         switchCode: 'switch-failed',
         diagnostic: {
+          diagnosticId,
           stage: 'management-transport',
           reason: 'locked',
           target: 'ide',
@@ -202,6 +298,18 @@ describe('core-owned cloud account switching', () => {
       expect(CloudAccountRepo.getAccount).not.toHaveBeenCalled();
       expect(credentialWrite).not.toHaveBeenCalled();
       expect(getSwitchGuardSnapshot()).toEqual({ activeOwner: 'local-account-switch' });
+      expect(listCloudAccountSwitchHistory()).toEqual([
+        {
+          id: diagnosticId,
+          accountId: null,
+          target: 'ide',
+          trigger: 'manual',
+          timestamp: expect.any(Number),
+          durationMs: expect.any(Number),
+          result: 'failed',
+          stage: 'management-transport',
+        },
+      ]);
     } finally {
       release.resolve();
       await active;

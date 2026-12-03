@@ -10,12 +10,18 @@ export type CloudAccountProxyPriorityOverrides = z.infer<
   typeof CloudAccountProxyPriorityOverridesSchema
 >;
 
-export const SetCloudAccountRoutingInputSchema = z.strictObject({
+const SetCloudAccountProxyEnablementInputSchema = z.strictObject({
   accountId: CloudAccountIdSchema,
-  proxyPriority: CloudAccountProxyPrioritySchema,
   proxyEnabled: z.boolean(),
-  proxyPriorityOverrides: CloudAccountProxyPriorityOverridesSchema.optional(),
 });
+
+export const SetCloudAccountRoutingInputSchema = z.union([
+  SetCloudAccountProxyEnablementInputSchema,
+  SetCloudAccountProxyEnablementInputSchema.extend({
+    proxyPriority: CloudAccountProxyPrioritySchema,
+    proxyPriorityOverrides: CloudAccountProxyPriorityOverridesSchema.optional(),
+  }),
+]);
 
 export const CloudAccountRoutingResultSchema = z.strictObject({
   success: z.literal(true),

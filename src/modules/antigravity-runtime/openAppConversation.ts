@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process';
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
+import axios from 'axios';
 import { z } from 'zod';
 import { startFromContext } from './launch';
 import type { LaunchContext } from './types';
@@ -16,30 +18,34 @@ const debugTarget = z.object({
 });
 
 async function readTargets(port: number) {
-  const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
-    redirect: 'error',
+  const { data: body, status } = await axios.get<unknown>(`http://127.0.0.1:${port}/json/list`, {
+    maxRedirects: 0,
+    proxy: false,
+    responseType: 'stream',
     signal: AbortSignal.timeout(2_000),
+    validateStatus: () => true,
   });
-  if (!response.ok || !response.body) {
+  if (!(body instanceof Readable)) {
     throw new Error('Antigravity did not return a window list.');
   }
-  const reader = response.body.getReader();
   const chunks: Buffer[] = [];
   let total = 0;
   try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) {
-        break;
+    if (status < 200 || status >= 300) {
+      throw new Error('Antigravity did not return a window list.');
+    }
+    for await (const chunk of body) {
+      if (!Buffer.isBuffer(chunk)) {
+        throw new Error('Antigravity returned an invalid window list response.');
       }
-      total += chunk.value.byteLength;
+      total += chunk.byteLength;
       if (total > 128 * 1024) {
         throw new Error('Antigravity returned an oversized window list.');
       }
-      chunks.push(Buffer.from(chunk.value));
+      chunks.push(chunk);
     }
   } finally {
-    await reader.cancel();
+    body.destroy();
   }
   return z.array(debugTarget).parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
 }

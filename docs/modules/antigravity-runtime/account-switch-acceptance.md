@@ -47,7 +47,9 @@ establish official-client login. `--output <file>` writes a sanitized report to 
 
 ## Interpret results
 
-Each renderer IPC operation and complete identity observation has a 90-second outer deadline.
+Each complete identity observation and most renderer IPC operations have a 90-second deadline.
+Windows desktop switch commands allow the Core owner its full account-mutation budget before
+starting cleanup.
 A stalled browser operation aborts the matrix and triggers cleanup; it cannot leave the runner
 waiting indefinitely or allow later switches to overlap an unresolved operation.
 
@@ -57,7 +59,8 @@ waiting indefinitely or allow later switches to overlap an unresolved operation.
 - `failed`: a required operation, identity check, renderer startup, or provider task fails. The report identifies its stage and safe error categories.
 
 Desktop authentication waits up to 60 seconds after the renderer opens. Visible account text while the page still says it is authenticating or requires sign-in is insufficient. An initial `Accept and continue` screen also waits for account state to load; if it remains at the deadline, the result is partial even when account text or a fresh authentication transition is present. Classic also requires both official acceptance fields to be present in the configured isolated
-profile's app_storage.json and the recorded account to match the selected account. The runner
+profile's app_storage.json and the recorded account to match the selected account. It reads
+`agy.onboarding` when that slot is present and supports `jetski.onboarding` on older clients. The runner
 waits for that durable record after the dialog disappears; a missing, unreadable or other-account
 record remains partial. Reports retain only that state and standard/GCP terms type, never account
 text. Historical authentication records are insufficient. The Electron fixture in `scripts/acceptance/accounts/client-ui.integration.mjs` checks these rules; it is not a live-provider acceptance result.
@@ -66,13 +69,14 @@ If account text is absent, verification waits for an account or Settings control
 
 ## Diagnose repeated Classic terms
 
-The observed official Classic 2.23.0 client keeps one last accepted account and terms type, not a
-per-account acceptance list. Switching to another account or changing the terms type can show the
+Official Classic keeps one last accepted account and terms type. Classic 2.23.0 uses the
+`jetski.onboarding` keys and Classic 2.36.0 uses `agy.onboarding`. Switching to another account or changing the terms type can show the
 official dialog again. Completing a different account does not confirm acceptance for the selected
 account. On Windows Classic credential-store switches, the Manager retains previously observed
 records per profile, account digest and installation revision. It captures the official record
-before shutdown, rereads after confirmed exit, and merges only the two consent fields after
-credential injection. Initial accounts without a record still require the official dialog.
+before shutdown, rereads after confirmed exit, and restores a known account's two consent fields
+in their original namespace after credential injection. Initial accounts without a record still
+require the official dialog.
 A changed installation or invalid history clears the old consent fields and requires fresh
 confirmation. The official client still checks its current standard/GCP terms type; a mismatch
 must be accepted manually. No acceptance button is clicked by the retention implementation.

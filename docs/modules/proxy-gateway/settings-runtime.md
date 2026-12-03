@@ -31,15 +31,15 @@ submits the retained changes. No cross-store rollback is implied.
 
 ## Saved and applied state
 
-| Consumer | Behavior after saving |
-| --- | --- |
-| Gateway request configuration | The owner publishes a cloned snapshot. Per-request policy and model/prompt readers use it for later requests. |
-| Gemini upstream transport | Later requests resolve the current proxy URL. Transport pool identities include the selected proxy. Existing leases retain their original transport. An invalid explicit proxy fails rather than falling back to direct access. |
-| Google account HTTP requests | Each operation reads the current configuration and creates its request transport. Invalid configured proxy input propagates as a configuration failure. |
-| Traffic audit | Its configure operation is attempted independently and returns its own safe failure reference. |
-| Thought Store | Its configure operation is attempted independently, even if another consumer fails. |
-| Error diagnostics | Its configure operation is attempted independently. Changing process storage capacity requires restarting the owning process. |
-| Listener port, network policy, image account concurrency and API-key CORS presence | Startup-owned values require an explicit gateway restart. Saving does not restart the gateway. |
+| Consumer                                                                           | Behavior after saving                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gateway request configuration                                                      | The owner publishes a cloned snapshot. Per-request policy and model/prompt readers use it for later requests.                                                                                                                   |
+| Gemini upstream transport                                                          | Later requests resolve the current proxy URL. Transport pool identities include the selected proxy. Existing leases retain their original transport. An invalid explicit proxy fails rather than falling back to direct access. |
+| Google account HTTP requests                                                       | Each operation reads the current configuration and creates its request transport. Invalid configured proxy input propagates as a configuration failure.                                                                         |
+| Traffic audit                                                                      | Its configure operation is attempted independently and returns its own safe failure reference.                                                                                                                                  |
+| Thought Store                                                                      | Its configure operation is attempted independently, even if another consumer fails.                                                                                                                                             |
+| Error diagnostics                                                                  | Its configure operation is attempted independently. Changing process storage capacity requires restarting the owning process.                                                                                                   |
+| Listener port, network policy, image account concurrency and API-key CORS presence | Startup-owned values require an explicit gateway restart. Saving does not restart the gateway.                                                                                                                                  |
 
 The service reports `applied`, `restart-required` or `partial-failure` after a successful durable
 write. Failure results include the affected step and fields, a fixed reason and a diagnostic UUID.

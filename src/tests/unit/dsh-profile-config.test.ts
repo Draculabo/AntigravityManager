@@ -63,9 +63,9 @@ describe('DSH profile provider configuration', () => {
   });
 
   it('rejects custom YAML tags instead of executing or preserving configuration code', () => {
-    expect(() =>
-      applyDshProviderPatch('config: !!js/function "return 1"', provider),
-    ).toThrow(/DSH profile YAML is invalid|DSH profile YAML is ambiguous/);
+    expect(() => applyDshProviderPatch('config: !!js/function "return 1"', provider)).toThrow(
+      /DSH profile YAML is invalid|DSH profile YAML is ambiguous/,
+    );
   });
 
   it('writes through a backup and refuses to overwrite a changed profile', async () => {
@@ -78,14 +78,20 @@ describe('DSH profile provider configuration', () => {
       ),
     ).catch(async (error: unknown) => {
       if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
-        await (await import('node:fs/promises')).mkdir(path.dirname(location.patchPath), {
+        await (
+          await import('node:fs/promises')
+        ).mkdir(path.dirname(location.patchPath), {
           recursive: true,
         });
         await writeFile(
           location.patchPath,
-          ['config:', '  providers:', '    personal:', '      protocol: openai-completions', ''].join(
-            '\n',
-          ),
+          [
+            'config:',
+            '  providers:',
+            '    personal:',
+            '      protocol: openai-completions',
+            '',
+          ].join('\n'),
         );
         return;
       }
@@ -101,8 +107,8 @@ describe('DSH profile provider configuration', () => {
     expect(await readFile(location.patchPath, 'utf8')).toContain('manager:');
 
     await writeFile(location.patchPath, `${await readFile(location.patchPath, 'utf8')}# changed\n`);
-    await expect(writeDshProviderPatch(location, provider, result.sourceHash)).rejects.toBeInstanceOf(
-      DshProfileConflictError,
-    );
+    await expect(
+      writeDshProviderPatch(location, provider, result.sourceHash),
+    ).rejects.toBeInstanceOf(DshProfileConflictError);
   });
 });

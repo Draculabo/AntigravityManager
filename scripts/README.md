@@ -43,9 +43,9 @@ pre-commit hook invocation. Use `pnpm run hooks:install` to install, `pnpm run h
 evidence. [Local Git checks](../docs/development/git-checks.md#local-git-checks) owns installation, automatic
 checks, current-worktree limitations, CodeGraph coexistence and recovery.
 
-The commit hook lints staged JavaScript and TypeScript blobs with the current worktree ESLint
-configuration. It leaves the index and unstaged edits intact. Governance changes also check the
-shared CI wiring. These checks do not establish a passing application test suite.
+The commit hook runs ESLint on staged JavaScript and TypeScript and Prettier on supported staged
+files. It leaves the index and unstaged edits intact. Governance changes also check the shared CI
+wiring. These checks do not establish a passing application test suite.
 
 ## Quality checks
 

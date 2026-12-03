@@ -16,9 +16,7 @@ import {
 import type { CloudAccount } from '@/modules/cloud-account/types';
 
 vi.mock('@/server/gateway/common/utils/request-user-agent', async (original) => ({
-  ...(await original<
-    typeof import('@/server/gateway/common/utils/request-user-agent')
-  >()),
+  ...(await original<typeof import('@/server/gateway/common/utils/request-user-agent')>()),
   resolveRequestUserAgent: async () => 'synthetic-completion-order/0.0.0',
 }));
 const services: AccountLeaseService[] = [];

@@ -4,10 +4,14 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { z } from 'zod';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APP_CONFIG } from '@/modules/config/types';
+import * as paths from '@/shared/platform/paths';
 import { getServerConfig, setServerConfig } from '@/server/server-config';
 import { ProxyGuard } from '@/server/gateway/guards/proxy.guard';
 import { OpenAIOperations } from '@/server/gateway/modules/openai/openai-operations.service';
@@ -39,9 +43,19 @@ const request = { model: 'gemini-3-flash', input: 'Private synthetic task' };
 const identity = z.object({ id: z.string().min(1) });
 const previous = getServerConfig() ?? DEFAULT_APP_CONFIG.proxy;
 const apps: NestFastifyApplication[] = [];
+let proxyState: string;
+beforeEach(async () => {
+  proxyState = await mkdtemp(join(tmpdir(), 'agm-responses-owner-'));
+  vi.spyOn(paths, 'getProxyStateDir').mockReturnValue(proxyState);
+});
 afterEach(async () => {
-  await Promise.all(apps.splice(0).map((app) => app.close()));
-  setServerConfig(previous);
+  try {
+    await Promise.all(apps.splice(0).map((app) => app.close()));
+  } finally {
+    setServerConfig(previous);
+    vi.restoreAllMocks();
+    await rm(proxyState, { recursive: true, force: true });
+  }
 });
 
 async function fixture(upstreamOptions?: Parameters<typeof createUpstream>[0]) {

@@ -1,3 +1,4 @@
+import { GoogleAPIService } from '@/modules/cloud-account/services/GoogleAPIService';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockAxiosRequests } from '../helpers/mock-axios-request';
 import { mergeQuotaWindows } from '@/modules/cloud-account/utils/quota-windows';
@@ -5,7 +6,6 @@ import type { CloudQuotaData } from '@/modules/cloud-account/types';
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.resetModules();
 });
 
 function transport(project: object, failProject = false) {
@@ -29,7 +29,7 @@ describe('authoritative subscription identity', () => {
     { cloudaicompanionProject: null, paidTier: { id: 'g1-pro-tier' } },
   ])('treats null optional project/tier fields as absent: %j', async (fields) => {
     transport(fields);
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     expect(
       (await GoogleAPIService.fetchQuota('synthetic-subscription-access')).subscription_tier,
     ).toBe('pro');
@@ -37,7 +37,7 @@ describe('authoritative subscription identity', () => {
 
   it('records a missing-source baseline when nullable authority fields are all absent', async () => {
     transport({ paidTier: null, currentTier: null, allowedTiers: null, ineligibleTiers: null });
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     const quota = await GoogleAPIService.fetchQuota('synthetic-subscription-access');
     expect(quota.subscription_tier).toBe('free');
     expect(quota.subscription?.observation?.status).toBe('missing');
@@ -65,14 +65,14 @@ describe('authoritative subscription identity', () => {
     [{}, 'free'],
   ] as const)('resolves only known identity evidence: %j', async (tier, expected) => {
     transport({ cloudaicompanionProject: 'synthetic-cached-project', ...tier });
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     const quota = await GoogleAPIService.fetchQuota('synthetic-subscription-access');
     expect(quota.subscription_tier).toBe(expected);
   });
 
   it('preserves a prior paid tier on discovery failure without treating visible models as proof', async () => {
     transport({}, true);
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     const previous: CloudQuotaData = { models: {}, subscription_tier: 'pro' };
     const quota = await GoogleAPIService.fetchQuota('synthetic-subscription-access');
     const merged = mergeQuotaWindows(previous, quota);
@@ -84,7 +84,7 @@ describe('authoritative subscription identity', () => {
   it('records an unrecognized ID independently of names', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(200);
     transport({ paidTier: { id: 'standard-tier', name: 'Google AI Pro' } });
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     const context = await GoogleAPIService.fetchProjectContext('synthetic-subscription-access');
     expect(context).toEqual({
       projectId: undefined,
@@ -106,7 +106,7 @@ describe('authoritative subscription identity', () => {
   it('normalizes an explicit name fallback while retaining its exact raw value and source', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(200);
     transport({ paidTier: { name: ' Google AI Pro ' } });
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     expect(
       (await GoogleAPIService.fetchQuota('synthetic-subscription-access')).subscription,
     ).toEqual({
@@ -124,7 +124,7 @@ describe('authoritative subscription identity', () => {
 
   it('rejects oversized identity input without truncating it into a recognized paid tier', async () => {
     transport({ paidTier: { id: 'g1-pro-tier' + ' '.repeat(256) } });
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     const quota = await GoogleAPIService.fetchQuota('synthetic-subscription-access');
     expect(quota.subscription_tier).toBeUndefined();
     expect(quota.subscription?.refresh_status).toBe('failed');
@@ -143,7 +143,7 @@ describe('authoritative subscription identity', () => {
           : { models: {} },
     }));
     mockAxiosRequests(request);
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
     expect(await GoogleAPIService.fetchProjectId('synthetic-subscription-access')).toBe(
       'synthetic-cached-project',
     );

@@ -83,10 +83,12 @@ export function createWorkspaceProfileService(deps: WorkspaceProfileServiceDepen
 
       const views: WorkspaceProfileView[] = [];
       const statuses = deps.lifecycleDelegate
-        ? await deps.lifecycleDelegate.getStatuses(profiles).catch((error: unknown) => {
-            logger.warn('Workspace status snapshot unavailable', error);
-            return profiles.map(() => ({ running: false, unknown: true }));
-          })
+        ? await deps.lifecycleDelegate
+            .getStatuses(profiles, new Map(accounts.map(({ id, email }) => [id, email])))
+            .catch((error: unknown) => {
+              logger.warn('Workspace status snapshot unavailable', error);
+              return profiles.map(() => ({ running: false, unknown: true }));
+            })
         : profiles.map(() => ({ running: false, unknown: true }));
       for (const [index, profile] of profiles.entries()) {
         const boundAccount = accountMap.get(profile.accountId);
@@ -119,7 +121,7 @@ export function createWorkspaceProfileService(deps: WorkspaceProfileServiceDepen
       let status: WorkspaceProfileStatus = { running: false, unknown: true };
       if (deps.lifecycleDelegate) {
         try {
-          status = await deps.lifecycleDelegate.getStatus(profile);
+          status = await deps.lifecycleDelegate.getStatus(profile, boundAccount?.email);
         } catch (error) {
           logger.warn(`Failed to read process status for profile ${profile.id}`, error);
         }

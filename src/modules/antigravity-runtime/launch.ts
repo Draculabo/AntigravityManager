@@ -29,9 +29,24 @@ function filterTargetProcesses(
 
 export function launchEnvironment(
   source: NodeJS.ProcessEnv = process.env,
-  extraEnv?: Record<string, string>,
+  extraEnv?: LaunchContext['env'],
 ): NodeJS.ProcessEnv {
-  const env = { ...source, ...extraEnv };
+  const env = { ...source };
+  if (process.platform === 'win32' && extraEnv) {
+    const overridden = new Set(Object.keys(extraEnv).map((key) => key.toUpperCase()));
+    for (const key of Object.keys(env)) {
+      if (overridden.has(key.toUpperCase())) {
+        delete env[key];
+      }
+    }
+  }
+  for (const [key, value] of Object.entries(extraEnv ?? {})) {
+    if (value === undefined) {
+      delete env[key];
+    } else {
+      env[key] = value;
+    }
+  }
   const mount = source.APPDIR;
   if (!mount || !/^\/tmp\/\.mount_[^/]+/.test(mount)) {
     return env;

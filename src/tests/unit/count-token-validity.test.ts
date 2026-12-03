@@ -11,9 +11,7 @@ import { AnthropicController } from '@/server/gateway/modules/anthropic/anthropi
 import { UpstreamEndpointConfigurationError } from '@/server/gateway/common/exceptions/upstream-endpoint-configuration.exception';
 
 vi.mock('@/server/gateway/common/utils/request-user-agent', async (original) => ({
-  ...(await original<
-    typeof import('@/server/gateway/common/utils/request-user-agent')
-  >()),
+  ...(await original<typeof import('@/server/gateway/common/utils/request-user-agent')>()),
   resolveRequestUserAgent: async () => 'antigravity-count-value-fixture',
 }));
 const contents = [{ role: 'user', parts: [{ text: 'Count the complete request.' }] }];

@@ -389,11 +389,14 @@ describe('gateway endpoint coverage census', () => {
     if (!app) {
       throw new Error('gateway application was not initialized');
     }
-    const response = await app.getHttpAdapter().getInstance().inject({
-      method: 'POST',
-      url: '/v1/complete',
-      payload: { model: 'claude-sonnet-4-6', prompt: 'Hello', max_tokens_to_sample: 16 },
-    });
+    const response = await app
+      .getHttpAdapter()
+      .getInstance()
+      .inject({
+        method: 'POST',
+        url: '/v1/complete',
+        payload: { model: 'claude-sonnet-4-6', prompt: 'Hello', max_tokens_to_sample: 16 },
+      });
     expect(response.statusCode).toBe(404);
   });
 

@@ -50,13 +50,18 @@ export class ProxyGuard implements CanActivate {
     try {
       const state = createGatewayUserTokenRequest(token, request, request.body);
       bindGatewayUserTokenRequest(request, state);
-      reply.raw.once('finish', () => finishGatewayUserTokenRequest(state, reply.raw.statusCode >= 400));
+      reply.raw.once('finish', () =>
+        finishGatewayUserTokenRequest(state, reply.raw.statusCode >= 400),
+      );
       reply.raw.once('close', () =>
-        finishGatewayUserTokenRequest(state, !reply.raw.writableFinished || reply.raw.statusCode >= 400),
+        finishGatewayUserTokenRequest(
+          state,
+          !reply.raw.writableFinished || reply.raw.statusCode >= 400,
+        ),
       );
     } catch (error) {
       if (error instanceof GatewayUserTokenAdmissionError && error.retryAfterSeconds !== null) {
-        void reply.header('Retry-After', error.retryAfterSeconds);
+        reply.header('Retry-After', error.retryAfterSeconds);
       }
       throw error;
     }
@@ -71,15 +76,21 @@ export class ProxyGuard implements CanActivate {
   }
 
   authorizeWebSocket(request: IncomingMessage): GatewayUserTokenPolicy | null {
-    return this.resolveAccess({
-      headers: request.headers,
-      ip: request.socket.remoteAddress ?? '',
-      method: 'POST',
-      url: request.url,
-    }, false);
+    return this.resolveAccess(
+      {
+        headers: request.headers,
+        ip: request.socket.remoteAddress ?? '',
+        method: 'POST',
+        url: request.url,
+      },
+      false,
+    );
   }
 
-  private resolveAccess(request: ProxyRequest, allowOpenCode = true): GatewayUserTokenPolicy | null {
+  private resolveAccess(
+    request: ProxyRequest,
+    allowOpenCode = true,
+  ): GatewayUserTokenPolicy | null {
     const config = getServerConfig();
     let clientAddress: string | null = null;
     if (config) {

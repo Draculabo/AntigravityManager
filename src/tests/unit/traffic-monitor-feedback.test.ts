@@ -392,7 +392,7 @@ it.each(['sessions', 'context'] as const)(
   },
 );
 
-it('keeps the 53-week heatmap beside request controls and sends the request filters', async () => {
+it('shows the activity heatmap below request controls and sends the request filters', async () => {
   mocks.read.mockResolvedValue({ items: [], total: 0 });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(queryClient);
@@ -411,8 +411,9 @@ it('keeps the 53-week heatmap beside request controls and sends the request filt
     ),
   );
   const heatmap = screen.getByRole('region', { name: 'traffic.trends.activity-title' });
-  expect(heatmap.parentElement).toBe(
-    screen.getByRole('button', { name: 'traffic.refresh' }).parentElement,
+  const refresh = screen.getByRole('button', { name: 'traffic.refresh' });
+  expect(refresh.compareDocumentPosition(heatmap) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
   );
   expect(screen.queryByText('traffic.trends.title')).toBeNull();
   expect(screen.queryByText('traffic.usage-request-insights')).toBeNull();

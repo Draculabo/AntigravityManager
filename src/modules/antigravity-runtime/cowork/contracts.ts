@@ -21,56 +21,78 @@ export const CoworkCandidateSchema = z.object({
   sha256: z.string().nullable(),
 });
 export const CoworkPatchStateSchema = z.enum([
-  'original', 'legacy-return0', 'legacy-35k', 'current-8k',
-  'unsupported', 'ambiguous', 'unreadable',
+  'original',
+  'legacy-return0',
+  'legacy-35k',
+  'current-8k',
+  'unsupported',
+  'ambiguous',
+  'unreadable',
 ]);
 export const CoworkEligibilitySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('eligible'), packageId: z.string(), version: z.string() }),
   z.object({
     kind: z.literal('unsupported'),
     code: z.enum([
-      'windows-recipe-unverified', 'native-payload-unverified',
-      'bundle-recovery-unverified', 'package-ownership-unverified',
+      'windows-recipe-unverified',
+      'native-payload-unverified',
+      'bundle-recovery-unverified',
+      'package-ownership-unverified',
     ]),
   }),
 ]);
-export const CoworkTargetSchema = z.object({
-  selectionId: z.uuid(),
-  candidate: CoworkCandidateSchema,
-  state: CoworkPatchStateSchema,
-  matchedFunctions: z.number().int().nonnegative(),
-  nativePayload: z.object({
-    kind: z.literal('bun-macho-arm64'),
-    start: z.number().int().nonnegative(),
-    end: z.number().int().positive(),
-    graph: z.object({
-      moduleCount: z.number().int().positive(),
-      entryPoint: z.object({
-        name: z.string().min(1),
+export const CoworkTargetSchema = z
+  .object({
+    selectionId: z.uuid(),
+    candidate: CoworkCandidateSchema,
+    state: CoworkPatchStateSchema,
+    matchedFunctions: z.number().int().nonnegative(),
+    nativePayload: z
+      .object({
+        kind: z.literal('bun-macho-arm64'),
         start: z.number().int().nonnegative(),
         end: z.number().int().positive(),
-      }),
-    }).optional(),
-  }).optional(),
-  eligibility: CoworkEligibilitySchema,
-  recovery: z.enum(['not-inspected', 'none', 'available', 'interrupted']),
-}).refine(({ nativePayload, candidate, state, eligibility }) => (
-  !nativePayload || (
-    nativePayload.start < nativePayload.end &&
-    nativePayload.end <= candidate.bytes &&
-    (!nativePayload.graph || (
-      nativePayload.graph.entryPoint.start >= nativePayload.start &&
-      nativePayload.graph.entryPoint.start < nativePayload.graph.entryPoint.end &&
-      nativePayload.graph.entryPoint.end < nativePayload.end
-    )) &&
-    state === 'unsupported' &&
-    eligibility.kind === 'unsupported'
-  )
-), { path: ['nativePayload'] });
+        graph: z
+          .object({
+            moduleCount: z.number().int().positive(),
+            entryPoint: z.object({
+              name: z.string().min(1),
+              start: z.number().int().nonnegative(),
+              end: z.number().int().positive(),
+            }),
+          })
+          .optional(),
+      })
+      .optional(),
+    eligibility: CoworkEligibilitySchema,
+    recovery: z.enum(['not-inspected', 'none', 'available', 'interrupted']),
+  })
+  .refine(
+    ({ nativePayload, candidate, state, eligibility }) =>
+      !nativePayload ||
+      (nativePayload.start < nativePayload.end &&
+        nativePayload.end <= candidate.bytes &&
+        (!nativePayload.graph ||
+          (nativePayload.graph.entryPoint.start >= nativePayload.start &&
+            nativePayload.graph.entryPoint.start < nativePayload.graph.entryPoint.end &&
+            nativePayload.graph.entryPoint.end < nativePayload.end)) &&
+        state === 'unsupported' &&
+        eligibility.kind === 'unsupported'),
+    { path: ['nativePayload'] },
+  );
 export const CoworkFailureCodeSchema = z.enum([
-  'selection-expired', 'stale-target', 'unsupported-target', 'unavailable-preview',
-  'busy', 'process-state-unknown', 'stop-failed', 'write-failed',
-  'verification-failed', 'backup-invalid', 'recovery-required', 'lifecycle-failed',
+  'selection-expired',
+  'stale-target',
+  'unsupported-target',
+  'unavailable-preview',
+  'busy',
+  'process-state-unknown',
+  'stop-failed',
+  'write-failed',
+  'verification-failed',
+  'backup-invalid',
+  'recovery-required',
+  'lifecycle-failed',
 ]);
 export const CoworkReceiptSchema = z.object({
   operationId: z.uuid(),
@@ -110,7 +132,15 @@ export const CoworkJournalSchema = z.object({
   originalSha256: z.string().regex(/^[a-f0-9]{64}$/u),
   patchedSha256: z.string().regex(/^[a-f0-9]{64}$/u),
   mode: z.number().int().nonnegative(),
-  phase: z.enum(['prepared', 'committing', 'committed', 'restoring', 'restored', 'rolled-back', 'recovery-required']),
+  phase: z.enum([
+    'prepared',
+    'committing',
+    'committed',
+    'restoring',
+    'restored',
+    'rolled-back',
+    'recovery-required',
+  ]),
 });
 export type CoworkTarget = z.infer<typeof CoworkTargetSchema>;
 export type CoworkPreview = z.infer<typeof CoworkPreviewSchema>;
@@ -120,7 +150,10 @@ export type CoworkJournal = z.infer<typeof CoworkJournalSchema>;
 export type CoworkLifecycleResult = z.infer<typeof CoworkLifecycleResultSchema>;
 
 export class CoworkOperationError extends Error {
-  constructor(readonly code: CoworkFailureCode, options?: ErrorOptions) {
+  constructor(
+    readonly code: CoworkFailureCode,
+    options?: ErrorOptions,
+  ) {
     super(code, options);
     this.name = 'CoworkOperationError';
   }

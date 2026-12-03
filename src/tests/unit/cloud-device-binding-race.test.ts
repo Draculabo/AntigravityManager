@@ -36,7 +36,8 @@ vi.mock('@/modules/identity-profile/ipc/handler', () => ({
   loadGlobalOriginalProfile: vi.fn(),
   isIdentityProfileApplyEnabled: () => false,
 }));
-vi.mock('@/modules/antigravity-runtime', () => ({
+vi.mock('@/modules/antigravity-runtime', async (original) => ({
+  ...(await original<typeof import('@/modules/antigravity-runtime')>()),
   prepareLaunchContext: vi.fn(),
   prepareClientAccountWrite: vi.fn(async () => ({ storage: 'credential-store', write: vi.fn() })),
 }));

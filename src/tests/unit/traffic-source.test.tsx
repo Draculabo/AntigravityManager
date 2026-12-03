@@ -54,6 +54,22 @@ async function renderActivity(view: ReactNode) {
   );
 }
 
+async function renderTrafficRoute() {
+  const root = createRootRoute();
+  const trafficOptions = {
+    ...TrafficRoute.options,
+    id: '/traffic',
+    path: '/traffic',
+    getParentRoute: () => root,
+  };
+  const routeTree = root.addChildren([TrafficRoute.update(trafficOptions)]);
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: ['/traffic'] }),
+  });
+  await renderActivity(<RouterProvider router={router} />);
+}
+
 it('combines proxy and local totals while marking only the local model row', async () => {
   const timestamp = Date.now() - 1000;
   const model = 'gemini-3-flash';
@@ -108,19 +124,7 @@ it('combines proxy and local totals while marking only the local model row', asy
     accounts: { rows: [], truncated: false },
   }));
 
-  const root = createRootRoute();
-  const trafficOptions = {
-    ...TrafficRoute.options,
-    id: '/traffic',
-    path: '/traffic',
-    getParentRoute: () => root,
-  };
-  const routeTree = root.addChildren([TrafficRoute.update(trafficOptions)]);
-  const router = createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: ['/traffic'] }),
-  });
-  await renderActivity(<RouterProvider router={router} />);
+  await renderTrafficRoute();
   fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Combined' }), { button: 0 });
   expect(await screen.findByText('3,100', { selector: 'dd', exact: true })).toBeVisible();
   const models = screen.getByRole('region', { name: en.traffic['usage-by-model'] });
@@ -132,7 +136,7 @@ it('combines proxy and local totals while marking only the local model row', asy
   expect(await screen.findByText(title)).toBeVisible();
 });
 
-it('shares all four Traffic views and their date range when switching source tabs', async () => {
+function seedLocalTraffic() {
   vi.stubGlobal('electron', { onTrafficAuditEvent: () => () => undefined });
   const timestamp = Date.now() - 1000;
   const sessionId = '11111111-1111-4111-8111-111111111111';
@@ -155,19 +159,11 @@ it('shares all four Traffic views and their date range when switching source tab
     })),
   });
   transport.auditUsageOverview.mockRejectedValue(new Error('Gateway audit unavailable'));
-  const root = createRootRoute();
-  const trafficOptions = {
-    ...TrafficRoute.options,
-    id: '/traffic',
-    path: '/traffic',
-    getParentRoute: () => root,
-  };
-  const routeTree = root.addChildren([TrafficRoute.update(trafficOptions)]);
-  const router = createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: ['/traffic'] }),
-  });
-  await renderActivity(<RouterProvider router={router} />);
+}
+
+it('keeps the selected Traffic view and date range when switching source tabs', async () => {
+  seedLocalTraffic();
+  await renderTrafficRoute();
   expect(await screen.findByText(en.traffic['usage-load-failed'])).toBeVisible();
   expect(screen.getByRole('tab', { name: 'Proxy' })).toHaveAttribute('aria-selected', 'true');
   expect(transport.nativeTraffic).not.toHaveBeenCalled();
@@ -188,7 +184,24 @@ it('shares all four Traffic views and their date range when switching source tab
     await screen.findByRole('heading', { name: en.traffic['usage-by-session'] }),
   ).toBeVisible();
   expect(screen.getByText('Review the current release.')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: en.traffic['usage-inspect-session'] }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proxy' }), { button: 0 });
+  await waitFor(() =>
+    expect(screen.getByRole('tab', { name: 'Proxy' })).toHaveAttribute('aria-selected', 'true'),
+  );
+  expect(screen.getByRole('button', { name: 'Sessions' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('inspects local session details and compares Context and Requests for the same records', async () => {
+  seedLocalTraffic();
+  await renderTrafficRoute();
+  expect(await screen.findByText(en.traffic['usage-load-failed'])).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Local' }), { button: 0 });
+  expect(
+    await screen.findByRole('heading', { name: en.traffic['usage-token-chart'] }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Sessions' }));
+  fireEvent.click(await screen.findByRole('button', { name: en.traffic['usage-inspect-session'] }));
   const timeline = await screen.findByRole('region', {
     name: en.traffic['usage-session-inspector'],
   });
@@ -214,17 +227,4 @@ it('shares all four Traffic views and their date range when switching source tab
   fireEvent.change(screen.getByLabelText(en.traffic['usage-client']), { target: { value: 'cli' } });
   expect(await screen.findByText('1 total · page 1')).toBeVisible();
   expect(transport.nativeTraffic).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Sessions' }));
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: 'Sessions' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    ),
-  );
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proxy' }), { button: 0 });
-  await waitFor(() =>
-    expect(screen.getByRole('tab', { name: 'Proxy' })).toHaveAttribute('aria-selected', 'true'),
-  );
-  expect(screen.getByRole('button', { name: 'Sessions' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
 });

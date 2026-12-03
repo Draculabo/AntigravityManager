@@ -27,6 +27,14 @@ On the Accounts page, **Add Account** offers three methods:
 - **This device** scans supported local clients and shows a preview before any account is imported.
 
 The **Import / Export** menu also opens local account discovery, file import, and account export.
+Choose **Export selected accounts** to export the visible selection, up to 64 accounts.
+The confirmation shows the selection size and asks whether to include tokens. Export fails if
+an account from the confirmed selection has been removed. Export all remains available.
+
+After selecting a file for import, the dialog reads progress from the owner performing the
+operation. When the file validates, it shows the number of accounts processed and the total.
+The final result reports imports, updates, skips and failures. Follow-up quota refresh runs
+separately.
 
 ## Local Antigravity CLI sign-in
 
@@ -52,6 +60,26 @@ references that point to it; it does not sign that account out of an official cl
 replacement. Startup cleanup removes stale references without switching clients. Account deletion
 and reference cleanup share a SQLite transaction, so cleanup failure rolls back the deletion.
 The Accounts page shows quota on each account card.
+
+Search by email and filter by health to narrow the accounts shown. Email search, health, and
+subscription tier filters apply together. The health filter uses the account overview's state
+classification, includes confirmed service disablement under **Needs attention**, and offers a
+separate rate-limited view. **Enabled and healthy** shows active accounts that have no confirmed
+issue and can participate in proxy routing. Selection actions apply to selected accounts in the
+current results.
+
+Select an account and choose **Edit groups and tags** to assign a group name or edit its tags.
+A group name creates a group when it is first assigned. Account cards show these labels.
+The group and tag filters apply together with search, health, and subscription tier.
+Select up to 64 visible accounts to assign or remove a group in one operation. Bulk group changes
+preserve each account's tags. Names are matched without regard to case.
+Groups and tags stay in the local profile. Account credential exports omit them.
+
+Use **Enable proxy** or **Disable proxy** in the selection bar to change whether selected accounts
+can receive API Proxy traffic. The confirmation shows the number of affected accounts. Changes
+preserve routing priorities and official client sign-ins. Enabling an account still requires the
+gateway's normal eligibility checks. The result shows how many accounts updated and identifies
+each failure. Failed accounts stay selected for another attempt.
 
 Account cards always offer a Use dropdown. App, IDE and CLI badges below the email identify the
 clients using that account; accounts without an active client show Not in use. Each client tracks
@@ -120,8 +148,8 @@ remaining tokens, request success probability or live gateway callability. Scope
 changes affect this presentation only. Existing account sorting and routing keep
 their own contracts.
 
-Grouped quota comes from the Cloud Code quota summary. Manager requests it from the Daily host,
-then Sandbox, then Prod, advancing on network errors or HTTP 408/429/5xx. Permanent
+Model discovery and grouped quota use the Daily host with Sandbox as fallback. The grouped quota
+request advances on network errors or HTTP 408/429/5xx. Permanent
 rejections and malformed successful summaries end optional enrichment while retaining
 primary model quota. A structured Google project-consumer denial permits one no-project
 retry; that removal persists across hosts and from primary quota into summary. Unknown
@@ -136,6 +164,11 @@ Gemini 4 Argon on Google AI Pro, limits only that family. It is displayed like a
 recommendations and automatic switching for models of other families ignore it.
 
 ## Subscription identity and refresh
+
+Model discovery preserves quota when a model has an unrecognized or invalid
+`thinkingLevel`. It omits that optional field and still validates the model's quota
+data. For Hydrogen XHigh, it maps Google's discovery value `100` to `high` for
+compatibility with the gateway's current level transport.
 
 Quota refresh identifies subscription separately from project ID caching and model
 availability. It checks `paidTier` before `currentTier`, preferring a nonempty ID to
@@ -510,6 +543,10 @@ all key model quotas or applicable shared quota buckets fall below 5%. The clien
 this behavior. It does not choose the account used by proxy API requests; that policy belongs to
 the [proxy gateway](../proxy-gateway/compatibility.md).
 
+The automatic switch account scope defaults to all accounts. With a selected scope, the current
+client account and its replacement must both belong to the selected list of up to 64 accounts.
+If no selected account can replace the current one, Manager keeps the current client account.
+
 Client switching crosses into `antigravity-runtime`, which owns process lifecycle and writes to
 client credential stores. Follow the [account switching acceptance tutorial](../antigravity-runtime/account-switch-acceptance.md)
 for real CLI and Electron evidence. Failure state and recovery expectations are defined in
@@ -552,6 +589,14 @@ consent-only recovery does not change it to credential recovery success. Existin
 best-effort credential reassertion remains best effort. Initial binding follows the guarded transaction
 above. Final-check-to-effect gaps across external stores remain outside that
 transaction, even when the bound account is current at the last check.
+
+Open **Recent switches** on the Accounts page to see the latest 50 completed cloud account
+switch attempts on this profile. Each entry shows the target client, time, duration, result and
+trigger. Failed switches include the stage where the owner stopped. An automatic attempt records
+whether low quota, rate limiting, or both triggered it. The selected owner saves these summaries
+locally, and the Accounts page resolves names using its current account list. Entries for accounts
+removed from the list display an unavailable account label. History writes do not affect the
+switch result.
 
 ## Weekly warmup
 

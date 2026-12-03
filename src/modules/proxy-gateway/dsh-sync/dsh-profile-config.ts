@@ -3,10 +3,7 @@ import path from 'node:path';
 import { parseDocument, type Document, type YAMLMap } from 'yaml';
 import { writeFileAtomic } from '@/shared/persistence/atomic-json-file';
 
-export type DshProviderProtocol =
-  | 'openai-completions'
-  | 'openai-responses'
-  | 'anthropic-messages';
+export type DshProviderProtocol = 'openai-completions' | 'openai-responses' | 'anthropic-messages';
 
 export interface DshProviderPatch {
   id: string;
@@ -65,7 +62,12 @@ export function resolveDshProfileLocation(
   return {
     home: path.resolve(normalizedHome),
     profile: normalizedProfile,
-    patchPath: path.join(path.resolve(normalizedHome), 'profiles', normalizedProfile, 'cordis.patch.yml'),
+    patchPath: path.join(
+      path.resolve(normalizedHome),
+      'profiles',
+      normalizedProfile,
+      'cordis.patch.yml',
+    ),
   };
 }
 
@@ -74,19 +76,26 @@ function assertSafeYamlDocument(document: Document): void {
     throw new DshProfileConfigError(`DSH profile YAML is invalid: ${document.errors[0]?.message}`);
   }
   if (document.warnings.length > 0) {
-    throw new DshProfileConfigError(`DSH profile YAML is ambiguous: ${document.warnings[0]?.message}`);
+    throw new DshProfileConfigError(
+      `DSH profile YAML is ambiguous: ${document.warnings[0]?.message}`,
+    );
   }
 }
 
-function findProvidersPath(value: unknown, pathParts: Array<string | number> = []): Array<
-  string | number
-> | null {
+function findProvidersPath(
+  value: unknown,
+  pathParts: Array<string | number> = [],
+): Array<string | number> | null {
   if (!value || typeof value !== 'object') {
     return null;
   }
   if (!Array.isArray(value)) {
     const record = value as Record<string, unknown>;
-    if (record.providers && typeof record.providers === 'object' && !Array.isArray(record.providers)) {
+    if (
+      record.providers &&
+      typeof record.providers === 'object' &&
+      !Array.isArray(record.providers)
+    ) {
       return [...pathParts, 'providers'];
     }
     for (const [key, child] of Object.entries(record)) {
@@ -106,7 +115,11 @@ function findProvidersPath(value: unknown, pathParts: Array<string | number> = [
   return null;
 }
 
-function providerNode(document: Document, providersPath: Array<string | number>, id: string): unknown {
+function providerNode(
+  document: Document,
+  providersPath: Array<string | number>,
+  id: string,
+): unknown {
   return document.getIn([...providersPath, id]);
 }
 
@@ -246,7 +259,12 @@ export async function writeDshProviderRemoval(
   }
   const updated = removeDshProviderPatch(source, providerId);
   if (updated === source) {
-    return { patchPath: location.patchPath, backupPath: null, sourceHash: actualHash, changed: false };
+    return {
+      patchPath: location.patchPath,
+      backupPath: null,
+      sourceHash: actualHash,
+      changed: false,
+    };
   }
   const backupPath = `${location.patchPath}.antigravity-manager.bak`;
   await fs.copyFile(location.patchPath, backupPath);

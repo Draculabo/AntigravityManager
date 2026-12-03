@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   terms: vi.fn(),
   rollback: vi.fn(),
   confirmTerms: vi.fn(),
+  allowHot: vi.fn(),
 }));
 vi.mock('@/modules/antigravity-runtime/classicHotSwitch', () => ({
   prepareClassicHotSwitch: mocks.prepare,
@@ -30,6 +31,7 @@ vi.mock('@/modules/antigravity-runtime/ideHotSwitch', () => ({
 }));
 vi.mock('@/modules/antigravity-runtime/terms/classicTermsSwitch', () => ({
   prepareClassicTermsSwitch: vi.fn(async () => ({
+    canSwitchHot: mocks.allowHot(),
     captureForHotSwitch: mocks.capture,
     apply: mocks.terms,
     rollback: mocks.rollback,
@@ -57,6 +59,7 @@ beforeEach(() => {
     confirmReplacement: mocks.replacement,
   });
   mocks.confirmTerms.mockResolvedValue(true);
+  mocks.allowHot.mockReturnValue(true);
 });
 afterEach(() => {
   configureErrorReportingRuntime(
@@ -90,6 +93,16 @@ function report(options: ReturnType<typeof request>) {
 }
 
 describe('Classic hot-switch recovery through the production coordinator', () => {
+  it('starts a new client without disturbing the current service when terms require restart', async () => {
+    mocks.allowHot.mockReturnValue(false);
+    const options = request();
+    await executeSwitchFlow(options);
+    expect(mocks.prepare).not.toHaveBeenCalled();
+    expect(mocks.retire).not.toHaveBeenCalled();
+    expect(mocks.terms).toHaveBeenCalledTimes(1);
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(report(options).outcome).toBe('restart-success');
+  });
   it.each([
     ['hot-prepare', 'not-attempted'],
     ['hot-write', 'uncertain'],

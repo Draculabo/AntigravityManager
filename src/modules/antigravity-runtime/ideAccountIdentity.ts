@@ -8,7 +8,7 @@ import type { ProcessInfo } from '@draculabo/sysinfo-process-enhanced';
 import { readNativeProcessSnapshot } from '@/shared/platform/nativeProcessQuery';
 import { canonicalPath } from './runtimePaths';
 import { processError } from './processErrors';
-import type { LaunchContext } from './types';
+import type { LaunchContext, RuntimeProcess } from './types';
 
 const AuthSchema = z.object({ authResult: z.object({ hasValidAuth: z.boolean() }) });
 const UserSchema = z.object({ userStatus: z.object({ email: z.email() }) });
@@ -20,6 +20,16 @@ const HubDiscoverySchema = z.object({
 const HUB_DISCOVERY_MAX_BYTES = 4096;
 const SERVICE = '/exa.language_server_pb.LanguageServerService/';
 const WINDOWS_AGENT_STARTUP_TIMEOUT_MS = 120_000;
+const WORKSPACE_AGENT_OBSERVATION_TIMEOUT_MS = 3500;
+const WORKSPACE_AGENT_SNAPSHOT_TIMEOUT_MS = 1000;
+
+export type IdeAccountIdentityState = 'matched' | 'mismatch' | 'unavailable';
+
+interface IdeAccountIdentityCheck {
+  readonly process: RuntimeProcess;
+  readonly expectedEmail: string;
+  readonly discoveryHome?: string;
+}
 
 /** Loopback only: no proxy, redirects, response logging or unbounded provider bodies. */
 async function readHubStatus(
@@ -93,6 +103,7 @@ async function readHubCsrfToken(
   hub: ProcessInfo,
   port: number,
   deadline: number,
+  discoveryHome?: string,
 ): Promise<string | null> {
   const fromArguments = argument(hub.cmd, '--csrf_token');
   if (fromArguments) {
@@ -102,7 +113,13 @@ async function readHubCsrfToken(
   if (remaining <= 0) {
     return null;
   }
-  const file = path.join(os.homedir(), '.gemini', 'antigravity', 'daemon', `hub_${port}.json`);
+  const file = path.join(
+    discoveryHome ?? os.homedir(),
+    '.gemini',
+    'antigravity',
+    'daemon',
+    `hub_${port}.json`,
+  );
   // The end offset is inclusive, allowing one extra byte to detect oversized files.
   const stream = fs.createReadStream(file, { start: 0, end: HUB_DISCOVERY_MAX_BYTES });
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -143,6 +160,160 @@ function descendants(rows: ProcessInfo[], root: ProcessInfo): ProcessInfo[] {
   return [...owned.values()].filter((row) => row.pid !== root.pid);
 }
 
+function ownedHubs(rows: ProcessInfo[], root: ProcessInfo): ProcessInfo[] {
+  return descendants(rows, root).filter(
+    (row) =>
+      row.exe &&
+      path.win32.basename(row.exe).toLowerCase() ===
+        (process.platform === 'win32' ? 'agy.exe' : 'agy') &&
+      row.cmd.includes('--hub') &&
+      argument(row.cmd, '--app_data_dir') === 'antigravity',
+  );
+}
+
+function sameProcessIdentity(first: ProcessInfo, second: ProcessInfo): boolean {
+  return (
+    first.pid === second.pid && first.startTime === second.startTime && first.exe === second.exe
+  );
+}
+
+async function inspectHubIdentity(
+  hub: ProcessInfo,
+  expectedEmail: string,
+  deadline: number,
+  discoveryHome?: string,
+): Promise<IdeAccountIdentityState> {
+  try {
+    const portText = argument(hub.cmd, '--hub-port');
+    const port = portText && /^\d+$/.test(portText) ? Number(portText) : 0;
+    if (port < 1 || port > 65535) {
+      return 'unavailable';
+    }
+    const csrf = await readHubCsrfToken(hub, port, deadline, discoveryHome);
+    if (!csrf || Date.now() >= deadline) {
+      return 'unavailable';
+    }
+    const [authResult, userResult] = await Promise.all([
+      readHubStatus(port, csrf, 'GetAuthStatus', deadline),
+      readHubStatus(port, csrf, 'GetUserStatus', deadline),
+    ]);
+    const auth = AuthSchema.safeParse(authResult);
+    const user = UserSchema.safeParse(userResult);
+    if (
+      !auth.success ||
+      !auth.data.authResult.hasValidAuth ||
+      !user.success ||
+      Date.now() >= deadline
+    ) {
+      return 'unavailable';
+    }
+    return user.data.userStatus.email.trim().toLowerCase() === expectedEmail
+      ? 'matched'
+      : 'mismatch';
+  } catch {
+    return 'unavailable';
+  }
+}
+
+async function readWorkspaceAgentSnapshot(deadline: number): Promise<ProcessInfo[]> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    return [];
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      readNativeProcessSnapshot(Math.min(WORKSPACE_AGENT_SNAPSHOT_TIMEOUT_MS, remaining)),
+      new Promise<ProcessInfo[]>((resolve) => {
+        timer = setTimeout(() => resolve([]), remaining);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Observe workspace Agent accounts once without waiting for sign-in or switching accounts. */
+export async function inspectIdeAccountIdentities(
+  checks: readonly IdeAccountIdentityCheck[],
+): Promise<IdeAccountIdentityState[]> {
+  const unavailable = checks.map((): IdeAccountIdentityState => 'unavailable');
+  if (checks.length === 0) {
+    return unavailable;
+  }
+
+  const deadline = Date.now() + WORKSPACE_AGENT_OBSERVATION_TIMEOUT_MS;
+  const hubDeadline = deadline - WORKSPACE_AGENT_SNAPSHOT_TIMEOUT_MS;
+  try {
+    const rows = await readWorkspaceAgentSnapshot(hubDeadline);
+    const observations = await Promise.all(
+      checks.map(async ({ process, expectedEmail, discoveryHome }) => {
+        const expected = expectedEmail.trim().toLowerCase();
+        if (
+          !expected ||
+          process.startTime === undefined ||
+          (discoveryHome !== undefined && !path.isAbsolute(discoveryHome)) ||
+          Date.now() >= hubDeadline
+        ) {
+          return null;
+        }
+        const root = rows.find(
+          (row) =>
+            row.pid === process.pid &&
+            row.startTime === process.startTime &&
+            row.exe &&
+            canonicalPath(row.exe) === canonicalPath(process.executablePath),
+        );
+        if (!root) {
+          return null;
+        }
+        const hubs = ownedHubs(rows, root);
+        if (hubs.length === 0) {
+          return null;
+        }
+        const states = await Promise.all(
+          hubs.map((hub) => inspectHubIdentity(hub, expected, hubDeadline, discoveryHome)),
+        );
+        if (states.includes('mismatch')) {
+          return { root, hubs, state: 'mismatch' as const };
+        }
+        if (states.every((state) => state === 'matched')) {
+          return { root, hubs, state: 'matched' as const };
+        }
+        return null;
+      }),
+    );
+
+    if (Date.now() >= deadline || observations.every((observation) => observation === null)) {
+      return unavailable;
+    }
+    const fresh = await readWorkspaceAgentSnapshot(deadline);
+    if (Date.now() >= deadline) {
+      return unavailable;
+    }
+    return observations.map((observation) => {
+      if (!observation) {
+        return 'unavailable';
+      }
+      const { root, hubs, state } = observation;
+      const freshRoot = fresh.find((row) => sameProcessIdentity(row, root));
+      const freshHubs = freshRoot ? ownedHubs(fresh, freshRoot) : [];
+      const stable =
+        freshHubs.length === hubs.length &&
+        hubs.every((hub) =>
+          freshHubs.some(
+            (row) =>
+              sameProcessIdentity(row, hub) &&
+              argument(row.cmd, '--hub-port') === argument(hub.cmd, '--hub-port'),
+          ),
+        );
+      return stable ? state : 'unavailable';
+    });
+  } catch {
+    return unavailable;
+  }
+}
+
 /** Confirms every hub belonging to this freshly launched IDE, never an unrelated CLI/profile. */
 export async function confirmIdeAccountIdentity(
   context: LaunchContext,
@@ -172,14 +343,7 @@ export async function confirmIdeAccountIdentity(
       root ??= current;
       if (root) {
         const capturedRoot = root;
-        const hubs = descendants(rows, capturedRoot).filter(
-          (row) =>
-            row.exe &&
-            path.win32.basename(row.exe).toLowerCase() ===
-              (process.platform === 'win32' ? 'agy.exe' : 'agy') &&
-            row.cmd.includes('--hub') &&
-            argument(row.cmd, '--app_data_dir') === 'antigravity',
-        );
+        const hubs = ownedHubs(rows, capturedRoot);
         let confirmed = hubs.length > 0;
         for (const hub of hubs) {
           const portText = argument(hub.cmd, '--hub-port');
@@ -211,30 +375,11 @@ export async function confirmIdeAccountIdentity(
         if (confirmed && Date.now() < deadline) {
           // Reject a retiring/replaced hub even if its last response matched the selected account.
           const fresh = await readNativeProcessSnapshot(Math.min(2000, deadline - Date.now()));
-          const freshRoot = fresh.find(
-            (row) =>
-              row.pid === capturedRoot.pid &&
-              row.startTime === capturedRoot.startTime &&
-              row.exe === capturedRoot.exe,
-          );
-          const freshHubs = freshRoot
-            ? descendants(fresh, freshRoot).filter(
-                (row) =>
-                  row.exe &&
-                  path.win32.basename(row.exe).toLowerCase() ===
-                    (process.platform === 'win32' ? 'agy.exe' : 'agy') &&
-                  row.cmd.includes('--hub') &&
-                  argument(row.cmd, '--app_data_dir') === 'antigravity',
-              )
-            : [];
+          const freshRoot = fresh.find((row) => sameProcessIdentity(row, capturedRoot));
+          const freshHubs = freshRoot ? ownedHubs(fresh, freshRoot) : [];
           if (
             freshHubs.length === hubs.length &&
-            hubs.every((hub) =>
-              freshHubs.some(
-                (row) =>
-                  row.pid === hub.pid && row.startTime === hub.startTime && row.exe === hub.exe,
-              ),
-            ) &&
+            hubs.every((hub) => freshHubs.some((row) => sameProcessIdentity(row, hub))) &&
             Date.now() < deadline
           ) {
             return;

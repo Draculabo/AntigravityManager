@@ -49,25 +49,36 @@ describe('client account destination', () => {
       payload,
     );
     expect(state.readNativeWindows).toHaveBeenCalledWith('gemini:antigravity');
-    expect(state.writeAgyCliToken).toHaveBeenCalledExactlyOnceWith(expect.any(String));
-    expect(state.writeGoogleOAuthCredentials).toHaveBeenCalledExactlyOnceWith({
-      ...credentials.token,
-      email: credentials.email,
-    });
+    expect(state.writeAgyCliToken).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      expect.any(Function),
+    );
+    expect(state.writeGoogleOAuthCredentials).toHaveBeenCalledExactlyOnceWith(
+      { ...credentials.token, email: credentials.email },
+      { writeFile: expect.any(Function) },
+    );
   });
 
   it('fails the Windows CLI switch when its native credential readback is stale', async () => {
     state.readNativeWindows.mockResolvedValueOnce('previous-account-payload');
     const prepared = await prepareClientAccountWrite(credentials, 'agy');
 
-    await expect(prepared.write()).rejects.toThrow('could not be confirmed');
+    await expect(prepared.write()).rejects.toMatchObject({
+      primary: expect.objectContaining({
+        message: expect.stringContaining('could not be confirmed'),
+      }),
+      rollback: 'succeeded',
+    });
+    expect(state.nativeCredential).toBeNull();
   });
 
   it('fails the Windows CLI switch if the native write is rejected', async () => {
-    state.writeNativeWindows.mockRejectedValueOnce(new Error('credential write failed'));
+    const primary = new Error('credential write failed');
+    state.writeNativeWindows.mockRejectedValueOnce(primary);
     const prepared = await prepareClientAccountWrite(credentials, 'agy');
 
-    await expect(prepared.write()).rejects.toThrow('credential write failed');
+    await expect(prepared.write()).rejects.toMatchObject({ primary, rollback: 'succeeded' });
+    expect(state.nativeCredential).toBeNull();
     expect(state.readNativeWindows).not.toHaveBeenCalled();
   });
 

@@ -8,13 +8,13 @@ import {
   type GridLayout,
 } from '@/modules/cloud-account/components/CloudAccountList.constants';
 import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
-import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
+import type { OrganizedCloudAccountView } from '../cloud-account-organization.schema';
 import type { QuotaWindow } from '@/modules/cloud-account/utils/quota-groups';
 import type { QuotaGroupVisibility } from '@/modules/cloud-account/utils/quota-group-visibility';
 import type { ManualAccountRecommendations } from '@/modules/cloud-account/utils/manual-account-recommendation';
 
 interface CloudAccountGridProps {
-  accounts: CloudAccountView[];
+  accounts: OrganizedCloudAccountView[];
   sourceAccountCount: number;
   gridLayout: GridLayout;
   quotaWindow: QuotaWindow;

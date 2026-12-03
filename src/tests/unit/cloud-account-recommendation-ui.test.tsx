@@ -73,6 +73,20 @@ function account(id: string, gemini: number, claude: number): CloudAccountView {
         'gemini-3.1-pro': { percentage: gemini, resetTime },
         'claude-sonnet-4-6': { percentage: claude, resetTime },
       },
+      quota_groups: [
+        { family: 'gemini', percentage: gemini },
+        { family: 'claude', percentage: claude },
+      ].map(({ family, percentage }) => ({
+        display_name: family,
+        buckets: [
+          {
+            bucket_id: `${family}-5h`,
+            window: '5h',
+            remaining_fraction: percentage / 100,
+            reset_time: resetTime,
+          },
+        ],
+      })),
     },
   };
 }
@@ -99,11 +113,8 @@ it.each(['auto', 'compact'] as const)(
     expect(screen.queryByRole('combobox')).toBeNull();
 
     fireEvent.keyDown(classic.getByRole('button', { name: 'Use' }), { key: 'ArrowDown' });
-    expect(
-      screen
-        .getByRole('menuitem', { name: /Switch to Antigravity Active/ })
-        .hasAttribute('data-disabled'),
-    ).toBe(true);
+    const activeApp = screen.getByRole('menuitem', { name: 'Switch to Antigravity Active' });
+    expect(activeApp.hasAttribute('data-disabled')).toBe(true);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Switch to Antigravity CLI' }));
     expect(mutate.mock.calls).toEqual([
       [{ accountId: 'classic', appTarget: 'agy' }, expect.any(Object)],

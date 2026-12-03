@@ -12,6 +12,10 @@ installation. Other platforms, WSL-to-Windows, SQLite clients, missing services 
 layouts use the existing restart route. These compatibility conditions do not reject an
 otherwise restartable client.
 
+When the running client's `agy.onboarding` slot belongs to another account, Classic restarts
+directly. Classic 2.36 retains that slot during AI service replacement, so switching to the
+other account needs the stopped-client terms restoration path.
+
 The hot attempt captures genuine consent history, writes and reads back the selected credentials,
 retires the captured services, confirms their exit, reasserts credentials and observes new
 services of each captured binary. PID, creation time, executable and ancestry establish service
@@ -52,6 +56,18 @@ write was rolled back.
 Forced cleanup skips captured identities already absent from the latest complete process snapshot.
 This preserves its bounded budget for surviving descendants, including reparented helpers. Every
 termination still requires a fresh snapshot and ownership check.
+On native Windows, if a snapshot expires at the end of the normal-close phase, the bounded
+cleanup phase obtains a fresh snapshot before deciding whether any captured process needs to be
+terminated. Missing identity evidence still prevents forced termination.
+Native Windows checks ancestry against process creation times and skips stale parent PID
+references. The close operation holds a handle for each verified process across normal close and
+forced cleanup. Forced cleanup terminates only those verified processes and confirms their exit
+before the account write. If the exit snapshot expires after termination was dispatched, one
+final bounded check can confirm exit. That check has no authority to terminate a process.
+Before writing or rolling back terms state, the Windows terms owner independently confirms that
+the client is stopped. Each full process snapshot for this check has a fifteen-second deadline.
+Native Windows launch preflight checks for an updater and resolves the client from the same
+process snapshot, under one ten-second deadline.
 
 Unresolved installation/profile ownership, a user-closed or replaced main instance, updater
 conflicts, unconfirmed full-tree exit, post-exit credential failure and uncertain dispatched

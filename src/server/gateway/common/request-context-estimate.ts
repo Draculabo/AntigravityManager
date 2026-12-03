@@ -1,4 +1,7 @@
-import type { GeminiInternalRequest, GeminiPart } from '../../../modules/proxy-gateway/antigravity/types';
+import type {
+  GeminiInternalRequest,
+  GeminiPart,
+} from '../../../modules/proxy-gateway/antigravity/types';
 
 /**
  * Local heuristic diagnostics. This is not a provider token count, an

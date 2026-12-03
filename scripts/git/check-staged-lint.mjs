@@ -1,26 +1,10 @@
-import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-function git(args, cwd) {
-  const result = spawnSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-    windowsHide: true,
-  });
-  if (result.error) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    throw new Error(`Cannot read staged code: ${result.stderr.trim()}`);
-  }
-  return result.stdout;
-}
+import { readStagedGit } from './staged-index.mjs';
 
 /** Lint index blobs using the worktree's ESLint policy, without stashing or staging fixes. */
 export async function checkStagedLint(cwd = process.cwd()) {
-  const files = git(
+  const files = readStagedGit(
     ['diff', '--cached', '--name-only', '--no-renames', '--diff-filter=ACM', '-z'],
     cwd,
   )
@@ -35,7 +19,7 @@ export async function checkStagedLint(cwd = process.cwd()) {
   const results = [];
   for (const file of files) {
     results.push(
-      ...(await eslint.lintText(git(['show', `:0:${file}`], cwd), {
+      ...(await eslint.lintText(readStagedGit(['show', `:0:${file}`], cwd), {
         filePath: path.resolve(cwd, file),
         warnIgnored: false,
       })),

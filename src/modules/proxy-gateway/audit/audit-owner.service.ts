@@ -24,10 +24,17 @@ import {
 import { AuditOwnerEvents } from './audit-owner-events';
 import { UsageRangeInputSchema, UsageRangeResultSchema } from './usage-range.schema';
 import {
-  UsageActivityDaysSchema, UsageActivityInputSchema, type UsageActivityInput,
-  UsageTrendsInputSchema, UsageTrendsResultSchema,
+  UsageActivityDaysSchema,
+  UsageActivityInputSchema,
+  type UsageActivityInput,
+  UsageTrendsInputSchema,
+  UsageTrendsResultSchema,
 } from './usage-trends.schema';
-import { UsageOverviewInputSchema, UsageOverviewResultSchema, type UsageOverviewInput } from './usage-overview.schema';
+import {
+  UsageOverviewInputSchema,
+  UsageOverviewResultSchema,
+  type UsageOverviewInput,
+} from './usage-overview.schema';
 import {
   AuditSessionOptionsInputSchema,
   AuditSessionOptionsResultSchema,
@@ -96,25 +103,33 @@ export function createAuditOwner(source: AuditSource = trafficAuditService) {
         parseAuditResponse(TrafficAuditFilterOptionsSchema, await source.filterOptions()),
       ),
     usageActivity: (input: UsageActivityInput) =>
-      run(async () => parseAuditResponse(
-        UsageActivityDaysSchema,
-        await source.usageActivity(UsageActivityInputSchema.parse(input)),
-      )),
+      run(async () =>
+        parseAuditResponse(
+          UsageActivityDaysSchema,
+          await source.usageActivity(UsageActivityInputSchema.parse(input)),
+        ),
+      ),
     usageTrends: (input: z.infer<typeof UsageTrendsInputSchema>) =>
-      run(async () => parseAuditResponse(
-        UsageTrendsResultSchema,
-        await source.usageTrends(UsageTrendsInputSchema.parse(input)),
-      )),
+      run(async () =>
+        parseAuditResponse(
+          UsageTrendsResultSchema,
+          await source.usageTrends(UsageTrendsInputSchema.parse(input)),
+        ),
+      ),
     usageOverview: (input: UsageOverviewInput) =>
-      run(async () => parseAuditResponse(
-        UsageOverviewResultSchema,
-        await source.usageOverview(UsageOverviewInputSchema.parse(input)),
-      )),
+      run(async () =>
+        parseAuditResponse(
+          UsageOverviewResultSchema,
+          await source.usageOverview(UsageOverviewInputSchema.parse(input)),
+        ),
+      ),
     sessionOptions: (input: AuditSessionOptionsInput) =>
-      run(async () => parseAuditResponse(
-        AuditSessionOptionsResultSchema,
-        await source.sessionOptions(AuditSessionOptionsInputSchema.parse(input)),
-      )),
+      run(async () =>
+        parseAuditResponse(
+          AuditSessionOptionsResultSchema,
+          await source.sessionOptions(AuditSessionOptionsInputSchema.parse(input)),
+        ),
+      ),
     usageRange: (input: z.infer<typeof UsageRangeInputSchema>) =>
       run(async () =>
         parseAuditResponse(

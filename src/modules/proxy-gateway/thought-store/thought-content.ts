@@ -153,7 +153,9 @@ export function restoreStoredThoughts(
     }
     const probe = extractThoughtRecord(content, model, true);
     if (probe) {
-      if (causalAnchors) { probe.causalAnchor = causalAnchors[contentIndex]; }
+      if (causalAnchors) {
+        probe.causalAnchor = causalAnchors[contentIndex];
+      }
       turns.push({
         complete: !turnNeedsRestore(parts),
         matchedIndex: null,

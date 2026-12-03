@@ -1,4 +1,13 @@
 import { z } from 'zod';
+import {
+  CLOUD_ACCOUNT_SWITCH_HISTORY_LIMIT,
+  CloudAccountSwitchHistoryEntrySchema,
+} from '../cloud-account-switch-history.schema';
+
+export const CloudAccountSwitchStatusInputSchema = z.strictObject({
+  includeRecentSwitches: z.literal(true),
+});
+export type CloudAccountSwitchStatusInput = z.infer<typeof CloudAccountSwitchStatusInputSchema>;
 
 const CounterSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const SwitchOwnerSchema = z.enum(['local-account-switch', 'cloud-account-switch']);
@@ -47,6 +56,11 @@ const MetricBucketSchema = z.strictObject({
 
 export const CloudAccountSwitchStatusSchema = z.strictObject({
   provenance: z.literal('account-owner-process'),
+  recentSwitches: z
+    .array(CloudAccountSwitchHistoryEntrySchema)
+    .max(CLOUD_ACCOUNT_SWITCH_HISTORY_LIMIT)
+    .nullable()
+    .optional(),
   epoch: z.uuid(),
   metrics: z.strictObject({ local: MetricBucketSchema, cloud: MetricBucketSchema }),
   guard: z.strictObject({

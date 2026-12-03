@@ -3,10 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { BatchRunnerService } from '@/server/gateway/modules/batch/batch-runner.service';
 import { BatchService } from '@/server/gateway/modules/batch/batch.service';
-import {
-  BatchJobError,
-  type BatchJobRecord,
-} from '@/server/gateway/modules/batch/batch-job.types';
+import { BatchJobError, type BatchJobRecord } from '@/server/gateway/modules/batch/batch-job.types';
 import { toOpenAIBatchObject } from '@/server/gateway/modules/batch/openai-batch-resource';
 import { toAnthropicMessageBatch } from '@/server/gateway/modules/batch/anthropic-batch-resource';
 import { batchTestHeaders, createBatchHttpApp } from '../helpers/batch-http-app';

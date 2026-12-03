@@ -28,6 +28,15 @@ This applies to profiles using a standalone Core owner. Desktop-only profiles ca
 10. Open **Traffic Monitor > Requests** and verify that the daily heatmap updates with the request
     filters. The filtered 53-week activity query requires owner compatibility `23`.
 11. Open **Add Account > Token / JSON**. Pasted account import requires owner compatibility `24`.
+12. Select an account on the Accounts page and open the batch proxy confirmation. Batch proxy
+    enablement requires owner compatibility `27`.
+13. Open **Recent switches** on the Accounts page. Loading the selected owner's history requires
+    owner compatibility `28`. The list starts empty until the owner records a switch attempt.
+14. Open **Import / Export** to export selected accounts or view file import progress. Automatic
+    client switching also supports a selected-account policy. These changes require owner
+    compatibility `29`.
+15. Select an account and open **Edit groups and tags**. Account organization requires
+    owner compatibility `30`. Previously saved accounts start without groups and tags.
 
 ## Data and recovery
 

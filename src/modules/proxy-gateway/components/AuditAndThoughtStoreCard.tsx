@@ -19,7 +19,9 @@ import { PersistenceNumberSetting as NumberSetting } from './PersistenceNumberSe
 
 interface AuditAndThoughtStoreCardProps {
   config: Pick<ProxyConfig, 'thought_store' | 'traffic_audit'>;
-  onChange: (patch: PersistenceSettingsPatch) => Promise<'applied' | 'restart-required' | 'partial-failure'>;
+  onChange: (
+    patch: PersistenceSettingsPatch,
+  ) => Promise<'applied' | 'restart-required' | 'partial-failure'>;
   revisionAvailable?: boolean;
   onReload?: () => Promise<unknown>;
 }
@@ -91,7 +93,11 @@ export function AuditAndThoughtStoreCard({
         )}
         {saveState !== 'idle' && (
           <p
-            role={saveState === 'failed' || saveState === 'conflict' || saveState === 'partial-failure' ? 'alert' : 'status'}
+            role={
+              saveState === 'failed' || saveState === 'conflict' || saveState === 'partial-failure'
+                ? 'alert'
+                : 'status'
+            }
             className="text-xs"
           >
             {t(`proxy.persistence.save-${saveState}`)}

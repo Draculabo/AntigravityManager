@@ -137,16 +137,17 @@ Approvals remain in the original client.
 A prepared writer receives the resolved executable and directory from its launch context and an
 explicit workspace purpose. The writer stores the desktop account in `User/globalStorage/state.vscdb`
 inside that directory on every platform. It preserves unrelated rows and backs up an existing database
-before replacing account state. On Windows, the official embedded Agent can still read the shared
-`gemini:antigravity` credential. The workspace writer leaves that item alone. Agent identity across
-simultaneous workspaces remains unverified. See [client credential security](../antigravity-runtime/security.md#target-isolation)
-for ordinary account switching.
+before replacing account state. On Windows, the launch also writes the selected account to
+`home/.gemini/jetski-standalone-oauth-token` inside the workspace. The IDE and its child processes
+receive `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and resolve credentials from that home. The workspace
+launch omits inherited Antigravity directory overrides. The ordinary account switch owns the shared
+Windows credential. See [client credential security](../antigravity-runtime/security.md#target-isolation).
 
-An isolated HOME holds workspace customizations. Desktop launch does not seed
-`.gemini/jetski-standalone-oauth-token`; the inspected extension uses that file in its cloud-development
-authentication path. It does not manufacture `app_storage.json` consent fields. Official first-run
-notices remain owned by the client. Shared extensions, editor settings and explicitly linked shell
-configuration are customization sharing, not an operating-system security boundary.
+The workspace credential path must have physical directories. Manager checks that path before
+writing SQLite and checks the file after atomic replacement. A failed credential write stops launch.
+Retrying a stopped workspace writes the current binding to both workspace destinations. The
+official client owns first-run notices. Shared extensions, editor settings and explicitly linked
+shell configuration remain available inside each workspace under the same OS user.
 
 ## Operation and process scope
 
@@ -154,8 +155,12 @@ One profile operation lock covers fresh profile lookup, strict process observati
 preparation and writes, provisioning and confirmed launch. An already running profile returns its
 observed PID without rewriting credentials. Concurrent starts for the same profile share the current
 start result. A primary IDE operation excludes concurrent profile operations before any mutation.
-Independent profiles retain their operation leases; this does not serialize or isolate the shared
-Windows credential across concurrently running official clients.
+Independent profiles retain their own operation leases and credential files on Windows.
+
+On Windows, workspace cards report the Agent account separately from process state. The account is
+verified only when the running profile's own authenticated Agent reports the bound email. A different
+email is shown as a mismatch. Missing or inconclusive evidence is shown as unverified. Identity
+observation uses neither the launch nor the switch lock and sends no Agent email to the renderer.
 
 Changing a running profile's account or project holds the same operation lease through confirmed
 shutdown, metadata persistence and one full restart. Name-only edits do not restart the client.

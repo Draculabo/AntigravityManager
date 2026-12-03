@@ -1,4 +1,7 @@
 import { ipc } from '@/ipc/manager';
+import type { UpdateCloudAccountOrganizationInput } from '../cloud-account-organization.schema';
+import type { CloudAutoSwitchScope } from '../services/cloud-account-monitor.schema';
+import type { CloudAccountSwitchStatusInput } from '../services/cloud-account-switch-status.schema';
 import type { SetCloudAccountRoutingInput } from '../services/cloud-account-routing.schema';
 import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
 import type { DeviceProfile } from '@/modules/identity-profile/types';
@@ -12,6 +15,10 @@ import type {
 
 export function listCloudAccounts() {
   return ipc.client.cloud.listCloudAccounts();
+}
+
+export function updateCloudAccountOrganization(input: UpdateCloudAccountOrganizationInput) {
+  return ipc.client.cloud.updateOrganization(input);
 }
 
 export function deleteCloudAccount(input: { accountId: string }) {
@@ -117,8 +124,16 @@ export function setActiveOAuthClient(input: { clientKey: string }) {
   return ipc.client.cloud.setActiveOAuthClient(input);
 }
 
-export function getSwitchStatus() {
-  return ipc.client.cloud.getSwitchStatus();
+export function getSwitchStatus(input?: CloudAccountSwitchStatusInput) {
+  return ipc.client.cloud.getSwitchStatus(input);
+}
+
+export function getAutoSwitchScope() {
+  return ipc.client.cloud.getAutoSwitchScope();
+}
+
+export function setAutoSwitchScope(scope: CloudAutoSwitchScope) {
+  return ipc.client.cloud.setAutoSwitchScope(scope);
 }
 
 export function getCloudIdentityProfiles(input: { accountId: string }) {
@@ -176,10 +191,17 @@ export function setAccountRouting(input: SetCloudAccountRoutingInput) {
   return ipc.client.cloud.setAccountRouting(input);
 }
 
-export function exportCloudAccounts(input: { stripTokens?: boolean }) {
+export function exportCloudAccounts(input: { stripTokens?: boolean; accountIds?: string[] }) {
   return ipc.client.cloud.exportCloudAccounts(input);
 }
 
-export function importCloudAccounts(input: { strategy?: 'merge' | 'overwrite' | 'skip-existing' }) {
+export function importCloudAccounts(input: {
+  strategy?: 'merge' | 'overwrite' | 'skip-existing';
+  operationId?: string;
+}) {
   return ipc.client.cloud.importCloudAccounts(input);
+}
+
+export function getCloudAccountFileImportProgress(operationId: string) {
+  return ipc.client.cloud.getCloudAccountImportProgress({ operationId });
 }

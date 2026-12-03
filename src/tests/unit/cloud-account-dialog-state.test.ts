@@ -5,6 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudAccountLoginDialog } from '@/modules/cloud-account/components/CloudAccountLoginDialog';
 import { CloudAccountTransferMenu } from '@/modules/cloud-account/components/CloudAccountTransferMenu';
+import {
+  AccountSelectionProvider,
+  useAccountSelection,
+} from '@/modules/cloud-account/stores/AccountSelectionProvider';
 
 const actions = vi.hoisted(() => ({
   listOAuthClients: vi.fn(),
@@ -18,6 +22,7 @@ const actions = vi.hoisted(() => ({
   setActiveOAuthClient: vi.fn(),
   exportCloudAccounts: vi.fn(),
   importCloudAccounts: vi.fn(),
+  getCloudAccountFileImportProgress: vi.fn(),
   previewLocalImport: vi.fn(),
   toast: vi.fn(),
   parentRender: vi.fn(),
@@ -62,13 +67,35 @@ function renderDialogs() {
     actions.siblingRender();
     return createElement('div', null, 'Account grid');
   }
+  function SelectAccounts() {
+    const select = useAccountSelection((state) => state.setSelected);
+    return createElement(
+      'button',
+      {
+        type: 'button',
+        onClick: () => {
+          select('visible', true);
+          select('hidden', true);
+        },
+      },
+      'Select accounts',
+    );
+  }
   function Page() {
     actions.parentRender();
     return createElement(
       QueryClientProvider,
       { client: queryClient },
       createElement(CloudAccountLoginDialog),
-      createElement(CloudAccountTransferMenu),
+      createElement(AccountSelectionProvider, {
+        children: [
+          createElement(SelectAccounts, { key: 'select' }),
+          createElement(CloudAccountTransferMenu, {
+            key: 'transfer',
+            visibleAccountIds: ['visible'],
+          }),
+        ],
+      }),
       createElement(AccountGridSibling),
     );
   }
@@ -84,6 +111,20 @@ function openTransferMenu() {
 }
 
 describe('account dialog state ownership', () => {
+  it('exports only the visible part of the selected accounts', async () => {
+    actions.exportCloudAccounts.mockResolvedValueOnce({ status: 'saved' });
+    renderDialogs();
+    await userEvent.click(screen.getByRole('button', { name: 'Select accounts' }));
+    openTransferMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'cloud.exportImport.export-selected' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('cloud.exportImport.selected-count');
+    await userEvent.click(screen.getByRole('button', { name: 'cloud.exportImport.stripTokens' }));
+    expect(actions.exportCloudAccounts).toHaveBeenCalledExactlyOnceWith(
+      { stripTokens: true, accountIds: ['visible'] },
+      expect.anything(),
+    );
+  });
   async function openLogin() {
     await userEvent.click(screen.getByRole('button', { name: 'cloud.addAccount' }));
     const open = await screen.findByRole<HTMLButtonElement>('button', {
@@ -261,7 +302,7 @@ describe('account dialog state ownership', () => {
     fireEvent.click(buttons[buttons.length - 1]);
     await waitFor(() => expect(screen.queryByText('cloud.exportImport.importTitle')).toBeNull());
     expect(actions.importCloudAccounts).toHaveBeenCalledWith(
-      { strategy: 'merge' },
+      { strategy: 'merge', operationId: expect.any(String) },
       expect.anything(),
     );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cloudAccounts'] });

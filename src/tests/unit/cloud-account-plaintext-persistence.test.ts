@@ -38,6 +38,11 @@ vi.mock('better-sqlite3', async () => {
 vi.mock('@/shared/platform/paths', () => ({
   getCloudAccountsDbPath: () => path.join(state.directory, 'cloud_accounts.db'),
 }));
+vi.mock('@/server/main', () => ({
+  replaceNestServerAccountLeaseToken: vi.fn(),
+  updateNestServerAccountLeaseOAuthHealth: vi.fn(),
+  reloadNestServerAccountLeaseCache: vi.fn(async () => {}),
+}));
 
 function account(): CloudAccount {
   return {

@@ -10,6 +10,8 @@ pre-commit:
       run: node scripts/git/check-staged-governance.mjs
     - name: staged-lint
       run: node scripts/git/check-staged-lint.mjs
+    - name: staged-format
+      run: node scripts/git/check-staged-format.mjs
     - name: previous-pre-commit
       run: node scripts/git/run-previous-pre-commit.mjs
 

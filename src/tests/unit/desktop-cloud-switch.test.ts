@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   drainDesktopCloudAccountSwitches,
   switchCloudAccountForDesktop,
@@ -13,6 +13,21 @@ vi.mock('@/modules/cloud-account/ipc/quota-refresh-desktop', () => ({
 }));
 
 describe('desktop cloud account switch admission', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('forwards an automatic switch trigger and keeps the classic tray callback', async () => {
+    vi.mocked(switchCloudAccountCore).mockResolvedValueOnce(undefined);
+
+    await switchCloudAccountForDesktop('account-1', 'classic', 'rate-limited');
+
+    expect(switchCloudAccountCore).toHaveBeenCalledExactlyOnceWith('account-1', 'classic', {
+      onSuccess: expect.any(Function),
+      trigger: 'rate-limited',
+    });
+  });
+
   it('drains admitted work and rejects new switches during quit', async () => {
     let finishSwitch: () => void = () => {};
     const pending = new Promise<void>((resolve) => {

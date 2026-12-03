@@ -88,7 +88,7 @@ function source() {
 it('writes a versioned session with exact parent/body identity and partial capture metadata', async () => {
   const read = source();
   const owner = createAuditFileOwner({
-    harContent: async function* () {
+    harContent: () => {
       throw new Error('HAR is outside this session fixture');
     },
     bodyContent: read.body,
@@ -136,7 +136,7 @@ it.each(['changed', 'deleted', 'wrong-session', 'body-missing'] as const)(
       });
     }
     const owner = createAuditFileOwner({
-      harContent: async function* () {
+      harContent: () => {
         throw new Error('HAR is outside this session fixture');
       },
       bodyContent: read.body,

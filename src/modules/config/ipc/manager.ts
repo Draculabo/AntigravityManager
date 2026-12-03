@@ -32,11 +32,13 @@ export class ConfigLoadError extends Error {
 export class ConfigManager {
   private static cachedConfig: AppConfig | null = null;
   private static saveQueue: Promise<void> = Promise.resolve();
-  private static initialization: {
-    source: 'missing' | 'blank';
-    writeback: 'saved' | 'failed';
-    diagnosticId?: string;
-  } | undefined;
+  private static initialization:
+    | {
+        source: 'missing' | 'blank';
+        writeback: 'saved' | 'failed';
+        diagnosticId?: string;
+      }
+    | undefined;
 
   static getInitializationState() {
     return this.initialization ? { ...this.initialization } : undefined;
@@ -50,7 +52,11 @@ export class ConfigManager {
     } catch (cause) {
       const diagnosticId = randomUUID();
       this.initialization = { source, writeback: 'failed', diagnosticId };
-      logger.error('Configuration defaults are in memory; initialization writeback failed.', { diagnosticId }, cause);
+      logger.error(
+        'Configuration defaults are in memory; initialization writeback failed.',
+        { diagnosticId },
+        cause,
+      );
     }
     this.cachedConfig = defaults;
     return defaults;
@@ -107,10 +113,22 @@ export class ConfigManager {
       ) {
         throw new ConfigLoadError('invalid-config', 'Proxy configuration must be an object.');
       }
-      for (const key of ['upstream_proxy', 'experimental', 'thinking_budget', 'cowork_compaction', 'network']) {
+      for (const key of [
+        'upstream_proxy',
+        'experimental',
+        'thinking_budget',
+        'cowork_compaction',
+        'network',
+      ]) {
         const value = raw.proxy?.[key];
-        if (value !== undefined && (typeof value !== 'object' || value === null || Array.isArray(value))) {
-          throw new ConfigLoadError('invalid-config', `Proxy configuration ${key} must be an object.`);
+        if (
+          value !== undefined &&
+          (typeof value !== 'object' || value === null || Array.isArray(value))
+        ) {
+          throw new ConfigLoadError(
+            'invalid-config',
+            `Proxy configuration ${key} must be an object.`,
+          );
         }
       }
 
@@ -217,11 +235,16 @@ export class ConfigManager {
       return;
     }
     const previous: unknown = JSON.parse(existing);
-    const legacy = z.object({
-      proxy: z.object({ model_aliases: z.unknown().optional() }).passthrough().optional(),
-    }).passthrough();
+    const legacy = z
+      .object({
+        proxy: z.object({ model_aliases: z.unknown().optional() }).passthrough().optional(),
+      })
+      .passthrough();
     const parsed = legacy.safeParse(previous);
-    if (parsed.success && (!parsed.data.proxy || !Object.hasOwn(parsed.data.proxy, 'model_aliases'))) {
+    if (
+      parsed.success &&
+      (!parsed.data.proxy || !Object.hasOwn(parsed.data.proxy, 'model_aliases'))
+    ) {
       if (fs.existsSync(backupPath)) {
         const backup: unknown = JSON.parse(await fs.promises.readFile(backupPath, 'utf8'));
         if (!legacy.safeParse(backup).success) {

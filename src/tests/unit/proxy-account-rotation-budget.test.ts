@@ -13,16 +13,11 @@ import {
   geminiTextResponse,
 } from './proxy-real-path.harness';
 
-vi.mock(
-  '@/server/gateway/common/utils/request-user-agent',
-  async (importOriginal) => ({
-    ...(await importOriginal<
-      typeof import('@/server/gateway/common/utils/request-user-agent')
-    >()),
-    resolveRequestUserAgent: async () => 'controlled-rotation-test/0.0.0',
-    resolveLocalInstalledVersion: () => '0.0.0',
-  }),
-);
+vi.mock('@/server/gateway/common/utils/request-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/server/gateway/common/utils/request-user-agent')>()),
+  resolveRequestUserAgent: async () => 'controlled-rotation-test/0.0.0',
+  resolveLocalInstalledVersion: () => '0.0.0',
+}));
 
 type Gateway = ReturnType<typeof createGateway>;
 type Surface = 'chat' | 'responses' | 'anthropic' | 'gemini';

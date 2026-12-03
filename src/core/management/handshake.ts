@@ -3,7 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { getAgentDir } from '@/shared/platform/paths';
 
-export const CORE_OWNER_COMPATIBILITY = 26;
+export const CORE_OWNER_COMPATIBILITY = 30;
 export const CORE_OWNER_EPOCH_HEADER = 'x-agm-core-owner-epoch';
 export const CoreHandshakeSchema = z.strictObject({
   version: z.literal(1),
@@ -17,7 +17,7 @@ export const CoreHandshakeSchema = z.strictObject({
 export type CoreHandshake = z.infer<typeof CoreHandshakeSchema>;
 
 export const CoreShutdownIdentitySchema = CoreHandshakeSchema.extend({
-  compatibility: z.literal([24, CORE_OWNER_COMPATIBILITY]),
+  compatibility: z.literal([24, 26, 27, 28, 29, CORE_OWNER_COMPATIBILITY]),
 });
 export type CoreShutdownIdentity = z.infer<typeof CoreShutdownIdentitySchema>;
 

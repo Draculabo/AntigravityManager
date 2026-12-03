@@ -5,18 +5,20 @@ import type { CloudAccountAlertPolicyOperations } from '@/modules/cloud-account/
 import type { LocalAccountImportOwner } from '@/modules/cloud-account/local-import/transport.router';
 import type { CloudAccountCredentialImport } from '@/modules/cloud-account/services/cloud-account-credential-import.schema';
 import type { accountOwnerEvents } from '@/modules/cloud-account/services/account-owner-events.service';
-import type { cloudAccountMonitorControl } from '@/modules/cloud-account/services/cloud-account-monitor-control.service';
+import type { CloudAccountMonitorOperations } from '@/modules/cloud-account/services/cloud-account-monitor-control.service';
 import type {
   importCloudAccountFile,
   exportCloudAccountFile,
 } from '@/modules/cloud-account/services/cloud-account-file.service';
 import type { ImportStrategy } from '@/modules/cloud-account/services/cloud-account-file.schema';
+import type { getCloudAccountImportProgress } from '@/modules/cloud-account/services/cloud-account-file.service';
 import type { z } from 'zod';
 import type { getNestServerStatus } from '@/server/main';
 import type { listCloudAccountSummaries } from '@/modules/cloud-account/services/cloud-account-summary.service';
 import type { CloudAccountViewSchema } from '@/modules/cloud-account/services/cloud-account-view';
 import type { cloudAccountListService } from '@/modules/cloud-account/services/cloud-account-list.service';
 import type { CloudAccountMutationResultSchema } from '@/modules/cloud-account/services/cloud-account-mutation.schema';
+import type { UpdateCloudAccountOrganizationInput } from '@/modules/cloud-account/cloud-account-organization.schema';
 import type { SetCloudAccountRoutingInput } from '@/modules/cloud-account/services/cloud-account-routing.schema';
 import type { CloudAccountProjectIdOperations } from '@/modules/cloud-account/services/cloud-account-project-id.schema';
 import type { CloudAccountSecurityStatus } from '@/modules/cloud-account/services/cloud-account-security-status.schema';
@@ -104,15 +106,18 @@ export interface CoreRpcOperations {
   localImport: LocalAccountImportOwner;
   importCloudAccountCredential: CloudAccountCredentialImport;
   accountEvents: typeof accountOwnerEvents.read;
-  monitor: typeof cloudAccountMonitorControl;
+  monitor: CloudAccountMonitorOperations;
   accountFileImport(
     filePath: string,
     strategy: ImportStrategy,
+    operationId?: string,
   ): ReturnType<typeof importCloudAccountFile>;
   accountFileExport(
     filePath: string,
     stripTokens: boolean,
+    accountIds?: string[],
   ): ReturnType<typeof exportCloudAccountFile>;
+  accountFileImportProgress?: typeof getCloudAccountImportProgress;
   gatewayStatus(): ReturnType<typeof getNestServerStatus>;
   contextCacheStatus(): z.infer<typeof ContextCacheStatusSchema>;
   accountSummaries(): ReturnType<typeof listCloudAccountSummaries>;
@@ -155,6 +160,9 @@ export interface CoreRpcOperations {
     proxyUrl: string | null,
   ): Promise<z.infer<typeof CloudAccountMutationResultSchema>>;
   accountProjectId: CloudAccountProjectIdOperations;
+  accountUpdateOrganization?(
+    input: UpdateCloudAccountOrganizationInput,
+  ): Promise<z.infer<typeof CloudAccountMutationResultSchema>>;
   accountSetRouting?(
     input: SetCloudAccountRoutingInput,
   ): Promise<z.infer<typeof CloudAccountMutationResultSchema>>;

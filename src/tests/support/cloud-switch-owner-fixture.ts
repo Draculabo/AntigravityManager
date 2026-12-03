@@ -7,8 +7,10 @@ import { CoreRpcClient } from '@/core/rpc/client';
 import { createCoreRpcOperations } from '@/core/rpc/router';
 import { selectCloudAccountAdapter } from '@/modules/cloud-account/ipc/cloud-account-adapter';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
+import type { CloudAccountSwitchHistoryEntry } from '@/modules/cloud-account/cloud-account-switch-history.schema';
 
 const credentialWrite = vi.hoisted(() => vi.fn(async () => undefined));
+const switchHistory = vi.hoisted((): CloudAccountSwitchHistoryEntry[] => []);
 
 import { logger } from '@/shared/logging/logger';
 import * as runtimeLaunch from '@/modules/antigravity-runtime/launchContext';
@@ -84,6 +86,12 @@ vi.mock('@/modules/cloud-account/persistence/cloud-account-settings-store', () =
       ownerState.activeAgyId = id;
     }),
   },
+}));
+vi.mock('@/modules/cloud-account/persistence/cloud-account-switch-history', () => ({
+  listCloudAccountSwitchHistory: () => switchHistory.slice(),
+  recordCloudAccountSwitchHistory: vi.fn((entry: CloudAccountSwitchHistoryEntry) => {
+    switchHistory.unshift(entry);
+  }),
 }));
 vi.mock('@/modules/antigravity-runtime/credentials/clientAccountWrite', () => ({
   prepareClientAccountWrite: vi.fn(async () => ({
@@ -192,6 +200,7 @@ afterEach(async () => {
   ownerState.activeId = null;
   ownerState.activeAgyId = null;
   ownerState.lastUsedId = null;
+  switchHistory.length = 0;
   vi.clearAllMocks();
   vi.restoreAllMocks();
 });

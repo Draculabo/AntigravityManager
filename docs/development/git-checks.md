@@ -1,6 +1,6 @@
 # Local Git Checks
 
-This guide owns hook installation, automatic checks and recovery. Hook configuration and the existing testing policy are unchanged.
+This guide owns hook installation, automatic checks and recovery.
 
 Run commands from the repository root unless a step specifies another directory.
 
@@ -20,17 +20,18 @@ that integration; a failed install does not establish that the previous push pol
 
 [lefthook.yml](../../lefthook.yml) owns the configured jobs:
 
-| Hook         | Automatic evidence                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pre-commit` | Staged whitespace; Agent and quality contracts for affected governance paths; ESLint on staged code; then the preserved pre-commit hook if one exists. |
-| `pre-push`   | `pnpm run type-check` for each invocation, including new branches.                                                                                     |
+| Hook         | Automatic evidence                                                                                                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pre-commit` | Staged whitespace, Agent and quality contracts for affected governance paths, ESLint on staged code, Prettier on supported staged files, and the preserved pre-commit hook if one exists. |
+| `pre-push`   | `pnpm run type-check` for each invocation, including new branches.                                                                                                                        |
 
 The governance selector reads NUL-delimited index paths and treats additions, deletions and both
 sides of renames as affected. It covers Agent instructions, Agent Notes, project Skills, Markdown
 under `docs`, the script guide, the validator, hook/quality scripts, package metadata, Lefthook and
-the test/lint/format workflow configuration. Whitespace and code lint inspect the index. Code lint
-uses the current ESLint configuration and does not apply fixes; staged deletions are excluded and
-renamed source is checked at its new path. Agent/quality contracts and type-check read the current worktree;
+the test/lint/format workflow configuration. Whitespace, ESLint and Prettier inspect the index.
+ESLint and Prettier use configuration from the current worktree. Prettier follows `.gitignore` and
+`.prettierignore` and checks supported regular files, including Markdown, JSON and YAML. Both checks
+use the new path after a rename and exclude staged deletions. Agent/quality contracts and type-check read the current worktree;
 when it differs from the staged or outgoing revision, establish the intended revision's evidence
 separately before claiming it passes. These hooks do not replace focused behavior or platform tests.
 
@@ -57,8 +58,8 @@ For Git hook installation, configuration or dispatch changes, run `pnpm run test
 `pnpm run check:agent-contracts`, `pnpm run check:quality` and focused formatting. The integration fixtures exercise installed
 Lefthook hooks through real temporary-repository commits and local bare-remote pushes, including
 failed checks, staged additions/deletions/renames, partial staging, preserved hooks and recovery.
-They also verify that staged lint errors block a commit despite a corrected worktree, that valid
-staged code can commit without consuming invalid unstaged edits, and that CI changes trigger the
-quality contracts. Neither lint nor the adapter stages fixes or creates a stash.
+They also verify that staged lint and formatting errors block a commit despite a corrected worktree,
+that valid staged content can commit without consuming invalid unstaged edits, and that CI changes
+trigger the quality contracts.
 They do not push to GitHub or establish GUI Git environment support. [Local Git checks](#local-git-checks)
 owns the automatic gates; CI includes their integration tests through `pnpm run check:ci`.

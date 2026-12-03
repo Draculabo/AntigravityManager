@@ -57,6 +57,7 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
   const toast = customToast ?? defaultToast;
   const [copied, setCopied] = useState(false);
   const isRunning = workspace.status.running;
+  const agentIdentity = workspace.status.agentIdentity;
   const account = workspace.account;
 
   const handleCopyPath = async (e: React.MouseEvent) => {
@@ -187,6 +188,18 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
               </Badge>
             )}
           </div>
+          {isRunning && agentIdentity && (
+            <p
+              className={
+                agentIdentity === 'mismatch'
+                  ? 'text-warning mt-2 text-xs'
+                  : 'text-muted-foreground mt-2 text-xs'
+              }
+              role="status"
+            >
+              {t(`workspace-profile.agent-identity-${agentIdentity}`)}
+            </p>
+          )}
         </div>
 
         {/* Project Folder Display */}

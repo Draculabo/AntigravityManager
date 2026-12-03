@@ -14,6 +14,7 @@ import {
   CLOUD_ACCOUNT_IMPORT_MAX_ERRORS,
   type ImportStrategy,
   type CloudAccountImportSummary,
+  type CloudAccountImportProgress,
 } from './cloud-account-file.schema';
 
 /**
@@ -32,8 +33,16 @@ function replacesRefreshGrant(
   return importedRefreshToken !== '' && importedRefreshToken !== currentToken.refresh_token.trim();
 }
 
-export async function exportCloudAccounts(stripTokens = false): Promise<string> {
-  const accounts = await CloudAccountRepo.getAccounts();
+export async function exportCloudAccounts(
+  stripTokens = false,
+  accountIds?: readonly string[],
+): Promise<string> {
+  const allAccounts = await CloudAccountRepo.getAccounts();
+  const ids = accountIds ? new Set(accountIds) : null;
+  const accounts = ids ? allAccounts.filter((account) => ids.has(account.id)) : allAccounts;
+  if (ids && accounts.length !== ids.size) {
+    throw new CloudAccountFileError('write-failed');
+  }
   const exportData = {
     version: '1.0' as const,
     exportedAt: Math.floor(Date.now() / 1000),
@@ -59,6 +68,7 @@ export async function exportCloudAccounts(stripTokens = false): Promise<string> 
 export async function importCloudAccounts(
   jsonContent: string,
   strategy: ImportStrategy = 'merge',
+  onProgress?: (progress: CloudAccountImportProgress) => void,
 ): Promise<CloudAccountImportSummary> {
   const result: CloudAccountImportSummary = {
     imported: 0,
@@ -103,6 +113,13 @@ export async function importCloudAccounts(
   await prepareDesktopIdentityStorage();
   const existingAccounts = structuredClone(await CloudAccountRepo.getAccounts());
   const existingByEmail = new Map(existingAccounts.map((a) => [a.email.toLowerCase(), a]));
+  const total = validated.data.accounts.length;
+  const reportProgress = (processed: number) => {
+    const { imported, skipped, updated, failed } = result;
+    onProgress?.({ phase: 'processing', processed, total, imported, skipped, updated, failed });
+  };
+  let processed = 0;
+  reportProgress(processed);
 
   for (const importedAccount of validated.data.accounts) {
     try {
@@ -198,6 +215,9 @@ export async function importCloudAccounts(
       }
     } catch {
       recordFailure(importedAccount.email, 'account-write-failed');
+    } finally {
+      processed += 1;
+      reportProgress(processed);
     }
   }
 

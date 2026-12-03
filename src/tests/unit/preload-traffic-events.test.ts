@@ -88,7 +88,9 @@ describe('preload traffic event delivery', () => {
 describe('preload desktop zoom', () => {
   it('accepts supported factors and only forwards recognized menu commands', () => {
     window.electron.setDesktopZoom(125);
-    expect(() => Reflect.apply(window.electron.setDesktopZoom, undefined, [175])).toThrow(RangeError);
+    expect(() => Reflect.apply(window.electron.setDesktopZoom, undefined, [175])).toThrow(
+      RangeError,
+    );
     expect(mocks.setZoomFactor).toHaveBeenCalledExactlyOnceWith(1.25);
 
     const callback = vi.fn();

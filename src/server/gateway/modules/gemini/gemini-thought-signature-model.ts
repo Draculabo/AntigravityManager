@@ -1,4 +1,7 @@
-import type { GeminiContent, GeminiPart } from '../../../../modules/proxy-gateway/antigravity/types';
+import type {
+  GeminiContent,
+  GeminiPart,
+} from '../../../../modules/proxy-gateway/antigravity/types';
 import { classifyThoughtSignatureFamily } from '../../../../modules/proxy-gateway/antigravity/thought-signature-format';
 import { normalizeThoughtSignatureModelContext } from '../../../../modules/proxy-gateway/antigravity/thought-signature-model';
 import {

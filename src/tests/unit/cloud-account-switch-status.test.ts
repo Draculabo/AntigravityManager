@@ -12,14 +12,47 @@ import {
   recordSwitchSuccess,
 } from '@/modules/antigravity-runtime/switch/switchMetrics';
 import { mockCoreGatewayLifecycle } from '../support/core-gateway-lifecycle';
+import { listCloudAccountSwitchHistory } from '@/modules/cloud-account/persistence/cloud-account-switch-history';
 
 vi.mock('@/modules/cloud-account/ipc/handler', () => ({}));
+vi.mock('@/modules/cloud-account/persistence/cloud-account-switch-history', () => ({
+  listCloudAccountSwitchHistory: vi.fn(),
+}));
 afterEach(() => {
   selectCloudAccountAdapter({ mode: 'desktop-embedded' });
   vi.restoreAllMocks();
+  vi.mocked(listCloudAccountSwitchHistory).mockReset();
 });
 
 describe('switch diagnostics boundary', () => {
+  it('returns history only for an explicit history request and distinguishes storage failure', async () => {
+    const record = {
+      id: 'd37adc1b-399b-4bf0-bea5-70c929d22626',
+      accountId: 'managed-account',
+      target: 'ide',
+      trigger: 'quota',
+      timestamp: 10,
+      durationMs: 5,
+      result: 'failed',
+      stage: 'process-start',
+    } as const;
+    const readHistory = vi.mocked(listCloudAccountSwitchHistory);
+    readHistory.mockReturnValueOnce([record]).mockImplementationOnce(() => {
+      throw new Error('private local path');
+    });
+    const client = createRouterClient(cloudRouter);
+
+    expect(await client.getSwitchStatus()).not.toHaveProperty('recentSwitches');
+    expect(readHistory).not.toHaveBeenCalled();
+    expect((await client.getSwitchStatus({ includeRecentSwitches: true })).recentSwitches).toEqual([
+      record,
+    ]);
+    expect(
+      (await client.getSwitchStatus({ includeRecentSwitches: true })).recentSwitches,
+    ).toBeNull();
+    expect(readHistory).toHaveBeenCalledTimes(2);
+  });
+
   it('preserves embedded counters and pure hardening reads with explicit process provenance', async () => {
     selectCloudAccountAdapter({ mode: 'desktop-embedded' });
     const hardening = getDeviceHardeningSnapshot();

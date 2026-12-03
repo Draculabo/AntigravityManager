@@ -65,17 +65,29 @@ test('tool recovery permissions honor eviction through the production Worker whi
     const layoutDigest = (parts) => {
       const hash = createHash('sha256');
       for (const part of parts) {
-        hash.update(JSON.stringify([part.position, part.callId, part.name, part.argsDigest]) + '\n');
+        hash.update(
+          JSON.stringify([part.position, part.callId, part.name, part.argsDigest]) + '\n',
+        );
       }
       return hash.digest('hex');
     };
-    assert.deepEqual(await worker.command('toolRecoverySnapshot', { ...input, layouts: [
-      { operationId: 'op-0', digest: layoutDigest(tools) },
-      { operationId: 'op-5', digest: layoutDigest([tools[0]]) },
-    ] }), expected);
-    assert.deepEqual(await worker.command('toolRecoverySnapshot', {
-      ...input, layouts: input.operationIds.map((operationId) => ({ operationId, digest: '0'.repeat(64) })),
-    }), input.operationIds.map((operationId) => ({ operationId, positions: [] })));
+    assert.deepEqual(
+      await worker.command('toolRecoverySnapshot', {
+        ...input,
+        layouts: [
+          { operationId: 'op-0', digest: layoutDigest(tools) },
+          { operationId: 'op-5', digest: layoutDigest([tools[0]]) },
+        ],
+      }),
+      expected,
+    );
+    assert.deepEqual(
+      await worker.command('toolRecoverySnapshot', {
+        ...input,
+        layouts: input.operationIds.map((operationId) => ({ operationId, digest: '0'.repeat(64) })),
+      }),
+      input.operationIds.map((operationId) => ({ operationId, positions: [] })),
+    );
     assert.deepEqual(
       await worker.command('toolRecoverySnapshot', { ...input, sessionKey: 'neighbor' }),
       [],

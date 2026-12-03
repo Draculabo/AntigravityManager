@@ -13,7 +13,7 @@ Internal candidates are now validated before explicit cache creation or generati
 selected value is limited to 8 KiB and eight comma-separated absolute HTTP(S) URLs.
 Credentials, query, fragment, backslash, control characters and empty entries are rejected.
 URLs are normalized and deduplicated in configured order. Root URLs retain a slash before
-the method suffix. Absent or blank selected values use Daily/Sandbox/Prod. A present primary
+the method suffix. Absent or blank selected values use Daily then Sandbox. A present primary
 variable still takes precedence over the alias, including when blank.
 
 Invalid configuration stops the operation; it does not try other accounts or return a

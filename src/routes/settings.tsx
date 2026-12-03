@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { Loader2, FolderOpen, RefreshCw, X, Settings, Palette, Users } from 'lucide-react';
 import { ModelVisibilitySettings } from '@/modules/config/components/ModelVisibilitySettings';
 import { AutoSwitchModelSettings } from '@/modules/cloud-account/components/AutoSwitchModelSettings';
+import { AutoSwitchAccountScopeSettings } from '@/modules/cloud-account/components/AutoSwitchAccountScopeSettings';
 import { WeeklyWarmupSettings } from '@/modules/cloud-account/components/WeeklyWarmupSettings';
 import { useState } from 'react';
 import {
@@ -950,6 +951,7 @@ function SettingsPage() {
         {/* --- MODELS TAB --- */}
         <TabsContent value="models" className="space-y-5">
           <ModelVisibilitySettings />
+          <AutoSwitchAccountScopeSettings />
           <AutoSwitchModelSettings />
           <WeeklyWarmupSettings />
         </TabsContent>

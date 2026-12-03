@@ -83,9 +83,10 @@ function AccountPage() {
     createElement(CloudAccountSelectAllButton, { visibleAccountIds: visibleIds }),
     createElement(CloudAccountGrid, gridProps),
     createElement(CloudAccountBatchActionBar, {
-      visibleAccountIds: visibleIds,
+      visibleAccounts: accounts,
       onRefreshSelected: vi.fn(),
       onDeleteSelected: vi.fn(),
+      onSetProxyEnabled: vi.fn(),
     }),
   );
 }

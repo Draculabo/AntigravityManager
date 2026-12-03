@@ -140,7 +140,14 @@ export async function verifyClientIdentity(
         onboarding: /Welcome|Get started|Set up|Next/i.test(text),
         signInRequired: /Sign in|Log in/i.test(text),
         authenticating: /Authenticating/i.test(text),
-        termsRequired: /Accept and continue/i.test(text),
+        termsRequired:
+          /Accept and continue/i.test(text) ||
+          (/Google Antigravity Terms of Service/i.test(text) &&
+            /Google Privacy Policy/i.test(text) &&
+            [...document.querySelectorAll('button')].some(
+              (button) =>
+                button.getClientRects().length && button.textContent.trim() === 'Continue',
+            )),
         textLength: text.length,
       };
     });

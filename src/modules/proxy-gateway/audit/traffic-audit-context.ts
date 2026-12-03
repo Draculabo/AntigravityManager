@@ -123,7 +123,10 @@ interface HttpAuditState extends TrafficAuditRequestContext {
 const requestContextStorage = new AsyncLocalStorage<TrafficAuditRequestContext>();
 const requestStates = new WeakMap<object, HttpAuditState>();
 const completedRequestKeys = new WeakSet<object>();
-const gatewayTokenAttempts = new WeakMap<CurrentUpstreamAttemptHandle, (usage: AuditUsage) => void>();
+const gatewayTokenAttempts = new WeakMap<
+  CurrentUpstreamAttemptHandle,
+  (usage: AuditUsage) => void
+>();
 
 function requestStateKey(request: object): object {
   const raw = Reflect.get(request, 'raw');
@@ -249,7 +252,12 @@ export function startCurrentUpstreamAttempt(
     context.attemptSequence += 1;
     audit = trafficAuditService.startAttempt(context.parent, context.attemptSequence, snapshot);
   }
-  const attempt = createCurrentUpstreamAttempt(audit, input.operation, context?.parent?.id, snapshot);
+  const attempt = createCurrentUpstreamAttempt(
+    audit,
+    input.operation,
+    context?.parent?.id,
+    snapshot,
+  );
   if (recordTokenUsage) {
     gatewayTokenAttempts.set(attempt, recordTokenUsage);
   }

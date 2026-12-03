@@ -1,9 +1,9 @@
+import { GoogleAPIService } from '@/modules/cloud-account/services/GoogleAPIService';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockAxiosRequests } from '../helpers/mock-axios-request';
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.resetModules();
   vi.useRealTimers();
 });
 
@@ -50,8 +50,7 @@ describe('quota recovery cancellation at the Google transport boundary', () => {
         },
       );
       mockAxiosRequests(transport);
-      const { GoogleAPIService } =
-        await import('@/modules/cloud-account/services/GoogleAPIService');
+
       const pending = GoogleAPIService.fetchQuota(
         'synthetic-cancel-access',
         undefined,

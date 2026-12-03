@@ -6,12 +6,16 @@ import {
   CloudAccountSwitchStatusSchema,
   DeviceFailureStageSchema,
   type CloudAccountSwitchStatus,
+  type CloudAccountSwitchStatusInput,
 } from './cloud-account-switch-status.schema';
+import { listCloudAccountSwitchHistory } from '../persistence/cloud-account-switch-history';
+import { logger } from '@/shared/logging/logger';
 
 const epoch = randomUUID();
 
-/** Metrics, guards and hardening are volatile state of the process performing switches. */
-export function getCloudAccountSwitchStatus(): CloudAccountSwitchStatus {
+export function getCloudAccountSwitchStatus(
+  input?: CloudAccountSwitchStatusInput,
+): CloudAccountSwitchStatus {
   const metrics = getSwitchMetricsSnapshot();
   const guard = getSwitchGuardSnapshot();
   const hardening = getDeviceHardeningSnapshot();
@@ -31,8 +35,19 @@ export function getCloudAccountSwitchStatus(): CloudAccountSwitchStatus {
       : null,
   });
   const stage = DeviceFailureStageSchema.safeParse(hardening.lastFailureStage);
+  let recentSwitches: CloudAccountSwitchStatus['recentSwitches'];
+  if (input?.includeRecentSwitches) {
+    try {
+      recentSwitches = listCloudAccountSwitchHistory();
+    } catch {
+      logger.shareable('warn', 'Recent cloud account switches are unavailable');
+      recentSwitches = null;
+    }
+  }
+
   return CloudAccountSwitchStatusSchema.parse({
     provenance: 'account-owner-process',
+    ...(recentSwitches !== undefined && { recentSwitches }),
     epoch,
     metrics: { local: projectBucket(metrics.local), cloud: projectBucket(metrics.cloud) },
     guard,

@@ -169,6 +169,29 @@ describe('Workspace UI Components', () => {
   });
 
   describe('WorkspaceCard', () => {
+    it.each([
+      ['matched', 'IDE account verified'],
+      ['mismatch', 'The IDE Agent is signed in with a different account.'],
+      ['unavailable', 'IDE account could not be verified.'],
+    ] as const)('shows the %s IDE account state beside the binding', (agentIdentity, text) => {
+      render(
+        <WorkspaceCard
+          workspace={{
+            ...sampleRunningWorkspace,
+            status: { ...sampleRunningWorkspace.status, agentIdentity },
+          }}
+          onLaunch={vi.fn()}
+          onStop={vi.fn()}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+        />,
+        { wrapper: createWrapper() },
+      );
+
+      expect(screen.getByRole('status')).toHaveTextContent(text);
+      expect(screen.getByText(/Running \(PID: 9876\)/i)).toBeInTheDocument();
+    });
+
     it('localizes unknown observation without displaying a stopped status', () => {
       state.language = 'zh';
       render(

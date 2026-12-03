@@ -1,3 +1,5 @@
+import { ConfigManager } from '@/modules/config/ipc/manager';
+import { GoogleAPIService } from '@/modules/cloud-account/services/GoogleAPIService';
 import net from 'node:net';
 
 import axios from 'axios';
@@ -53,7 +55,6 @@ describe('Google API local proxy routing', () => {
   afterEach(() => {
     axios.defaults.adapter = originalAdapter;
     vi.restoreAllMocks();
-    vi.resetModules();
     vi.unstubAllEnvs();
   });
 
@@ -68,7 +69,6 @@ describe('Google API local proxy routing', () => {
       vi.stubEnv('NO_PROXY', '');
       vi.stubEnv('no_proxy', '');
 
-      const { ConfigManager } = await import('@/modules/config/ipc/manager');
       vi.spyOn(ConfigManager, 'loadConfig').mockReturnValue({
         proxy: {
           upstream_proxy: {
@@ -77,8 +77,6 @@ describe('Google API local proxy routing', () => {
         },
       } as never);
 
-      const { GoogleAPIService } =
-        await import('@/modules/cloud-account/services/GoogleAPIService');
       const accountProxyUrl = `http://127.0.0.1:${accountProxy.port}`;
 
       await expect(
@@ -99,7 +97,6 @@ describe('Google API local proxy routing', () => {
     const globalProxy = await startProxyProbe();
 
     try {
-      const { ConfigManager } = await import('@/modules/config/ipc/manager');
       vi.spyOn(ConfigManager, 'loadConfig').mockReturnValue({
         proxy: {
           upstream_proxy: {
@@ -109,8 +106,6 @@ describe('Google API local proxy routing', () => {
         },
       } as never);
 
-      const { GoogleAPIService } =
-        await import('@/modules/cloud-account/services/GoogleAPIService');
       await expect(GoogleAPIService.fetchAICredits('synthetic-token')).resolves.toBeNull();
 
       expect(globalProxy.connections()).toHaveLength(1);

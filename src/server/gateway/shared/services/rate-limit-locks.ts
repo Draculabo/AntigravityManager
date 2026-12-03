@@ -20,9 +20,10 @@ export class RateLimitLocks {
       return undefined;
     }
     const { explicitQuota, inferredQuota, transient } = constraints;
-    const temporary = inferredQuota && (!transient || inferredQuota.resetTimeMs > transient.resetTimeMs)
-      ? inferredQuota
-      : transient;
+    const temporary =
+      inferredQuota && (!transient || inferredQuota.resetTimeMs > transient.resetTimeMs)
+        ? inferredQuota
+        : transient;
     if (!explicitQuota) {
       return temporary;
     }
@@ -39,7 +40,11 @@ export class RateLimitLocks {
     const constraints = this.locks.get(key) ?? {};
     if (info.preservesExplicitQuota) {
       const previous = constraints.explicitQuota;
-      if (!previous || previous.resetTimeMs <= Date.now() || info.resetTimeMs >= previous.resetTimeMs) {
+      if (
+        !previous ||
+        previous.resetTimeMs <= Date.now() ||
+        info.resetTimeMs >= previous.resetTimeMs
+      ) {
         constraints.explicitQuota = info;
       }
     } else if (info.reason === RateLimitReason.QuotaExhausted) {
@@ -62,7 +67,8 @@ export class RateLimitLocks {
     }
 
     const expiredQuota =
-      constraints.explicitQuota !== undefined && constraints.explicitQuota.resetTimeMs <= Date.now();
+      constraints.explicitQuota !== undefined &&
+      constraints.explicitQuota.resetTimeMs <= Date.now();
     const inferredQuota = constraints.inferredQuota !== undefined;
     if (expiredQuota) {
       delete constraints.explicitQuota;

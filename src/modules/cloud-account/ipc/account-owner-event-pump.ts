@@ -3,7 +3,8 @@ import {
   AccountOwnerEventBatchSchema,
   type AccountOwnerEventDraft,
 } from '../services/account-owner-events.schema';
-import { CloudAccountViewSchema, type CloudAccountView } from '../services/cloud-account-view';
+import type { CloudAccountView } from '../services/cloud-account-view';
+import { OrganizedCloudAccountViewSchema } from '../cloud-account-organization.schema';
 import { z } from 'zod';
 import { presentAccountOwnerEvent } from './cloud-monitor-desktop-effects';
 
@@ -83,7 +84,7 @@ export class AccountOwnerEventPump {
       .sort((a, b) => a.sequence - b.sequence);
     const views =
       events.length > 0
-        ? z.array(CloudAccountViewSchema).parse(await this.dependencies.listViews())
+        ? z.array(OrganizedCloudAccountViewSchema).parse(await this.dependencies.listViews())
         : [];
     if (this.stopped) {
       return;

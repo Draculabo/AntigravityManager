@@ -5,7 +5,15 @@ export const MAX_TOOL_RECOVERY_OPERATIONS = 10_256;
 export const ThoughtToolRecoveryInputSchema = z.object({
   sessionKey: z.string().min(1).max(512),
   operationIds: z.array(z.string().min(1).max(128)).max(MAX_TOOL_RECOVERY_OPERATIONS),
-  layouts: z.array(z.object({ operationId: z.string().min(1).max(128), digest: z.string().regex(/^[a-f0-9]{64}$/u) })).max(MAX_TOOL_RECOVERY_OPERATIONS).optional(),
+  layouts: z
+    .array(
+      z.object({
+        operationId: z.string().min(1).max(128),
+        digest: z.string().regex(/^[a-f0-9]{64}$/u),
+      }),
+    )
+    .max(MAX_TOOL_RECOVERY_OPERATIONS)
+    .optional(),
 });
 export const ThoughtToolRecoverySnapshotSchema = z
   .array(

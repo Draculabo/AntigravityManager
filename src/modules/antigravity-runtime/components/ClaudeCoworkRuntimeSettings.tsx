@@ -6,7 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  CoworkPreviewDetails, CoworkRuntimeConfirmation, CoworkRuntimeResult, CoworkTargetDetails,
+  CoworkPreviewDetails,
+  CoworkRuntimeConfirmation,
+  CoworkRuntimeResult,
+  CoworkTargetDetails,
 } from './CoworkRuntimeOperation';
 import { useCoworkRuntimeController } from './useCoworkRuntimeController';
 
@@ -26,10 +29,14 @@ export function ClaudeCoworkRuntimeSettings() {
       </CardHeader>
       <CardContent className="space-y-4 p-4 pt-0">
         <p className="text-muted-foreground text-sm">{t('settings.cowork-runtime.history-note')}</p>
-        <p className="text-muted-foreground text-sm">{t('settings.cowork-runtime.capability-note')}</p>
+        <p className="text-muted-foreground text-sm">
+          {t('settings.cowork-runtime.capability-note')}
+        </p>
         <div className="space-y-2">
           <Label htmlFor="cowork-custom-path">{t('settings.cowork-runtime.custom-path')}</Label>
-          <p id="cowork-path-help" className="text-muted-foreground text-xs">{t('settings.cowork-runtime.path-help')}</p>
+          <p id="cowork-path-help" className="text-muted-foreground text-xs">
+            {t('settings.cowork-runtime.path-help')}
+          </p>
           <div className="flex flex-wrap gap-2">
             <Input
               id="cowork-custom-path"
@@ -48,17 +55,24 @@ export function ClaudeCoworkRuntimeSettings() {
                 view.scan(customPath);
               }}
             >
-              {view.pending === 'scan' && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />}
+              {view.pending === 'scan' && (
+                <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+              )}
               {t('settings.cowork-runtime.scan')}
             </Button>
           </div>
         </div>
         {view.candidates.length > 0 && (
           <fieldset className="space-y-2" disabled={view.pending === 'mutation'}>
-            <legend className="mb-2 text-sm font-medium">{t('settings.cowork-runtime.targets')}</legend>
+            <legend className="mb-2 text-sm font-medium">
+              {t('settings.cowork-runtime.targets')}
+            </legend>
             <div className="max-h-48 space-y-2 overflow-y-auto">
               {view.candidates.map((target) => (
-                <label key={target.selectionId} className="flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm">
+                <label
+                  key={target.selectionId}
+                  className="flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm"
+                >
                   <input
                     type="radio"
                     name="cowork-target"
@@ -73,7 +87,11 @@ export function ClaudeCoworkRuntimeSettings() {
           </fieldset>
         )}
         <div aria-live="polite" aria-busy={busy} className="space-y-3">
-          {busy && <p className="text-muted-foreground text-sm">{t(`settings.cowork-runtime.${view.pending === 'mutation' ? 'mutating' : 'working'}`)}</p>}
+          {busy && (
+            <p className="text-muted-foreground text-sm">
+              {t(`settings.cowork-runtime.${view.pending === 'mutation' ? 'mutating' : 'working'}`)}
+            </p>
+          )}
           {view.scanned && view.candidates.length === 0 && (
             <p className="text-muted-foreground text-sm">{t('settings.cowork-runtime.empty')}</p>
           )}
@@ -85,7 +103,11 @@ export function ClaudeCoworkRuntimeSettings() {
                   ? t(`settings.cowork-runtime.reasons.${view.selected.eligibility.code}`)
                   : t('settings.cowork-runtime.eligible')}
               </p>
-              {interrupted && <p role="alert" className="text-destructive text-sm">{t('settings.cowork-runtime.interrupted-help')}</p>}
+              {interrupted && (
+                <p role="alert" className="text-destructive text-sm">
+                  {t('settings.cowork-runtime.interrupted-help')}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -122,10 +144,14 @@ export function ClaudeCoworkRuntimeSettings() {
                 <div className="space-y-2">
                   <p className="text-sm">
                     {t('settings.cowork-runtime.process-status')}{' '}
-                    {t(`settings.cowork-runtime.process-states.${view.lifecycle?.state ?? 'unknown'}`)}
+                    {t(
+                      `settings.cowork-runtime.process-states.${view.lifecycle?.state ?? 'unknown'}`,
+                    )}
                   </p>
                   {view.lifecycle?.code && (
-                    <p role="alert" className="text-destructive text-sm">{t(`settings.cowork-runtime.failures.${view.lifecycle.code}`)}</p>
+                    <p role="alert" className="text-destructive text-sm">
+                      {t(`settings.cowork-runtime.failures.${view.lifecycle.code}`)}
+                    </p>
                   )}
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -138,10 +164,27 @@ export function ClaudeCoworkRuntimeSettings() {
                     >
                       {t('settings.cowork-runtime.refresh-process')}
                     </Button>
-                    <Button type="button" variant="outline" disabled={busy || view.lifecycle?.state !== 'running' || view.lifecycle.code !== null} onClick={() => view.reviewLifecycle('stop')}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={
+                        busy || view.lifecycle?.state !== 'running' || view.lifecycle.code !== null
+                      }
+                      onClick={() => view.reviewLifecycle('stop')}
+                    >
                       {t('settings.cowork-runtime.actions.stop')}
                     </Button>
-                    <Button type="button" variant="outline" disabled={busy || interrupted || view.lifecycle?.state !== 'stopped' || view.lifecycle.code !== null} onClick={() => view.reviewLifecycle('start')}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={
+                        busy ||
+                        interrupted ||
+                        view.lifecycle?.state !== 'stopped' ||
+                        view.lifecycle.code !== null
+                      }
+                      onClick={() => view.reviewLifecycle('start')}
+                    >
                       {t('settings.cowork-runtime.actions.start')}
                     </Button>
                   </div>
@@ -153,10 +196,14 @@ export function ClaudeCoworkRuntimeSettings() {
             <div className="space-y-3 border-t pt-3">
               <CoworkPreviewDetails preview={view.preview} />
               {view.preview.state === 'ready' && !view.canWrite && (
-                <p className="text-muted-foreground text-sm">{t('settings.cowork-runtime.write-blocked')}</p>
+                <p className="text-muted-foreground text-sm">
+                  {t('settings.cowork-runtime.write-blocked')}
+                </p>
               )}
               <Button type="button" disabled={busy || !view.canWrite} onClick={view.reviewWrite}>
-                {t(`settings.cowork-runtime.${view.preview.action === 'apply' ? 'review-apply' : 'review-restore'}`)}
+                {t(
+                  `settings.cowork-runtime.${view.preview.action === 'apply' ? 'review-apply' : 'review-restore'}`,
+                )}
               </Button>
             </div>
           )}
@@ -171,7 +218,11 @@ export function ClaudeCoworkRuntimeSettings() {
         </div>
         {view.confirmation && (
           <CoworkRuntimeConfirmation
-            key={view.confirmation.kind === 'write' ? view.confirmation.preview.previewId : `${view.confirmation.target.selectionId}-${view.confirmation.action}`}
+            key={
+              view.confirmation.kind === 'write'
+                ? view.confirmation.preview.previewId
+                : `${view.confirmation.target.selectionId}-${view.confirmation.action}`
+            }
             plan={view.confirmation}
             pending={view.pending === 'mutation'}
             onDismiss={view.dismiss}

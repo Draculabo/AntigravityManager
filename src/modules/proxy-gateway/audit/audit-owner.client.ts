@@ -43,9 +43,13 @@ export function createAuditClient(
     usageTrends: (input) =>
       run(async () => parseAuditResponse(UsageTrendsResultSchema, await rpc.usageTrends(input))),
     usageOverview: (input) =>
-      run(async () => parseAuditResponse(UsageOverviewResultSchema, await rpc.usageOverview(input))),
+      run(async () =>
+        parseAuditResponse(UsageOverviewResultSchema, await rpc.usageOverview(input)),
+      ),
     sessionOptions: (input) =>
-      run(async () => parseAuditResponse(AuditSessionOptionsResultSchema, await rpc.sessionOptions(input))),
+      run(async () =>
+        parseAuditResponse(AuditSessionOptionsResultSchema, await rpc.sessionOptions(input)),
+      ),
     usageRange: (input) =>
       run(async () => parseAuditResponse(UsageRangeResultSchema, await rpc.usageRange(input))),
     detail: (input) =>

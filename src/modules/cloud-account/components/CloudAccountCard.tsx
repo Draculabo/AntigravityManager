@@ -1,5 +1,6 @@
 import type { CloudQuotaModelInfo } from '@/modules/cloud-account/types';
-import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
+import type { OrganizedCloudAccountView } from '../cloud-account-organization.schema';
+import { CloudAccountOrganizationLabels } from './CloudAccountOrganization';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -231,7 +232,7 @@ function findModelAvailability(
 }
 
 interface CloudAccountCardProps {
-  account: CloudAccountView;
+  account: OrganizedCloudAccountView;
   quotaWindow?: QuotaWindow;
   quotaGroupVisibility?: QuotaGroupVisibility;
   isMinimalMode?: boolean;
@@ -626,6 +627,11 @@ export function CloudAccountCard({
             account={account}
             className="col-start-2 row-span-2 row-start-1 m-0 self-center"
           />
+          {account.organization && (
+            <div className="col-span-full mt-1">
+              <CloudAccountOrganizationLabels organization={account.organization} />
+            </div>
+          )}
 
           {shouldShowAiCredits && aiCredits && (
             <div className="text-muted-foreground col-span-full mt-1 flex items-center gap-1 text-xs font-medium">
@@ -1024,7 +1030,7 @@ export function CloudAccountCard({
 }
 
 interface CompactCloudAccountCardProps {
-  account: CloudAccountView;
+  account: OrganizedCloudAccountView;
   quotaWindow?: QuotaWindow;
   quotaGroupVisibility?: QuotaGroupVisibility;
   isMinimalMode?: boolean;
@@ -1209,6 +1215,7 @@ export function CompactCloudAccountCard({
           {account.email}
         </div>
         <CloudAccountClientStatus account={account} />
+        <CloudAccountOrganizationLabels organization={account.organization} />
 
         <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
           {validationBlockedStatusLabel && (

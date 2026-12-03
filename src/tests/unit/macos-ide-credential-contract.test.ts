@@ -79,6 +79,7 @@ describe('Mac IDE credential contract', () => {
       refreshToken: 'synthetic-refresh',
       expiryTimestamp: 1900000000,
       idToken: 'synthetic-id',
+      accountEmail: 'fixture@example.invalid',
     });
     expect(spawnSync).toHaveBeenCalledExactlyOnceWith('security', [
       'find-generic-password',
@@ -104,6 +105,7 @@ describe('Mac IDE credential contract', () => {
       refreshToken: 'synthetic-refresh',
       expiryTimestamp: 1900000000,
       idToken: 'synthetic-id',
+      accountEmail: 'fixture@example.invalid',
     });
     fs.mkdirSync(path.join(gemini, 'antigravity-cli'));
     fs.writeFileSync(

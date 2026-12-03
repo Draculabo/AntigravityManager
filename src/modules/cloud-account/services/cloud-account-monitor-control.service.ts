@@ -4,8 +4,14 @@ import { AutoSwitchModelsConfigSchema, type AutoSwitchModelConfig } from '../typ
 import { CloudMonitorService } from './CloudMonitorService';
 import { WeeklyWarmupService } from './WeeklyWarmupService';
 import type { WeeklyWarmupConfig } from './weekly-warmup-contract';
+import {
+  getCloudAutoSwitchScope,
+  setCloudAutoSwitchScope,
+} from './cloud-account-auto-switch-scope';
 
 export const cloudAccountMonitorControl = {
+  getAutoSwitchScope: getCloudAutoSwitchScope,
+  setAutoSwitchScope: setCloudAutoSwitchScope,
   getAutoSwitchEnabled: () =>
     CloudAccountSettingsStore.getSetting('auto_switch_enabled', false, z.boolean()),
   setAutoSwitchEnabled: async (enabled: boolean) => {
@@ -24,3 +30,9 @@ export const cloudAccountMonitorControl = {
     CloudMonitorService.syncSchedule();
   },
 };
+
+export type CloudAccountMonitorOperations = Omit<
+  typeof cloudAccountMonitorControl,
+  'getAutoSwitchScope' | 'setAutoSwitchScope'
+> &
+  Partial<Pick<typeof cloudAccountMonitorControl, 'getAutoSwitchScope' | 'setAutoSwitchScope'>>;

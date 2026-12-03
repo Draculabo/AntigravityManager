@@ -2,11 +2,13 @@ import { isMap, type Document } from 'yaml';
 import { z } from 'zod';
 import { DshOwnerError } from './dsh-owner.error';
 
-const selection = z.object({
-  provider: z.string().min(1),
-  model: z.string().min(1),
-  reasoningEffort: z.string().optional(),
-}).catchall(z.json());
+const selection = z
+  .object({
+    provider: z.string().min(1),
+    model: z.string().min(1),
+    reasoningEffort: z.string().optional(),
+  })
+  .catchall(z.json());
 export const DshDefaultReceiptSchema = z.strictObject({
   entryId: z.string().nullable(),
   entryName: z.string().nullable(),
@@ -14,9 +16,15 @@ export const DshDefaultReceiptSchema = z.strictObject({
   applied: selection,
 });
 type Receipt = z.infer<typeof DshDefaultReceiptSchema>;
-const entryList = z.array(z.object({
-  id: z.string().optional(), name: z.string().optional(), config: z.unknown().optional(),
-}).passthrough());
+const entryList = z.array(
+  z
+    .object({
+      id: z.string().optional(),
+      name: z.string().optional(),
+      config: z.unknown().optional(),
+    })
+    .passthrough(),
+);
 
 export function planDshDefaultSelection(input: {
   document: Document;
@@ -32,7 +40,9 @@ export function planDshDefaultSelection(input: {
     throw new DshOwnerError('invalid-config');
   }
   const matches = entries.data.flatMap((entry, index) =>
-    entry.id === 'agent-default-model' || entry.name === '@deepseek-ai/dsh-agent-default-model' ? [{ entry, index }] : [],
+    entry.id === 'agent-default-model' || entry.name === '@deepseek-ai/dsh-agent-default-model'
+      ? [{ entry, index }]
+      : [],
   );
   const match = matches[0];
   if (matches.length > 1) {
@@ -53,14 +63,20 @@ export function planDshDefaultSelection(input: {
   }
   const current = parsed.data;
   const previous = input.previousReceipt;
-  const owned = previous !== null
-    && previous.entryId === (match.entry.id ?? null)
-    && previous.entryName === (match.entry.name ?? null)
-    && JSON.stringify(previous.applied) === JSON.stringify(current);
+  const owned =
+    previous !== null &&
+    previous.entryId === (match.entry.id ?? null) &&
+    previous.entryName === (match.entry.name ?? null) &&
+    JSON.stringify(previous.applied) === JSON.stringify(current);
   if (input.action === 'remove') {
     if (owned) {
       input.document.setIn([match.index, 'config'], previous.previous);
-      return { receipt: null, changed: true, action: 'restore' as const, model: previous.previous.model };
+      return {
+        receipt: null,
+        changed: true,
+        action: 'restore' as const,
+        model: previous.previous.model,
+      };
     }
     if (current.provider === providerId) {
       throw new DshOwnerError('conflict');
@@ -71,7 +87,12 @@ export function planDshDefaultSelection(input: {
     if (current.provider === providerId && !input.models.includes(current.model)) {
       throw new DshOwnerError('conflict');
     }
-    return { receipt: owned ? previous : null, changed: false, action: 'preserve' as const, model: current.model };
+    return {
+      receipt: owned ? previous : null,
+      changed: false,
+      action: 'preserve' as const,
+      model: current.model,
+    };
   }
   const { reasoningEffort: _previousEffort, ...retained } = current;
   const applied = { ...retained, provider: providerId, model: input.activateModel };
@@ -80,7 +101,14 @@ export function planDshDefaultSelection(input: {
     input.document.setIn([match.index, 'config'], applied);
   }
   return {
-    receipt: { entryId: match.entry.id ?? null, entryName: match.entry.name ?? null, previous: owned ? previous.previous : current, applied },
-    changed, action: 'activate' as const, model: input.activateModel,
+    receipt: {
+      entryId: match.entry.id ?? null,
+      entryName: match.entry.name ?? null,
+      previous: owned ? previous.previous : current,
+      applied,
+    },
+    changed,
+    action: 'activate' as const,
+    model: input.activateModel,
   };
 }

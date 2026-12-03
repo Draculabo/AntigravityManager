@@ -17,8 +17,14 @@ export type UsageRangeInput = z.infer<typeof UsageRangeInputSchema>;
 export const UsageRangeWorkerInputSchema = z.strictObject({
   range: UsageRangeInputSchema,
   accountGenerationHash: z.string().regex(/^[a-f0-9]{64}$/u),
-  accountSubjectHash: z.string().regex(/^[a-f0-9]{64}$/u).nullable(),
-  accountGrantHash: z.string().regex(/^[a-f0-9]{64}$/u).nullable(),
+  accountSubjectHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/u)
+    .nullable(),
+  accountGrantHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/u)
+    .nullable(),
   asOf: safeCount,
 });
 export type UsageRangeWorkerInput = z.infer<typeof UsageRangeWorkerInputSchema>;
