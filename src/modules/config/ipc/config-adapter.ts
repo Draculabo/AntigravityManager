@@ -77,13 +77,22 @@ async function applyAppBudget(
     return saved;
   } catch (error) {
     const diagnosticId = randomUUID();
-    logger.error('Settings were saved; the desktop diagnostic budget could not be applied.', { diagnosticId }, error);
+    logger.error(
+      'Settings were saved; the desktop diagnostic budget could not be applied.',
+      { diagnosticId },
+      error,
+    );
     return {
       ...saved,
       state: 'partial-failure',
       issues: [
         ...(saved.issues ?? []),
-        { step: 'error-diagnostics', fields: ['error_diagnostics'], reason: 'runtime-application-failed', diagnosticId },
+        {
+          step: 'error-diagnostics',
+          fields: ['error_diagnostics'],
+          reason: 'runtime-application-failed',
+          diagnosticId,
+        },
       ],
     };
   }

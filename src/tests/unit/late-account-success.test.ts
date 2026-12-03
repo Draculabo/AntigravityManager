@@ -22,9 +22,7 @@ import {
 } from './proxy-real-path.harness';
 
 vi.mock('@/server/gateway/common/utils/request-user-agent', async (original) => ({
-  ...(await original<
-    typeof import('@/server/gateway/common/utils/request-user-agent')
-  >()),
+  ...(await original<typeof import('@/server/gateway/common/utils/request-user-agent')>()),
   resolveRequestUserAgent: async () => 'synthetic-late-success/0.0.0',
 }));
 

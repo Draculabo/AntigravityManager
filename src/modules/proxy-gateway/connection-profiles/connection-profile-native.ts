@@ -5,7 +5,11 @@ import { parse, stringify, TomlDate, type TomlTable, type TomlValue } from 'smol
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
 import { hasErrorCode } from '@/shared/errors/error-guards';
-import { clientConfigDocument, type ClientConfigDocument, type ClientConfigValue } from '../agent-tools/client-config-document';
+import {
+  clientConfigDocument,
+  type ClientConfigDocument,
+  type ClientConfigValue,
+} from '../agent-tools/client-config-document';
 import { ConnectionProfileError, type ConnectionProfileView } from './connection-profiles.schema';
 import { readDshCredentialReference } from '../dsh-sync/dsh-credentials';
 import { dshProfilePath } from '../dsh-sync/dsh-profile-location';
@@ -41,27 +45,50 @@ export async function readConnectionFile(filename: string): Promise<string | nul
       let size = 0;
       while (size < buffer.length) {
         const chunk = await handle.read(buffer, size, buffer.length - size, null);
-        if (!chunk.bytesRead) { break; }
+        if (!chunk.bytesRead) {
+          break;
+        }
         size += chunk.bytesRead;
       }
-      if (size === buffer.length) { throw new ConnectionProfileError('invalid-config'); }
+      if (size === buffer.length) {
+        throw new ConnectionProfileError('invalid-config');
+      }
       return buffer.subarray(0, size).toString('utf8');
-    } finally { await handle.close(); }
+    } finally {
+      await handle.close();
+    }
   } catch (cause) {
-    if (hasErrorCode(cause, 'ENOENT')) { return null; }
-    throw cause instanceof ConnectionProfileError ? cause : new ConnectionProfileError('read-failed', cause);
+    if (hasErrorCode(cause, 'ENOENT')) {
+      return null;
+    }
+    throw cause instanceof ConnectionProfileError
+      ? cause
+      : new ConnectionProfileError('read-failed', cause);
   }
 }
-export function connectionProviderId(profile: ConnectionProfileView) { return `antigravity-manager-${profile.id}`; }
+export function connectionProviderId(profile: ConnectionProfileView) {
+  return `antigravity-manager-${profile.id}`;
+}
 export function connectionNativeMode(profile: ConnectionProfileView) {
-  return profile.client === 'claude' || profile.client === 'codex' || profile.client === 'hermes' || profile.client === 'gemini-cli' ? 'single-active' as const : 'provider' as const;
+  return profile.client === 'claude' ||
+    profile.client === 'codex' ||
+    profile.client === 'hermes' ||
+    profile.client === 'gemini-cli'
+    ? ('single-active' as const)
+    : ('provider' as const);
 }
 export async function connectionNativePath(profile: ConnectionProfileView) {
   const home = homedir();
   switch (profile.client) {
-    case 'claude': return join(resolve(process.env.CLAUDE_CONFIG_DIR?.trim() || join(home, '.claude')), 'settings.json');
-    case 'codex': return join(resolve(process.env.CODEX_HOME?.trim() || join(home, '.codex')), 'config.toml');
-    case 'hermes': return join(resolve(process.env.HERMES_HOME?.trim() || join(home, '.hermes')), 'config.yaml');
+    case 'claude':
+      return join(
+        resolve(process.env.CLAUDE_CONFIG_DIR?.trim() || join(home, '.claude')),
+        'settings.json',
+      );
+    case 'codex':
+      return join(resolve(process.env.CODEX_HOME?.trim() || join(home, '.codex')), 'config.toml');
+    case 'hermes':
+      return join(resolve(process.env.HERMES_HOME?.trim() || join(home, '.hermes')), 'config.yaml');
     case 'kimi-code':
       return kimiCodeConfigPath();
     case 'qwen-code':
@@ -70,14 +97,20 @@ export async function connectionNativePath(profile: ConnectionProfileView) {
       return join(piAgentDirectory(), 'models.json');
     case 'gemini-cli':
       return join(geminiCliDirectory(), '.env');
-    case 'openclaw': return resolve(process.env.OPENCLAW_CONFIG_PATH?.trim() || join(process.env.OPENCLAW_DIR?.trim() || join(home, '.openclaw'), 'openclaw.json'));
+    case 'openclaw':
+      return resolve(
+        process.env.OPENCLAW_CONFIG_PATH?.trim() ||
+          join(process.env.OPENCLAW_DIR?.trim() || join(home, '.openclaw'), 'openclaw.json'),
+      );
     case 'opencode': {
       const directory = join(home, '.config', 'opencode');
       const json = join(directory, 'opencode.json');
-      return await readConnectionFile(json) !== null ? json : join(directory, 'opencode.jsonc');
+      return (await readConnectionFile(json)) !== null ? json : join(directory, 'opencode.jsonc');
     }
     case 'dsh': {
-      if (!profile.dshProfile) { throw new ConnectionProfileError('invalid-config'); }
+      if (!profile.dshProfile) {
+        throw new ConnectionProfileError('invalid-config');
+      }
       return dshProfilePath(profile.dshProfile);
     }
   }
@@ -91,33 +124,58 @@ export function companionConfigPath(profile: ConnectionProfileView): string | un
   }
 }
 function tomlTable(value: TomlValue | undefined): TomlTable {
-  if (value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof TomlDate)) { return value; }
+  if (value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof TomlDate)) {
+    return value;
+  }
   throw new ConnectionProfileError('invalid-config');
 }
 function toToml(value: ClientConfigValue): TomlValue {
-  if (value === null) { throw new ConnectionProfileError('invalid-config'); }
-  if (Array.isArray(value)) { return value.map(toToml); }
-  if (typeof value === 'object') { return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toToml(item)])); }
+  if (value === null) {
+    throw new ConnectionProfileError('invalid-config');
+  }
+  if (Array.isArray(value)) {
+    return value.map(toToml);
+  }
+  if (typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toToml(item)]));
+  }
   return value;
 }
-export function connectionDocument(profile: ConnectionProfileView, source: string | null): ClientConfigDocument {
-  try { return parseConnectionDocument(profile, source); }
-  catch (cause) { throw cause instanceof ConnectionProfileError ? cause : new ConnectionProfileError('invalid-config', cause); }
+export function connectionDocument(
+  profile: ConnectionProfileView,
+  source: string | null,
+): ClientConfigDocument {
+  try {
+    return parseConnectionDocument(profile, source);
+  } catch (cause) {
+    throw cause instanceof ConnectionProfileError
+      ? cause
+      : new ConnectionProfileError('invalid-config', cause);
+  }
 }
-function parseConnectionDocument(profile: ConnectionProfileView, source: string | null): ClientConfigDocument {
+function parseConnectionDocument(
+  profile: ConnectionProfileView,
+  source: string | null,
+): ClientConfigDocument {
   if (profile.client === 'gemini-cli') {
     return geminiEnvDocument(source);
   }
   if (profile.client === 'qwen-code') {
     return qwenConnectionDocument(clientConfigDocument('openclaw', source));
   }
-  if (profile.client !== 'codex' && profile.client !== 'kimi-code') { return clientConfigDocument(profile.client === 'hermes' ? 'hermes' : 'openclaw', source); }
+  if (profile.client !== 'codex' && profile.client !== 'kimi-code') {
+    return clientConfigDocument(profile.client === 'hermes' ? 'hermes' : 'openclaw', source);
+  }
   const root = parse(source ?? '');
   function parent(path: string[], create: boolean) {
     let current = root;
     for (const segment of path.slice(0, -1)) {
-      if (current[segment] === undefined && create) { current[segment] = {}; }
-      if (current[segment] === undefined) { return undefined; }
+      if (current[segment] === undefined && create) {
+        current[segment] = {};
+      }
+      if (current[segment] === undefined) {
+        return undefined;
+      }
       current = tomlTable(current[segment]);
     }
     return current;
@@ -131,8 +189,11 @@ function parseConnectionDocument(profile: ConnectionProfileView, source: string 
       const target = parent(path, value !== undefined);
       const name = path[path.length - 1];
       if (target && name) {
-        if (value === undefined) { delete target[name]; }
-        else { target[name] = toToml(value); }
+        if (value === undefined) {
+          delete target[name];
+        } else {
+          target[name] = toToml(value);
+        }
       }
     },
     render: () => `${stringify(root)}\n`,
@@ -172,9 +233,14 @@ function connectionSettingsDocument(source: string | null): ClientConfigDocument
     throw new ConnectionProfileError('invalid-config', cause);
   }
 }
-export function connectionFields(profile: ConnectionProfileView, key: string): Array<{ path: string[]; value: ClientConfigValue | undefined }> {
+export function connectionFields(
+  profile: ConnectionProfileView,
+  key: string,
+): Array<{ path: string[]; value: ClientConfigValue | undefined }> {
   const fields: Array<{ path: string[]; value: ClientConfigValue | undefined }> = [];
-  const set = (path: string[], value: ClientConfigValue | undefined) => { fields.push({ path, value }); };
+  const set = (path: string[], value: ClientConfigValue | undefined) => {
+    fields.push({ path, value });
+  };
   const provider = connectionProviderId(profile);
   const base = profile.baseUrl.replace(/\/+$/, '');
   const v1 = base.endsWith('/v1') ? base : `${base}/v1`;
@@ -186,32 +252,73 @@ export function connectionFields(profile: ConnectionProfileView, key: string): A
       set(['env', 'ANTHROPIC_MODEL'], undefined);
       if (profile.activateModel) {
         set(['model'], profile.activateModel);
-        for (const name of ['ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL']) { set(['env', name], profile.activateModel); }
+        for (const name of [
+          'ANTHROPIC_DEFAULT_SONNET_MODEL',
+          'ANTHROPIC_DEFAULT_OPUS_MODEL',
+          'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+        ]) {
+          set(['env', name], profile.activateModel);
+        }
       }
       break;
     }
     case 'codex': {
-      set(['model_providers', provider], { name: profile.name, wire_api: 'responses', base_url: v1, requires_openai_auth: false, http_headers: { Authorization: `Bearer ${key}` } });
+      set(['model_providers', provider], {
+        name: profile.name,
+        wire_api: 'responses',
+        base_url: v1,
+        requires_openai_auth: false,
+        http_headers: { Authorization: `Bearer ${key}` },
+      });
       set(['model_provider'], provider);
-      if (profile.activateModel) { set(['model'], profile.activateModel); set(['review_model'], profile.activateModel); }
+      if (profile.activateModel) {
+        set(['model'], profile.activateModel);
+        set(['review_model'], profile.activateModel);
+      }
       break;
     }
     case 'opencode': {
-      set(['provider', provider], { name: profile.name, npm: profile.sdk, options: { baseURL: v1, apiKey: key }, models: Object.fromEntries(profile.models.map((id) => [id, { name: id }])) });
-      if (profile.activateModel) { set(['model'], `${provider}/${profile.activateModel}`); }
+      set(['provider', provider], {
+        name: profile.name,
+        npm: profile.sdk,
+        options: { baseURL: v1, apiKey: key },
+        models: Object.fromEntries(profile.models.map((id) => [id, { name: id }])),
+      });
+      if (profile.activateModel) {
+        set(['model'], `${provider}/${profile.activateModel}`);
+      }
       break;
     }
     case 'hermes': {
-      set(['providers', provider], { name: profile.name, api: v1, api_key: key, transport: 'chat_completions', discover_models: profile.discoverModels, ...(!profile.discoverModels ? { models: profile.models } : {}) });
-      if (profile.activateModel) { set(['model', 'provider'], `custom:${provider}`); set(['model', 'default'], profile.activateModel); }
+      set(['providers', provider], {
+        name: profile.name,
+        api: v1,
+        api_key: key,
+        transport: 'chat_completions',
+        discover_models: profile.discoverModels,
+        ...(!profile.discoverModels ? { models: profile.models } : {}),
+      });
+      if (profile.activateModel) {
+        set(['model', 'provider'], `custom:${provider}`);
+        set(['model', 'default'], profile.activateModel);
+      }
       break;
     }
     case 'openclaw': {
-      set(['models', 'providers', provider], { baseUrl: v1, apiKey: key, api: profile.protocol, models: profile.models.map((id) => ({ id, name: id })) });
+      set(['models', 'providers', provider], {
+        baseUrl: v1,
+        apiKey: key,
+        api: profile.protocol,
+        models: profile.models.map((id) => ({ id, name: id })),
+      });
       if (profile.version === 'v1') {
-        for (const id of profile.models) { set(['agents', 'defaults', 'models', `${provider}/${id}`], {}); }
+        for (const id of profile.models) {
+          set(['agents', 'defaults', 'models', `${provider}/${id}`], {});
+        }
       }
-      if (profile.activateModel) { set(['agents', 'defaults', 'model', 'primary'], `${provider}/${profile.activateModel}`); }
+      if (profile.activateModel) {
+        set(['agents', 'defaults', 'model', 'primary'], `${provider}/${profile.activateModel}`);
+      }
       break;
     }
     case 'kimi-code':
@@ -226,54 +333,104 @@ export function connectionFields(profile: ConnectionProfileView, key: string): A
     case 'gemini-cli':
       writeGeminiCliFields(profile, base, key, set);
       break;
-    case 'dsh': throw new ConnectionProfileError('invalid-config');
+    case 'dsh':
+      throw new ConnectionProfileError('invalid-config');
   }
   return fields;
 }
 export async function captureConnectionKey(profile: ConnectionProfileView): Promise<string> {
   const path = await connectionNativePath(profile);
   const source = await readConnectionFile(path);
-  if (source === null) { throw new ConnectionProfileError('key-missing'); }
+  if (source === null) {
+    throw new ConnectionProfileError('key-missing');
+  }
   if (profile.client === 'dsh') {
     const document = parseDocument(source, { stringKeys: true });
-    if (document.errors.length || document.warnings.length) { throw new ConnectionProfileError('invalid-config'); }
-    const entries = z.array(z.object({ id: z.string().optional(), name: z.string().optional(), config: z.unknown().optional() }).passthrough()).parse(document.toJS({ maxAliasCount: 0 }));
-    const providers = entries.filter((item) => item.id === 'llm-pi-ai' || item.name === '@deepseek-ai/dsh-llm-pi-ai');
-    const defaults = entries.filter((item) => item.id === 'agent-default-model' || item.name === '@deepseek-ai/dsh-agent-default-model');
-    if (providers.length > 1 || defaults.length > 1) { throw new ConnectionProfileError('invalid-config'); }
+    if (document.errors.length || document.warnings.length) {
+      throw new ConnectionProfileError('invalid-config');
+    }
+    const entries = z
+      .array(
+        z
+          .object({
+            id: z.string().optional(),
+            name: z.string().optional(),
+            config: z.unknown().optional(),
+          })
+          .passthrough(),
+      )
+      .parse(document.toJS({ maxAliasCount: 0 }));
+    const providers = entries.filter(
+      (item) => item.id === 'llm-pi-ai' || item.name === '@deepseek-ai/dsh-llm-pi-ai',
+    );
+    const defaults = entries.filter(
+      (item) =>
+        item.id === 'agent-default-model' || item.name === '@deepseek-ai/dsh-agent-default-model',
+    );
+    if (providers.length > 1 || defaults.length > 1) {
+      throw new ConnectionProfileError('invalid-config');
+    }
     const selection = z.object({ provider: z.string() }).safeParse(defaults[0]?.config);
-    const config = z.object({ providers: z.record(z.string(), z.unknown()) }).safeParse(providers[0]?.config);
-    const selected = config.success ? config.data.providers[selection.success ? selection.data.provider : 'antigravity-manager'] : undefined;
+    const config = z
+      .object({ providers: z.record(z.string(), z.unknown()) })
+      .safeParse(providers[0]?.config);
+    const selected = config.success
+      ? config.data.providers[selection.success ? selection.data.provider : 'antigravity-manager']
+      : undefined;
     const parsedProvider = z.object({ apiKeyEnv: z.string() }).safeParse(selected);
     const ref = parsedProvider.success ? parsedProvider.data.apiKeyEnv : undefined;
-    if (!ref) { throw new ConnectionProfileError('key-missing'); }
+    if (!ref) {
+      throw new ConnectionProfileError('key-missing');
+    }
     const value = await readDshCredentialReference(dirname(dirname(dirname(path))), path, ref);
-    if (!value) { throw new ConnectionProfileError('key-missing'); }
+    if (!value) {
+      throw new ConnectionProfileError('key-missing');
+    }
     return value;
   }
   const document = connectionDocument(profile, source);
   let value: ClientConfigValue | undefined;
   switch (profile.client) {
-    case 'claude': value = document.get(['env', 'ANTHROPIC_API_KEY']) ?? document.get(['env', 'ANTHROPIC_AUTH_TOKEN']); break;
+    case 'claude':
+      value =
+        document.get(['env', 'ANTHROPIC_API_KEY']) ?? document.get(['env', 'ANTHROPIC_AUTH_TOKEN']);
+      break;
     case 'codex': {
       const selected = document.get(['model_provider']);
-      const token = typeof selected === 'string' ? document.get(['model_providers', selected, 'http_headers', 'Authorization']) : undefined;
+      const token =
+        typeof selected === 'string'
+          ? document.get(['model_providers', selected, 'http_headers', 'Authorization'])
+          : undefined;
       value = typeof token === 'string' ? token.replace(/^Bearer /, '') : undefined;
       break;
     }
     case 'opencode': {
       const selected = document.get(['model']);
-      value = document.get(['provider', typeof selected === 'string' ? selected.split('/')[0] ?? '' : 'antigravity-manager', 'options', 'apiKey']);
+      value = document.get([
+        'provider',
+        typeof selected === 'string' ? (selected.split('/')[0] ?? '') : 'antigravity-manager',
+        'options',
+        'apiKey',
+      ]);
       break;
     }
     case 'hermes': {
       const selected = document.get(['model', 'provider']);
-      value = document.get(['providers', typeof selected === 'string' ? selected.replace(/^custom:/, '') : 'antigravity-manager', 'api_key']);
+      value = document.get([
+        'providers',
+        typeof selected === 'string' ? selected.replace(/^custom:/, '') : 'antigravity-manager',
+        'api_key',
+      ]);
       break;
     }
     case 'openclaw': {
       const selected = document.get(['agents', 'defaults', 'model', 'primary']);
-      value = document.get(['models', 'providers', typeof selected === 'string' ? selected.split('/')[0] ?? '' : 'antigravity-manager', 'apiKey']);
+      value = document.get([
+        'models',
+        'providers',
+        typeof selected === 'string' ? (selected.split('/')[0] ?? '') : 'antigravity-manager',
+        'apiKey',
+      ]);
       break;
     }
     case 'kimi-code':
@@ -283,16 +440,26 @@ export async function captureConnectionKey(profile: ConnectionProfileView): Prom
       const provider = document.get(['security', 'auth', 'selectedType']);
       const selected = document.get(['model', 'name']);
       const base = document.get(['model', 'baseUrl']);
-      const models = typeof provider === 'string' ? document.get(['modelProviders', provider]) : undefined;
-      const parsed = z.array(z.object({ id: z.string(), baseUrl: z.string().optional(), envKey: z.string() })).safeParse(models);
-      const matches = parsed.success ? parsed.data.filter((item) => item.id === selected && (base === undefined || item.baseUrl === base)) : [];
+      const models =
+        typeof provider === 'string' ? document.get(['modelProviders', provider]) : undefined;
+      const parsed = z
+        .array(z.object({ id: z.string(), baseUrl: z.string().optional(), envKey: z.string() }))
+        .safeParse(models);
+      const matches = parsed.success
+        ? parsed.data.filter(
+            (item) => item.id === selected && (base === undefined || item.baseUrl === base),
+          )
+        : [];
       value = matches.length === 1 ? document.get(['env', matches[0].envKey]) : undefined;
       break;
     }
     case 'pi': {
-      const settings = connectionSettingsDocument(await readConnectionFile(join(piAgentDirectory(), 'settings.json')));
+      const settings = connectionSettingsDocument(
+        await readConnectionFile(join(piAgentDirectory(), 'settings.json')),
+      );
       const provider = settings.get(['defaultProvider']);
-      value = typeof provider === 'string' ? document.get(['providers', provider, 'apiKey']) : undefined;
+      value =
+        typeof provider === 'string' ? document.get(['providers', provider, 'apiKey']) : undefined;
       if (typeof value === 'string' && value.startsWith('!')) {
         throw new ConnectionProfileError('key-missing');
       }
@@ -302,6 +469,8 @@ export async function captureConnectionKey(profile: ConnectionProfileView): Prom
       value = document.get(['GEMINI_API_KEY']);
       break;
   }
-  if (typeof value !== 'string' || !value || value.startsWith('{env:')) { throw new ConnectionProfileError('key-missing'); }
+  if (typeof value !== 'string' || !value || value.startsWith('{env:')) {
+    throw new ConnectionProfileError('key-missing');
+  }
   return value;
 }

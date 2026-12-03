@@ -14,11 +14,18 @@ const first: ThoughtToolSignature = {
 const second: ThoughtToolSignature = { ...first, position: 1, callId: 'call-b', signature: 'B' };
 
 it('binds permissions to tool identity and layout while permitting signature redaction', () => {
-  expect(thoughtToolLayoutDigest([first, second])).not.toBe(thoughtToolLayoutDigest([
-    { ...first, position: 1 }, { ...second, position: 0 },
-  ]));
-  expect(thoughtToolLayoutDigest([first])).not.toBe(thoughtToolLayoutDigest([{ ...first, callId: 'other' }]));
-  expect(thoughtToolLayoutDigest([first])).toBe(thoughtToolLayoutDigest([{ ...first, signature: null }]));
+  expect(thoughtToolLayoutDigest([first, second])).not.toBe(
+    thoughtToolLayoutDigest([
+      { ...first, position: 1 },
+      { ...second, position: 0 },
+    ]),
+  );
+  expect(thoughtToolLayoutDigest([first])).not.toBe(
+    thoughtToolLayoutDigest([{ ...first, callId: 'other' }]),
+  );
+  expect(thoughtToolLayoutDigest([first])).toBe(
+    thoughtToolLayoutDigest([{ ...first, signature: null }]),
+  );
 });
 
 it('keeps evicted references absent while following a live tool across layout changes', () => {

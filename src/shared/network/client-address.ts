@@ -21,9 +21,8 @@ export function normalizeClientAddress(value: string): string | null {
   if (!trimmed) {
     return null;
   }
-  const candidate = trimmed.startsWith('[') && trimmed.endsWith(']')
-    ? trimmed.slice(1, -1)
-    : trimmed;
+  const candidate =
+    trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
   const family = isIP(candidate);
   if (family === 4) {
     return candidate;
@@ -76,8 +75,13 @@ export function isValidGatewayUserTokenCidr(value: string): boolean {
   return parseNetwork(value) !== null;
 }
 
-export function gatewayUserTokenAllowsAddress(address: string, allowedCidrs: readonly string[]): boolean {
-  return allowedCidrs.length === 0 || allowedCidrs.some((network) => matchesNetwork(address, network));
+export function gatewayUserTokenAllowsAddress(
+  address: string,
+  allowedCidrs: readonly string[],
+): boolean {
+  return (
+    allowedCidrs.length === 0 || allowedCidrs.some((network) => matchesNetwork(address, network))
+  );
 }
 
 export function validateClientAddressPolicy(policy: ClientAddressPolicy): string[] {
@@ -104,9 +108,7 @@ function resolveTrustedChain(
   forwardedFor: string | string[] | undefined,
   trustedProxyCidrs: string[],
 ): string | null {
-  if (
-    !trustedProxyCidrs.some((network) => matchesNetwork(connectionAddress, network))
-  ) {
+  if (!trustedProxyCidrs.some((network) => matchesNetwork(connectionAddress, network))) {
     return connectionAddress;
   }
   if (forwardedFor === undefined) {
@@ -155,7 +157,11 @@ export function evaluateClientAddress(
   if (validateClientAddressPolicy(policy).length > 0) {
     return { allowed: false, clientAddress: null, reason: 'invalid-policy' };
   }
-  const clientAddress = resolveClientAddress(connectionAddress, headers, policy.trusted_proxy_cidrs);
+  const clientAddress = resolveClientAddress(
+    connectionAddress,
+    headers,
+    policy.trusted_proxy_cidrs,
+  );
   if (!clientAddress) {
     return { allowed: false, clientAddress: null, reason: 'invalid-source' };
   }
@@ -165,11 +171,9 @@ export function evaluateClientAddress(
   const allowlisted = policy.ip_allowlist.some((network) => matchesNetwork(clientAddress, network));
   const blocked = policy.ip_blocklist.some((network) => matchesNetwork(clientAddress, network));
   const usesAllowlist =
-    policy.ip_filter_mode === 'allowlist' ||
-    policy.ip_filter_mode === 'allowlist-and-blocklist';
+    policy.ip_filter_mode === 'allowlist' || policy.ip_filter_mode === 'allowlist-and-blocklist';
   const usesBlocklist =
-    policy.ip_filter_mode === 'blocklist' ||
-    policy.ip_filter_mode === 'allowlist-and-blocklist';
+    policy.ip_filter_mode === 'blocklist' || policy.ip_filter_mode === 'allowlist-and-blocklist';
   if (usesAllowlist && allowlisted && policy.allowlist_takes_precedence) {
     return { allowed: true, clientAddress, reason: 'allowlist' };
   }

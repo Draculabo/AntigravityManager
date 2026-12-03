@@ -53,12 +53,15 @@ export class GatewayLifecycleService {
     return this.enqueue(async () => {
       const config = this.dependencies.loadConfig();
       const started = await this.startInternal({ ...config, port });
-      const operation = started.success ? started : {
-        ...started,
-        message: started.reason === 'address-in-use'
-          ? `Port ${started.port} is already in use.`
-          : 'The gateway could not be started.',
-      };
+      const operation = started.success
+        ? started
+        : {
+            ...started,
+            message:
+              started.reason === 'address-in-use'
+                ? `Port ${started.port} is already in use.`
+                : 'The gateway could not be started.',
+          };
       const persistence = operation.success
         ? await this.persistChoice({ enabled: true, port: operation.port })
         : { state: 'not-attempted' as const };
@@ -94,7 +97,11 @@ export class GatewayLifecycleService {
       return { state: 'saved' };
     } catch (error) {
       const diagnosticId = randomUUID();
-      logger.error('Gateway operation completed; startup choice could not be saved.', { diagnosticId }, error);
+      logger.error(
+        'Gateway operation completed; startup choice could not be saved.',
+        { diagnosticId },
+        error,
+      );
       return { state: 'failed', choice, diagnosticId };
     }
   }

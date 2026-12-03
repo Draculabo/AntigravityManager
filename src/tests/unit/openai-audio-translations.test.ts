@@ -16,13 +16,10 @@ import {
  * transcriptions return the speech in its own language, translations return English.
  */
 
-vi.mock(
-  '@/server/gateway/common/utils/request-user-agent',
-  async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    resolveRequestUserAgent: async () => 'antigravity-parity-harness/0.0.0',
-  }),
-);
+vi.mock('@/server/gateway/common/utils/request-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  resolveRequestUserAgent: async () => 'antigravity-parity-harness/0.0.0',
+}));
 
 const MULTIPART_REQUEST = {
   headers: { 'content-type': 'multipart/form-data; boundary=----parity' },

@@ -17,9 +17,7 @@ import { areThoughtSignaturesEquivalent } from '../antigravity/thought-signature
 export function readThoughtPartSignature(part: object): string | null {
   const value: unknown =
     Reflect.get(part, 'thoughtSignature') ?? Reflect.get(part, 'thought_signature');
-  return typeof value === 'string' &&
-    value.length > 0 &&
-    !isThoughtSignaturePlaceholder(value)
+  return typeof value === 'string' && value.length > 0 && !isThoughtSignaturePlaceholder(value)
     ? value
     : null;
 }

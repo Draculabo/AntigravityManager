@@ -2,7 +2,10 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const dockerfile = await readFile(new URL('../../docker/standalone-core/Dockerfile', import.meta.url), 'utf8');
+const dockerfile = await readFile(
+  new URL('../../docker/standalone-core/Dockerfile', import.meta.url),
+  'utf8',
+);
 const entrypoint = await readFile(
   new URL('../../docker/standalone-core/entrypoint.sh', import.meta.url),
   'utf8',

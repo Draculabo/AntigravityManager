@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 import { TrafficClassSchema } from './traffic-classifier';
 import { UsageRangeWorkerInputSchema } from './usage-range.schema';
-import { UsageActivityWorkerInputSchema, UsageTrendsWorkerInputSchema } from './usage-trends.schema';
+import {
+  UsageActivityWorkerInputSchema,
+  UsageTrendsWorkerInputSchema,
+} from './usage-trends.schema';
 import { UsageOverviewWorkerInputSchema } from './usage-overview.schema';
 import { AuditSessionOptionsWorkerInputSchema } from './audit-session-options.schema';
 import { TrafficUsageRequestStateSchema } from './traffic-audit.types';
@@ -228,9 +231,18 @@ export const TrafficAuditWorkerCommandSchema = z.discriminatedUnion('operation',
   }),
   z.strictObject({ operation: z.literal('usageRange'), payload: UsageRangeWorkerInputSchema }),
   z.strictObject({ operation: z.literal('usageTrends'), payload: UsageTrendsWorkerInputSchema }),
-  z.strictObject({ operation: z.literal('usageActivity'), payload: UsageActivityWorkerInputSchema }),
-  z.strictObject({ operation: z.literal('usageOverview'), payload: UsageOverviewWorkerInputSchema }),
-  z.strictObject({ operation: z.literal('sessionOptions'), payload: AuditSessionOptionsWorkerInputSchema }),
+  z.strictObject({
+    operation: z.literal('usageActivity'),
+    payload: UsageActivityWorkerInputSchema,
+  }),
+  z.strictObject({
+    operation: z.literal('usageOverview'),
+    payload: UsageOverviewWorkerInputSchema,
+  }),
+  z.strictObject({
+    operation: z.literal('sessionOptions'),
+    payload: AuditSessionOptionsWorkerInputSchema,
+  }),
   z.object({ operation: z.literal('detail'), payload: z.object({ id: z.string().min(1) }) }),
   z.object({
     operation: z.literal('bodyPage'),

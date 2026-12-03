@@ -50,7 +50,10 @@ export class AccountLeaseTokenCache {
   }
 
   updateAccountRouting(
-    account: Pick<CloudAccount, 'id' | 'proxy_priority' | 'proxy_priority_overrides' | 'proxy_enabled'>,
+    account: Pick<
+      CloudAccount,
+      'id' | 'proxy_priority' | 'proxy_priority_overrides' | 'proxy_enabled'
+    >,
   ): void {
     this.invalidateLoads();
     const token = this.options.getTokenCache().get(account.id);

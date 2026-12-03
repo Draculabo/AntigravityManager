@@ -15,9 +15,7 @@ import { classifyModelCapabilityFailure } from '@/server/gateway/shared/services
 import { createGateway, createUpstream, geminiTextResponse } from './proxy-real-path.harness';
 
 vi.mock('@/server/gateway/common/utils/request-user-agent', async (original) => ({
-  ...(await original<
-    typeof import('@/server/gateway/common/utils/request-user-agent')
-  >()),
+  ...(await original<typeof import('@/server/gateway/common/utils/request-user-agent')>()),
   resolveRequestUserAgent: async () => 'controlled-capability-test/0.0.0',
   resolveLocalInstalledVersion: () => '0.0.0',
 }));

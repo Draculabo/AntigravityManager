@@ -186,7 +186,9 @@ export class OrdinaryRetryRounds {
     if (!token || (!waited && !(await this.wait(this.normalDelay(rotation), signal)))) {
       return null;
     }
-    if (lease.getOrdinaryRetryWaitMs({ model, effort, physicalTarget, accountId: token.id }) !== 0) {
+    if (
+      lease.getOrdinaryRetryWaitMs({ model, effort, physicalTarget, accountId: token.id }) !== 0
+    ) {
       return null;
     }
     throwIfRequestAborted(signal);

@@ -294,8 +294,14 @@ export const CloudAccountHealthSchema = z
 export const CloudAccountLifecycleGenerationSchema = z.string().regex(/^[a-f0-9]{32}$/);
 
 export const CloudAccountSchema = z.object({
-  google_usage_subject_hash: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
-  google_usage_grant_hash: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+  google_usage_subject_hash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/u)
+    .optional(),
+  google_usage_grant_hash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/u)
+    .optional(),
   lifecycle_generation: CloudAccountLifecycleGenerationSchema.optional(),
   id: z.string(),
   provider: z.enum(['google', 'anthropic']),

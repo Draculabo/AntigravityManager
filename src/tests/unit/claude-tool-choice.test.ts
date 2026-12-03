@@ -13,13 +13,10 @@ import {
   geminiTextResponse,
 } from './proxy-real-path.harness';
 
-vi.mock(
-  '@/server/gateway/common/utils/request-user-agent',
-  async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    resolveRequestUserAgent: async () => 'tool-choice-fixture/1',
-  }),
-);
+vi.mock('@/server/gateway/common/utils/request-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  resolveRequestUserAgent: async () => 'tool-choice-fixture/1',
+}));
 
 const tools = ['read_left', 'read_right'].map((name) => ({
   name,

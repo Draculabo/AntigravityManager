@@ -11,14 +11,24 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 const reference = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/);
 const nonempty = z.string().min(1);
 const record = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('api-key'), key: nonempty.optional(), env: z.record(reference, nonempty).optional() }),
+  z.strictObject({
+    kind: z.literal('api-key'),
+    key: nonempty.optional(),
+    env: z.record(reference, nonempty).optional(),
+  }),
   z.strictObject({ kind: z.literal('grant'), payload: z.json() }),
 ]);
 const store = z.strictObject({
-  version: z.literal(1), refs: z.record(reference, nonempty).nullish(),
-  records: z.record(z.string().regex(new RegExp('^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$')), record).nullish(),
+  version: z.literal(1),
+  refs: z.record(reference, nonempty).nullish(),
+  records: z
+    .record(z.string().regex(new RegExp('^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$')), record)
+    .nullish(),
 });
-export const DshCredentialReceiptSchema = z.strictObject({ reference, valueHash: z.string().regex(/^[0-9a-f]{64}$/) });
+export const DshCredentialReceiptSchema = z.strictObject({
+  reference,
+  valueHash: z.string().regex(/^[0-9a-f]{64}$/),
+});
 export type DshCredentialReceipt = z.infer<typeof DshCredentialReceiptSchema>;
 function missing(error: unknown) {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -26,7 +36,13 @@ function missing(error: unknown) {
 export async function readDshCredentialSource(filename: string): Promise<string | null> {
   try {
     const before = await lstat(filename);
-    if (!before.isFile() || before.isSymbolicLink() || (process.platform !== 'win32' && (before.mode & 0o077) !== 0 && filename.endsWith('.credentials.yaml'))) {
+    if (
+      !before.isFile() ||
+      before.isSymbolicLink() ||
+      (process.platform !== 'win32' &&
+        (before.mode & 0o077) !== 0 &&
+        filename.endsWith('.credentials.yaml'))
+    ) {
       throw new DshOwnerError('invalid-config');
     }
     const handle = await open(filename, 'r');
@@ -90,7 +106,18 @@ async function referencedElsewhere(home: string, patchPath: string, ref: string)
   }
 }
 async function assertNativeStore(home: string, patchPath: string) {
-  const declarations = z.array(z.object({ id: z.string().optional(), name: z.string().optional(), config: z.object({ path: z.string().optional(), dshHome: z.string().optional() }).passthrough().optional() }).passthrough());
+  const declarations = z.array(
+    z
+      .object({
+        id: z.string().optional(),
+        name: z.string().optional(),
+        config: z
+          .object({ path: z.string().optional(), dshHome: z.string().optional() })
+          .passthrough()
+          .optional(),
+      })
+      .passthrough(),
+  );
   let confirmed = false;
   for (const filename of [patchPath, join(home, 'cordis.patch.yml')]) {
     const source = await readDshCredentialSource(filename);
@@ -105,12 +132,18 @@ async function assertNativeStore(home: string, patchPath: string) {
     if (document.errors.length || document.warnings.length || !parsed.success) {
       throw new DshOwnerError('invalid-config');
     }
-    const matches = parsed.data.filter((entry) => entry.id === 'credentials-local' || entry.name === '@deepseek-ai/dsh-credentials-local');
+    const matches = parsed.data.filter(
+      (entry) =>
+        entry.id === 'credentials-local' || entry.name === '@deepseek-ai/dsh-credentials-local',
+    );
     if (matches.length > 1) {
       throw new DshOwnerError('invalid-config');
     }
     for (const entry of matches) {
-      if (entry.config?.path !== undefined || (entry.config?.dshHome !== undefined && resolve(entry.config.dshHome) !== resolve(home))) {
+      if (
+        entry.config?.path !== undefined ||
+        (entry.config?.dshHome !== undefined && resolve(entry.config.dshHome) !== resolve(home))
+      ) {
         throw new DshOwnerError('invalid-config');
       }
       confirmed = true;
@@ -120,7 +153,11 @@ async function assertNativeStore(home: string, patchPath: string) {
     throw new DshOwnerError('invalid-config');
   }
 }
-export async function readDshCredentialReference(home: string, patchPath: string, ref: string): Promise<string | null> {
+export async function readDshCredentialReference(
+  home: string,
+  patchPath: string,
+  ref: string,
+): Promise<string | null> {
   const parsedReference = reference.safeParse(ref);
   if (!parsedReference.success) {
     throw new DshOwnerError('invalid-config');
@@ -132,22 +169,39 @@ export async function readDshCredentialReference(home: string, patchPath: string
     throw new DshOwnerError('invalid-config');
   }
   const raw: unknown = document.toJS({ maxAliasCount: 0 });
-  const parsed = store.safeParse(raw === null || (typeof raw === 'object' && raw !== null && Object.keys(raw).length === 0)
-    ? { version: 1 } : raw);
+  const parsed = store.safeParse(
+    raw === null || (typeof raw === 'object' && raw !== null && Object.keys(raw).length === 0)
+      ? { version: 1 }
+      : raw,
+  );
   if (!parsed.success) {
     throw new DshOwnerError('invalid-config');
   }
   return process.env[parsedReference.data] || parsed.data.refs?.[parsedReference.data] || null;
 }
 export async function planDshCredentials(input: {
-  home: string; patchPath: string; profile: string;
-  mode: 'existing-reference' | 'manager-key'; credentialRef: string | null;
-  previous: DshCredentialReceipt | null; remove: boolean; referencedInProfile: boolean;
-  key?: string; credentialNamespace?: string;
+  home: string;
+  patchPath: string;
+  profile: string;
+  mode: 'existing-reference' | 'manager-key';
+  credentialRef: string | null;
+  previous: DshCredentialReceipt | null;
+  remove: boolean;
+  referencedInProfile: boolean;
+  key?: string;
+  credentialNamespace?: string;
 }) {
   const filename = join(input.home, '.credentials.yaml');
   if (input.mode === 'existing-reference' && !input.previous) {
-    return { filename, source: null, updated: null, receipt: null, changed: false, action: 'preserve' as const, reference: input.credentialRef };
+    return {
+      filename,
+      source: null,
+      updated: null,
+      receipt: null,
+      changed: false,
+      action: 'preserve' as const,
+      reference: input.credentialRef,
+    };
   }
   await assertNativeStore(input.home, input.patchPath);
   const source = await readDshCredentialSource(filename);
@@ -156,21 +210,47 @@ export async function planDshCredentials(input: {
     throw new DshOwnerError('invalid-config');
   }
   const raw: unknown = document.toJS();
-  const parsed = store.safeParse(raw === null || (typeof raw === 'object' && raw !== null && Object.keys(raw).length === 0)
-    ? { version: 1 } : raw);
+  const parsed = store.safeParse(
+    raw === null || (typeof raw === 'object' && raw !== null && Object.keys(raw).length === 0)
+      ? { version: 1 }
+      : raw,
+  );
   if (!parsed.success) {
     throw new DshOwnerError('invalid-config');
   }
   const previous = input.previous;
   const oldValue = previous ? parsed.data.refs?.[previous.reference] : undefined;
-  const owned = previous !== null && oldValue !== undefined && digest(oldValue) === previous.valueHash;
+  const owned =
+    previous !== null && oldValue !== undefined && digest(oldValue) === previous.valueHash;
   if (input.remove || input.mode === 'existing-reference') {
-    if (!previous || !owned || input.referencedInProfile || (!input.remove && input.credentialRef === previous.reference) || await referencedElsewhere(input.home, input.patchPath, previous.reference)) {
-      return { filename, source, updated: source, receipt: null, changed: false, action: 'retain' as const, reference: input.credentialRef ?? previous?.reference ?? null };
+    if (
+      !previous ||
+      !owned ||
+      input.referencedInProfile ||
+      (!input.remove && input.credentialRef === previous.reference) ||
+      (await referencedElsewhere(input.home, input.patchPath, previous.reference))
+    ) {
+      return {
+        filename,
+        source,
+        updated: source,
+        receipt: null,
+        changed: false,
+        action: 'retain' as const,
+        reference: input.credentialRef ?? previous?.reference ?? null,
+      };
     }
     document.set('version', 1);
     document.deleteIn(['refs', previous.reference]);
-    return { filename, source, updated: document.toString(), receipt: null, changed: true, action: 'remove' as const, reference: input.credentialRef ?? previous.reference };
+    return {
+      filename,
+      source,
+      updated: document.toString(),
+      receipt: null,
+      changed: true,
+      action: 'remove' as const,
+      reference: input.credentialRef ?? previous.reference,
+    };
   }
   const ref = dshManagerReference(input.credentialNamespace ?? input.profile);
   const key = input.key ?? ConfigManager.loadConfig().proxy.api_key;
@@ -187,11 +267,19 @@ export async function planDshCredentials(input: {
   document.set('version', 1);
   document.setIn(['refs', ref], key);
   return {
-    filename, source, updated: document.toString(), receipt: { reference: ref, valueHash: digest(key) },
-    changed: current !== key, action: 'store' as const, reference: ref,
+    filename,
+    source,
+    updated: document.toString(),
+    receipt: { reference: ref, valueHash: digest(key) },
+    changed: current !== key,
+    action: 'store' as const,
+    reference: ref,
   };
 }
-export async function withDshCredentialLock<T>(filename: string, work: () => Promise<T>): Promise<T> {
+export async function withDshCredentialLock<T>(
+  filename: string,
+  work: () => Promise<T>,
+): Promise<T> {
   const lockPath = filename + '.lock';
   let handle;
   try {
@@ -205,15 +293,20 @@ export async function withDshCredentialLock<T>(filename: string, work: () => Pro
     }
     throw new DshOwnerError('conflict', error);
   }
-  const outcome = await Promise.resolve().then(work).then(
-    (value) => ({ ok: true, value } as const),
-    (error: unknown) => ({ ok: false, error } as const),
-  );
+  const outcome = await Promise.resolve()
+    .then(work)
+    .then(
+      (value) => ({ ok: true, value }) as const,
+      (error: unknown) => ({ ok: false, error }) as const,
+    );
   try {
     await handle.close();
     await unlink(lockPath);
   } catch (error) {
-    throw new DshOwnerError('receipt-failed', outcome.ok ? error : new AggregateError([outcome.error, error]));
+    throw new DshOwnerError(
+      'receipt-failed',
+      outcome.ok ? error : new AggregateError([outcome.error, error]),
+    );
   }
   if (!outcome.ok) {
     throw outcome.error;
@@ -225,7 +318,7 @@ export async function writeDshCredentials(plan: Awaited<ReturnType<typeof planDs
     return;
   }
   await writeFileAtomic(plan.filename, plan.updated, { mode: 0o600 });
-  if (await readDshCredentialSource(plan.filename) !== plan.updated) {
+  if ((await readDshCredentialSource(plan.filename)) !== plan.updated) {
     throw new DshOwnerError('write-failed');
   }
 }

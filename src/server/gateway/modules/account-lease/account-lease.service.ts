@@ -465,7 +465,9 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
     this.restoreMemoryQuarantines();
   }
 
-  updateAccountRouting(account: Parameters<AccountLeaseTokenCache['updateAccountRouting']>[0]): void {
+  updateAccountRouting(
+    account: Parameters<AccountLeaseTokenCache['updateAccountRouting']>[0],
+  ): void {
     this.tokenCache.updateAccountRouting(account);
   }
 
@@ -622,7 +624,12 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
     );
     let retryAfter: number | undefined;
     for (const [id, token] of candidates) {
-      const route = this.modelPolicy.resolveDynamicModelForAccount(id, model, effort, physicalTarget);
+      const route = this.modelPolicy.resolveDynamicModelForAccount(
+        id,
+        model,
+        effort,
+        physicalTarget,
+      );
       const normalizedRoute = normalizeModelId(route) ?? route;
       const quota = token.model_quotas?.[normalizedRoute];
       if (
@@ -940,7 +947,12 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
         const selectedTokenEntry = await this.selectionPolicy.selectCandidate({
           allTokens: remainingAccountPool,
           resolvePriorityModel: (accountId, requestedModel) =>
-            this.modelPolicy.resolveDynamicModelForAccount(accountId, requestedModel, options?.effort, physicalTarget),
+            this.modelPolicy.resolveDynamicModelForAccount(
+              accountId,
+              requestedModel,
+              options?.effort,
+              physicalTarget,
+            ),
           waitBudget,
           signal: options?.signal,
           isCurrentCandidate: (accountId, tokenData) =>
@@ -1109,7 +1121,8 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
     return Array.from(this.tokens.entries()).filter(
       ([id, token]) =>
         this.isAccountAdmissionOpen(id, token) &&
-        (token.validation_blocked_until_ms === undefined || now >= token.validation_blocked_until_ms),
+        (token.validation_blocked_until_ms === undefined ||
+          now >= token.validation_blocked_until_ms),
     );
   }
 

@@ -115,13 +115,20 @@ it('finds title matches beyond the first page, distinguishes duplicates, and app
   const next = { sessionId: 'earlier-cursor', lastSeen: 1500, through: 1600 };
   mocks.sessionOptions.mockImplementation(async (input) => {
     if (input.kind === 'selected') {
-      return { rows: [{ sessionId: input.sessionId, title: 'Initial conversation', lastSeen: 1400 }] };
+      return {
+        rows: [{ sessionId: input.sessionId, title: 'Initial conversation', lastSeen: 1400 }],
+      };
     }
     if (input.text === 'desktop' && !input.cursor) {
       return { rows: [], next };
     }
     if (input.text === 'desktop' && input.cursor) {
-      return { rows: [{ sessionId, title, lastSeen: 1300 }, { sessionId: otherId, title, lastSeen: 1250 }] };
+      return {
+        rows: [
+          { sessionId, title, lastSeen: 1300 },
+          { sessionId: otherId, title, lastSeen: 1250 },
+        ],
+      };
     }
     return { rows: [] };
   });
@@ -145,9 +152,7 @@ it('finds title matches beyond the first page, distinguishes duplicates, and app
   expect(matches[0].textContent).toContain(sessionId);
   expect(matches[1].textContent).toContain(otherId);
   fireEvent.click(matches[1]);
-  expect(change).toHaveBeenLastCalledWith(
-    expect.objectContaining({ page: 0, sessionId: otherId }),
-  );
+  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({ page: 0, sessionId: otherId }));
   fireEvent.click(screen.getByRole('button', { name: 'traffic.reset-session' }));
   expect(change).toHaveBeenLastCalledWith(
     expect.objectContaining({ page: 0, sessionId: undefined }),

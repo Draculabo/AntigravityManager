@@ -23,9 +23,16 @@ export function failedCoworkReceipt(
   code: CoworkFailureCode,
 ): CoworkReceipt {
   return {
-    operationId: randomUUID(), action, outcome: 'failed', effect: 'none', code,
-    recovery: 'not-needed', recoveryCode: null, backupId: null,
-    recoveryLocation: null, restart: 'not-attempted',
+    operationId: randomUUID(),
+    action,
+    outcome: 'failed',
+    effect: 'none',
+    code,
+    recovery: 'not-needed',
+    recoveryCode: null,
+    backupId: null,
+    recoveryLocation: null,
+    restart: 'not-attempted',
   };
 }
 
@@ -84,8 +91,10 @@ export async function executeCoworkTransaction(
   receipt.restart = restart ? 'not-attempted' : 'not-requested';
   try {
     await source.verifyOwnership();
-    if (!readCoworkSource(source.canonicalPath).equals(before) ||
-      (fs.statSync(source.canonicalPath).mode & 0o7777) !== (prepared.beforeMode & 0o7777)) {
+    if (
+      !readCoworkSource(source.canonicalPath).equals(before) ||
+      (fs.statSync(source.canonicalPath).mode & 0o7777) !== (prepared.beforeMode & 0o7777)
+    ) {
       throw new CoworkOperationError('stale-target');
     }
     if (action === 'apply') {
@@ -98,8 +107,11 @@ export async function executeCoworkTransaction(
       receipt.recoveryLocation = store.recoveryLocation(journal);
     }
     receipt.backupId = journal.originalSha256;
-    if (action === 'restore' && before.equals(after) &&
-      (prepared.beforeMode & 0o7777) === (journal.mode & 0o7777)) {
+    if (
+      action === 'restore' &&
+      before.equals(after) &&
+      (prepared.beforeMode & 0o7777) === (journal.mode & 0o7777)
+    ) {
       store.writeJournal({ ...journal, phase: 'restored' });
       receipt.outcome = 'already-current';
       receipt.code = null;
@@ -110,8 +122,10 @@ export async function executeCoworkTransaction(
       initiallyRunning = true;
     });
     await source.verifyOwnership();
-    if (!readCoworkSource(source.canonicalPath).equals(before) ||
-      (fs.statSync(source.canonicalPath).mode & 0o7777) !== (prepared.beforeMode & 0o7777)) {
+    if (
+      !readCoworkSource(source.canonicalPath).equals(before) ||
+      (fs.statSync(source.canonicalPath).mode & 0o7777) !== (prepared.beforeMode & 0o7777)
+    ) {
       throw new CoworkOperationError('stale-target');
     }
     if (action === 'restore') {
@@ -147,22 +161,28 @@ export async function executeCoworkTransaction(
       receipt.effect = 'uncertain';
       try {
         await source.verifyOwnership();
-        if (await source.lifecycle.inspect() !== 'stopped') {
+        if ((await source.lifecycle.inspect()) !== 'stopped') {
           throw new CoworkOperationError('process-state-unknown');
         }
         const current = readCoworkSource(source.canonicalPath);
         if (!current.equals(before) && !current.equals(after)) {
           throw new CoworkOperationError('stale-target');
         }
-        if (!current.equals(before) ||
-          (fs.statSync(source.canonicalPath).mode & 0o7777) !== (prepared.beforeMode & 0o7777)) {
+        if (
+          !current.equals(before) ||
+          (fs.statSync(source.canonicalPath).mode & 0o7777) !== (prepared.beforeMode & 0o7777)
+        ) {
           replaceCoworkSource(source.canonicalPath, before, prepared.beforeMode);
         }
-        if (!readCoworkSource(source.canonicalPath).equals(before) ||
-          (fs.statSync(source.canonicalPath).mode & 0o7777) !== (prepared.beforeMode & 0o7777)) {
+        if (
+          !readCoworkSource(source.canonicalPath).equals(before) ||
+          (fs.statSync(source.canonicalPath).mode & 0o7777) !== (prepared.beforeMode & 0o7777)
+        ) {
           throw new CoworkOperationError('verification-failed');
         }
-        store.writeJournal(action === 'apply' ? { ...journal, phase: 'rolled-back' } : prepared.journal);
+        store.writeJournal(
+          action === 'apply' ? { ...journal, phase: 'rolled-back' } : prepared.journal,
+        );
         receipt.effect = 'rolled-back';
         receipt.recovery = 'verified';
         if (initiallyRunning) {
@@ -177,7 +197,10 @@ export async function executeCoworkTransaction(
         } catch (journalError) {
           failures.push(journalError);
         }
-        return { receipt, failure: new AggregateError(failures, 'Cowork write and recovery failed') };
+        return {
+          receipt,
+          failure: new AggregateError(failures, 'Cowork write and recovery failed'),
+        };
       }
     }
   }
@@ -197,7 +220,7 @@ export async function executeCoworkTransaction(
       if (state === 'stopped') {
         await source.lifecycle.start();
       }
-      if (await source.lifecycle.inspect() !== 'running') {
+      if ((await source.lifecycle.inspect()) !== 'running') {
         throw new CoworkOperationError('lifecycle-failed');
       }
       receipt.restart = 'verified';
@@ -205,9 +228,13 @@ export async function executeCoworkTransaction(
       receipt.restart = 'failed';
       const restartFailure = error instanceof Error ? error : new Error('Cowork restart failed');
       if (failure) {
-        failure = new AggregateError([failure, restartFailure], 'Cowork operation and restart failed');
+        failure = new AggregateError(
+          [failure, restartFailure],
+          'Cowork operation and restart failed',
+        );
       } else {
-        receipt.code = coworkFailureCode(error) === 'stale-target' ? 'stale-target' : 'lifecycle-failed';
+        receipt.code =
+          coworkFailureCode(error) === 'stale-target' ? 'stale-target' : 'lifecycle-failed';
         failure = restartFailure;
       }
     }

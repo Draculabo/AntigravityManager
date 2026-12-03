@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { canCacheGeminiToolConfig } from '../../../../modules/proxy-gateway/antigravity/GeminiToolConfigCompat';
 
-import type { GeminiInternalRequest, GeminiRequest } from '../../../../modules/proxy-gateway/antigravity/types';
+import type {
+  GeminiInternalRequest,
+  GeminiRequest,
+} from '../../../../modules/proxy-gateway/antigravity/types';
 
 const DEFAULT_TTL_MS = 60 * 60 * 1000;
 const FAILURE_COOLDOWN_MS = 5 * 60 * 1000;

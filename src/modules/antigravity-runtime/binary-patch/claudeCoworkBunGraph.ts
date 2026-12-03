@@ -43,7 +43,7 @@ export function readClaudeCoworkBunGraph({
   const moduleCount = tablePointer.length / MODULE_RECORD_BYTES;
   if (
     footer.readBigUInt64LE() !== BigInt(footerStart - start) ||
-    (footer.readUInt32LE(28) >>> 4) !== 0 ||
+    footer.readUInt32LE(28) >>> 4 !== 0 ||
     tablePointer.start === 0 ||
     tablePointer.length > MAX_MODULE_TABLE_BYTES ||
     !Number.isInteger(moduleCount) ||

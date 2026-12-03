@@ -94,7 +94,8 @@ export class AccountLeaseQuotaRecoveryPolicy {
     if (
       candidates.some(
         ([id, token]) =>
-          !needsRefresh(id, token) && this.options.isAvailable(id, token, model, effort, physicalTarget),
+          !needsRefresh(id, token) &&
+          this.options.isAvailable(id, token, model, effort, physicalTarget),
       )
     ) {
       return;
@@ -102,7 +103,8 @@ export class AccountLeaseQuotaRecoveryPolicy {
     const candidate = candidates
       .filter(
         ([id, token]) =>
-          needsRefresh(id, token) && this.options.isAvailable(id, token, model, effort, physicalTarget),
+          needsRefresh(id, token) &&
+          this.options.isAvailable(id, token, model, effort, physicalTarget),
       )
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .find(([, token]) => {

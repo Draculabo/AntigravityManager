@@ -23,7 +23,12 @@ interface UpstreamProxySettingsProps {
   onApplicationResult?(result: ServiceConfigWriteResult): void;
 }
 
-export function UpstreamProxySettings({ proxy, available, onSaved, onApplicationResult }: UpstreamProxySettingsProps) {
+export function UpstreamProxySettings({
+  proxy,
+  available,
+  onSaved,
+  onApplicationResult,
+}: UpstreamProxySettingsProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [draft, setDraft] = useState<string | null>(null);
@@ -61,8 +66,8 @@ export function UpstreamProxySettings({ proxy, available, onSaved, onApplication
           result.state === 'partial-failure'
             ? t('settings.service-apply-failed')
             : result.state === 'applied'
-            ? t('settings.toast.saved.title')
-            : t('settings.service-restart-required'),
+              ? t('settings.toast.saved.title')
+              : t('settings.service-restart-required'),
         ...(result.state === 'partial-failure' ? { variant: 'destructive' as const } : {}),
       });
     } catch (error) {

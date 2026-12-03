@@ -35,7 +35,9 @@ export function providerSummaryProof(text: string): ProviderSummaryProof | null 
   const tagged =
     /^\s*(?:<analysis>[\s\S]*?<\/analysis>\s*)?<summary>([\s\S]*?)<\/summary>\s*$/u.exec(text);
   const summary = (tagged?.[1] ?? text).trim();
-  return summary ? { fingerprint: summaryTextFingerprint(summary), characters: summary.length } : null;
+  return summary
+    ? { fingerprint: summaryTextFingerprint(summary), characters: summary.length }
+    : null;
 }
 
 /** Observes the existing protocol result without replacing provider text, usage or errors. */

@@ -2,10 +2,7 @@ import { WebSocket } from 'ws';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { ResponsesWebSocketOutput } from '@/server/gateway/modules/openai/responses/responses-websocket-output';
 import { FlowControlledSseStream } from '@/server/gateway/common/flow-controlled-sse-stream';
-import {
-  SseOutputPump,
-  getSseOutputRetainedBytes,
-} from '@/server/gateway/common/sse-output-pump';
+import { SseOutputPump, getSseOutputRetainedBytes } from '@/server/gateway/common/sse-output-pump';
 
 function harness() {
   const flow = new FlowControlledSseStream({ pause: vi.fn(), resume: vi.fn() }, () => {});

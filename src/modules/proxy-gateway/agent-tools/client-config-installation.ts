@@ -10,13 +10,16 @@ const execute = promisify(execFile);
 /** Detection never shares the configuration write queue; one selected executable has a 5s budget. */
 export async function detectClientConfigInstallation(client: 'hermes' | 'openclaw') {
   const windows = process.platform === 'win32';
-  const directories = [...new Set([
-    ...(process.env.PATH ?? '').split(delimiter).filter(isAbsolute).slice(0, 128),
-    join(homedir(), '.local', 'bin'), join(homedir(), '.hermes', 'bin'),
-    ...(windows && process.env.APPDATA ? [join(process.env.APPDATA, 'npm')] : []),
-    ...(windows && process.env.LOCALAPPDATA ? [join(process.env.LOCALAPPDATA, 'pnpm')] : []),
-    ...(!windows ? ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'] : []),
-  ])];
+  const directories = [
+    ...new Set([
+      ...(process.env.PATH ?? '').split(delimiter).filter(isAbsolute).slice(0, 128),
+      join(homedir(), '.local', 'bin'),
+      join(homedir(), '.hermes', 'bin'),
+      ...(windows && process.env.APPDATA ? [join(process.env.APPDATA, 'npm')] : []),
+      ...(windows && process.env.LOCALAPPDATA ? [join(process.env.LOCALAPPDATA, 'pnpm')] : []),
+      ...(!windows ? ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'] : []),
+    ]),
+  ];
   let executable: string | null = null;
   for (const directory of directories) {
     for (const extension of windows ? ['.exe', '.cmd', '.bat'] : ['']) {
@@ -44,10 +47,19 @@ export async function detectClientConfigInstallation(client: 'hermes' | 'opencla
   }
   try {
     const { stdout, stderr } = await execute(executable, ['--version'], {
-      encoding: 'utf8', timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true,
-      env: { ...process.env, PATH: [dirname(process.execPath), dirname(executable), process.env.PATH ?? ''].join(delimiter) },
+      encoding: 'utf8',
+      timeout: 5000,
+      maxBuffer: 64 * 1024,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        PATH: [dirname(process.execPath), dirname(executable), process.env.PATH ?? ''].join(
+          delimiter,
+        ),
+      },
     });
-    const version = `${stdout}\n${stderr}`.match(/\b\d{1,4}(?:\.\d{1,4}){1,3}(?:-[\w.]+)?\b/)?.[0] ?? null;
+    const version =
+      `${stdout}\n${stderr}`.match(/\b\d{1,4}(?:\.\d{1,4}){1,3}(?:-[\w.]+)?\b/)?.[0] ?? null;
     return { installed: true, version };
   } catch {
     return { installed: true, version: null };

@@ -3,7 +3,12 @@ import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandl
 import { initDatabase } from '@/modules/account/public';
 import { getNestServerStatus, type NestServerStartResult } from '@/server/main';
 import { gatewayLifecycleService } from '@/modules/proxy-gateway/services/gateway-lifecycle.service';
-import type { GatewayManualStartResult, GatewayManualStopResult, GatewayRememberChoice, GatewayChoicePersistence } from '@/modules/proxy-gateway/services/gateway-management.schema';
+import type {
+  GatewayManualStartResult,
+  GatewayManualStopResult,
+  GatewayRememberChoice,
+  GatewayChoicePersistence,
+} from '@/modules/proxy-gateway/services/gateway-management.schema';
 import { logger } from '@/shared/logging/logger';
 import type { AppConfig } from '@/modules/config/types';
 import { errorProcessOwner } from '@/modules/error-diagnostics/public';

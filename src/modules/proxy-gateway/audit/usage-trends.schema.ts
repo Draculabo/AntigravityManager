@@ -34,7 +34,11 @@ export const UsageActivityDaysSchema = z
   .min((USAGE_ACTIVITY_WEEKS - 1) * 7 + 1)
   .max(USAGE_ACTIVITY_WEEKS * 7);
 export const UsageActivityInputSchema = z.strictObject({
-  filters: TrafficAuditListInputSchema.omit({ limit: true, offset: true, trafficClass: true }).strict(),
+  filters: TrafficAuditListInputSchema.omit({
+    limit: true,
+    offset: true,
+    trafficClass: true,
+  }).strict(),
   prices: UsagePricesSchema.optional(),
 });
 export const UsageActivityWorkerInputSchema = UsageActivityInputSchema.extend({ asOf: count });

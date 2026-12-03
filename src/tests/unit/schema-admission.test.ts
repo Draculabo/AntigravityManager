@@ -14,13 +14,10 @@ import {
   geminiTextResponse,
 } from './proxy-real-path.harness';
 
-vi.mock(
-  '@/server/gateway/common/utils/request-user-agent',
-  async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    resolveRequestUserAgent: async () => 'schema-test/1',
-  }),
-);
+vi.mock('@/server/gateway/common/utils/request-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  resolveRequestUserAgent: async () => 'schema-test/1',
+}));
 const broken = {
   type: 'object',
   properties: { good: { type: 'integer' }, bad: { $ref: '#/$defs/missing' } },

@@ -12,7 +12,11 @@ import { DEFAULT_APP_CONFIG } from '../types';
 import { getAgentDir } from '@/shared/platform/paths';
 import { writeFileAtomic } from '@/shared/persistence/atomic-json-file';
 import { logger } from '@/shared/logging/logger';
-import { DEFAULT_DESKTOP_ZOOM, normalizeDesktopLanguage, type DesktopZoom } from '@/modules/app-shell/desktop-appearance';
+import {
+  DEFAULT_DESKTOP_ZOOM,
+  normalizeDesktopLanguage,
+  type DesktopZoom,
+} from '@/modules/app-shell/desktop-appearance';
 
 const StoredPreferencesSchema = z.strictObject({
   version: z.literal(1),
@@ -54,7 +58,10 @@ export function createDesktopPreferencesStore(filePath: () => string, legacyPath
         .parse(seed);
       return DesktopPreferencesSchema.parse({ ...defaults(), ...known });
     } catch (error) {
-      logger.warn('Legacy configuration cannot seed desktop preferences; independent desktop defaults are used.', error);
+      logger.warn(
+        'Legacy configuration cannot seed desktop preferences; independent desktop defaults are used.',
+        error,
+      );
       return defaults();
     }
   }
@@ -72,12 +79,17 @@ export function createDesktopPreferencesStore(filePath: () => string, legacyPath
   }
   function serialized<T>(work: () => Promise<T>): Promise<T> {
     if (!accepting || pending >= 32) {
-      return Promise.reject(new Error('Desktop settings are shutting down or the save queue is full.'));
+      return Promise.reject(
+        new Error('Desktop settings are shutting down or the save queue is full.'),
+      );
     }
     pending += 1;
-    const task = queue.catch(() => undefined).then(work).finally(() => {
-      pending -= 1;
-    });
+    const task = queue
+      .catch(() => undefined)
+      .then(work)
+      .finally(() => {
+        pending -= 1;
+      });
     queue = task;
     return task;
   }

@@ -2,8 +2,14 @@ import { getServerConfig } from '@/server/server-config';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { ConfigManager } from '@/modules/config/ipc/manager';
 import { isNumber, isString } from 'lodash-es';
-import { getMaxOutputTokens, getThinkingBudget } from '../../../../modules/proxy-gateway/antigravity/ModelSpecs';
-import type { GeminiInternalRequest, GenerationConfig } from '../../../../modules/proxy-gateway/antigravity/types';
+import {
+  getMaxOutputTokens,
+  getThinkingBudget,
+} from '../../../../modules/proxy-gateway/antigravity/ModelSpecs';
+import type {
+  GeminiInternalRequest,
+  GenerationConfig,
+} from '../../../../modules/proxy-gateway/antigravity/types';
 import { resolveGenerationPlan } from '../generation-plan';
 import type { ModelThinkingTransport } from '../../common/model-thinking-transport';
 import { isDisabledThinkingEffort, parseModelEffort } from '../../common/model-effort';

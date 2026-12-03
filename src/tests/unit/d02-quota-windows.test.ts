@@ -196,7 +196,10 @@ describe('independent quota window protection', () => {
       ),
     ).resolves.toBe('locked');
     expect(lock).toHaveBeenCalledWith(
-      'window-account', later.reset_time, RateLimitReason.QuotaExhausted, model,
+      'window-account',
+      later.reset_time,
+      RateLimitReason.QuotaExhausted,
+      model,
     );
     expect(clear).not.toHaveBeenCalled();
   });

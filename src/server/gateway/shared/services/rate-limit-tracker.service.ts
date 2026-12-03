@@ -111,7 +111,10 @@ export class RateLimitTrackerService {
 
   getUpstream429WaitSeconds(accountId: string, models: readonly string[], now: number): number {
     let resetTimeMs = now;
-    for (const key of [accountId, ...models.map((model) => this.buildLockoutKey(accountId, model))]) {
+    for (const key of [
+      accountId,
+      ...models.map((model) => this.buildLockoutKey(accountId, model)),
+    ]) {
       const lock = this.lockoutByKey.get(key);
       if (!lock || lock.resetTimeMs <= now) {
         continue;

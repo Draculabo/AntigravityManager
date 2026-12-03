@@ -87,9 +87,13 @@ function mergeSchemaInto(target: JsonSchemaMap, source: JsonSchemaMap) {
 function isObjectAlternative(branch: JsonSchemaValue): branch is JsonSchemaMap {
   return (
     isJsonSchemaMap(branch) &&
-    (branch.type === 'object' || (branch.type === undefined && isJsonSchemaMap(branch.properties))) &&
-    branch.allOf === undefined && branch.anyOf === undefined && branch.oneOf === undefined &&
-    branch.const === undefined && branch.enum === undefined
+    (branch.type === 'object' ||
+      (branch.type === undefined && isJsonSchemaMap(branch.properties))) &&
+    branch.allOf === undefined &&
+    branch.anyOf === undefined &&
+    branch.oneOf === undefined &&
+    branch.const === undefined &&
+    branch.enum === undefined
   );
 }
 
@@ -105,8 +109,12 @@ function mergeAlternativeProperty(left: JsonSchemaValue, right: JsonSchemaValue)
     if (Array.isArray(left.enum) && Array.isArray(right.enum)) {
       return { type: 'string', enum: [...new Set([...left.enum, ...right.enum])] };
     }
-    if (left.type === 'array' && right.type === 'array'
-        && isJsonSchemaMap(left.items) && isJsonSchemaMap(right.items)) {
+    if (
+      left.type === 'array' &&
+      right.type === 'array' &&
+      isJsonSchemaMap(left.items) &&
+      isJsonSchemaMap(right.items)
+    ) {
       return { type: 'array', items: mergeAlternativeProperty(left.items, right.items) };
     }
     if (isString(left.type) && left.type === right.type && left.type !== 'array') {
@@ -127,7 +135,10 @@ function mergeObjectAlternatives(branches: JsonSchemaMap[]): JsonSchemaMap {
     if (isJsonSchemaMap(branch.properties)) {
       for (const [name, schema] of Object.entries(branch.properties)) {
         const previous = properties.get(name);
-        properties.set(name, previous === undefined ? schema : mergeAlternativeProperty(previous, schema));
+        properties.set(
+          name,
+          previous === undefined ? schema : mergeAlternativeProperty(previous, schema),
+        );
       }
     }
   }

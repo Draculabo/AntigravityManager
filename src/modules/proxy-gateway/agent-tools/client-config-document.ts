@@ -10,7 +10,10 @@ export interface ClientConfigDocument {
   render(): string;
 }
 
-export function clientConfigDocument(client: 'hermes' | 'openclaw', original: string | null): ClientConfigDocument {
+export function clientConfigDocument(
+  client: 'hermes' | 'openclaw',
+  original: string | null,
+): ClientConfigDocument {
   const source = original ?? '{}\n';
   if (client === 'hermes') {
     let changed = false;
@@ -25,7 +28,9 @@ export function clientConfigDocument(client: 'hermes' | 'openclaw', original: st
     }
     return {
       get: (path) => {
-        let found: ClientConfigValue | undefined = ClientConfigValueSchema.parse(document.toJS({ maxAliasCount: 0 }));
+        let found: ClientConfigValue | undefined = ClientConfigValueSchema.parse(
+          document.toJS({ maxAliasCount: 0 }),
+        );
         for (const segment of path) {
           if (found === null || Array.isArray(found) || typeof found !== 'object') {
             return undefined;
@@ -65,7 +70,10 @@ export function clientConfigDocument(client: 'hermes' | 'openclaw', original: st
   let updated = source;
   function root() {
     const errors: ParseError[] = [];
-    const raw: unknown = parse(updated, errors, { allowTrailingComma: true, disallowComments: false });
+    const raw: unknown = parse(updated, errors, {
+      allowTrailingComma: true,
+      disallowComments: false,
+    });
     const value = ClientConfigValueSchema.parse(raw);
     if (errors.length || value === null || Array.isArray(value) || typeof value !== 'object') {
       throw new Error('Invalid OpenClaw configuration');
@@ -88,16 +96,23 @@ export function clientConfigDocument(client: 'hermes' | 'openclaw', original: st
     set: (path, value) => {
       for (let index = 1; index < path.length; index += 1) {
         const parent = get(path.slice(0, index));
-        if (parent !== undefined && (parent === null || Array.isArray(parent) || typeof parent !== 'object')) {
+        if (
+          parent !== undefined &&
+          (parent === null || Array.isArray(parent) || typeof parent !== 'object')
+        ) {
           throw new Error('Invalid OpenClaw mapping');
         }
       }
-      updated = applyEdits(updated, modify(updated, path, value, {
-        formattingOptions: {
-          insertSpaces: !/^\t/m.test(source), tabSize: source.match(/^ +(?=")/m)?.[0].length ?? 2,
-          eol: source.includes('\r\n') ? '\r\n' : '\n',
-        },
-      }));
+      updated = applyEdits(
+        updated,
+        modify(updated, path, value, {
+          formattingOptions: {
+            insertSpaces: !/^\t/m.test(source),
+            tabSize: source.match(/^ +(?=")/m)?.[0].length ?? 2,
+            eol: source.includes('\r\n') ? '\r\n' : '\n',
+          },
+        }),
+      );
       root();
     },
     render: () => updated,

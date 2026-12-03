@@ -44,7 +44,10 @@ export interface ServiceConfigDependencies {
   load(): AppConfig;
   loadForCleanup?(): AppConfig;
   save(config: AppConfig): Promise<void>;
-  apply(proxy: ProxyConfig, config?: AppConfig): Promise<boolean | { issues: ServiceConfigApplyIssue[] }>;
+  apply(
+    proxy: ProxyConfig,
+    config?: AppConfig,
+  ): Promise<boolean | { issues: ServiceConfigApplyIssue[] }>;
   runningPort(): Promise<number | null>;
   restartFields?(proxy: ProxyConfig): string[];
   initialization?(): ServiceConfigSnapshot['initialization'];
@@ -156,15 +159,22 @@ export function createServiceConfigService(
   let initialDiagnosticStorage: number | undefined;
   function enqueue<T>(work: () => Promise<T>): Promise<T> {
     if (!accepting) {
-      return Promise.reject(new Error('Settings cannot be changed while the service is shutting down.'));
+      return Promise.reject(
+        new Error('Settings cannot be changed while the service is shutting down.'),
+      );
     }
     if (pendingWrites >= maxPendingWrites) {
-      return Promise.reject(new Error('The settings queue is full. Try again after pending saves finish.'));
+      return Promise.reject(
+        new Error('The settings queue is full. Try again after pending saves finish.'),
+      );
     }
     pendingWrites += 1;
-    const task = queue.catch(() => undefined).then(work).finally(() => {
-      pendingWrites -= 1;
-    });
+    const task = queue
+      .catch(() => undefined)
+      .then(work)
+      .finally(() => {
+        pendingWrites -= 1;
+      });
     queue = task;
     return task;
   }
@@ -173,78 +183,110 @@ export function createServiceConfigService(
     validateModelAliases = false,
   ): Promise<ServiceConfigWriteResult> {
     return enqueue(async () => {
-        const previous = dependencies.load();
-        initialDiagnosticStorage ??= previous.error_diagnostics.max_storage_mib;
-        const next = change(previous);
-        // Validate public fields before touching disk, including legacy files loaded by older codecs.
-        projectServiceConfig(next);
-        if (validateModelAliases) {
-          assertPredictableModelAliasEquivalence(next.proxy);
-        }
-        await dependencies.save(next);
-        const saved = dependencies.load();
-        const issues: ServiceConfigApplyIssue[] = [];
-        try {
-          const applied = await dependencies.apply(saved.proxy, saved);
-          if (typeof applied === 'boolean') {
-            if (!applied) {
-              const diagnosticId = randomUUID();
-              issues.push({ step: 'gateway-config', fields: ['proxy'], reason: 'runtime-application-failed', diagnosticId });
-              logger.error('Configuration was saved; the runtime consumer rejected application.', { diagnosticId });
-            }
-          } else {
-            issues.push(...applied.issues);
+      const previous = dependencies.load();
+      initialDiagnosticStorage ??= previous.error_diagnostics.max_storage_mib;
+      const next = change(previous);
+      // Validate public fields before touching disk, including legacy files loaded by older codecs.
+      projectServiceConfig(next);
+      if (validateModelAliases) {
+        assertPredictableModelAliasEquivalence(next.proxy);
+      }
+      await dependencies.save(next);
+      const saved = dependencies.load();
+      const issues: ServiceConfigApplyIssue[] = [];
+      try {
+        const applied = await dependencies.apply(saved.proxy, saved);
+        if (typeof applied === 'boolean') {
+          if (!applied) {
+            const diagnosticId = randomUUID();
+            issues.push({
+              step: 'gateway-config',
+              fields: ['proxy'],
+              reason: 'runtime-application-failed',
+              diagnosticId,
+            });
+            logger.error('Configuration was saved; the runtime consumer rejected application.', {
+              diagnosticId,
+            });
           }
-        } catch (error) {
-          const diagnosticId = randomUUID();
-          issues.push({ step: 'gateway-config', fields: ['proxy'], reason: 'runtime-application-failed', diagnosticId });
-          logger.error('Configuration was saved; runtime application failed.', { diagnosticId }, error);
+        } else {
+          issues.push(...applied.issues);
         }
-        let port: number | null = null;
-        try {
-          port = await dependencies.runningPort();
-        } catch (error) {
-          const diagnosticId = randomUUID();
-          issues.push({ step: 'runtime-status', fields: ['proxy.port', 'proxy.network.lan_access'], reason: 'runtime-application-failed', diagnosticId });
-          logger.error('Configuration was saved; runtime status is unavailable.', { diagnosticId }, error);
-        }
-        const listenerNeedsRestart =
-          port !== null && listenerConfigurationChanged(previous.proxy, saved.proxy);
-        const restartFields: string[] = dependencies.restartFields?.(saved.proxy) ?? [];
-        if (!dependencies.restartFields && (listenerNeedsRestart || (port !== null && port !== saved.proxy.port))) {
-          restartFields.push('proxy.port', 'proxy.network.lan_access');
-        }
-        if (initialDiagnosticStorage !== saved.error_diagnostics.max_storage_mib) {
-          restartFields.push('error_diagnostics.max_storage_mib');
-        }
-        return {
-          state: issues.length ? 'partial-failure' : restartFields.length ? 'restart-required' : 'applied',
-          snapshot: projectServiceConfig(saved),
-          issues,
-          restartFields,
-        } satisfies ServiceConfigWriteResult;
-      });
+      } catch (error) {
+        const diagnosticId = randomUUID();
+        issues.push({
+          step: 'gateway-config',
+          fields: ['proxy'],
+          reason: 'runtime-application-failed',
+          diagnosticId,
+        });
+        logger.error(
+          'Configuration was saved; runtime application failed.',
+          { diagnosticId },
+          error,
+        );
+      }
+      let port: number | null = null;
+      try {
+        port = await dependencies.runningPort();
+      } catch (error) {
+        const diagnosticId = randomUUID();
+        issues.push({
+          step: 'runtime-status',
+          fields: ['proxy.port', 'proxy.network.lan_access'],
+          reason: 'runtime-application-failed',
+          diagnosticId,
+        });
+        logger.error(
+          'Configuration was saved; runtime status is unavailable.',
+          { diagnosticId },
+          error,
+        );
+      }
+      const listenerNeedsRestart =
+        port !== null && listenerConfigurationChanged(previous.proxy, saved.proxy);
+      const restartFields: string[] = dependencies.restartFields?.(saved.proxy) ?? [];
+      if (
+        !dependencies.restartFields &&
+        (listenerNeedsRestart || (port !== null && port !== saved.proxy.port))
+      ) {
+        restartFields.push('proxy.port', 'proxy.network.lan_access');
+      }
+      if (initialDiagnosticStorage !== saved.error_diagnostics.max_storage_mib) {
+        restartFields.push('error_diagnostics.max_storage_mib');
+      }
+      return {
+        state: issues.length
+          ? 'partial-failure'
+          : restartFields.length
+            ? 'restart-required'
+            : 'applied',
+        snapshot: projectServiceConfig(saved),
+        issues,
+        restartFields,
+      } satisfies ServiceConfigWriteResult;
+    });
   }
   return {
     clearDeletedAccountPreference: (accountId, shouldClear) => {
       return enqueue(async () => {
-          const previous = (dependencies.loadForCleanup ?? dependencies.load)();
-          if (
-            previous.proxy.preferred_account_id.trim() !== accountId ||
-            (shouldClear && !shouldClear())
-          ) {
-            return;
-          }
-          const next = { ...previous, proxy: { ...previous.proxy, preferred_account_id: '' } };
-          projectServiceConfig(next);
-          await dependencies.save(next);
-          const applied = await dependencies.apply(next.proxy, next);
-          if (applied === false || (typeof applied !== 'boolean' && applied.issues.length > 0)) {
-            throw new Error(
-              'Deleted account preference was saved, but runtime application requires restart.',
-            );
-          }
-        });
+        const previous = (dependencies.loadForCleanup ?? dependencies.load)();
+        if (
+          previous.proxy.preferred_account_id.trim() !== accountId ||
+          (shouldClear && !shouldClear())
+        ) {
+          return;
+        }
+        const next = { ...previous, proxy: { ...previous.proxy, preferred_account_id: '' } };
+        projectServiceConfig(next);
+        await dependencies.save(next);
+        const applied = await dependencies.apply(next.proxy, next);
+        if (applied === false || (typeof applied !== 'boolean' && applied.issues.length > 0)) {
+          throw new Error(
+            'Deleted account preference was saved, but runtime application requires restart.',
+          );
+        }
+      });
     },
     // Trusted feature operations use the same mutation queue as public settings updates.
     ensureModelAlias: async (alias, target) => {
@@ -385,18 +427,52 @@ export const serviceConfigService = createServiceConfigService({
   },
   apply: async (proxy, config) => {
     const issues: ServiceConfigApplyIssue[] = [];
-    const steps: Array<{ step: ServiceConfigApplyIssue['step']; fields: string[]; run(): void | Promise<void> }> = [
-      { step: 'gateway-config', fields: ['proxy'], run: () => setServerConfig(structuredClone(proxy)) },
-      { step: 'audit', fields: ['proxy.traffic_audit'], run: async () => { await trafficAuditService.configure(proxy.traffic_audit); } },
-      { step: 'thought-store', fields: ['proxy.thought_store'], run: async () => { await thoughtStoreService.configure(proxy.thought_store); } },
-      ...(config ? [{ step: 'error-diagnostics' as const, fields: ['error_diagnostics'], run: async () => { await errorProcessOwner.configure(config.error_diagnostics); } }] : []),
+    const steps: Array<{
+      step: ServiceConfigApplyIssue['step'];
+      fields: string[];
+      run(): void | Promise<void>;
+    }> = [
+      {
+        step: 'gateway-config',
+        fields: ['proxy'],
+        run: () => setServerConfig(structuredClone(proxy)),
+      },
+      {
+        step: 'audit',
+        fields: ['proxy.traffic_audit'],
+        run: async () => {
+          await trafficAuditService.configure(proxy.traffic_audit);
+        },
+      },
+      {
+        step: 'thought-store',
+        fields: ['proxy.thought_store'],
+        run: async () => {
+          await thoughtStoreService.configure(proxy.thought_store);
+        },
+      },
+      ...(config
+        ? [
+            {
+              step: 'error-diagnostics' as const,
+              fields: ['error_diagnostics'],
+              run: async () => {
+                await errorProcessOwner.configure(config.error_diagnostics);
+              },
+            },
+          ]
+        : []),
     ];
     for (const { step, fields, run } of steps) {
       try {
         await run();
       } catch (error) {
         const diagnosticId = randomUUID();
-        logger.error('Configuration was saved; runtime consumer application failed.', { diagnosticId, step, fields }, error);
+        logger.error(
+          'Configuration was saved; runtime consumer application failed.',
+          { diagnosticId, step, fields },
+          error,
+        );
         issues.push({ step, fields, reason: 'runtime-application-failed', diagnosticId });
       }
     }
