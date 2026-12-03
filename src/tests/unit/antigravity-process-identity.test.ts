@@ -26,7 +26,7 @@ describe('Windows installer process identity', () => {
 
 describe('client executable identity', () => {
   it.each([
-    'antigravity-hans-gui.exe',
+    'antigravity-fixture-gui.exe',
     'antigravity-patch.exe',
     'notepad.exe',
     'antigravity-ide-patch.exe',

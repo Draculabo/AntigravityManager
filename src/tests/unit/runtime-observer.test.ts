@@ -118,13 +118,13 @@ describe('bounded process observation', () => {
       { pid: 70, executablePath: rival.exe, args: [], startTime: 1n },
     ]);
   });
-  it('ignores third-party Antigravity tools before selection and close', async () => {
+  it('excludes an unrelated executable with a similar name from selection and close', async () => {
     const tool = {
       ...main,
       pid: 70,
-      name: 'antigravity-hans-gui.exe',
-      exe: 'D:\\Helpers\\antigravity-hans-gui.exe',
-      cmd: ['D:\\Helpers\\antigravity-hans-gui.exe'],
+      name: 'antigravity-fixture-gui.exe',
+      exe: 'D:\\Helpers\\antigravity-fixture-gui.exe',
+      cmd: ['D:\\Helpers\\antigravity-fixture-gui.exe'],
     };
     mocks.native.mockResolvedValue([main, tool]);
     expect(await observeProcesses('classic')).toEqual([
@@ -133,9 +133,9 @@ describe('bounded process observation', () => {
     mocks.native.mockResolvedValue([tool]);
     expect(await observeProcesses('classic', 1000, main.exe)).toEqual([]);
   });
-  it('does not wait for unreadable metadata on third-party tools', async () => {
+  it('skips unreadable metadata for unrelated executables', async () => {
     mocks.native.mockResolvedValue([
-      { ...main, pid: 70, name: 'antigravity-hans-gui.exe', exe: undefined, cmd: [] },
+      { ...main, pid: 70, name: 'antigravity-fixture-gui.exe', exe: undefined, cmd: [] },
     ]);
     expect(await observeProcesses('classic', 100)).toEqual([]);
   });
