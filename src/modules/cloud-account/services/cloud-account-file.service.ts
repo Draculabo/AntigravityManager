@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
+import { hasErrorCode } from '@/shared/errors/error-guards';
 import { writeFileAtomic } from '@/shared/persistence/atomic-json-file';
 import { CloudAccountFileError } from './cloud-account-file.error';
 import { exportCloudAccounts, importCloudAccounts } from './cloud-account-file-policy.service';
 import {
-  CLOUD_ACCOUNT_IMPORT_MAX_BYTES,
   CloudAccountImportFileInputSchema,
   CloudAccountExportFileInputSchema,
   type CloudAccountImportProgress,
@@ -51,7 +51,6 @@ export async function importCloudAccountFile(
 }
 
 async function readCloudAccountImportFile(filePath: string): Promise<string> {
-  let content: string;
   try {
     const file = await fs.open(filePath, 'r');
     try {
@@ -59,30 +58,19 @@ async function readCloudAccountImportFile(filePath: string): Promise<string> {
       if (!stats.isFile()) {
         throw new CloudAccountFileError('read-failed');
       }
-      if (stats.size > CLOUD_ACCOUNT_IMPORT_MAX_BYTES) {
-        throw new CloudAccountFileError('file-too-large');
-      }
-      // Read at most one byte beyond the limit even if the file grows after stat.
-      const bytes = Buffer.alloc(CLOUD_ACCOUNT_IMPORT_MAX_BYTES + 1);
-      let size = 0;
-      while (size < bytes.length) {
-        const { bytesRead } = await file.read(bytes, size, bytes.length - size, null);
-        if (bytesRead === 0) {
-          break;
-        }
-        size += bytesRead;
-      }
-      if (size > CLOUD_ACCOUNT_IMPORT_MAX_BYTES) {
-        throw new CloudAccountFileError('file-too-large');
-      }
-      content = bytes.subarray(0, size).toString('utf8');
+      return await file.readFile('utf8');
     } finally {
       await file.close();
     }
   } catch (error) {
-    throw error instanceof CloudAccountFileError ? error : new CloudAccountFileError('read-failed');
+    if (
+      hasErrorCode(error, 'ERR_FS_FILE_TOO_LARGE') ||
+      hasErrorCode(error, 'ERR_STRING_TOO_LONG')
+    ) {
+      throw new CloudAccountFileError('file-too-large');
+    }
+    throw new CloudAccountFileError('read-failed');
   }
-  return content;
 }
 
 export async function exportCloudAccountFile(

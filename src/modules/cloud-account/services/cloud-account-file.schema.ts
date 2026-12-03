@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { CloudAccountIdSchema } from './cloud-account-mutation.schema';
 
-export const CLOUD_ACCOUNT_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const CLOUD_ACCOUNT_IMPORT_MAX_ERRORS = 100;
 export const CLOUD_ACCOUNT_SELECTED_EXPORT_LIMIT = 64;
 export const CloudAccountImportStrategySchema = z.enum(['merge', 'overwrite', 'skip-existing']);

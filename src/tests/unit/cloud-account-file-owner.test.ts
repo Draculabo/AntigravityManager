@@ -15,7 +15,6 @@ import {
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
 import { CloudAccountRefreshService } from '@/modules/cloud-account/services/CloudAccountRefreshService';
 import { localAccountPostImportService } from '@/modules/cloud-account/local-import/local-account-post-import.service';
-import { CLOUD_ACCOUNT_IMPORT_MAX_BYTES } from '@/modules/cloud-account/services/cloud-account-file.schema';
 import type { CloudAccount } from '@/modules/cloud-account/types';
 import { mockCoreGatewayLifecycle } from '../support/core-gateway-lifecycle';
 
@@ -108,10 +107,10 @@ function chooseImport(filePath: string) {
 function chooseExport(filePath: string) {
   vi.mocked(dialog.showSaveDialog).mockResolvedValueOnce({ canceled: false, filePath });
 }
-async function importDocument(entries: unknown[], padding = 0) {
+async function importDocument(entries: unknown[]) {
   const filePath = path.join(directory, 'import.json');
   const content = JSON.stringify({ version: '1.0', exportedAt: 1, accounts: entries });
-  await fs.writeFile(filePath, content + ' '.repeat(padding));
+  await fs.writeFile(filePath, content);
   chooseImport(filePath);
   return filePath;
 }
@@ -317,27 +316,39 @@ describe.each(['desktop-embedded', 'standalone-core'] as const)(
       expect(accounts[0].status_reason).toBe('TOS_VIOLATION');
     });
 
-    it('accepts exactly 5 MiB, rejects larger files and never transports the document in RPC', async () => {
-      const content = JSON.stringify({
-        version: '1.0',
-        exportedAt: 1,
-        accounts: [exportedAccount()],
-      });
-      const filePath = await importDocument(
-        [exportedAccount()],
-        CLOUD_ACCOUNT_IMPORT_MAX_BYTES - Buffer.byteLength(content),
-      );
-      expect(await renderer.importCloudAccounts({ strategy: 'merge' })).toEqual({
+    it('reimports a selected backup larger than 5 MiB through the account owner', async () => {
+      const quota = {
+        models: {
+          'fixture-model': {
+            percentage: 50,
+            resetTime: '',
+            display_name: 'x'.repeat(2_800_000),
+          },
+        },
+      };
+      accounts = [
+        { ...account, quota },
+        { ...account, id: 'account-2', email: 'other@example.test', quota },
+      ];
+      const filePath = path.join(directory, 'selected-large.json');
+      chooseExport(filePath);
+      expect(
+        await renderer.exportCloudAccounts({
+          stripTokens: true,
+          accountIds: ['account-1', 'account-2'],
+        }),
+      ).toEqual({ status: 'saved' });
+      expect((await fs.stat(filePath)).size).toBeGreaterThan(5 * 1024 * 1024);
+
+      chooseImport(filePath);
+      expect(await renderer.importCloudAccounts({ strategy: 'skip-existing' })).toEqual({
         status: 'imported',
         imported: 0,
-        updated: 1,
-        skipped: 0,
+        updated: 0,
+        skipped: 2,
         failed: 0,
         errors: [],
       });
-      await fs.appendFile(filePath, ' ');
-      chooseImport(filePath);
-      await fails(() => renderer.importCloudAccounts({ strategy: 'merge' }), 'file-too-large');
     });
 
     it('sanitizes malformed input, file IO, repository and account failures', async () => {
