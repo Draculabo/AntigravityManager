@@ -14,12 +14,10 @@ vi.mock('node:timers/promises', async (importOriginal) => ({
 const MAIN_QUOTA_ENDPOINTS = [
   'https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels',
   'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:fetchAvailableModels',
-  'https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels',
 ];
 const SUMMARY_ENDPOINTS = [
   'https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary',
   'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:retrieveUserQuotaSummary',
-  'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary',
 ];
 
 function http(status: number, data: unknown = {}) {
@@ -199,7 +197,6 @@ describe('Google API project, quota and summary fallback matrix', () => {
         .fn()
         .mockResolvedValueOnce(mainQuotaResponse())
         .mockResolvedValueOnce(http(status, { error: 'temporary summary failure' }))
-        .mockResolvedValueOnce(http(502, { error: 'temporary summary failure' }))
         .mockResolvedValueOnce(summaryResponse());
       const googleApi = await loadGoogleApi(fetchMock);
 
@@ -217,7 +214,6 @@ describe('Google API project, quota and summary fallback matrix', () => {
         MAIN_QUOTA_ENDPOINTS[0],
         SUMMARY_ENDPOINTS[0],
         SUMMARY_ENDPOINTS[1],
-        SUMMARY_ENDPOINTS[2],
       ]);
     },
   );

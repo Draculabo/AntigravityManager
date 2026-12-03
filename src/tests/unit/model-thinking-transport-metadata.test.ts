@@ -134,7 +134,6 @@ describe('provider thinking metadata boundary', () => {
     expect(transport.mock.calls.map(([request]) => request.url)).toEqual([
       'https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels',
       'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:fetchAvailableModels',
-      'https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels',
     ]);
   });
 

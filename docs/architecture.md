@@ -796,7 +796,7 @@ Native Linux shutdown captures descendants of the verified main processes before
 
 ## Client account storage
 
-Internal Cloud Code generation uses Daily, Sandbox, then production. Explicit
+Internal Cloud Code generation defaults to Daily, then Sandbox. Explicit
 `PROXY_INTERNAL_BASE_URLS` or `ANTIGRAVITY_INTERNAL_BASE_URLS` values retain their normalized,
 deduplicated order, limited to eight HTTP(S) candidates and 8 KiB without URL credentials,
 query, fragment or control characters. Invalid routing fails before explicit cache creation

@@ -3,7 +3,6 @@ import { UpstreamEndpointConfigurationError } from '../../common/exceptions/upst
 const DEFAULT_INTERNAL_ENDPOINTS = [
   'https://daily-cloudcode-pa.googleapis.com/v1internal',
   'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal',
-  'https://cloudcode-pa.googleapis.com/v1internal',
 ] as const;
 
 /** Decode the operator's endpoint override once per execution, before any physical send. */

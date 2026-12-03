@@ -148,8 +148,8 @@ remaining tokens, request success probability or live gateway callability. Scope
 changes affect this presentation only. Existing account sorting and routing keep
 their own contracts.
 
-Grouped quota comes from the Cloud Code quota summary. Manager requests it from the Daily host,
-then Sandbox, then Prod, advancing on network errors or HTTP 408/429/5xx. Permanent
+Model discovery and grouped quota use the Daily host with Sandbox as fallback. The grouped quota
+request advances on network errors or HTTP 408/429/5xx. Permanent
 rejections and malformed successful summaries end optional enrichment while retaining
 primary model quota. A structured Google project-consumer denial permits one no-project
 retry; that removal persists across hosts and from primary quota into summary. Unknown

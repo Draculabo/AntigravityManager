@@ -805,7 +805,6 @@ describe('GoogleAPIService fetchQuota fallback policy', () => {
     expect(fetchMock.mock.calls.slice(1).map(([url]) => url)).toEqual([
       'https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary',
       'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:retrieveUserQuotaSummary',
-      'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary',
     ]);
   });
 
