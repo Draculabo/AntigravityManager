@@ -6,6 +6,7 @@ import { FeedbackState } from '@/components/ui/feedback-state';
 import { useToast } from '@/components/ui/use-toast';
 import { redactDiagnosticText } from '@/shared/observability/sentryPrivacy';
 import { ipc } from '@/ipc/manager';
+import { getGitHubRepositoryUrl } from '@/shared/packaging/githubRepository';
 import { BUG_REPORT_URL, buildAccountLoadBugReport } from '../utils/account-load-bug-report';
 import {
   Dialog,
@@ -22,7 +23,7 @@ import {
   isMasterKeyUnavailableError,
 } from '@/shared/utils/errorMessages';
 
-const GITHUB_REPOSITORY_URL = 'https://github.com/Draculabo/AntigravityManager';
+const GITHUB_REPOSITORY_URL = getGitHubRepositoryUrl();
 
 interface CloudAccountLoadErrorProps {
   error?: unknown;

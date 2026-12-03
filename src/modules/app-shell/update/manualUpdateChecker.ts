@@ -20,17 +20,19 @@ import {
 import { createAxiosHttpClient } from '@/shared/http/axios-json-client';
 import { getAppSetting, setAppSetting } from '@/shared/persistence/appSettingsStore';
 import { logger } from '@/shared/logging/logger';
+import {
+  getGitHubApiRepositoryUrl,
+  getGitHubRawBaseUrl,
+  getGitHubRepositoryUrl,
+  getJsDelivrMainUrl,
+} from '@/shared/packaging/githubRepository';
 
-const LATEST_RELEASE_API_URL =
-  'https://api.github.com/repos/Draculabo/AntigravityManager/releases/latest';
-const LATEST_RELEASE_UPDATER_JSON_URL =
-  'https://github.com/Draculabo/AntigravityManager/releases/latest/download/updater.json';
-const LATEST_RELEASE_REDIRECT_URL =
-  'https://github.com/Draculabo/AntigravityManager/releases/latest';
-const GITHUB_RAW_PACKAGE_JSON_URL =
-  'https://raw.githubusercontent.com/Draculabo/AntigravityManager/main/package.json';
-const JSDELIVR_PACKAGE_JSON_URL =
-  'https://cdn.jsdelivr.net/gh/Draculabo/AntigravityManager@main/package.json';
+const REPOSITORY_URL = getGitHubRepositoryUrl();
+const LATEST_RELEASE_API_URL = `${getGitHubApiRepositoryUrl()}/releases/latest`;
+const LATEST_RELEASE_UPDATER_JSON_URL = `${REPOSITORY_URL}/releases/latest/download/updater.json`;
+const LATEST_RELEASE_REDIRECT_URL = `${REPOSITORY_URL}/releases/latest`;
+const GITHUB_RAW_PACKAGE_JSON_URL = `${getGitHubRawBaseUrl('main')}/package.json`;
+const JSDELIVR_PACKAGE_JSON_URL = getJsDelivrMainUrl('package.json');
 const MANUAL_UPDATE_SNOOZE_KEY = 'manual_update_snooze';
 const MANUAL_UPDATE_MOCK_VERSION = '9.9.9';
 const MANUAL_UPDATE_TIMEOUT_MS = 15_000;
@@ -160,7 +162,7 @@ export async function checkManualUpdate(currentVersion: string): Promise<ManualU
         version: MANUAL_UPDATE_MOCK_VERSION,
         tagName: `v${MANUAL_UPDATE_MOCK_VERSION}`,
         releaseName: 'Mock Release',
-        releaseUrl: `https://github.com/Draculabo/AntigravityManager/releases/tag/v${MANUAL_UPDATE_MOCK_VERSION}`,
+        releaseUrl: `${REPOSITORY_URL}/releases/tag/v${MANUAL_UPDATE_MOCK_VERSION}`,
         platform,
       },
     };

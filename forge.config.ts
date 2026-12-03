@@ -24,6 +24,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { stringify as yamlStringify } from 'yaml';
 import { getArtifactFileName } from './src/shared/packaging/artifactNames';
+import {
+  getGitHubRawBaseUrl,
+  getGitHubRepositoryUrl,
+  resolveBuildGitHubRepository,
+} from './src/shared/packaging/githubRepository';
 import { packageIgnorePatterns } from './src/shared/packaging/forgeIgnore';
 import { pruneLinuxSqlitePrebuilds } from './src/shared/packaging/linuxSqlitePrebuilds';
 import { normalizeSquirrelArtifacts } from './src/shared/packaging/squirrelArtifacts';
@@ -35,6 +40,7 @@ const keepLanguages = new Set(['en', 'en-US', 'zh-CN', 'ru']);
 const windowsExecutableName = 'antigravity-manager';
 
 const isStartCommand = process.argv.some((arg) => arg.includes('start'));
+const buildRepository = resolveBuildGitHubRepository();
 
 const artifactRegex = /.*\.(?:exe|dmg|AppImage|zip|deb|rpm|msi)$/;
 const platformNamesMap: Record<string, string> = {
@@ -175,14 +181,31 @@ const config: ForgeConfig = {
         timeout: 900_000,
         maxBuffer: 16 * 1024 * 1024,
       });
-      _config.packagerConfig ??= {};
-      _config.packagerConfig.extraResource = [
+      const extraResources = [
         'src/assets',
         path.join(process.cwd(), 'dist', '.runtime', `${platform}-${arch}`, 'standalone'),
-        ...(platform === 'linux'
-          ? [path.join(process.cwd(), 'resources/linux/app-update.yml')]
-          : []),
       ];
+      if (platform === 'linux') {
+        const linuxAppUpdatePath = path.join(
+          process.cwd(),
+          'dist',
+          '.runtime',
+          `${platform}-${arch}`,
+          'app-update.yml',
+        );
+        fs.mkdirSync(path.dirname(linuxAppUpdatePath), { recursive: true });
+        fs.writeFileSync(
+          linuxAppUpdatePath,
+          yamlStringify({
+            provider: 'generic',
+            url: `${getGitHubRepositoryUrl(buildRepository.repository)}/releases/latest/download`,
+            updaterCacheDirName: 'antigravity-manager-appimage-updater',
+          }),
+        );
+        extraResources.push(linuxAppUpdatePath);
+      }
+      _config.packagerConfig ??= {};
+      _config.packagerConfig.extraResource = extraResources;
     },
     packageAfterCopy: async (_config, buildPath, _electronVersion, platform, arch) => {
       // Copy native modules to the packaged app
@@ -444,8 +467,7 @@ const config: ForgeConfig = {
   makers: [
     new MakerSquirrel({
       setupIcon: 'images/icon.ico',
-      iconUrl:
-        'https://raw.githubusercontent.com/Draculabo/AntigravityManager/main/images/icon.ico',
+      iconUrl: `${getGitHubRawBaseUrl('main', buildRepository.repository)}/images/icon.ico`,
     }),
     ...(process.platform === 'win32' && process.arch === 'x64'
       ? [
@@ -482,8 +504,8 @@ const config: ForgeConfig = {
       name: '@electron-forge/publisher-github',
       config: {
         repository: {
-          owner: 'Draculabo',
-          name: 'AntigravityManager',
+          owner: buildRepository.owner,
+          name: buildRepository.name,
         },
         draft: true,
         prerelease: false,

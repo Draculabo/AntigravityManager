@@ -28,6 +28,7 @@ import {
   validateNewReleaseTag,
 } from './release-history-migration.mjs';
 import { git, resolveHead, sourceCommits } from './release-source.mjs';
+import { ensureTagDraftRelease, planTagRelease } from './publish-tag-release.mjs';
 
 const installer = { name: 'setup.exe', size: 42, digest: 'sha256:expected' };
 const updater = { name: 'updater.json', size: 20, digest: 'sha256:metadata' };
@@ -670,4 +671,69 @@ test('abandoning a tagged candidate preserves its source changes in the next pub
     sourceCommits(cwd, base, laterSource, '0.24.2').map(({ hash }) => hash),
     [source, laterSource],
   );
+});
+
+test('planTagRelease skips commits already managed by release.yml and classifies prereleases', () => {
+  const sourceSha = '0123456789abcdef0123456789abcdef01234567';
+  const managed = planTagRelease({
+    tag: 'v0.35.0',
+    sourceSha,
+    commitMessage: 'chore(release): 0.35.0\n\nAGM-Release-Candidate: main e30',
+  });
+  assert.deepEqual(managed, {
+    shouldRelease: false,
+    tag: 'v0.35.0',
+    version: '0.35.0',
+    source: sourceSha,
+    prerelease: false,
+  });
+
+  const direct = planTagRelease({
+    tag: 'v0.36.0',
+    sourceSha,
+    commitMessage: 'feat: enable fork auto-update',
+  });
+  assert.deepEqual(direct, {
+    shouldRelease: true,
+    tag: 'v0.36.0',
+    version: '0.36.0',
+    source: sourceSha,
+    prerelease: false,
+  });
+
+  const beta = planTagRelease({
+    tag: 'v0.36.0-beta.1',
+    sourceSha,
+    commitMessage: 'feat: beta build',
+  });
+  assert.equal(beta.shouldRelease, true);
+  assert.equal(beta.prerelease, true);
+});
+
+test('ensureTagDraftRelease creates and verifies a draft with generated GitHub notes', async (t) => {
+  const { release, notesPath } = await draftFixture(t);
+  const tagRelease = { ...release, tag_name: 'v0.36.0' };
+  const calls = [];
+  const client = {
+    find: () => undefined,
+    readById: (id) => {
+      assert.equal(id, tagRelease.id);
+      return tagRelease;
+    },
+    request: (args) => {
+      calls.push(args);
+      if (args[3] === 'repos/fixture/project/releases/generate-notes') {
+        return JSON.stringify({ body: '## What changed\n\n- Auto-update enabled\n' });
+      }
+      if (args[3] === 'repos/fixture/project/releases') {
+        return JSON.stringify(tagRelease);
+      }
+      assert.fail(`Unexpected request: ${args.join(' ')}`);
+    },
+  };
+
+  const created = ensureTagDraftRelease({ tag: 'v0.36.0', prerelease: false, notesPath }, client);
+  assert.equal(created.id, tagRelease.id);
+  assert.equal(await readFile(notesPath, 'utf8'), '## What changed\n\n- Auto-update enabled');
+  assert.equal(calls.length, 2);
 });

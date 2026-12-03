@@ -133,7 +133,7 @@ async function fingerprint(file) {
   return { file, name: path.basename(file), size, digest: `sha256:${hash.digest('hex')}` };
 }
 
-function releaseAssets(id) {
+export function releaseAssets(id) {
   const pages = JSON.parse(
     gh([
       'api',
@@ -153,7 +153,7 @@ function findRelease(tag) {
   return releases[0];
 }
 
-async function buildAssetManifest({ sourceDir, release, candidate, temp }) {
+export async function buildAssetManifest({ sourceDir, release, candidate, temp }) {
   validateReleaseArtifacts({ sourceDir });
   const tag = release.tag_name;
   const owner = `https://github.com/${repository()}`;

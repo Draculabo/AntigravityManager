@@ -182,4 +182,22 @@ test('dry-run verification is read-only and gates publication before release wri
     step.run?.includes('deliver-release-assets.mjs publish'),
   );
   assert(validation >= 0 && validation < releaseWrite && releaseWrite < publication);
+
+  const tagWorkflow = YAML.parse(
+    readFileSync(new URL('../../.github/workflows/tag-release.yml', import.meta.url), 'utf8'),
+  );
+  assert.deepEqual(tagWorkflow.on.push.tags, ['v[0-9]*.[0-9]*.[0-9]*']);
+  assert.equal(tagWorkflow.jobs.package.uses, './.github/workflows/publish.yaml');
+  assert.equal(tagWorkflow.jobs.package.if, "needs.resolve.outputs.should_release == 'true'");
+  assert.deepEqual(tagWorkflow.jobs.publish.needs, ['resolve', 'package']);
+  assert.deepEqual(tagWorkflow.jobs['update-distribution'].needs, ['resolve', 'publish']);
+  assert.equal(
+    tagWorkflow.jobs['update-distribution'].if,
+    "needs.resolve.outputs.should_release == 'true' && needs.resolve.outputs.prerelease == 'false'",
+  );
+  assert(
+    tagWorkflow.jobs['update-distribution'].steps.some((step) =>
+      step.run?.includes('node scripts/prepare-windows-update-feed.mjs'),
+    ),
+  );
 });

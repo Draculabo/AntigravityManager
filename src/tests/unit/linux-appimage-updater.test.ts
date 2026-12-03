@@ -106,7 +106,7 @@ describe('AppImage updater lifecycle', () => {
     await setup();
     expect(instance().feed).toEqual({
       provider: 'generic',
-      url: 'https://github.com/Draculabo/AntigravityManager/releases/latest/download',
+      url: 'https://github.com/GMIOS25/AntigravityManager/releases/latest/download',
     });
   });
 

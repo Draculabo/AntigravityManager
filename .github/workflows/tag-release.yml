@@ -1,0 +1,192 @@
+name: Tag Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  resolve:
+    name: Plan Tag Release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      should_release: ${{ steps.plan.outputs.should_release }}
+      source: ${{ steps.plan.outputs.source }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile --prod=false --ignore-scripts
+      - name: Resolve tag release target
+        id: plan
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node scripts/release/publish-tag-release.mjs plan
+
+  package:
+    needs: resolve
+    if: needs.resolve.outputs.should_release == 'true'
+    uses: ./.github/workflows/publish.yaml
+    permissions:
+      contents: write
+      actions: read
+    with:
+      source_sha: ${{ needs.resolve.outputs.source }}
+      version: ${{ needs.resolve.outputs.version }}
+    secrets:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
+      OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
+      OTEL_SERVICE_NAME: ${{ secrets.OTEL_SERVICE_NAME }}
+      OTEL_RESOURCE_ATTRIBUTES: ${{ secrets.OTEL_RESOURCE_ATTRIBUTES }}
+      CLARITY_PROJECT_ID: ${{ secrets.CLARITY_PROJECT_ID }}
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+
+  publish:
+    name: Create and Publish Verified Release
+    needs: [resolve, package]
+    if: needs.resolve.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: release-write
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: make-*
+          merge-multiple: true
+          path: release-assets
+          digest-mismatch: error
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile --prod=false --ignore-scripts
+      - name: Revalidate downloaded release assets
+        run: pnpm run test:acceptance release artifacts --source release-assets
+      - name: Verify tag and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          SOURCE_SHA: ${{ needs.resolve.outputs.source }}
+        run: |
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+          target="$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
+          if [ "$target" != "$SOURCE_SHA" ]; then
+            echo '::error::The target tag changed after packaging.'
+            exit 1
+          fi
+          node scripts/release/publish-tag-release.mjs publish release-assets "$RELEASE_TAG" "$SOURCE_SHA"
+
+  update-distribution:
+    name: Update Windows Auto-Update Feed
+    needs: [resolve, publish]
+    if: needs.resolve.outputs.should_release == 'true' && needs.resolve.outputs.prerelease == 'false'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: release-write
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Check that the release is still current
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          latest="$(gh release view --json tagName --jq '.tagName')"
+          if [ "$latest" = "$RELEASE_TAG" ]; then
+            echo 'latest=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping distribution update for $RELEASE_TAG because $latest is current."
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.current.outputs.latest == 'true'
+        with:
+          pattern: make-*
+          merge-multiple: true
+          path: release-assets
+          digest-mismatch: error
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - if: steps.current.outputs.latest == 'true'
+        run: pnpm install --frozen-lockfile --prod=false --ignore-scripts
+      - name: Prepare Windows static update feed
+        if: steps.current.outputs.latest == 'true'
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          node scripts/prepare-windows-update-feed.mjs \
+            --source release-assets --output windows-update-feed \
+            --release-tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY"
+      - name: Publish Windows static update feed
+        if: steps.current.outputs.latest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          branch_dir="$(mktemp -d)"
+          git init "$branch_dir"
+          git -C "$branch_dir" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          if git -C "$branch_dir" fetch --depth=1 origin release-updates; then
+            git -C "$branch_dir" checkout -B release-updates FETCH_HEAD
+          else
+            git -C "$branch_dir" checkout --orphan release-updates
+          fi
+
+          find "$branch_dir" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R windows-update-feed/. "$branch_dir"/
+
+          git -C "$branch_dir" config user.name "github-actions[bot]"
+          git -C "$branch_dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$branch_dir" add -A
+
+          if git -C "$branch_dir" diff --cached --quiet; then
+            echo "Windows static update feed unchanged."
+            exit 0
+          fi
+
+          git -C "$branch_dir" commit -m "chore: update Windows update feed for ${RELEASE_TAG}"
+          git -C "$branch_dir" push origin HEAD:release-updates

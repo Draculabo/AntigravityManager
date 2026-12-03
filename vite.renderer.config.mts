@@ -10,6 +10,7 @@ import {
   createClarityBuildConfig,
   type ClarityBuildEnv,
 } from './src/shared/analytics/clarityConfig';
+import { resolveBuildGitHubRepository } from './src/shared/packaging/githubRepository';
 
 const clarityBuildEnvKeys = ['CLARITY_PROJECT_ID', 'NODE_ENV'] as const;
 const REACT_SCAN_ENABLED_ENV = 'ANTIGRAVITY_ENABLE_REACT_SCAN';
@@ -128,6 +129,12 @@ export default defineConfig(({ mode }) => {
       'process.env.NODE_ENV': JSON.stringify(mode),
       'process.env.SENTRY_DSN': JSON.stringify(process.env.SENTRY_DSN || env.SENTRY_DSN),
       CLARITY_BUILD_CONFIG: JSON.stringify(createClarityBuildConfig(clarityBuildEnv)),
+      AGM_REPOSITORY_BUILD_CONFIG: JSON.stringify(
+        resolveBuildGitHubRepository({
+          AGM_GITHUB_REPOSITORY: process.env.AGM_GITHUB_REPOSITORY || env.AGM_GITHUB_REPOSITORY,
+          GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY,
+        }),
+      ),
     },
     resolve: {
       preserveSymlinks: true,

@@ -4,8 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import semver from 'semver';
 import { z } from 'zod';
+import {
+  DEFAULT_GITHUB_REPOSITORY,
+  getGitHubRepositoryUrl,
+} from '../src/shared/packaging/githubRepository.ts';
 
-const repositoryUrl = 'https://github.com/Draculabo/AntigravityManager';
+const repositoryUrl = getGitHubRepositoryUrl(DEFAULT_GITHUB_REPOSITORY);
 const releaseSchema = z.object({
   tagName: z
     .string()

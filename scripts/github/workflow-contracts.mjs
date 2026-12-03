@@ -107,7 +107,8 @@ export function validateAutomation(root) {
   ) {
     errors.push('PR maintenance must preserve issues and branches.');
   }
-  for (const workflow of [pr, triage, stale]) {
+  const tagRelease = read('tag-release.yml');
+  for (const workflow of [pr, triage, stale, tagRelease]) {
     for (const job of Object.values(workflow.jobs ?? {})) {
       for (const step of job.steps ?? []) {
         if (step.uses && !step.uses.startsWith('./') && !/@[a-f0-9]{40}$/.test(step.uses)) {
