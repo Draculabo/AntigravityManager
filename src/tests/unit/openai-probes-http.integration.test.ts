@@ -2,11 +2,15 @@
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { name, version } from '../../../package.json';
 import { DEFAULT_APP_CONFIG, type ProxyConfig } from '@/modules/config/types';
+import * as paths from '@/shared/platform/paths';
 import { getServerConfig, setServerConfig } from '@/server/server-config';
 import { ProxyGuard } from '@/server/gateway/guards/proxy.guard';
 import { AccountLeaseService } from '@/server/gateway/modules/account-lease/account-lease.service';
@@ -21,6 +25,7 @@ vi.mock('@/modules/proxy-gateway/opencode-sync/opencode-credentials', () => ({
 
 const previous = getServerConfig() ?? DEFAULT_APP_CONFIG.proxy;
 const apps: NestFastifyApplication[] = [];
+let proxyState: string;
 const headers = { authorization: 'Bearer synthetic-probe-key' };
 const routes = ['/props', '/v1/props', '/version', '/v1/version'];
 const geminiProps = {
@@ -34,11 +39,18 @@ const claudeProps = {
   model_alias: 'claude-sonnet-4-6',
 };
 
+beforeEach(async () => {
+  proxyState = await mkdtemp(join(tmpdir(), 'agm-openai-probes-'));
+  vi.spyOn(paths, 'getProxyStateDir').mockReturnValue(proxyState);
+});
+
 afterEach(async () => {
   try {
     await Promise.all(apps.splice(0).map((app) => app.close()));
   } finally {
     setServerConfig(previous);
+    vi.restoreAllMocks();
+    await rm(proxyState, { recursive: true, force: true });
   }
 });
 

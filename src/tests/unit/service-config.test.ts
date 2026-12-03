@@ -73,6 +73,9 @@ vi.mock('@/server/main', () => ({
 }));
 
 let endpoint = '';
+let ManagementServer: typeof import('@/core/management/server').ManagementServer;
+let CoreRpcClient: typeof import('@/core/rpc/client').CoreRpcClient;
+let createOperations: typeof import('@/core/rpc/router').createCoreRpcOperations;
 let close: (() => Promise<void>) | undefined;
 const legacy = () => path.join(fixture.directory, 'gui_config.json');
 const preferences = () => path.join(fixture.directory, 'desktop-preferences.json');
@@ -102,7 +105,11 @@ beforeEach(async () => {
       },
     }),
   );
-});
+  // Load the RPC fixture in one module registry so both sides share error types.
+  ({ ManagementServer } = await import('@/core/management/server'));
+  ({ CoreRpcClient } = await import('@/core/rpc/client'));
+  ({ createCoreRpcOperations: createOperations } = await import('@/core/rpc/router'));
+}, 30_000);
 afterEach(async () => {
   await close?.();
   close = undefined;
@@ -110,10 +117,7 @@ afterEach(async () => {
 });
 
 async function connected() {
-  const { ManagementServer } = await import('@/core/management/server');
-  const { CoreRpcClient } = await import('@/core/rpc/client');
-  const { createCoreRpcOperations } = await import('@/core/rpc/router');
-  const operations = createCoreRpcOperations(mockCoreGatewayLifecycle());
+  const operations = createOperations(mockCoreGatewayLifecycle());
   const server = new ManagementServer({
     endpoint,
     getStatus: () => ({
@@ -125,8 +129,13 @@ async function connected() {
     onShutdownError: vi.fn(),
     rpc: operations,
   });
-  await server.start();
-  close = () => server.close();
+  const starting = server.start();
+  close = () =>
+    starting.then(
+      () => server.close(),
+      () => server.close(),
+    );
+  await starting;
   return { operations, client: new CoreRpcClient(endpoint, 2000) };
 }
 
@@ -725,7 +734,8 @@ describe('service configuration', () => {
 
     const saved = await call(configRouter.desktop.save, { language: 'pt_BR', zoom_percent: 125 });
     expect(saved).toEqual({ ...initial, language: 'pt-BR', zoom_percent: 125 });
-    const { createDesktopPreferencesStore } = await import('@/modules/config/ipc/desktop-preferences');
+    const { createDesktopPreferencesStore } =
+      await import('@/modules/config/ipc/desktop-preferences');
     const reopened = createDesktopPreferencesStore(preferences, legacy);
     expect(await reopened.load()).toEqual(saved);
     await call(configRouter.desktop.save, { theme: 'dark' });
@@ -736,7 +746,9 @@ describe('service configuration', () => {
     await call(configRouter.desktop.save, { zoom_percent: 100 });
     expect((await reopened.load()).zoom_percent).toBe(100);
     const raw = JSON.parse(await fs.readFile(preferences(), 'utf8'));
-    expect(DesktopPreferencesSchema.omit({ zoom_percent: true }).parse(raw.preferences).language).toBe('pt-BR');
+    expect(
+      DesktopPreferencesSchema.omit({ zoom_percent: true }).parse(raw.preferences).language,
+    ).toBe('pt-BR');
   });
 
   it('keeps effective SQLite alert policy independent of stale GUI copies', async () => {

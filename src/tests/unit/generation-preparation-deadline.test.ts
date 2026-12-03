@@ -17,18 +17,13 @@ import { DEFAULT_APP_CONFIG } from '@/modules/config/types';
 import { setServerConfig } from '@/server/server-config';
 
 const expansion = vi.hoisted(() => ({ wait: Promise.resolve() }));
-vi.mock(
-  '@/server/gateway/modules/files/file-reference-expander',
-  async (original) => ({
-    ...(await original<
-      typeof import('@/server/gateway/modules/files/file-reference-expander')
-    >()),
-    expandFileReferences: async (body: unknown) => {
-      await expansion.wait;
-      return body;
-    },
-  }),
-);
+vi.mock('@/server/gateway/modules/files/file-reference-expander', async (original) => ({
+  ...(await original<typeof import('@/server/gateway/modules/files/file-reference-expander')>()),
+  expandFileReferences: async (body: unknown) => {
+    await expansion.wait;
+    return body;
+  },
+}));
 beforeEach(() => {
   vi.useFakeTimers();
   setServerConfig({ ...DEFAULT_APP_CONFIG.proxy, generation_timeout: 1 });
@@ -126,7 +121,10 @@ it.each(['completions', 'images'] as const)(
     const reply = createReply();
     const pending =
       surface === 'completions'
-        ? operations.completions({ prompt: 'Controlled completion.' }, reply as never)
+        ? operations.completions(
+            { model: 'fixture', prompt: 'Controlled completion.' },
+            reply as never,
+          )
         : operations.imageGenerations({ prompt: 'Controlled image.' }, reply as never);
 
     try {

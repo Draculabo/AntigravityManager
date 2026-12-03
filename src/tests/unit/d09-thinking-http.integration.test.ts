@@ -275,20 +275,36 @@ it.each(protocols)(
   },
 );
 
-it.each(protocols.flatMap((protocol) => [0, -1].map((budget) => ({ protocol, budget }))))(
-  '$protocol preserves explicit Client budget $budget',
-  async ({ protocol, budget }) => {
-    const { base, seen } = await fixture({ source: 'client' });
-    const reply = await send(base, protocol, { budget });
-    expect(reply.status, reply.body).toBe(200);
-    expect(
-      seen.map((entry) => ({
-        model: entry.model,
-        thinking: entry.request.generationConfig?.thinkingConfig,
-      })),
-    ).toEqual([{ model, thinking: { includeThoughts: budget !== 0, thinkingBudget: budget } }]);
-  },
-);
+it.each(
+  protocols.flatMap((protocol) =>
+    (protocol === 'messages' ? [0] : [0, -1]).map((budget) => ({ protocol, budget })),
+  ),
+)('$protocol preserves explicit Client budget $budget', async ({ protocol, budget }) => {
+  const { base, seen } = await fixture({ source: 'client' });
+  const reply = await send(base, protocol, { budget });
+  expect(reply.status, reply.body).toBe(200);
+  expect(
+    seen.map((entry) => ({
+      model: entry.model,
+      thinking: entry.request.generationConfig?.thinkingConfig,
+    })),
+  ).toEqual([{ model, thinking: { includeThoughts: budget !== 0, thinkingBudget: budget } }]);
+});
+
+it('rejects a negative Messages budget before dispatching upstream', async () => {
+  const { base, seen } = await fixture({ source: 'client' });
+  const reply = await send(base, 'messages', { budget: -1 });
+
+  expect(reply.status).toBe(400);
+  expect(JSON.parse(reply.body)).toMatchObject({
+    type: 'error',
+    error: {
+      type: 'invalid_request_error',
+      message: expect.stringContaining('thinking.budget_tokens'),
+    },
+  });
+  expect(seen).toEqual([]);
+});
 
 it.each(protocols)(
   '%s emits only the provider-declared level and enforces the account output cap',

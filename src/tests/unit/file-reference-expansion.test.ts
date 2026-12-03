@@ -293,9 +293,12 @@ describe('file handles become inline content on the way upstream', () => {
       model: 'gpt-4o',
       messages: [{ role: 'user', content: 'plain text' }],
     };
+    const expected = structuredClone(body);
 
     await controller.chatCompletions(body as never, createReplyMock() as never);
 
-    expect(handleChatCompletions.mock.calls[0][0]).toBe(body);
+    expect(handleChatCompletions).toHaveBeenCalledTimes(1);
+    expect(handleChatCompletions.mock.calls[0][0]).toStrictEqual(expected);
+    expect(body).toStrictEqual(expected);
   });
 });

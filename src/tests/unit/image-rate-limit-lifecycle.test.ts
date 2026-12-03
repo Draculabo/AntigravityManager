@@ -212,6 +212,7 @@ describe('Gemini image rate-limit lifecycle', () => {
     );
     const signal = new AbortController().signal;
     const observeResponse = vi.fn();
+    const checks = { model: vi.fn(), response: vi.fn() };
 
     await service.handleGeminiGenerateContent(
       'models/gemini-3-pro-image',
@@ -219,6 +220,8 @@ describe('Gemini image rate-limit lifecycle', () => {
       'image_gen',
       signal,
       observeResponse,
+      undefined,
+      checks,
     );
 
     expect(fallback.handleGeminiGenerateContent).toHaveBeenCalledWith(
@@ -229,6 +232,7 @@ describe('Gemini image rate-limit lifecycle', () => {
       'openai',
       undefined,
       observeResponse,
+      checks,
     );
   });
 

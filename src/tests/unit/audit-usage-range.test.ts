@@ -7,8 +7,14 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrafficAuditRepository } from '@/modules/proxy-gateway/audit/traffic-audit.repository';
 import { requestLogs, upstreamAttempts } from '@/modules/proxy-gateway/audit/traffic-audit.schema';
-import { UsageActivityDaysSchema, UsageTrendsResultSchema } from '@/modules/proxy-gateway/audit/usage-trends.schema';
-import { AuditSessionOptionsResultSchema, type AuditSessionOptionsResult } from '@/modules/proxy-gateway/audit/audit-session-options.schema';
+import {
+  UsageActivityDaysSchema,
+  UsageTrendsResultSchema,
+} from '@/modules/proxy-gateway/audit/usage-trends.schema';
+import {
+  AuditSessionOptionsResultSchema,
+  type AuditSessionOptionsResult,
+} from '@/modules/proxy-gateway/audit/audit-session-options.schema';
 import {
   UsageOverviewInputSchema,
   UsageOverviewResultSchema,
@@ -253,10 +259,16 @@ it('labels saved session groups only when the retained requests identify one cli
   ]) {
     update.run(key, JSON.stringify({ 'user-agent': agent }), insert());
   }
-  const overview = () => UsageOverviewResultSchema.parse(repository.execute({
-    operation: 'usageOverview', payload: { from, to, asOf },
-  }));
-  expect(overview().sessions.rows.map(({ key, client, requests }) => ({ key, client, requests }))).toEqual([
+  const overview = () =>
+    UsageOverviewResultSchema.parse(
+      repository.execute({
+        operation: 'usageOverview',
+        payload: { from, to, asOf },
+      }),
+    );
+  expect(
+    overview().sessions.rows.map(({ key, client, requests }) => ({ key, client, requests })),
+  ).toEqual([
     { key: mixed, client: null, requests: 2 },
     { key: known, client: 'codex', requests: 2 },
     { key: unknown, client: null, requests: 1 },
@@ -268,62 +280,129 @@ it('uses a bounded first user prompt from the exact saved session only in its pa
   const otherSession = `session:store:v2:${'b'.repeat(64)}`;
   const sessionRow = raw.prepare('UPDATE request_logs SET session_id=? WHERE id=?');
   const saveBody = (
-    key: string, timestamp: number, body: string, state = 'complete',
-    direction: 'request' | 'response' = 'request', accountId?: string,
+    key: string,
+    timestamp: number,
+    body: string,
+    state = 'complete',
+    direction: 'request' | 'response' = 'request',
+    accountId?: string,
   ) => {
     const requestId = insert({ timestamp, accountId });
     sessionRow.run(key, requestId);
     const payloadId = `payload-${requestId}`;
     const bytes = Buffer.from(body);
-    raw.prepare(`INSERT INTO audit_payloads
+    raw
+      .prepare(
+        `INSERT INTO audit_payloads
       (id, request_id, kind, representation, state, stored_bytes, chunk_count, created_at, completed_at)
-      VALUES (?, ?, ?, ?, ?, ?, 2, ?, ?)`)
-      .run(payloadId, requestId, direction === 'response' ? 'sse' : 'json',
-        direction === 'response' ? 'reconstructed_sse' : 'sanitized_json', state, bytes.length, timestamp, timestamp);
-    raw.prepare('INSERT INTO request_body_refs VALUES (?, ?, ?)').run(requestId, direction, payloadId);
-    const chunk = raw.prepare('INSERT INTO audit_payload_chunks (payload_id,seq,payload,byte_length) VALUES (?,?,?,?)');
+      VALUES (?, ?, ?, ?, ?, ?, 2, ?, ?)`,
+      )
+      .run(
+        payloadId,
+        requestId,
+        direction === 'response' ? 'sse' : 'json',
+        direction === 'response' ? 'reconstructed_sse' : 'sanitized_json',
+        state,
+        bytes.length,
+        timestamp,
+        timestamp,
+      );
+    raw
+      .prepare('INSERT INTO request_body_refs VALUES (?, ?, ?)')
+      .run(requestId, direction, payloadId);
+    const chunk = raw.prepare(
+      'INSERT INTO audit_payload_chunks (payload_id,seq,payload,byte_length) VALUES (?,?,?,?)',
+    );
     const split = bytes.indexOf(Buffer.from('分析')) + 1;
     chunk.run(payloadId, 0, bytes.subarray(0, split), split);
     chunk.run(payloadId, 1, bytes.subarray(split), bytes.length - split);
   };
   saveBody(sessionId, 1100, JSON.stringify({ input: 'Expired title' }), 'expired');
-  saveBody(otherSession, 1150, JSON.stringify({ request: { contents: [
-    { role: 'model', parts: [{ text: 'Model text must not appear' }] },
-    { role: 'user', parts: [{ text: 'Check token=synthetic-secret' }] },
-  ] } }));
-  saveBody(sessionId, 1200, JSON.stringify({ input: [
-    { role: 'developer', content: 'System setup must not appear' },
-    { role: 'user', content: [{ type: 'input_text', text: '  分析桌面端\n布线与预览链路  ' }] },
-    { role: 'user', content: 'Later turn must not appear' },
-  ] }));
+  saveBody(
+    otherSession,
+    1150,
+    JSON.stringify({
+      request: {
+        contents: [
+          { role: 'model', parts: [{ text: 'Model text must not appear' }] },
+          { role: 'user', parts: [{ text: 'Check token=synthetic-secret' }] },
+        ],
+      },
+    }),
+  );
+  saveBody(
+    sessionId,
+    1200,
+    JSON.stringify({
+      input: [
+        { role: 'developer', content: 'System setup must not appear' },
+        { role: 'user', content: [{ type: 'input_text', text: '  分析桌面端\n布线与预览链路  ' }] },
+        { role: 'user', content: 'Later turn must not appear' },
+      ],
+    }),
+  );
   saveBody(sessionId, 1500, JSON.stringify({ input: 'Latest request is not the title' }));
-  saveBody(sessionId, 1510, JSON.stringify({ input: `${'x'.repeat(140 * 1024)} Long body marker` }));
-  saveBody(sessionId, 1520, JSON.stringify({ response: { output: [
-    { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Check the preview\nconnection 修复' }] },
-    { type: 'reasoning', content: [{ type: 'output_text', text: 'Hidden reasoning' }] },
-  ] } }), 'complete', 'response', 'account-b');
-  const readSession = (sessionOffset?: number) => repository.execute({
-    operation: 'usageOverview', payload: { from: 1400, to, asOf, sessionOffset },
+  saveBody(
+    sessionId,
+    1510,
+    JSON.stringify({ input: `${'x'.repeat(140 * 1024)} Long body marker` }),
+  );
+  saveBody(
+    sessionId,
+    1520,
+    JSON.stringify({
+      response: {
+        output: [
+          {
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'output_text', text: 'Check the preview\nconnection 修复' }],
+          },
+          { type: 'reasoning', content: [{ type: 'output_text', text: 'Hidden reasoning' }] },
+        ],
+      },
+    }),
+    'complete',
+    'response',
+    'account-b',
+  );
+  const readSession = (sessionOffset?: number) =>
+    repository.execute({
+      operation: 'usageOverview',
+      payload: { from: 1400, to, asOf, sessionOffset },
+    });
+  expect(readSession(0)).toMatchObject({
+    sessions: { rows: [{ key: sessionId, title: '分析桌面端 布线与预览链路' }] },
   });
-  expect(readSession(0)).toMatchObject({ sessions: { rows: [
-    { key: sessionId, title: '分析桌面端 布线与预览链路' },
-  ] } });
-  expect(UsageOverviewResultSchema.parse(readSession()).sessions.rows[0]).not.toHaveProperty('title');
+  expect(UsageOverviewResultSchema.parse(readSession()).sessions.rows[0]).not.toHaveProperty(
+    'title',
+  );
   const other = repository.execute({
-    operation: 'usageOverview', payload: { from, to, asOf, sessionId: otherSession, sessionOffset: 0 },
+    operation: 'usageOverview',
+    payload: { from, to, asOf, sessionId: otherSession, sessionOffset: 0 },
   });
-  expect(other).toMatchObject({ sessions: { rows: [
-    { key: otherSession, title: 'Check token=[REDACTED]' },
-  ] } });
+  expect(other).toMatchObject({
+    sessions: { rows: [{ key: otherSession, title: 'Check token=[REDACTED]' }] },
+  });
 
   for (let index = 0; index < 30; index++) {
     sessionRow.run(`more-recent-${index}`, insert({ timestamp: 1700 }));
   }
   const searchContent = (sessionSearch: string, filters: Partial<UsageOverviewInput> = {}) =>
-    UsageOverviewResultSchema.parse(repository.execute({
-      operation: 'usageOverview',
-      payload: { from: 1000, to, asOf, sessionOffset: 0, sessionSearch, sort: 'name', ...filters },
-    })).sessions.rows.map(({ key }) => key);
+    UsageOverviewResultSchema.parse(
+      repository.execute({
+        operation: 'usageOverview',
+        payload: {
+          from: 1000,
+          to,
+          asOf,
+          sessionOffset: 0,
+          sessionSearch,
+          sort: 'name',
+          ...filters,
+        },
+      }),
+    ).sessions.rows.map(({ key }) => key);
   expect(searchContent('LATEST request')).toEqual([sessionId]);
   expect(searchContent('long body marker')).toEqual([sessionId]);
   expect(searchContent('Later turn')).toEqual([sessionId]);
@@ -332,24 +411,40 @@ it('uses a bounded first user prompt from the exact saved session only in its pa
   expect(searchContent('preview connection 修复', { accountId: 'account-b' })).toEqual([sessionId]);
   expect(searchContent('preview connection 修复', { accountId: range.accountId })).toEqual([]);
   expect(searchContent('Later turn', { from: 1400 })).toEqual([]);
-  for (const excluded of [sessionId, 'Expired title', 'System setup', 'Hidden reasoning', 'synthetic-secret']) {
+  for (const excluded of [
+    sessionId,
+    'Expired title',
+    'System setup',
+    'Hidden reasoning',
+    'synthetic-secret',
+  ]) {
     expect(searchContent(excluded)).toEqual([]);
   }
   const search = (cursor?: AuditSessionOptionsResult['next']) =>
-    AuditSessionOptionsResultSchema.parse(repository.execute({
-      operation: 'sessionOptions', payload: { kind: 'search', asOf, text: '预览', cursor },
-    }));
+    AuditSessionOptionsResultSchema.parse(
+      repository.execute({
+        operation: 'sessionOptions',
+        payload: { kind: 'search', asOf, text: '预览', cursor },
+      }),
+    );
   const first = search();
   expect(first.rows).toEqual([]);
   expect(first.next).toMatchObject({ lastSeen: 1700, through: asOf });
   const second = search(first.next);
-  expect(second.rows).toEqual([{
-    sessionId, lastSeen: 1520, title: '分析桌面端 布线与预览链路',
-  }]);
+  expect(second.rows).toEqual([
+    {
+      sessionId,
+      lastSeen: 1520,
+      title: '分析桌面端 布线与预览链路',
+    },
+  ]);
   expect(second.next).toBeUndefined();
-  expect(repository.execute({
-    operation: 'sessionOptions', payload: { kind: 'selected', asOf, sessionId },
-  })).toEqual(second);
+  expect(
+    repository.execute({
+      operation: 'sessionOptions',
+      payload: { kind: 'selected', asOf, sessionId },
+    }),
+  ).toEqual(second);
 });
 
 it('ties overview totals and exact drill-down to the same retained generation attempts', () => {
@@ -361,7 +456,10 @@ it('ties overview totals and exact drill-down to the same retained generation at
     ],
   });
   raw.prepare('UPDATE request_logs SET session_id=? WHERE id=?').run('scope:session', retried);
-  raw.prepare('UPDATE upstream_attempts SET output_tokens=?, cached_tokens=?, reasoning_tokens=?, timestamp=? WHERE id=?')
+  raw
+    .prepare(
+      'UPDATE upstream_attempts SET output_tokens=?, cached_tokens=?, reasoning_tokens=?, timestamp=? WHERE id=?',
+    )
     .run(30, null, 7, 1550, `${retried}-1`);
   const partial = insert({
     accountId: 'account-a',
@@ -370,57 +468,106 @@ it('ties overview totals and exact drill-down to the same retained generation at
   });
   const failed = insert({ accountId: 'account-a', model: 'original', outcome: 'timeout' });
   const helper = insert();
-  raw.prepare("UPDATE upstream_attempts SET usage_scope='non-generation' WHERE parent_id=?").run(helper);
+  raw
+    .prepare("UPDATE upstream_attempts SET usage_scope='non-generation' WHERE parent_id=?")
+    .run(helper);
   insert({ trafficClass: 'auxiliary' });
   insert({ timestamp: asOf + 1 });
 
   const input = { from, to };
-  const overview = (filters: Partial<UsageOverviewInput> = {}) => UsageOverviewResultSchema.parse(repository.execute({
-    operation: 'usageOverview',
-    payload: { ...input, asOf, ...filters },
-  }));
+  const overview = (filters: Partial<UsageOverviewInput> = {}) =>
+    UsageOverviewResultSchema.parse(
+      repository.execute({
+        operation: 'usageOverview',
+        payload: { ...input, asOf, ...filters },
+      }),
+    );
   const result = overview();
   expect(result.to).toBe(asOf);
   expect(result.totals).toEqual({
-    requests: 3, attempts: 4, retriedRequests: 1, failedRequests: 1, incompleteRequests: 1,
-    inputTokens: 300, peakInputTokens: 100, outputTokens: 70, cacheReadTokens: 120, cacheInputTokens: 200,
-    cacheMeasuredAttempts: 2, reasoningTokens: 7, reasoningMeasuredAttempts: 1,
+    requests: 3,
+    attempts: 4,
+    retriedRequests: 1,
+    failedRequests: 1,
+    incompleteRequests: 1,
+    inputTokens: 300,
+    peakInputTokens: 100,
+    outputTokens: 70,
+    cacheReadTokens: 120,
+    cacheInputTokens: 200,
+    cacheMeasuredAttempts: 2,
+    reasoningTokens: 7,
+    reasoningMeasuredAttempts: 1,
   });
   expect(result.buckets).toEqual([{ timestamp: from, ...result.totals }]);
   expect(result.accounts.rows.map(({ key, attempts }) => ({ key, attempts }))).toEqual([
-    { key: 'account-a', attempts: 3 }, { key: 'account-b', attempts: 1 },
+    { key: 'account-a', attempts: 3 },
+    { key: 'account-b', attempts: 1 },
   ]);
   expect(result.sessions.rows.find(({ key }) => key === 'scope:session')?.attempts).toBe(2);
   expect(result.sessions.rows.map(({ key }) => key)).toEqual(['scope:session']);
   expect(overview({ sessionOffset: 1 }).sessions.rows).toEqual([]);
   expect(overview({ accountId: 'account-a', model: 'fallback' }).totals.requests).toBe(0);
-  const priced = overview({ prices: [
-    { model: 'original', inputPerMillion: 2, outputPerMillion: 10, cachedPerMillion: 0.5 },
-    { model: 'fallback', inputPerMillion: 1, outputPerMillion: 2, cachedPerMillion: 0.1 },
-  ] });
+  const priced = overview({
+    prices: [
+      { model: 'original', inputPerMillion: 2, outputPerMillion: 10, cachedPerMillion: 0.5 },
+      { model: 'fallback', inputPerMillion: 1, outputPerMillion: 2, cachedPerMillion: 0.1 },
+    ],
+  });
   expect(priced.totals.pricedAttempts).toBe(3);
   expect(priced.totals.estimatedCostUsd).toBeCloseTo(0.00078, 10);
 
-  const list = (attemptModel: string, sessionId?: string) => repository.execute({
-    operation: 'list',
-    payload: { from, to: result.to, limit: 20, offset: 0, trafficClass: 'model', attemptAccountId: 'account-a', attemptModel, sessionId },
-  });
+  const list = (attemptModel: string, sessionId?: string) =>
+    repository.execute({
+      operation: 'list',
+      payload: {
+        from,
+        to: result.to,
+        limit: 20,
+        offset: 0,
+        trafficClass: 'model',
+        attemptAccountId: 'account-a',
+        attemptModel,
+        sessionId,
+      },
+    });
   expect(list('fallback')).toMatchObject({ total: 0, items: [] });
   expect(list('original', 'scope:session')).toMatchObject({ total: 1, items: [{ id: retried }] });
   expect(list('original')).toMatchObject({
-    total: 3, items: expect.arrayContaining([{ id: retried }, { id: partial }, { id: failed }].map((row) => expect.objectContaining(row))),
+    total: 3,
+    items: expect.arrayContaining(
+      [{ id: retried }, { id: partial }, { id: failed }].map((row) => expect.objectContaining(row)),
+    ),
   });
-  expect(repository.execute({
-    operation: 'list',
-    payload: {
-      from, to: 1500, usageAsOf: result.to, usageState: 'retried',
-      limit: 20, offset: 0, trafficClass: 'model', attemptModel: 'fallback',
-    },
-  })).toMatchObject({ total: 1, items: [{ id: retried }] });
-  expect(repository.execute({
-    operation: 'list',
-    payload: { from, to, usageAsOf: result.to, usageState: 'failed', limit: 20, offset: 0, trafficClass: 'model' },
-  })).toMatchObject({ total: 1, items: [{ id: failed }] });
+  expect(
+    repository.execute({
+      operation: 'list',
+      payload: {
+        from,
+        to: 1500,
+        usageAsOf: result.to,
+        usageState: 'retried',
+        limit: 20,
+        offset: 0,
+        trafficClass: 'model',
+        attemptModel: 'fallback',
+      },
+    }),
+  ).toMatchObject({ total: 1, items: [{ id: retried }] });
+  expect(
+    repository.execute({
+      operation: 'list',
+      payload: {
+        from,
+        to,
+        usageAsOf: result.to,
+        usageState: 'failed',
+        limit: 20,
+        offset: 0,
+        trafficClass: 'model',
+      },
+    }),
+  ).toMatchObject({ total: 1, items: [{ id: failed }] });
 });
 
 it('estimates the same default prices in Overview and Requests and honors exact overrides', () => {
@@ -435,13 +582,19 @@ it('estimates the same default prices in Overview and Requests and honors exact 
   insert({ timestamp: now - 2000, completedAt: now - 1000, model: 'gemini-3.1-flash-image' });
   const from = now - 3600000;
   const overview = (asOf: number, prices: UsageOverviewInput['prices']) =>
-    UsageOverviewResultSchema.parse(repository.execute({
-      operation: 'usageOverview', payload: { from, to: now, asOf, prices },
-    })).totals;
+    UsageOverviewResultSchema.parse(
+      repository.execute({
+        operation: 'usageOverview',
+        payload: { from, to: now, asOf, prices },
+      }),
+    ).totals;
   const heatmap = (prices?: UsageOverviewInput['prices']) =>
-    UsageActivityDaysSchema.parse(repository.execute({
-      operation: 'usageActivity', payload: { filters: { from, to: now }, asOf: now, prices },
-    })).at(-1);
+    UsageActivityDaysSchema.parse(
+      repository.execute({
+        operation: 'usageActivity',
+        payload: { filters: { from, to: now }, asOf: now, prices },
+      }),
+    ).at(-1);
   expect(overview(now, []).pricedAttempts).toBe(2);
   expect(overview(now, []).estimatedCostUsd).toBeCloseTo(0.0002595, 10);
   expect(heatmap()).toMatchObject({ requests: 7, pricedAttempts: 2 });
@@ -469,35 +622,75 @@ it('reports duration and activity once per correct scope and handles all retaine
     input: 100,
     output: 20,
   });
-  raw.prepare('UPDATE request_logs SET request_headers=? WHERE id=?')
+  raw
+    .prepare('UPDATE request_logs SET request_headers=? WHERE id=?')
     .run(JSON.stringify({ 'user-agent': 'codex_cli_rs/1.0' }), id);
-  raw.prepare('UPDATE upstream_attempts SET timing_json=?,duration_ms=? WHERE parent_id=?')
-    .run(JSON.stringify({
-      version: 1, firstUsableOutputMs: 100, firstByteMs: 90, uploadFinishedMs: 40, responseHeadersMs: 80,
-      uploadedBodyBytes: 20, downloadedBodyBytes: 40,
-    }), 300, id);
+  raw.prepare('UPDATE upstream_attempts SET timing_json=?,duration_ms=? WHERE parent_id=?').run(
+    JSON.stringify({
+      version: 1,
+      firstUsableOutputMs: 100,
+      firstByteMs: 90,
+      uploadFinishedMs: 40,
+      responseHeadersMs: 80,
+      uploadedBodyBytes: 20,
+      downloadedBodyBytes: 40,
+    }),
+    300,
+    id,
+  );
   insert({ timestamp: new Date(2025, 2, 1, 10).getTime(), model: 'archived-model' });
 
-  const overview = (filters: Partial<UsageOverviewInput>) => UsageOverviewResultSchema.parse(repository.execute({
-    operation: 'usageOverview',
-    payload: { from: started - 1000, to: started + 2000, asOf: started + 1000, includeAnalytics: true, ...filters },
-  }));
+  const overview = (filters: Partial<UsageOverviewInput>) =>
+    UsageOverviewResultSchema.parse(
+      repository.execute({
+        operation: 'usageOverview',
+        payload: {
+          from: started - 1000,
+          to: started + 2000,
+          asOf: started + 1000,
+          includeAnalytics: true,
+          ...filters,
+        },
+      }),
+    );
   const current = overview({ client: 'codex', protocol: 'anthropic', seriesGroup: 'clients' });
-  expect(current.series).toEqual([{
-    key: 'codex', points: [{ timestamp: started - 1000, requests: 1, inputTokens: 100, outputTokens: 20 }],
-  }]);
+  expect(current.series).toEqual([
+    {
+      key: 'codex',
+      points: [{ timestamp: started - 1000, requests: 1, inputTokens: 100, outputTokens: 20 }],
+    },
+  ]);
   expect(current.analytics).toMatchObject({
-    speed: [{ key: 'model-one', firstOutputAttempts: 1, meanFirstOutputMs: 100, decodeAttempts: 1, outputTokensPerSecond: 100 }],
+    speed: [
+      {
+        key: 'model-one',
+        firstOutputAttempts: 1,
+        meanFirstOutputMs: 100,
+        decodeAttempts: 1,
+        outputTokensPerSecond: 100,
+      },
+    ],
     activity: [{ day: new Date(2026, 10, 24).getTime(), hour: 10, requests: 1 }],
     live: { asOf: started + 1000, inFlight: 0, startedLastMinute: 1 },
-    capture: { requests: 1, requestBytes: 0, responseBytes: 0, requestBodies: 0, responseBodies: 0 },
+    capture: {
+      requests: 1,
+      requestBytes: 0,
+      responseBytes: 0,
+      requestBodies: 0,
+      responseBodies: 0,
+    },
     transport: { uploadBytes: 20, downloadBytes: 40, uploadSamples: 1, downloadSamples: 1 },
-    trend: [{ timestamp: started - 1000, uploadBytes: 20, downloadBytes: 40, outputTokensPerSecond: 100 }],
+    trend: [
+      { timestamp: started - 1000, uploadBytes: 20, downloadBytes: 40, outputTokensPerSecond: 100 },
+    ],
     clients: { rows: [{ key: 'codex', requests: 1 }] },
   });
-  expect(repository.execute({
-    operation: 'list', payload: { client: 'codex', protocol: 'anthropic', limit: 20, offset: 0 },
-  })).toMatchObject({ total: 1, items: [{ id }] });
+  expect(
+    repository.execute({
+      operation: 'list',
+      payload: { client: 'codex', protocol: 'anthropic', limit: 20, offset: 0 },
+    }),
+  ).toMatchObject({ total: 1, items: [{ id }] });
   expect(overview({ client: 'claude-code' }).totals.requests).toBe(0);
   const all = overview({ from: 0, allRetained: true });
   expect(all.totals.requests).toBe(2);
@@ -534,7 +727,12 @@ it('groups usage by model family before limiting variants and counts sibling ret
         attempts: 52,
         totalTokens: 6240,
         variants: expect.arrayContaining([
-          expect.objectContaining({ model: model('0'), requests: 1, attempts: 1, totalTokens: 120 }),
+          expect.objectContaining({
+            model: model('0'),
+            requests: 1,
+            attempts: 1,
+            totalTokens: 120,
+          }),
         ]),
         variantsTruncated: true,
       },
@@ -555,10 +753,12 @@ it('bounds variant details across a 24-hour response while keeping every family 
     }
   }
 
-  const trends = UsageTrendsResultSchema.parse(repository.execute({
-    operation: 'usageTrends',
-    payload: { window: '24h', modelView: 'actual', asOf: 86400000, includeActivity: true },
-  }));
+  const trends = UsageTrendsResultSchema.parse(
+    repository.execute({
+      operation: 'usageTrends',
+      payload: { window: '24h', modelView: 'actual', asOf: 86400000, includeActivity: true },
+    }),
+  );
 
   expect(trends.modelFamilies).toHaveLength(50);
   expect(trends.modelFamilies.every((family) => family.attempts === 6)).toBe(true);
@@ -620,17 +820,39 @@ it('counts distinct retained requests by local start day with the selected accou
   const { activity, ...expanded } = UsageTrendsResultSchema.parse(
     repository.execute({
       operation: 'usageTrends',
-      payload: { ...payload, includeActivity: true, prices: [{ model, inputPerMillion: 10, outputPerMillion: 20, cachedPerMillion: 5 }] },
+      payload: {
+        ...payload,
+        includeActivity: true,
+        prices: [{ model, inputPerMillion: 10, outputPerMillion: 20, cachedPerMillion: 5 }],
+      },
     }),
   );
   expect(collapsed).not.toHaveProperty('activity');
   expect(expanded).toEqual(collapsed);
   expect(expanded.totals.requests).toBe(1);
   expect(activity).toHaveLength(365);
-  expect(activity?.[0]).toMatchObject({ date: '2025-03-10', requests: 1, observedTokens: 120, pricedAttempts: 1, estimatedCostUsd: 0.0011 });
-  expect(activity?.[1]).toMatchObject({ date: '2025-03-11', requests: 0, observedTokens: null, estimatedCostUsd: null });
+  expect(activity?.[0]).toMatchObject({
+    date: '2025-03-10',
+    requests: 1,
+    observedTokens: 120,
+    pricedAttempts: 1,
+    estimatedCostUsd: 0.0011,
+  });
+  expect(activity?.[1]).toMatchObject({
+    date: '2025-03-11',
+    requests: 0,
+    observedTokens: null,
+    estimatedCostUsd: null,
+  });
   expect(activity?.slice(-2)).toMatchObject([
-    { date: '2026-03-08', requests: 1, attempts: 2, observedTokens: 240, pricedAttempts: 2, estimatedCostUsd: 0.0022 },
+    {
+      date: '2026-03-08',
+      requests: 1,
+      attempts: 2,
+      observedTokens: 240,
+      pricedAttempts: 2,
+      estimatedCostUsd: 0.0022,
+    },
     { date: '2026-03-09', requests: 2 },
   ]);
   expect(activity?.reduce((total, day) => total + day.requests, 0)).toBe(4);
@@ -658,21 +880,48 @@ it('uses the request list predicate for daily activity and prices only scoped at
   });
   const other = insert({ timestamp: day - 2000, completedAt: day - 1000 });
   const mismatch = insert({ timestamp: day - 1000 });
-  raw.prepare("UPDATE request_logs SET session_id='session-yes', url='/matching', status=429 WHERE id IN (?,?)").run(first, other);
-  raw.prepare("UPDATE request_logs SET session_id='session-no', url='/matching', status=429 WHERE id=?").run(mismatch);
+  raw
+    .prepare(
+      "UPDATE request_logs SET session_id='session-yes', url='/matching', status=429 WHERE id IN (?,?)",
+    )
+    .run(first, other);
+  raw
+    .prepare(
+      "UPDATE request_logs SET session_id='session-no', url='/matching', status=429 WHERE id=?",
+    )
+    .run(mismatch);
   const filters = {
-    from: day - 5000, to: day, sessionId: 'session-yes', search: 'matching',
-    statusMode: '4xx' as const, attemptAccountId: 'account-a', attemptModel: 'actual-price',
+    from: day - 5000,
+    to: day,
+    sessionId: 'session-yes',
+    search: 'matching',
+    statusMode: '4xx' as const,
+    attemptAccountId: 'account-a',
+    attemptModel: 'actual-price',
   };
-  const list = repository.execute({ operation: 'list', payload: { ...filters, limit: 10, offset: 0, trafficClass: 'model' } });
+  const list = repository.execute({
+    operation: 'list',
+    payload: { ...filters, limit: 10, offset: 0, trafficClass: 'model' },
+  });
   expect(list).toMatchObject({ total: 1 });
-  const activity = UsageActivityDaysSchema.parse(repository.execute({
-    operation: 'usageActivity',
-    payload: { filters, asOf: day + 10000, prices: [{ model: 'actual-price', inputPerMillion: 5, outputPerMillion: 0 }] },
-  }));
+  const activity = UsageActivityDaysSchema.parse(
+    repository.execute({
+      operation: 'usageActivity',
+      payload: {
+        filters,
+        asOf: day + 10000,
+        prices: [{ model: 'actual-price', inputPerMillion: 5, outputPerMillion: 0 }],
+      },
+    }),
+  );
   expect(activity.at(-1)).toEqual({
-    date: '2026-03-09', requests: 1, attempts: 1, observedTokens: 120,
-    incompleteRequests: 0, estimatedCostUsd: 0.0005, pricedAttempts: 1,
+    date: '2026-03-09',
+    requests: 1,
+    attempts: 1,
+    observedTokens: 120,
+    incompleteRequests: 0,
+    estimatedCostUsd: 0.0005,
+    pricedAttempts: 1,
   });
 });
 
