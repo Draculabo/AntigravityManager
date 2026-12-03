@@ -98,7 +98,7 @@ export const CHECKS = [
     script: 'test:git-hooks',
     lane: 'tests',
     description:
-      'Exercise installed hooks and index-only lint with isolated commits and local pushes.',
+      'Exercise installed hooks and staged lint and formatting with isolated commits and local pushes.',
   },
   {
     script: 'type-check',

@@ -12,6 +12,7 @@ const installer = path.join(root, 'scripts/git/install-hooks.mjs');
 const lefthook = path.join(root, 'scripts/git/run-lefthook.mjs');
 const selector = path.join(root, 'scripts/git/check-staged-governance.mjs');
 const stagedLint = path.join(root, 'scripts/git/check-staged-lint.mjs');
+const stagedFormat = path.join(root, 'scripts/git/check-staged-format.mjs');
 const previousHook = path.join(root, 'scripts/git/run-previous-pre-commit.mjs');
 const quote = (value) => JSON.stringify(value.replaceAll('\\', '/'));
 
@@ -55,6 +56,7 @@ async function fixture(context) {
     .replace('node scripts/git/run-lefthook.mjs', `node ${quote(lefthook)}`)
     .replace('node scripts/git/check-staged-governance.mjs', `node ${quote(selector)}`)
     .replace('node scripts/git/check-staged-lint.mjs', `node ${quote(stagedLint)}`)
+    .replace('node scripts/git/check-staged-format.mjs', `node ${quote(stagedFormat)}`)
     .replace('node scripts/git/run-previous-pre-commit.mjs', `node ${quote(previousHook)}`);
   await writeFile(path.join(cwd, 'lefthook.yml'), configuration);
   await writeFile(
@@ -170,6 +172,47 @@ test('installed lint checks renamed source and ignores staged deletions', async 
   git(cwd, 'add', '--update', '--', 'new name.mjs');
   git(cwd, 'commit', '--quiet', '-m', 'fixture deletion');
   assert.equal(git(cwd, 'ls-files'), '');
+});
+
+test('installed format hook rejects an unformatted staged file even if the worktree is formatted', async (context) => {
+  const { cwd } = await fixture(context);
+  const file = 'settings with spaces.json';
+  const staged = '{"key":true}\n';
+  const formatted = '{ "key": true }\n';
+  await writeFile(path.join(cwd, file), staged);
+  git(cwd, 'add', '--', file);
+  await writeFile(path.join(cwd, file), formatted);
+  const index = git(cwd, 'ls-files', '--stage');
+  assert.equal(install(cwd).status, 0);
+
+  const result = run(cwd, 'git', ['commit', '--quiet', '-m', 'fixture invalid staged format']);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /Prettier.*settings with spaces\.json/);
+  assert.equal(git(cwd, 'ls-files', '--stage'), index);
+  assert.equal(await readFile(path.join(cwd, file), 'utf8'), formatted);
+  assert.equal(git(cwd, 'stash', 'list'), '');
+});
+
+test('installed format hook accepts formatted index content and preserves unstaged edits', async (context) => {
+  const { cwd } = await fixture(context);
+  await writeFile(path.join(cwd, '.prettierrc'), '{ "singleQuote": true }\n');
+  await writeFile(path.join(cwd, '.prettierignore'), 'generated.json\n');
+  await writeFile(path.join(cwd, '.gitignore'), 'local.json\n');
+  await writeFile(path.join(cwd, 'generated.json'), '{"generated":true}\n');
+  await writeFile(path.join(cwd, 'local.json'), '{"local":true}\n');
+  const file = path.join(cwd, 'code.mjs');
+  const staged = "export const value = 'staged';\n";
+  const unstaged = 'export const value="unstaged";\n';
+  await writeFile(file, staged);
+  git(cwd, 'add', '--', 'code.mjs', 'generated.json');
+  git(cwd, 'add', '--force', '--', 'local.json');
+  await writeFile(file, unstaged);
+  assert.equal(install(cwd).status, 0);
+
+  git(cwd, 'commit', '--quiet', '-m', 'fixture valid staged format');
+  assert.equal(git(cwd, 'show', 'HEAD:code.mjs'), staged.trim());
+  assert.equal(await readFile(file, 'utf8'), unstaged);
+  assert.equal(git(cwd, 'stash', 'list'), '');
 });
 
 test('installed hook checks quality contracts when CI configuration changes', async (context) => {
