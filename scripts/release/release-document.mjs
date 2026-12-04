@@ -108,7 +108,7 @@ export function renderReleaseDocument(
       const [kind, id] = reference.split(':');
       const pulls =
         kind === 'commit' ? data.commits.find((commit) => commit.hash === id).pullNumbers : [];
-      return pulls.length ? pulls.map((number) => `pr:${number}`) : [reference];
+      return [reference, ...pulls.map((number) => `pr:${number}`)];
     });
   const referenceLinks = (references) =>
     [...new Set(referencesWithPulls(references))]
