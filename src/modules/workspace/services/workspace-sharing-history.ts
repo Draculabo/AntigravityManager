@@ -4,6 +4,7 @@ import { logger } from '@/shared/logging/logger';
 import Database from 'better-sqlite3';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { ensureClientItemTable } from '@/shared/persistence/database/client-item-table';
 import { itemTable } from '@/shared/persistence/database/schema';
 import { sqliteSchema } from '@/shared/persistence/database/sqlite-metadata';
 import {
@@ -135,14 +136,8 @@ export function seedRecentProjectHistory(options: HistorySeedingOptions): boolea
     let profileDb: Database.Database | null = null;
     try {
       profileDb = new Database(profileDbPath, { fileMustExist: true, timeout: 3000 });
-      profileDb.exec(`
-        CREATE TABLE IF NOT EXISTS ItemTable (
-          key TEXT PRIMARY KEY,
-          value TEXT
-        );
-      `);
-
       const orm = drizzle(profileDb);
+      ensureClientItemTable(orm);
       const existing = orm
         .select({ value: itemTable.value })
         .from(itemTable)

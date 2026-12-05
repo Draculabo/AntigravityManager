@@ -1,7 +1,9 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { TableInfoRowSchema } from '@/shared/persistence/database/types';
+import addGoogleUsageIdentity from './migrations/add-google-usage-identity-json.sql?raw';
 
 export function ensureGoogleUsageIdentitySchema(database: Database.Database, path: string): void {
   const columns = TableInfoRowSchema.array().parse(database.pragma('table_info(accounts)'));
@@ -30,12 +32,13 @@ export function ensureGoogleUsageIdentitySchema(database: Database.Database, pat
   } finally {
     fs.closeSync(backupDescriptor);
   }
-  database
-    .transaction(() => {
+  drizzle(database).transaction(
+    (tx) => {
       const current = TableInfoRowSchema.array().parse(database.pragma('table_info(accounts)'));
       if (!current.some((column) => column.name === 'google_usage_identity_json')) {
-        database.exec('ALTER TABLE accounts ADD COLUMN google_usage_identity_json TEXT');
+        tx.run(addGoogleUsageIdentity);
       }
-    })
-    .immediate();
+    },
+    { behavior: 'immediate' },
+  );
 }

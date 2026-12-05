@@ -66,15 +66,18 @@ it('preserves every schema-two row and exact blob through the additive round upg
 it('rolls back all added columns, version and rows after an interrupted additive upgrade', () => {
   const raw = versionTwo();
   const before = raw.prepare('SELECT * FROM thinking_records').all();
-  const exec = raw.exec.bind(raw);
-  vi.spyOn(raw, 'exec').mockImplementation((sql) => {
+  const failure = new Error('synthetic index failure');
+  const prepare = raw.prepare.bind(raw);
+  vi.spyOn(raw, 'prepare').mockImplementation((sql) => {
     if (sql.includes('CREATE INDEX')) {
-      throw new Error('synthetic index failure');
+      throw failure;
     }
-    return exec(sql);
+    return prepare(sql);
   });
   try {
-    expect(() => initializeThoughtStoreSchema(raw)).toThrow('synthetic index failure');
+    expect(() => initializeThoughtStoreSchema(raw)).toThrow(
+      expect.objectContaining({ cause: failure }),
+    );
     expect(raw.pragma('user_version', { simple: true })).toBe(2);
     expect(raw.prepare('SELECT * FROM thinking_records').all()).toEqual(before);
     expect(

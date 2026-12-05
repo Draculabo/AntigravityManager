@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ESLint } from 'eslint';
+import existingSql from './existing-sql.json' with { type: 'json' };
 
 const eslint = new ESLint();
 const productionPath = 'src/modules/sql-guard-example.ts';
 const auditInitializer = 'src/modules/proxy-gateway/audit/traffic-audit-database.ts';
 const tokenInitializer = 'src/modules/proxy-gateway/user-tokens/gateway-user-token.database.ts';
+const workspaceInitializer = 'src/modules/workspace/persistence/workspace-profile-database.ts';
+const workspacePersistenceTest = 'src/tests/unit/workspace-profile-persistence.test.ts';
 const acceptanceScript = 'scripts/acceptance/accounts/credential-readback.mjs';
 
 async function violations(source, filePath = productionPath) {
@@ -64,28 +67,31 @@ test('Drizzle aliases and nested projections cannot execute handwritten SQL stat
   );
 });
 
-test('the historical initializer can execute its bundled migration assets', async () => {
+test('Traffic Audit runs its bundled migrations through the Drizzle transaction runner', async () => {
   assert.deepEqual(
     await violations(
       `
+        import { applySqliteMigration } from '@/shared/persistence/database/apply-sqlite-migration';
         import migration from './migrations/v7-bootstrap.sql?raw';
         import unregistered from './migrations/another.sql?raw';
-        db.exec(migration);
+        applySqliteMigration(tx, migration);
         db.prepare('VACUUM INTO ?').run(destination);
         db.pragma('user_version');
-        db.exec(unregistered);
-        db.exec(migration + '; DELETE FROM accounts');
+        applySqliteMigration(tx, unregistered);
+        applySqliteMigration(tx, migration + '; DELETE FROM accounts');
+        db.exec(migration);
         db.exec('ALTER TABLE accounts ADD COLUMN field TEXT');
         db.prepare('UPDATE accounts SET field = ?').run(value);
       `,
       auditInitializer,
     ),
-    ['query', 'query', 'query', 'query'],
+    ['query', 'query', 'query', 'query', 'query'],
   );
   assert.deepEqual(
     await violations(`
       import migration from './migrations/v7-bootstrap.sql?raw';
-      db.exec(migration);
+      import { applySqliteMigration } from '@/shared/persistence/database/apply-sqlite-migration';
+      applySqliteMigration(tx, migration);
     `),
     ['query'],
   );
@@ -106,15 +112,61 @@ test('scripts and test sources reject newly written SQL', async () => {
 
 test('gateway token bootstrap SQL can run only from its owning initializer', async () => {
   const bootstrap = `
+    import { applySqliteMigration } from '@/shared/persistence/database/apply-sqlite-migration';
     import migration from './migrations/v1-bootstrap.sql?raw';
-    database.exec(migration);
+    applySqliteMigration(tx, migration);
   `;
   assert.deepEqual(await violations(bootstrap, tokenInitializer), []);
   assert.deepEqual(await violations(bootstrap, auditInitializer), ['query']);
   assert.deepEqual(
     await violations(
-      bootstrap.replace('database.exec(migration)', 'database.exec(migration + input)'),
+      bootstrap.replace('applySqliteMigration(tx, migration)', 'applySqliteMigration(tx, input)'),
       tokenInitializer,
+    ),
+    ['query'],
+  );
+});
+
+test('production has no handwritten SQL entries in the legacy inventory', () => {
+  assert.deepEqual(
+    Object.keys(existingSql).filter(
+      (filename) => filename.startsWith('src/') && !filename.startsWith('src/tests/'),
+    ),
+    [],
+  );
+});
+
+test('Workspace runs its generated migrations through Drizzle', async () => {
+  const runtimeMigrations = `
+    import bootstrap from './migrations/v2-bootstrap.sql?raw';
+    import addColumn from './migrations/v2-last-launched-at.sql?raw';
+    tx.run(bootstrap);
+    tx.run(addColumn);
+  `;
+  const historicalFixture = `
+    import legacySchema from '../fixtures/workspace-profiles/v1-schema.sql?raw';
+    orm.run(legacySchema);
+  `;
+
+  assert.deepEqual(await violations(runtimeMigrations, workspaceInitializer), []);
+  assert.deepEqual(await violations(runtimeMigrations, productionPath), ['query', 'query']);
+  assert.deepEqual(
+    await violations(runtimeMigrations.replaceAll('tx.run(', 'raw.exec('), workspaceInitializer),
+    ['query', 'query'],
+  );
+  assert.deepEqual(
+    await violations(
+      runtimeMigrations.replace('tx.run(bootstrap)', 'tx.run(bootstrap + input)'),
+      workspaceInitializer,
+    ),
+    ['query'],
+  );
+  assert.deepEqual(await violations(historicalFixture, workspacePersistenceTest), []);
+  assert.deepEqual(await violations(historicalFixture, workspaceInitializer), ['query']);
+  assert.deepEqual(
+    await violations(
+      "raw.exec('ALTER TABLE workspace_profiles ADD COLUMN last_launched_at INTEGER');",
+      workspaceInitializer,
     ),
     ['query'],
   );

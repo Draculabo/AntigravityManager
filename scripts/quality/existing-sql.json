@@ -1,49 +1,4 @@
 {
-  "src/modules/account/persistence/antigravity-state-database.ts": {
-    "af59db59fa5171e2c21140b37d285c38398669c285e9bf65e63f7ccfa24e27fc": 1
-  },
-  "src/modules/antigravity-runtime/credentials/clientSqlite.ts": {
-    "410a5d83ce2af44347a3de794324187667fb2a39d9caa3117af3e4a6bfabcfbf": 1
-  },
-  "src/modules/cloud-account/persistence/cloud-account-db.ts": {
-    "3bbe232030ae77527526212643ef68df45febbc34d913444847229f7c15259bd": 1,
-    "378c55bf0492a965386cb2f631b1e173b760d4cf7b96546a08409f8a3191f756": 1,
-    "f68e58d0b6a381072321411dc735a2a7c63167f17e62503a65bd10730f0f0679": 1,
-    "19cb33198dabf6846aecb0402037c69fb74c3dbfa6a4ef5bfedd53620e93f84d": 1,
-    "75d7a2a334b78060924cb224461f5fb2bb867bcaa69b446c3d8aa19c08788fd5": 1,
-    "960492e6472094cd49c191989d6d48251cd14876a966d60d350c34a73865baac": 1,
-    "2f427c6e2a4a2122de7a4ae7c068315747b72cd4abd9d6c88635a4dbda4fd436": 1,
-    "3bd9a16b111760143a948999a492263966b2eacc0734c966c2f254395b6391e6": 1,
-    "251b7814ee008d3accb43d39b835d54815f8bb147a14ad982098381d9eb37c54": 1,
-    "ace1b0c52fef68e0c6e0ea83c44275239b6d2ea766279dfb3979d8e313848e3e": 1,
-    "e0bcdd60bc78b64645ec3edf70a3232454e4008999d0c4b3d0152f4ffc6f8e12": 1,
-    "ba8cf2865f198f52ff1149ea1a39e66cb39d8ca58a9159c83e1763ef173a2d1c": 1,
-    "87da91a90827c5d2a4def0742ec797721174bc16960dd0e575e8f5b6167b82e3": 1,
-    "117e895ac16cac150104b22b8597fbea04e810de38eba76e6818561041f31969": 1,
-    "865377532e26c93e5f386a2d0e73c013bc7f69180e5ebc451c19adea8ebe350a": 1,
-    "35059aff758ad9861dad1676aea46d91592c89cc4ae2b2259d8081b81bb8f99a": 1
-  },
-  "src/modules/cloud-account/persistence/cloud-account-lifecycle-schema.ts": {
-    "8e463f631d33b2f21e9ea442b32d2d1d409e57908836008972788869c31442f6": 1,
-    "638d10fb767cfce8a54a8dcc965e49e4bf184cb90dbc3b560b7cf5c8c7f31bb7": 1
-  },
-  "src/modules/cloud-account/persistence/google-usage-identity-schema.ts": {
-    "854c39209c41ce2f777d3c5885c7612caa8628e4b8a7c5569df5a237af0a44f9": 1
-  },
-  "src/modules/error-diagnostics/error-window.database.ts": {
-    "687af0a7afec2a628b3e2013e29b917442baf629d29a1de7fdbc93c31339c002": 1
-  },
-  "src/modules/identity-profile/ipc/handler.ts": {
-    "1e48028732a6908b5d39b7291a04f7acb0576c96f39f3ff3e2f572fec9c18809": 2
-  },
-  "src/modules/proxy-gateway/thought-store/thought-store.database.ts": {
-    "f921f5bf7dd47e72b0b1c51351f1f8831c8b66e57635ef7045e0aba7f3b6a944": 1,
-    "88e893e7e03ae74072084eb60c29cc6b058f5da53cd75fbf5d7c1030e1ac4778": 1,
-    "b3b72586abfa7cfe3234ad4eb6ae69c7a569137ff759775b977ffa7cae13be13": 1
-  },
-  "src/modules/workspace/services/workspace-sharing-history.ts": {
-    "e38e70cd0698842e57dd024d522088417255b66bb461766c57b9d12c300e3405": 1
-  },
   "src/tests/unit/account-incarnation-migration.test.ts": {
     "8690277849e6a392b572b2fb771e416b796d93c7e38a80650a538e5395d892ae": 1,
     "123ff2511d20b6f93431f300d70f4412d20c30af52cfa5aee2cc1e9d40f58e9c": 1,
@@ -236,11 +191,6 @@
     "4b832e4fdfaa8a30479554207607f492999b5d0d0af631c00cf4959ba0bee4ac": 1,
     "30c986e97b563e4c126cf73e27dad4899b4fa891d48639b61424f9889e652688": 1,
     "8690277849e6a392b572b2fb771e416b796d93c7e38a80650a538e5395d892ae": 1
-  },
-  "src/tests/unit/workspace-profile-persistence.test.ts": {
-    "d969098115801d7b201fb0984f2064a067199fc32699291a86b97dd598a09086": 1,
-    "30c986e97b563e4c126cf73e27dad4899b4fa891d48639b61424f9889e652688": 1,
-    "ae4bed791a0491d103d421652b780559751a5fa0649c069db4ffb6bddcd33cd8": 1
   },
   "src/tests/unit/workspace-profile-router.test.ts": {
     "c93a924435aca3f6a3d27775ebdab8ca6b184d49b97c0dfbd8f2906973bdca0c": 1

@@ -3,13 +3,26 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkspaceProfileRepo } from '@/modules/workspace/persistence/workspace-profile-repo';
 import { WorkspaceProfileNotFoundError, WorkspaceValidationError } from '@/modules/workspace/types';
+import { workspaceProfiles } from '@/shared/persistence/database/schema';
 import { getProfilesBaseDir } from '@/shared/platform/paths';
+import legacyWorkspaceSchema from '../fixtures/workspace-profiles/v1-schema.sql?raw';
 
 const fixturePaths = vi.hoisted(() => ({ root: '' }));
+const legacyWorkspaceProfiles = sqliteTable('workspace_profiles', {
+  id: text('id').notNull(),
+  name: text('name').notNull(),
+  accountId: text('account_id').notNull(),
+  projectPath: text('project_path').notNull(),
+  userDataDir: text('user_data_dir').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
 
 // Keep filesystem effects in this fixture while retaining production profile-ID validation.
 vi.mock('@/shared/platform/paths', async (importOriginal) => {
@@ -44,39 +57,6 @@ describe('Workspace Profile Persistence (R1) - Genuine Repository Tests', () => 
     baseProfilesDir = getProfilesBaseDir();
 
     WorkspaceProfileRepo.setDatabasePath(testDbPath);
-
-    // Bootstrap test database schema
-    const db = new Database(testDbPath);
-    db.pragma('journal_mode = WAL');
-    db.pragma('busy_timeout = 3000');
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS accounts (
-        id TEXT PRIMARY KEY,
-        provider TEXT NOT NULL,
-        email TEXT NOT NULL,
-        token_json TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        last_used INTEGER NOT NULL,
-        is_active INTEGER DEFAULT 0
-      );
-      CREATE TABLE IF NOT EXISTS workspace_profiles (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        account_id TEXT NOT NULL,
-        project_path TEXT NOT NULL,
-        user_data_dir TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        last_launched_at INTEGER
-      );
-      CREATE INDEX IF NOT EXISTS idx_workspace_profiles_account_id ON workspace_profiles(account_id);
-      CREATE INDEX IF NOT EXISTS idx_workspace_profiles_created_at ON workspace_profiles(created_at);
-
-      INSERT INTO accounts (id, provider, email, token_json, created_at, last_used, is_active)
-      VALUES ('account-101', 'google', 'user@example.com', '{}', 1700000000, 1700000000, 1);
-      INSERT INTO accounts (id, provider, email, token_json, created_at, last_used, is_active)
-      VALUES ('account-102', 'google', 'second@example.com', '{}', 1700000000, 1700000000, 0);
-    `);
-    db.close();
   });
 
   afterEach(() => {
@@ -87,6 +67,84 @@ describe('Workspace Profile Persistence (R1) - Genuine Repository Tests', () => 
       // Ignore cleanup error
     }
     vi.restoreAllMocks();
+  });
+
+  it('initializes Workspace in a fresh database without creating Cloud Account tables', async () => {
+    const freshDbPath = path.join(tempDir, 'fresh', 'cloud_accounts.db');
+    const options = { dbPath: freshDbPath };
+    const profile = await WorkspaceProfileRepo.createProfile(
+      { name: 'Fresh workspace', accountId: 'account-101', projectPath: tempDir },
+      options,
+    );
+
+    expect(await WorkspaceProfileRepo.listProfiles(options)).toEqual([profile]);
+    expect(await WorkspaceProfileRepo.listProfiles()).toEqual([]);
+
+    const db = new Database(freshDbPath, { readonly: true, fileMustExist: true });
+    try {
+      expect(db.pragma('table_info(accounts)')).toEqual([]);
+      expect(db.pragma('index_list(workspace_profiles)')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'idx_workspace_profiles_account_id' }),
+          expect.objectContaining({ name: 'idx_workspace_profiles_created_at' }),
+        ]),
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('opens a legacy profile and persists a launch timestamp in the same database', async () => {
+    const legacyProfile = {
+      id: crypto.randomUUID(),
+      name: 'Saved workspace',
+      accountId: 'account-101',
+      projectPath: tempDir,
+      userDataDir: path.join(baseProfilesDir, 'saved'),
+      createdAt: 1_700_000_000_000,
+    };
+    const db = new Database(testDbPath);
+    try {
+      const orm = drizzle(db);
+      orm.run(legacyWorkspaceSchema);
+      orm.insert(legacyWorkspaceProfiles).values(legacyProfile).run();
+    } finally {
+      db.close();
+    }
+
+    expect(await WorkspaceProfileRepo.getProfile(legacyProfile.id)).toEqual({
+      ...legacyProfile,
+      lastLaunchedAt: null,
+    });
+
+    const launchedAt = 1_700_000_001_000;
+    await WorkspaceProfileRepo.updateLastLaunched(legacyProfile.id, launchedAt);
+    expect(await WorkspaceProfileRepo.getProfile(legacyProfile.id)).toEqual({
+      ...legacyProfile,
+      lastLaunchedAt: launchedAt,
+    });
+  });
+
+  it('closes the database if SQLite connection configuration fails', async () => {
+    const failure = new Error('Synthetic SQLite configuration failure');
+    const opened: Database.Database[] = [];
+    const pragma = vi.spyOn(Database.prototype, 'pragma').mockImplementationOnce(function (
+      this: Database.Database,
+    ) {
+      opened.push(this);
+      throw failure;
+    });
+    try {
+      await expect(WorkspaceProfileRepo.listProfiles()).rejects.toBe(failure);
+      expect(opened.map((database) => database.open)).toEqual([false]);
+    } finally {
+      pragma.mockRestore();
+      for (const database of opened) {
+        if (database.open) {
+          database.close();
+        }
+      }
+    }
   });
 
   // =========================================================================
@@ -112,16 +170,17 @@ describe('Workspace Profile Persistence (R1) - Genuine Repository Tests', () => 
       const globalStorage = path.join(created.userDataDir, 'User', 'globalStorage');
       expect(fs.existsSync(globalStorage)).toBe(true);
 
-      // Verify row persisted to SQLite directly
-      const db = new Database(testDbPath);
-      const row = db
-        .prepare('SELECT * FROM workspace_profiles WHERE id = ?')
-        .get(created.id) as any;
-      db.close();
-
-      expect(row).toBeDefined();
-      expect(row.name).toBe('Alpha Project');
-      expect(row.account_id).toBe('account-101');
+      const db = new Database(testDbPath, { readonly: true, fileMustExist: true });
+      try {
+        const row = drizzle(db)
+          .select()
+          .from(workspaceProfiles)
+          .where(eq(workspaceProfiles.id, created.id))
+          .get();
+        expect(row).toMatchObject({ name: 'Alpha Project', accountId: 'account-101' });
+      } finally {
+        db.close();
+      }
     });
 
     it('creates profile with custom valid UUID', async () => {
@@ -273,15 +332,23 @@ describe('Workspace Profile Persistence (R1) - Genuine Repository Tests', () => 
         projectPath: '/projects/healthy',
       });
 
-      // Directly insert corrupted row (empty name, non-UUID id)
-      const db = new Database(testDbPath);
-      db.prepare(
-        `
-        INSERT INTO workspace_profiles (id, name, account_id, project_path, user_data_dir, created_at, last_launched_at)
-        VALUES ('corrupt-row-id', '', 'account-101', '/projects/bad', '/tmp/bad', 1700000000, NULL)
-      `,
-      ).run();
-      db.close();
+      const db = new Database(testDbPath, { fileMustExist: true });
+      try {
+        drizzle(db)
+          .insert(workspaceProfiles)
+          .values({
+            id: 'corrupt-row-id',
+            name: '',
+            accountId: 'account-101',
+            projectPath: '/projects/bad',
+            userDataDir: '/tmp/bad',
+            createdAt: 1_700_000_000,
+            lastLaunchedAt: null,
+          })
+          .run();
+      } finally {
+        db.close();
+      }
 
       const list = await WorkspaceProfileRepo.listProfiles();
       // Must NOT throw, and must return the 1 healthy profile

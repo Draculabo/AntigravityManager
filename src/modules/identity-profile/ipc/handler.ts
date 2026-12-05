@@ -2,7 +2,7 @@ import type { PathResolutionOptions } from '@/shared/platform/paths';
 import { initializeStorageFile } from '../persistence/initialize-storage';
 import { publishProfileFileIfMissing } from '../persistence/publish-profile-file';
 import Database from 'better-sqlite3';
-import { eq } from 'drizzle-orm';
+import { DrizzleError, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import fs from 'fs';
 import path from 'path';
@@ -12,6 +12,7 @@ import { isObjectLike, isString } from 'lodash-es';
 import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
 import { DeviceProfileSchema, type DeviceProfile } from '@/modules/identity-profile/types';
 import { logger } from '@/shared/logging/logger';
+import { ensureClientItemTable } from '@/shared/persistence/database/client-item-table';
 import { itemTable } from '@/shared/persistence/database/schema';
 import {
   getAgentDir,
@@ -97,10 +98,11 @@ const deviceHardeningState: DeviceHardeningState = {
 };
 
 function isSqliteBusyError(error: unknown): boolean {
-  if (!isObjectLike(error)) {
+  const cause = error instanceof DrizzleError ? error.cause : error;
+  if (!isObjectLike(cause)) {
     return false;
   }
-  const candidate = error as { code?: string; message?: string };
+  const candidate = cause as { code?: string; message?: string };
   if (candidate.code === 'SQLITE_BUSY' || candidate.code === 'SQLITE_LOCKED') {
     return true;
   }
@@ -278,7 +280,9 @@ function writeStateServiceMachineIdValue(
   key: typeof STORAGE_SERVICE_MACHINE_ID_KEY | typeof TELEMETRY_SERVICE_MACHINE_ID_KEY,
   serviceMachineId: string,
 ): void {
-  drizzle(db)
+  const orm = drizzle(db);
+  ensureClientItemTable(orm);
+  orm
     .insert(itemTable)
     .values({ key, value: serviceMachineId })
     .onConflictDoUpdate({ target: itemTable.key, set: { value: serviceMachineId } })
@@ -658,7 +662,6 @@ export function syncStateServiceMachineIdValue(
     try {
       db = new Database(targetDbPath);
       db.pragma('busy_timeout = 3000');
-      db.exec('CREATE TABLE IF NOT EXISTS ItemTable (key TEXT PRIMARY KEY, value TEXT);');
       writeStateServiceMachineIdValue(db, STORAGE_SERVICE_MACHINE_ID_KEY, serviceMachineId);
       return;
     } catch (error) {
@@ -698,7 +701,6 @@ export function syncTelemetryServiceMachineIdValue(
     try {
       db = new Database(targetDbPath);
       db.pragma('busy_timeout = 3000');
-      db.exec('CREATE TABLE IF NOT EXISTS ItemTable (key TEXT PRIMARY KEY, value TEXT);');
       writeStateServiceMachineIdValue(db, TELEMETRY_SERVICE_MACHINE_ID_KEY, serviceMachineId);
       return;
     } catch (error) {

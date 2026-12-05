@@ -196,14 +196,17 @@ describe('native Thought Store part persistence', () => {
 
   it('rolls back an interrupted replacement and permits a later explicit open', () => {
     const database = oldDatabase();
-    const exec = database.exec.bind(database);
-    vi.spyOn(database, 'exec').mockImplementation((sql) => {
+    const failure = new Error('injected replacement failure');
+    const prepare = database.prepare.bind(database);
+    vi.spyOn(database, 'prepare').mockImplementation((sql) => {
       if (sql.includes('CREATE TABLE')) {
-        throw new Error('injected replacement failure');
+        throw failure;
       }
-      return exec(sql);
+      return prepare(sql);
     });
-    expect(() => initializeThoughtStoreSchema(database)).toThrow('injected replacement failure');
+    expect(() => initializeThoughtStoreSchema(database)).toThrow(
+      expect.objectContaining({ cause: failure }),
+    );
     expect(database.pragma('user_version', { simple: true })).toBe(1);
     expect(database.prepare('SELECT * FROM thinking_records').all()).toEqual([
       { id: 1, session_key: 'old', signature: 'old-signature' },

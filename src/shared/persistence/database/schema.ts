@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 export const accounts = sqliteTable('accounts', {
   id: text('id').primaryKey(),
@@ -35,15 +35,22 @@ export const itemTable = sqliteTable('ItemTable', {
   value: text('value'),
 });
 
-export const workspaceProfiles = sqliteTable('workspace_profiles', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  accountId: text('account_id').notNull(),
-  projectPath: text('project_path').notNull(),
-  userDataDir: text('user_data_dir').notNull(),
-  createdAt: integer('created_at').notNull(),
-  lastLaunchedAt: integer('last_launched_at'),
-});
+export const workspaceProfiles = sqliteTable(
+  'workspace_profiles',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    accountId: text('account_id').notNull(),
+    projectPath: text('project_path').notNull(),
+    userDataDir: text('user_data_dir').notNull(),
+    createdAt: integer('created_at').notNull(),
+    lastLaunchedAt: integer('last_launched_at'),
+  },
+  (table) => [
+    index('idx_workspace_profiles_account_id').on(table.accountId),
+    index('idx_workspace_profiles_created_at').on(table.createdAt),
+  ],
+);
 
 export type WorkspaceProfileSelect = typeof workspaceProfiles.$inferSelect;
 export type WorkspaceProfileInsert = typeof workspaceProfiles.$inferInsert;

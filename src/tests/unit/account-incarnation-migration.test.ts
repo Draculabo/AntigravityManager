@@ -60,14 +60,17 @@ describe('account incarnation migration and recovery', () => {
   });
 
   it('rolls back the column, backfill and trigger when migration fails, then allows an explicit retry', () => {
-    const exec = db.exec.bind(db);
-    const fail = vi.spyOn(db, 'exec').mockImplementation((sql) => {
+    const failure = new Error('synthetic migration failure');
+    const prepare = db.prepare.bind(db);
+    const fail = vi.spyOn(db, 'prepare').mockImplementation((sql) => {
       if (sql.includes('CREATE TRIGGER')) {
-        throw new Error('synthetic migration failure');
+        throw failure;
       }
-      return exec(sql);
+      return prepare(sql);
     });
-    expect(() => ensureCloudAccountLifecycleSchema(db)).toThrow('synthetic migration failure');
+    expect(() => ensureCloudAccountLifecycleSchema(db)).toThrow(
+      expect.objectContaining({ cause: failure }),
+    );
     expect(db.prepare('SELECT * FROM accounts').all()).toEqual([
       { id: 'one', value: 'synthetic-original' },
     ]);

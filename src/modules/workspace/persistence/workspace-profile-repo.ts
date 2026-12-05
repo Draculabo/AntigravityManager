@@ -3,7 +3,6 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { desc, eq } from 'drizzle-orm';
 import { logger } from '@/shared/logging/logger';
-import { getCloudDb } from '@/modules/cloud-account/persistence/cloud-account-db';
 import { workspaceProfiles } from '@/shared/persistence/database/schema';
 import { getProfilesBaseDir, getProfileUserDataDir } from '@/shared/platform/paths';
 import {
@@ -14,6 +13,7 @@ import {
   type UpdateWorkspaceProfileInput,
   type WorkspaceProfile,
 } from '../types';
+import { openWorkspaceProfileDatabase } from './workspace-profile-database';
 
 type ProfileRow = typeof workspaceProfiles.$inferSelect;
 
@@ -50,7 +50,7 @@ export class WorkspaceProfileRepo {
   }
 
   private static getDb(explicitDbPath?: string) {
-    return getCloudDb(explicitDbPath ?? this.customDbPath ?? undefined);
+    return openWorkspaceProfileDatabase(explicitDbPath ?? this.customDbPath ?? undefined);
   }
 
   /**

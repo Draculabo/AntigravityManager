@@ -3,6 +3,7 @@ import Database from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { isString } from 'lodash-es';
 import { z } from 'zod';
 import type { AccountBackupData, AccountInfo } from '@/modules/account/types';
@@ -12,6 +13,7 @@ import { logger } from '@/shared/logging/logger';
 import { getAntigravityDbPaths } from '@/shared/platform/paths';
 import { parseRow } from '@/shared/persistence/database/sqlite';
 import { openDrizzleConnection } from '@/shared/persistence/database/dbConnection';
+import { ensureClientItemTable } from '@/shared/persistence/database/client-item-table';
 import { itemTable } from '@/shared/persistence/database/schema';
 import {
   prepareClientAccountWrite,
@@ -81,13 +83,7 @@ function ensureDatabaseExists(dbPath: string): void {
   let db: Database.Database | null = null;
   try {
     db = new Database(dbPath);
-    // NOTE Initialize schema
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS ItemTable (
-        key TEXT PRIMARY KEY,
-        value TEXT
-      )
-    `);
+    ensureClientItemTable(drizzle(db));
     logger.info('Created new database with ItemTable schema.');
   } catch (error) {
     logger.error('Failed to create new database', error);

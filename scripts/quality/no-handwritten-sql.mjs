@@ -8,20 +8,103 @@ const statements =
 const standaloneStatement =
   /^\s*(?:\(\s*)*(?:VALUES\s*\(|(?:ANALYZE|ATTACH|BEGIN|COMMIT|DETACH|REINDEX|RELEASE|ROLLBACK|SAVEPOINT)\b)/i;
 const driverStatement = /^(?:VACUUM(?:\s+INTO\s+\?)?|PRAGMA\s+[\w()=\s]+)\s*;?$/i;
+const migrationRunner = '@/shared/persistence/database/apply-sqlite-migration';
 const versionedMigrations = new Map([
   [
+    'src/modules/cloud-account/persistence/cloud-account-db.ts',
+    {
+      method: 'run',
+      assets: new Set([
+        './migrations/v1-accounts.sql?raw',
+        './migrations/v1-accounts-email-index.sql?raw',
+        './migrations/v1-settings.sql?raw',
+        './migrations/add-is-active.sql?raw',
+        './migrations/add-device-profile-json.sql?raw',
+        './migrations/add-device-history-json.sql?raw',
+        './migrations/add-proxy-url.sql?raw',
+        './migrations/add-status-reason.sql?raw',
+        './migrations/add-health-json.sql?raw',
+        './migrations/add-proxy-priority.sql?raw',
+        './migrations/add-proxy-enabled.sql?raw',
+        './migrations/add-proxy-gemini-priority.sql?raw',
+        './migrations/add-proxy-claude-priority.sql?raw',
+      ]),
+    },
+  ],
+  [
+    'src/modules/cloud-account/persistence/cloud-account-lifecycle-schema.ts',
+    {
+      method: 'run',
+      assets: new Set([
+        './migrations/add-lifecycle-generation.sql?raw',
+        './migrations/assign-lifecycle-generation.sql?raw',
+      ]),
+    },
+  ],
+  [
+    'src/modules/cloud-account/persistence/google-usage-identity-schema.ts',
+    { method: 'run', assets: new Set(['./migrations/add-google-usage-identity-json.sql?raw']) },
+  ],
+  [
+    'src/modules/error-diagnostics/error-window.database.ts',
+    { method: 'migrationRunner', assets: new Set(['./migrations/v1-bootstrap.sql?raw']) },
+  ],
+  [
     'src/modules/proxy-gateway/audit/traffic-audit-database.ts',
-    new Set([
-      './migrations/v5-attempt-usage.sql?raw',
-      './migrations/v6-attempt-identity.sql?raw',
-      './migrations/v7-attempt-timing.sql?raw',
-      './migrations/v7-bootstrap.sql?raw',
-      './migrations/v8-token-id.sql?raw',
-    ]),
+    {
+      method: 'migrationRunner',
+      assets: new Set([
+        './migrations/v5-attempt-usage.sql?raw',
+        './migrations/v6-attempt-identity.sql?raw',
+        './migrations/v7-attempt-timing.sql?raw',
+        './migrations/v7-bootstrap.sql?raw',
+        './migrations/v8-token-id.sql?raw',
+      ]),
+    },
+  ],
+  [
+    'src/modules/proxy-gateway/thought-store/thought-store.database.ts',
+    {
+      method: 'migrationRunner',
+      assets: new Set([
+        './migrations/v2-reset-owned-tables.sql?raw',
+        './migrations/v3-bootstrap.sql?raw',
+        './migrations/v3-record-metadata.sql?raw',
+      ]),
+    },
   ],
   [
     'src/modules/proxy-gateway/user-tokens/gateway-user-token.database.ts',
-    new Set(['./migrations/v1-bootstrap.sql?raw']),
+    { method: 'migrationRunner', assets: new Set(['./migrations/v1-bootstrap.sql?raw']) },
+  ],
+  [
+    'src/shared/persistence/database/client-item-table.ts',
+    {
+      method: 'run',
+      assets: new Set([
+        './migrations/ide-item-table.sql?raw',
+        './migrations/ide-item-table-if-missing.sql?raw',
+      ]),
+    },
+  ],
+  [
+    'src/modules/workspace/persistence/workspace-profile-database.ts',
+    {
+      method: 'run',
+      assets: new Set([
+        './migrations/v2-bootstrap.sql?raw',
+        './migrations/v2-index-account-id.sql?raw',
+        './migrations/v2-index-created-at.sql?raw',
+        './migrations/v2-last-launched-at.sql?raw',
+      ]),
+    },
+  ],
+  [
+    'src/tests/unit/workspace-profile-persistence.test.ts',
+    {
+      method: 'run',
+      assets: new Set(['../fixtures/workspace-profiles/v1-schema.sql?raw']),
+    },
   ],
 ]);
 const streamingAdapter = 'src/shared/persistence/database/iterate-sqlite-query.ts';
@@ -107,15 +190,22 @@ function textOf(node, sourceCode, visited = new Set()) {
   }
 }
 
-function isVersionedMigration(sourceCode, argument, filename) {
+function migrationImport(sourceCode, argument) {
   if (argument.type !== 'Identifier') {
-    return false;
+    return undefined;
   }
   const definition = findDefinition(sourceCode, argument);
-  return (
-    definition?.node.type === 'ImportDefaultSpecifier' &&
-    versionedMigrations.get(filename)?.has(importSource(definition))
-  );
+  return definition?.node.type === 'ImportDefaultSpecifier' ? importSource(definition) : undefined;
+}
+
+function referencesMigrationAsset(sourceCode, argument) {
+  if (argument.type === 'BinaryExpression' && argument.operator === '+') {
+    return (
+      referencesMigrationAsset(sourceCode, argument.left) ||
+      referencesMigrationAsset(sourceCode, argument.right)
+    );
+  }
+  return migrationImport(sourceCode, argument)?.endsWith('.sql?raw') ?? false;
 }
 
 function isSqlStatement(text) {
@@ -207,6 +297,21 @@ export const noHandwrittenSql = {
         }
       },
       CallExpression(node) {
+        const migrations = versionedMigrations.get(filename);
+        if (
+          node.callee.type === 'Identifier' &&
+          importSource(findDefinition(sourceCode, node.callee)) === migrationRunner
+        ) {
+          const asset = node.arguments[1];
+          if (
+            !asset ||
+            migrations?.method !== 'migrationRunner' ||
+            !migrations.assets.has(migrationImport(sourceCode, asset))
+          ) {
+            report(node, 'query');
+          }
+          return;
+        }
         const method = memberName(node.callee);
         const argument = node.arguments[0];
         if (!queryMethods.has(method) || !argument) {
@@ -224,14 +329,18 @@ export const noHandwrittenSql = {
         const rawPrepare =
           method === 'prepare' && (databaseReceiver || node.typeArguments !== undefined);
         const rawExec = method === 'exec' && databaseReceiver;
+        const allowedMigration =
+          migrations?.method === method &&
+          migrations.assets.has(migrationImport(sourceCode, argument));
         if (
           (rawPrepare ||
             rawExec ||
+            referencesMigrationAsset(sourceCode, argument) ||
             statements.test(text) ||
             (databaseReceiver && standaloneStatement.test(text))) &&
           !driverStatement.test(text) &&
           !(rawPrepare && filename === streamingAdapter && isCompiledQuery(sourceCode, argument)) &&
-          !(method === 'exec' && isVersionedMigration(sourceCode, argument, filename))
+          !allowedMigration
         ) {
           report(node, 'query');
         }

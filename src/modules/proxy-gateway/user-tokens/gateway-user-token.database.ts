@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
+import { applySqliteMigration } from '@/shared/persistence/database/apply-sqlite-migration';
 import { sqliteSchema } from '@/shared/persistence/database/sqlite-metadata';
 import { gatewayUserTokenIdSchema } from './gateway-user-token.schema';
 import bootstrapV1 from './migrations/v1-bootstrap.sql?raw';
@@ -98,15 +99,15 @@ export type AdmissionRow = z.infer<typeof admissionRowSchema>;
 export function initializeGatewayUserTokenDatabase(database: Database.Database): void {
   database.pragma('foreign_keys = ON');
   database.pragma('busy_timeout = 3000');
-  database
-    .transaction(() => {
+  drizzle(database).transaction(
+    (tx) => {
       const version = database.pragma('user_version', { simple: true });
       if (version === SCHEMA_VERSION) {
         return;
       }
       if (
         version !== 0 ||
-        drizzle(database)
+        tx
           .select({ name: sqliteSchema.name })
           .from(sqliteSchema)
           .where(eq(sqliteSchema.type, 'table'))
@@ -115,10 +116,11 @@ export function initializeGatewayUserTokenDatabase(database: Database.Database):
       ) {
         throw new Error('Unsupported gateway user token storage format');
       }
-      database.exec(bootstrapV1);
+      applySqliteMigration(tx, bootstrapV1);
       database.pragma('user_version = 1');
-    })
-    .immediate();
+    },
+    { behavior: 'immediate' },
+  );
   database.pragma('journal_mode = WAL');
   database.pragma('synchronous = FULL');
 }

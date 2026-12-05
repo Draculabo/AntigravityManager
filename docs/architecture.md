@@ -902,6 +902,19 @@ and recovery behavior.
 
 Shared SQLite connection and schema utilities live under `src/shared/persistence/database`. Feature-specific repositories and codecs remain with their feature. Persisted rows are untrusted when read and must be narrowed through the owning schema or codec.
 
+Production repositories use Drizzle for row reads and writes. SQLite schema initializers apply
+bundled migration assets through Drizzle at the owning database boundary. Multi-statement assets
+use Drizzle statement breakpoints and execute inside the owner's transaction.
+The SQLite driver handles engine operations such as PRAGMAs, backup, and vacuum.
+
+Workspace reads and writes `workspace_profiles` through
+[`WorkspaceProfileRepo`](../src/modules/workspace/persistence/workspace-profile-repo.ts) using the
+Drizzle query builder. The Workspace initializer applies
+[Drizzle Kit migration output](../src/modules/workspace/persistence/migrations/) in a Drizzle
+transaction when it finds that the table, launch timestamp column, or indexes are missing.
+Workspace and Cloud Account use the same `cloud_accounts.db` file. Each feature initializes its
+own tables through the shared SQLite connection utilities.
+
 Repositories use Drizzle table definitions and query builders. Workers that read large
 payloads stream the rows from a Drizzle-built query through the SQLite driver, so they
 can stop at the caller's byte limit. The driver also owns connection settings and database
