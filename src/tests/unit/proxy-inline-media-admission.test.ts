@@ -179,7 +179,7 @@ describe('inline media admission before account selection', () => {
       ],
     });
     expect(upstream.calls[0].body.request.contents[2].parts).toEqual([
-      { functionResponse: { id: 'read-1', name: 'read', response: { result: '' } } },
+      { functionResponse: { id: 'read-1', name: 'read', response: { output: '' } } },
       { inlineData: { mimeType: 'image/png', data: png } },
       { inlineData: { mimeType: 'application/pdf', data: pdf } },
     ]);

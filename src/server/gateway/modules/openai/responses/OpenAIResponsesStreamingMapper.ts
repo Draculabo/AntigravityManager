@@ -66,6 +66,7 @@ interface OpenAIResponsesStreamingMapperOptions {
 }
 /** Operations are single-use iterators: drain or close one before starting another. */
 export class OpenAIResponsesStreamingMapper {
+  private readonly createdAt = Math.floor(Date.now() / 1000);
   private readonly emittedToolCallIds = new Set<string>();
   private readonly itemIdPrefix = randomUUID().replaceAll('-', '').slice(0, 16);
   private readonly outputItems: ResponsesOutputItem[] = [];
@@ -89,6 +90,7 @@ export class OpenAIResponsesStreamingMapper {
   public createResponseCreatedEvent(): string {
     return this.serialize({
       response: {
+        created_at: this.createdAt,
         id: this.options.responseId,
         model: this.options.model,
         object: 'response',
@@ -101,6 +103,7 @@ export class OpenAIResponsesStreamingMapper {
   public createResponseInProgressEvent(): string {
     return this.serialize({
       response: {
+        created_at: this.createdAt,
         id: this.options.responseId,
         model: this.options.model,
         object: 'response',
@@ -179,6 +182,7 @@ export class OpenAIResponsesStreamingMapper {
       {
         response: {
           completed_at: completedAt,
+          created_at: this.createdAt,
           id: this.options.responseId,
           incomplete_details: incompleteReason ? { reason: incompleteReason } : null,
           model: this.options.model,
@@ -201,6 +205,7 @@ export class OpenAIResponsesStreamingMapper {
     yield* this.closeMessage(this.hasToolCall ? 'commentary' : 'final_answer', 'incomplete');
     yield this.serialize({
       response: {
+        created_at: this.createdAt,
         error: { code, message },
         id: this.options.responseId,
         incomplete_details: null,

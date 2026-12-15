@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UpstreamRequestError } from '@/server/gateway/common/exceptions/upstream-request.exception';
+import { ProxyAccountUnavailableError } from '@/server/gateway/common/exceptions/proxy-account-unavailable.exception';
 import { proxyModelAvailabilityStore } from '@/server/gateway/shared/services/model-availability.service';
 import { DEFAULT_APP_CONFIG } from '@/modules/config/types';
 import { getServerConfig, setServerConfig } from '@/server/server-config';
@@ -71,6 +72,34 @@ afterEach(() => {
 });
 
 describe('ordinary request rounds through protocol services', () => {
+  it('stops OpenCode Chat failover after two scheduled account attempts', async () => {
+    const upstream = createUpstream({
+      generate: () => {
+        throw limited('1');
+      },
+    });
+    const gateway = createGateway(
+      upstream,
+      createLease(['round-a', 'round-b'].map((id) => createAccount(id))),
+    );
+    const pending = gateway.openAIService
+      .handleChatCompletions(
+        { model, messages: [{ role: 'user', content: 'controlled' }], stream: false },
+        'chat-completions',
+        undefined,
+        undefined,
+        undefined,
+        { headers: { 'user-agent': 'opencode/1.0.0' } },
+      )
+      .catch((error: unknown) => error);
+    await vi.runAllTimersAsync();
+    expect(await pending).toBeInstanceOf(ProxyAccountUnavailableError);
+    expect(upstream.calls.map(({ accessToken }) => accessToken)).toEqual([
+      'access-round-a',
+      'access-round-b',
+    ]);
+  });
+
   it.each(surfaces)(
     'retries stream establishment in round two with no unary fallback: %s',
     async (surface) => {

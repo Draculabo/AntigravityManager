@@ -85,6 +85,7 @@ import {
 import { GenerationConstraintsService } from '@/server/gateway/shared/services/generation-constraints.service';
 import { ModelRoutingService } from '@/server/gateway/shared/services/model-routing.service';
 import { ProxyRetryService } from '@/server/gateway/shared/services/proxy-retry.service';
+import { openCodeAnthropicBeta } from '../../compatibility/client-compatibility';
 import { classifyInvalidThoughtSignatureError } from './invalid-thought-signature-error';
 import { registerObservableFlowControl } from '../../common/observable-flow-control';
 import { throwIfRequestAborted } from '../../common/request-cancellation';
@@ -269,7 +270,10 @@ export class AnthropicService extends BaseProxyService {
     const messagesHttp = requestContext?.messagesHttp === true;
     const extraHeaders = this.modelRoutingPolicy.createModelSpecificHeaders(
       targetModel,
-      requestContext?.headers['anthropic-beta'],
+      openCodeAnthropicBeta(
+        requestContext?.headers['user-agent'],
+        requestContext?.headers['anthropic-beta'],
+      ),
     );
     this.logger.log(
       `Anthropic request received: model=${request.model}, mappedModel=${targetModel}, stream=${request.stream}, routeSource=${routeResolution.source}`,

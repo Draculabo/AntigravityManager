@@ -7,6 +7,9 @@ The gateway's `POST /v1/chat/completions` uses `n` as Google's
 the choices returned by the selected model, using the upstream candidate indexes. The model
 determines which candidate counts it accepts and how many candidates it returns.
 
+The gateway forwards `temperature` and `top_p` only when the client supplies them.
+Otherwise, the selected upstream model applies its own sampling defaults.
+
 A `stop` string or string array becomes `generationConfig.stopSequences`. The Claude Opus 4.6
 thinking variant omits stop sequences. `maxOutputTokens` is an alias for `max_tokens`. Equivalent
 output-limit aliases may appear together. Conflicting values return HTTP 400.
@@ -718,9 +721,29 @@ Supported anchored assistant prefill keeps its role and exact text. Only a
 non-image Gemini target receives one `.` user tail in a temporary outbound
 copy. Claude and other targets keep their tail. Repeated preparation is
 idempotent; signed/thought turns retain whitespace companion parts. The gateway
-does not insert dummy thinking, `Continue` for empty history or a fabricated
-initial user task. Count-token requests bypass generation admission and the
-generation-tail adapter, and still send only contents upstream.
+does not insert dummy thinking or `Continue` for empty history. A complete
+history that begins with a model tool call receives `Continue the task.` as a
+user primer before it is sent upstream. Count-token requests bypass generation
+admission and both generation-only adapters, and still send only contents
+upstream.
+
+The shared Antigravity generation executor normalizes outbound tool history for
+all protocol adapters. It canonicalizes `call` IDs that are missing the
+separator before a numeric or hexadecimal suffix, merges adjacent unsigned
+pure model tool-call turns and result-only turns, and folds plain model commentary
+between a tool call and its result into the call turn. Result-only turns use
+`model` for Gemini targets and `user` for Claude targets. The existing
+`functionResponse.response.result` payload shape remains in use.
+
+The executor also rewrites the known Pi `codemode`, OpenCode tool-guideline,
+DSH browser-context and Codex desktop prompt fingerprints. It applies the same
+targeted rules to function tool
+descriptions without changing function names or parameter schemas. These rules
+skip signed/thought parts and fenced code, quoted and example regions. Matching inline
+code spans remain eligible for rewriting. The
+`codemode` scan is limited to the first 20,000 prompt characters and uses a
+separate 20,000-character budget for tool descriptions. Count-token requests do
+not run these generation-only rewrites.
 
 An Anthropic upstream 400 narrowly classified as a thought-signature rejection
 propagates without replay, scope-wide cache invalidation, account penalty or
@@ -847,7 +870,7 @@ instead of clearing another session. Snapshot counts expose all three stores.
 
 Anthropic Messages connects the coordinator after restored semantic-input preparation
 and before explicit cache replacement. Admission requires an explicitly selected digest
-of the current proxy API key and a stable D03 session hint. The scope includes every
+of the current proxy API key and a stable session hint. The scope includes every
 client sharing that key. A legacy user ID alone cannot establish the required session.
 
 Local compaction triggers terminate before account retry or penalty. The client requests

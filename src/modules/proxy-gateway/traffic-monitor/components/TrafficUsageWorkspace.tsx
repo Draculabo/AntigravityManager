@@ -28,6 +28,7 @@ import { TrafficSessionInspector } from './TrafficSessionInspector';
 import { TrafficUsageMetrics } from './TrafficUsageMetrics';
 import { scopeForSeries, TrafficUsageSeries } from './TrafficUsageSeries';
 import { AuditClientSchema } from '../../audit/audit-client-identity';
+import { scopedChatTools } from '../../connection-profiles/builtin-coding-tools';
 
 export const TRAFFIC_VIEWS = ['overview', 'requests', 'sessions', 'context'] as const;
 export type TrafficView = (typeof TRAFFIC_VIEWS)[number];
@@ -49,14 +50,15 @@ type Period = 'today' | 'yesterday' | 'week' | 'month' | 'all' | 'custom';
 type Ranking = 'accounts' | 'models' | 'sessions' | 'clients';
 
 const periods: Period[] = ['today', 'yesterday', 'week', 'month', 'all', 'custom'];
-const clientNames = {
-  'claude-code': 'Claude Code',
-  codex: 'Codex',
-  opencode: 'OpenCode',
-  'gemini-cli': 'Gemini CLI',
-  antigravity: 'Antigravity',
-  curl: 'curl',
-} satisfies Record<(typeof AuditClientSchema)['options'][number], string>;
+const clientNames = new Map<string, string>([
+  ['claude-code', 'Claude Code'],
+  ['codex', 'Codex'],
+  ['opencode', 'OpenCode'],
+  ['gemini-cli', 'Gemini CLI'],
+  ['antigravity', 'Antigravity'],
+  ['curl', 'curl'],
+  ...scopedChatTools.map(({ id, name }) => [id, name] as const),
+]);
 
 function rangeFor(period: Period, start: string, end: string, today: number) {
   if (period === 'custom') {
@@ -708,10 +710,10 @@ function TrafficUsageRanking({
               let label = key === null ? t('traffic.usage-unattributed') : labelFor(key, native);
               if (shortId) {
                 label = row.client
-                  ? `${clientNames[row.client]} · ${shortId}`
+                  ? `${clientNames.get(row.client) ?? row.client} · ${shortId}`
                   : t('traffic.usage-session-label', { formatted: shortId });
               } else if (kind === 'sessions' && row.client && key) {
-                label = `${clientNames[row.client]} · ${key}`;
+                label = `${clientNames.get(row.client) ?? row.client} · ${key}`;
               }
               const primary = showSessionTitle
                 ? (row.title ?? t('traffic.usage-session-title-unavailable'))

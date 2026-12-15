@@ -180,8 +180,8 @@ describe('Responses chronological tool names', () => {
         message.parts.flatMap((part) => (part.functionResponse ? [part.functionResponse] : [])),
       ),
     ).toEqual([
-      { id: 't', name: 'read', response: { result: 'done' } },
-      { id: 't', name: 'write', response: { result: 'done' } },
+      { id: 't', name: 'read', response: { output: 'done' } },
+      { id: 't', name: 'write', response: { output: 'done' } },
     ]);
   });
 

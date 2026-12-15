@@ -52,6 +52,20 @@ export function getDeclaredContextWindow(modelId: string): number | undefined {
   return undefined;
 }
 
+export function getDeclaredModelCapabilities(modelId: string) {
+  const resolved = resolveModelAlias(modelId);
+  if (!Object.hasOwn(SPECS.models, resolved)) {
+    return undefined;
+  }
+  const spec = SPECS.models[resolved];
+  return {
+    contextWindow: spec.context_window,
+    maxTokens: spec.max_output_tokens,
+    reasoning: spec.is_thinking,
+    imageInput: resolved.startsWith('gemini-') || resolved.startsWith('claude-'),
+  };
+}
+
 function getFamilyContextWindow(modelId: string): number {
   const normalized = modelId.trim().toLowerCase();
   if (normalized.includes('claude')) {

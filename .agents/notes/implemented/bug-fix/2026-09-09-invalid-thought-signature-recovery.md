@@ -34,4 +34,4 @@ The in-memory store remains short-lived and has no migration path. Old entries a
 
 ## Verification
 
-Unit coverage exercises family and exact-model compatibility, physical-model remapping, legacy misses, LRU/session/tool-call isolation and narrow classifier positives and negatives. Unary/stream service checks preserve the original rejection, exact successful/failed/parallel results, cache scope and single dispatch. Missing results fail before leasing. See D12 evidence (local artifact `d12-generation-history-evidence.json` in the 2026-10-11 review collection). These controlled checks do not prove live-provider signature acceptance.
+Unit coverage exercises family and exact-model compatibility, physical-model remapping, legacy misses, LRU/session/tool-call isolation and narrow classifier positives and negatives. Unary/stream service checks preserve the original rejection, exact successful/failed/parallel results, cache scope and single dispatch. Missing results fail before leasing. These controlled checks do not prove live-provider signature acceptance.

@@ -18,6 +18,7 @@ export type ClientConfigFailureNotice =
   | 'config-invalid'
   | 'config-read-failed'
   | 'config-key-missing'
+  | 'account-lock-required'
   | 'config-backup-failed'
   | 'config-unavailable'
   | 'config-home-missing'
@@ -44,6 +45,8 @@ export function readClientConfigFailure(error: unknown): ClientConfigFailureNoti
       return 'config-read-failed';
     case 'key-missing':
       return 'config-key-missing';
+    case 'account-lock-required':
+      return 'account-lock-required';
     case 'backup-failed':
       return 'config-backup-failed';
     case 'unavailable':

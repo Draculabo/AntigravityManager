@@ -1295,6 +1295,8 @@ const fr = {
       'Rouvrez {{name}}, envoyez une requête courte, puis recherchez-la dans Trafic.',
     'tool-traffic-client-unknown':
       'Trafic ne peut pas filtrer les requêtes de cet outil par client.',
+    'tool-connect-remaining': 'Connecter les profils restants',
+    'agy-managed-launcher': 'Exécutez manager-gateway.cjs avec Node.js pour lancer agy.',
     'tool-traffic-audit-disabled':
       'La journalisation du trafic est désactivée. Activez-la dans les paramètres de la passerelle, puis envoyez une nouvelle requête.',
     'save-and-preview': 'Enregistrer et prévisualiser',
@@ -1354,6 +1356,8 @@ const fr = {
     'config-read-failed':
       'Impossible de lire les réglages du client. Vérifiez les permissions et réessayez.',
     'config-key-missing': 'Définissez la clé API du proxy Manager avant la synchronisation.',
+    'account-lock-required':
+      'Antigravity CLI exige un compte disponible et autorisé pour cette passerelle locale.',
     'config-backup-failed':
       'Impossible de vérifier ou de créer la sauvegarde privée requise. Vérifiez les permissions.',
     'config-unavailable':

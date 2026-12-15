@@ -344,7 +344,7 @@ export abstract class BaseProxyService {
     estimateBody?: GeminiInternalRequest,
     effort?: string,
     signal?: AbortSignal,
-    resolvedTarget?: { physicalTarget: boolean },
+    resolvedTarget?: { physicalTarget: boolean; targetAccountId?: string },
   ): Promise<CountTokensResult> {
     throwIfRequestAborted(signal);
     const route = resolvedTarget ? undefined : this.resolveRequestModelRoute(model, effort);
@@ -387,6 +387,7 @@ export abstract class BaseProxyService {
       const token = await awaitRequestOperation(
         selectAuditedRetryAccount(this.retryPolicy, retryState, {
           model: targetModel,
+          targetAccountId: resolvedTarget?.targetAccountId,
           imageRequest: false,
           signal,
           effort,

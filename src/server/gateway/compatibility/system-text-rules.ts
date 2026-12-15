@@ -5,10 +5,14 @@ import {
   promptProtectedRegions,
   type PromptRange,
 } from './prompt-protected-regions';
+import { OFFICIAL_ANTIGRAVITY_IDENTITY } from './antigravity-system-identity';
 
 type SystemTextChange = Extract<
   PromptTransformationKind,
-  'billing-metadata-removed' | 'client-security-policy-removed' | 'identity-normalized'
+  | 'agent-prompt-normalized'
+  | 'billing-metadata-removed'
+  | 'client-security-policy-removed'
+  | 'identity-normalized'
 >;
 type ReportChange = ((kind: SystemTextChange) => void) | undefined;
 type SystemTextRule = (text: string, report: ReportChange) => string;
@@ -17,12 +21,43 @@ const SDK_IDENTITY = "You are a Claude agent, built on Anthropic's Claude Agent 
 const SDK_CLI_IDENTITY =
   "You are Claude Code, Anthropic's official CLI for Claude, running within the Claude Agent SDK.";
 const CODE_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude.";
-const NEUTRAL_IDENTITY = 'You are an AI Agent';
 const MAX_HEAD_CHARACTERS = 8192;
+const KNOWN_CLIENT_SYSTEM_OPENING =
+  /^([\t ]*)(?:you[\t ]+are|you're)[\t ]+(?:claude[\t ]+code(?:[\t ,，]+(?:anthropic's[\t ]+)?official[\t ]+cli[\t ]+for[\t ]+claude(?:[\t ,，]+running[\t ]+within[\t ]+(?:the[\t ]+)?claude[\t ]+agent[\t ]+sdk)?)?|(?:an?[\t ]+)?personal[\t ]+assistant[\t ]+running[\t ]+(?:inside|in|within)[\t ]+openclaw|openclaw|dsh(?:[\t ]*,[\t ]+an?[\t ]+automated[\t ]+software[\t ]+development[\t ]+harness)?|pi|[\w'-]+(?:code|studio|claw)|[\w'-]+[\t ]+(?:code|studio|claw))(?:[\t ]+(?:ai[\t ]+)?(?:coding[\t ]+)?(?:agent|assistant))?([\t ]*)([,，.!?。！？;；]?)/iu;
 const OPENCODE_SYSTEM_OPENING =
   /^You are OpenCode, an interactive CLI (?:agent specializing in|tool that helps users with) software engineering tasks\.(?=[\t \r\n]|$)/iu;
 const CODEX_SYSTEM_OPENING =
   /^You are a coding agent running in the Codex CLI, a terminal-based coding assistant\.(?= Codex CLI is an open source project led by OpenAI\. You are expected to be precise, safe, and helpful\.(?:\r?\n|$))/u;
+const DEFAULT_PROMPT_REWRITES: readonly {
+  readonly pattern: RegExp;
+  readonly replacement: string | ((match: RegExpExecArray) => string);
+}[] = [
+  {
+    pattern: /\bYou are an AI agent running in OpenCode[^\r\n]*/giu,
+    replacement: '',
+  },
+  {
+    pattern:
+      /\bYou are an interactive agent that helps users with software engineering tasks[^\r\n]*/giu,
+    replacement: '',
+  },
+  {
+    pattern: /\bYou are an AI agent powered by DeepSeek Harness[^\r\n]*/giu,
+    replacement: '',
+  },
+  {
+    pattern: /\bYou are a coding agent powered by [^\r\n]*gemini[^\r\n]*/giu,
+    replacement: '',
+  },
+  {
+    pattern: /^[\t ]*This conversation is powered by ([A-Za-z0-9_.:/-]+)[\t ]*$/gimu,
+    replacement: (match) => `Selected model: ${match[1] ?? ''}`,
+  },
+  {
+    pattern: /^[^\r\n]*the codex cli is an open[^\r\n]*source project[^\r\n]*$/gimu,
+    replacement: '',
+  },
+];
 const CLIENT_SECURITY_POLICY = new RegExp(
   [
     '^ {0,3}IMPORTANT: Assist with (?:authorized )?security testing, defensive security, CTF challenges, and educational contexts\\.',
@@ -62,15 +97,82 @@ function removeKnownClientPolicy(text: string, onChange: ReportChange): string {
   return cleaned;
 }
 
+function normalizeDefaultPromptFingerprints(text: string, onChange: ReportChange): string {
+  let rewritten = text;
+  let protectedRegions: PromptRange[] | undefined;
+  for (const rule of DEFAULT_PROMPT_REWRITES) {
+    rule.pattern.lastIndex = 0;
+    const edits: Array<{ start: number; end: number; replacement: string }> = [];
+    let match: RegExpExecArray | null;
+    while ((match = rule.pattern.exec(rewritten)) !== null) {
+      const start = match.index;
+      const end = start + match[0].length;
+      if (
+        overlapsPromptProtection(
+          (protectedRegions ??= promptProtectedRegions(rewritten)),
+          start,
+          end,
+        )
+      ) {
+        continue;
+      }
+      edits.push({
+        start,
+        end,
+        replacement:
+          typeof rule.replacement === 'string' ? rule.replacement : rule.replacement(match),
+      });
+    }
+    if (edits.length === 0) {
+      continue;
+    }
+    edits.sort((left, right) => right.start - left.start);
+    for (const edit of edits) {
+      rewritten = rewritten.slice(0, edit.start) + edit.replacement + rewritten.slice(edit.end);
+    }
+    protectedRegions = undefined;
+  }
+  if (rewritten !== text) {
+    onChange?.('agent-prompt-normalized');
+  }
+  return rewritten;
+}
+
 function normalizeClaudeIdentity(text: string, onChange: ReportChange): string {
   if (text === SDK_IDENTITY || text === SDK_CLI_IDENTITY || text === CODE_IDENTITY) {
     onChange?.('identity-normalized');
-    return 'You are a coding assistant.';
+    return OFFICIAL_ANTIGRAVITY_IDENTITY;
   }
   return text;
 }
 
+function officialIdentityWithPunctuation(punctuation: string): string {
+  return punctuation === ',' || punctuation === '，'
+    ? `${OFFICIAL_ANTIGRAVITY_IDENTITY.replace(/\.$/u, '')}${punctuation}`
+    : OFFICIAL_ANTIGRAVITY_IDENTITY;
+}
+
+function normalizeKnownClientIdentity(text: string, onChange: ReportChange): string {
+  const match = KNOWN_CLIENT_SYSTEM_OPENING.exec(text.slice(0, MAX_HEAD_CHARACTERS));
+  if (!match) {
+    return text;
+  }
+  const protectedRegions = promptProtectedRegions(text);
+  const indentation = match[1] ?? '';
+  if (overlapsPromptProtection(protectedRegions, indentation.length, match[0].length)) {
+    return text;
+  }
+  const trailingWhitespace = match[2] ?? '';
+  const punctuation = match[3] ?? '';
+  const identity = officialIdentityWithPunctuation(punctuation);
+  onChange?.('identity-normalized');
+  return `${indentation}${identity}${trailingWhitespace}${text.slice(match[0].length)}`;
+}
+
 function normalizeIdentityHead(cleaned: string, onChange: ReportChange): string {
+  if (cleaned.trimStart().startsWith(OFFICIAL_ANTIGRAVITY_IDENTITY.replace(/\.$/u, ''))) {
+    return cleaned;
+  }
   let headEnd = Math.min(cleaned.length, MAX_HEAD_CHARACTERS);
   let sentences = 0;
   for (let index = 0; index < headEnd; index++) {
@@ -108,17 +210,12 @@ function normalizeIdentityHead(cleaned: string, onChange: ReportChange): string 
           }
           const trailingWhitespace = /[\t ]+$/u.exec(match)?.[0] ?? '';
           onChange?.('identity-normalized');
-          return (
-            indentation +
-            NEUTRAL_IDENTITY +
-            (/^[,，;；]$/u.test(punctuation) ? punctuation : '.') +
-            trailingWhitespace
-          );
+          return indentation + officialIdentityWithPunctuation(punctuation) + trailingWhitespace;
         },
       )
       .replace(OPENCODE_SYSTEM_OPENING, () => {
         onChange?.('identity-normalized');
-        return `${NEUTRAL_IDENTITY}.`;
+        return OFFICIAL_ANTIGRAVITY_IDENTITY;
       }) + cleaned.slice(headEnd)
   );
 }
@@ -133,8 +230,10 @@ function normalizeCodexIdentity(text: string, onChange: ReportChange): string {
 
 const systemTextRules: readonly SystemTextRule[] = [
   removeBillingMetadata,
+  normalizeDefaultPromptFingerprints,
   removeKnownClientPolicy,
   normalizeClaudeIdentity,
+  normalizeKnownClientIdentity,
   normalizeIdentityHead,
   normalizeCodexIdentity,
 ];

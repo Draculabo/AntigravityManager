@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Scope: D04 signed-history matching and ambiguity rejection; broader turn identity remains open.
+Scope: signed-history matching and ambiguity rejection; broader turn identity remains open.
 
 ## Problem
 
@@ -41,7 +41,7 @@ Historical ingestion and cold hydration inherit the same candidate rules.
 - Lookup-only protection leaves capture and SQLite overwrite paths active.
 - New durable turn metadata would address wider ambiguity but is outside this slice;
   it requires a separate ownership and recovery decision.
-- Re-encoding opaque signatures for comparison is deferred to D04's explicit format
+- Re-encoding opaque signatures for comparison is deferred to the explicit signature format
   boundary work. This slice compares stored bytes without modifying their encoding.
 
 ## Consequences
@@ -65,8 +65,7 @@ also covers successive captures sharing one tool ID.
 
 The existing native worker suite adds save/ingest variants with isolated SQLite files,
 an earlier-turn upgrade and worker restart. The test assertions run unchanged against
-an isolated build of the production worker. Final command evidence and limits are in
-the D04 report (local artifact `D04-signed-history-implementation.md` in the 2026-10-11 review collection).
+an isolated build of the production worker.
 
-The ambiguity follow-up (local artifact `D04-recovery-evidence-implementation.md` in the 2026-10-11 review collection)
+The ambiguity follow-up
 records recovery, hot-capture and isolated SQLite save/ingest/restart regressions.

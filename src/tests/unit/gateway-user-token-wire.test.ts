@@ -159,6 +159,70 @@ afterEach(async () => {
 });
 
 describe('gateway user tokens on the wire', () => {
+  it('restricts account-bound credentials to native Gemini routes', async () => {
+    const server = await startHttp();
+    const { secret } = getGatewayUserTokenStore().create({
+      ...settings,
+      accountId: '11111111-1111-4111-8111-111111111111',
+    });
+    const headers = bearer(secret);
+    const blocked = await server.inject({
+      method: 'POST',
+      url: '/v1/chat/completions',
+      headers,
+      payload,
+    });
+    expect(blocked.statusCode).toBe(403);
+    expect(received).not.toHaveBeenCalled();
+
+    const native = await server.inject({
+      method: 'POST',
+      url: '/v1beta/models/fixture-model:generateContent',
+      headers,
+      payload: { contents: [{ role: 'user', parts: [{ text: 'Check native routing.' }] }] },
+    });
+    expect(native.statusCode).toBe(200);
+  });
+
+  it('routes a coding tool through the existing model and credential policies', async () => {
+    const server = await startHttp();
+    const issued = getGatewayUserTokenStore().create({ ...settings, models: ['gemini-3-flash'] });
+    const headers = bearer(issued.secret);
+    const modelRoute = '/agent/openclaw/v1/models';
+    const chatRoute = '/agent/openclaw/v1/chat/completions';
+    const canonical = await server.inject({ url: '/v1/models', headers });
+    const scoped = await server.inject({ url: modelRoute, headers });
+    expect(canonical.statusCode).toBe(200);
+    expect(scoped.statusCode).toBe(200);
+    expect(scoped.json()).toEqual(canonical.json());
+    expect((await server.inject({ url: `${modelRoute}/gemini-3-flash`, headers })).statusCode).toBe(
+      200,
+    );
+    expect((await server.inject({ url: modelRoute })).statusCode).toBe(401);
+    expect(
+      (await server.inject({ method: 'POST', url: chatRoute, headers, payload })).statusCode,
+    ).toBe(403);
+    expect(received).not.toHaveBeenCalled();
+
+    const allowed = { ...payload, model: 'gemini-3-flash' };
+    const generated = await server.inject({
+      method: 'POST',
+      url: chatRoute,
+      headers,
+      payload: allowed,
+    });
+    expect(generated.statusCode).toBe(200);
+    expect(received).toHaveBeenCalledExactlyOnceWith(allowed);
+    for (const url of [
+      '/agent/unknown/v1/models',
+      '/agent/openclaw/internal/token-fixture-admin',
+    ]) {
+      expect((await server.inject({ url, headers: bearer(proxyConfig.api_key) })).statusCode).toBe(
+        404,
+      );
+    }
+  });
+
   it('keeps the existing key scope and rejects untrusted forwarded sources and account overrides', async () => {
     const server = await startHttp();
     const store = getGatewayUserTokenStore();

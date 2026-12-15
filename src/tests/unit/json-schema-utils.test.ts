@@ -7,6 +7,23 @@ import {
 } from '@/modules/proxy-gateway/antigravity/JsonSchemaUtils';
 
 describe('cleanJsonSchema', () => {
+  it('keeps named properties and drops nested patternProperties in Gemini tool schemas', () => {
+    const source = {
+      type: 'object',
+      properties: {
+        payload: {
+          type: 'object',
+          properties: { known: { type: 'string' } },
+          patternProperties: { '^dynamic_': { type: 'string' } },
+        },
+      },
+    };
+    expect(normalizeObjectJsonSchema(source)).toMatchObject({
+      properties: { payload: { properties: { known: { type: 'string' } } } },
+    });
+    expect(JSON.stringify(normalizeObjectJsonSchema(source))).not.toContain('patternProperties');
+  });
+
   it('drops nested boolean sub-schemas and their required entries', () => {
     const schema: JsonSchemaMap = {
       type: 'object',

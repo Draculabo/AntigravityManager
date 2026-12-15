@@ -2,11 +2,18 @@ import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandl
 import { CloudAccount, CloudQuotaData } from '@/modules/cloud-account/types';
 import {
   GoogleAPIService,
+  GoogleApiHttpError,
+  OAuthTokenRefreshError,
   type TokenResponse,
 } from '@/modules/cloud-account/services/GoogleAPIService';
 import { CloudAccountRefreshService } from '@/modules/cloud-account/services/CloudAccountRefreshService';
 import { CloudAccountHealthService } from '@/modules/cloud-account/services/CloudAccountHealthService';
 import type { CloudAccountWriteGuard } from '@/modules/cloud-account/persistence/cloudHandler';
+import {
+  getLocalAcceptanceConfiguration,
+  LOCAL_ACCEPTANCE_PROXY_URL,
+  stopLocalAcceptanceAfter429,
+} from '@/server/gateway/common/local-acceptance-guard';
 
 export const ACCOUNT_LEASE_ACCOUNT_STORE = Symbol('ACCOUNT_LEASE_ACCOUNT_STORE');
 export const ACCOUNT_LEASE_UPSTREAM = Symbol('ACCOUNT_LEASE_UPSTREAM');
@@ -64,6 +71,24 @@ export interface AccountLeaseUpstream {
   ): string | undefined;
 }
 
+function localAcceptanceProxyUrl(proxyUrl?: string): string | undefined {
+  return getLocalAcceptanceConfiguration() ? LOCAL_ACCEPTANCE_PROXY_URL : proxyUrl;
+}
+
+function stopAcceptanceOn429<T>(request: Promise<T>): Promise<T> {
+  return request.catch((error: unknown) => {
+    const acceptance = getLocalAcceptanceConfiguration();
+    const status =
+      error instanceof GoogleApiHttpError || error instanceof OAuthTokenRefreshError
+        ? error.status
+        : undefined;
+    if (acceptance && status === 429) {
+      stopLocalAcceptanceAfter429();
+    }
+    throw error;
+  });
+}
+
 export const cloudAccountStoreAdapter: AccountLeaseAccountStore = {
   assertCurrentAccount: (accountId, guard) =>
     CloudAccountRepo.assertCurrentAccount(accountId, guard),
@@ -86,25 +111,44 @@ export const cloudAccountStoreAdapter: AccountLeaseAccountStore = {
 };
 
 export const googleAccountLeaseUpstreamAdapter: AccountLeaseUpstream = {
-  fetchQuota: (accessToken, proxyUrl, signal) =>
-    signal
-      ? GoogleAPIService.fetchQuota(accessToken, proxyUrl, signal)
-      : GoogleAPIService.fetchQuota(accessToken, proxyUrl),
+  fetchQuota: (accessToken, proxyUrl, signal) => {
+    const acceptance = getLocalAcceptanceConfiguration();
+    const request = acceptance
+      ? GoogleAPIService.fetchQuota(accessToken, LOCAL_ACCEPTANCE_PROXY_URL, signal, {
+          stopOn429: true,
+        })
+      : signal
+        ? GoogleAPIService.fetchQuota(accessToken, proxyUrl, signal)
+        : GoogleAPIService.fetchQuota(accessToken, proxyUrl);
+    return stopAcceptanceOn429(request);
+  },
   refreshAccessToken: (accountId, refreshToken, proxyUrl, oauthClientKey, health, execution) =>
-    CloudAccountRefreshService.refreshAccessToken({
-      accountId,
-      refreshToken,
-      proxyUrl,
-      oauthClientKey,
-      health,
-      ...execution,
-    }),
-  fetchProjectId: (accessToken, proxyUrl, signal) =>
-    signal
+    stopAcceptanceOn429(
+      CloudAccountRefreshService.refreshAccessToken({
+        accountId,
+        refreshToken,
+        proxyUrl: localAcceptanceProxyUrl(proxyUrl),
+        oauthClientKey,
+        health,
+        ...execution,
+      }),
+    ),
+  fetchProjectId: (accessToken, proxyUrl, signal) => {
+    const acceptance = getLocalAcceptanceConfiguration();
+    if (acceptance) {
+      return stopAcceptanceOn429(
+        GoogleAPIService.fetchProjectId(accessToken, LOCAL_ACCEPTANCE_PROXY_URL, signal, {
+          stopOn429: true,
+        }),
+      );
+    }
+    const request = signal
       ? GoogleAPIService.fetchProjectId(accessToken, proxyUrl, signal)
       : proxyUrl
         ? GoogleAPIService.fetchProjectId(accessToken, proxyUrl)
-        : GoogleAPIService.fetchProjectId(accessToken),
+        : GoogleAPIService.fetchProjectId(accessToken);
+    return stopAcceptanceOn429(request);
+  },
   normalizeRefreshedOAuthClientKey: (currentToken, refreshedClientKey) =>
     GoogleAPIService.normalizeRefreshedOAuthClientKey(currentToken, refreshedClientKey),
 };

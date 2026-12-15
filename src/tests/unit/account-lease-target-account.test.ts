@@ -4,6 +4,13 @@ import { classifyForbiddenUpstreamError } from '@/server/gateway/common/google-e
 import { DEFAULT_APP_CONFIG } from '@/modules/config/types';
 import { getServerConfig, setServerConfig } from '@/server/server-config';
 import { AccountLeaseService } from '@/server/gateway/modules/account-lease/account-lease.service';
+import {
+  LOCAL_ACCEPTANCE_ACCOUNT_ID_ENV,
+  LOCAL_ACCEPTANCE_CA_CERT_PATH_ENV,
+  LOCAL_ACCEPTANCE_MODE_ENV,
+  LOCAL_ACCEPTANCE_PROXY_URL_ENV,
+  stopLocalAcceptanceAfter429,
+} from '@/server/gateway/common/local-acceptance-guard';
 import type {
   AccountLeaseAccountStore,
   AccountLeaseUpstream,
@@ -14,6 +21,7 @@ const flashModel = 'gemini-3.8-flash-high';
 const sonnetModel = 'claude-sonnet-4-6';
 afterEach(() => {
   setServerConfig(previous);
+  vi.unstubAllEnvs();
 });
 
 function fixture() {
@@ -87,6 +95,34 @@ function fixture() {
 }
 
 describe('AccountLeaseService targetAccountId', () => {
+  it('locks local acceptance to one account and fails closed after a 429', async () => {
+    const { service, accounts, upstream } = fixture();
+    const otherAccountId = '11111111-1111-4111-8111-111111111111';
+    const targetAccountId = '22222222-2222-4222-8222-222222222222';
+    accounts[0].id = otherAccountId;
+    accounts[1].id = targetAccountId;
+    vi.stubEnv(LOCAL_ACCEPTANCE_MODE_ENV, '1');
+    vi.stubEnv(LOCAL_ACCEPTANCE_ACCOUNT_ID_ENV, targetAccountId);
+    vi.stubEnv(LOCAL_ACCEPTANCE_PROXY_URL_ENV, 'http://127.0.0.1:9091');
+    vi.stubEnv(LOCAL_ACCEPTANCE_CA_CERT_PATH_ENV, process.execPath);
+    vi.stubEnv('NODE_EXTRA_CA_CERTS', process.execPath);
+
+    try {
+      await service.loadAccounts();
+      const selected = await service.getNextToken({ model: flashModel });
+      expect(selected?.id).toBe(targetAccountId);
+      expect(upstream.fetchQuota).not.toHaveBeenCalled();
+      await expect(
+        service.getNextToken({ model: flashModel, targetAccountId: otherAccountId }),
+      ).resolves.toBeNull();
+
+      stopLocalAcceptanceAfter429();
+      await expect(service.getNextToken({ model: flashModel })).resolves.toBeNull();
+    } finally {
+      await service.onModuleDestroy();
+    }
+  });
+
   it('does not resurrect an evicted account when an in-flight refresh completes', async () => {
     const { service, accounts, upstream } = fixture();
     accounts[0].token.expiry_timestamp = 1;

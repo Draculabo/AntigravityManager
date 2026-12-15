@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Scope: D04 message-local fallback, unsigned mapped tool results, signed-history text and preservation of supplied parallel signatures.
+Scope: message-local fallback, unsigned mapped tool results, signed-history text and preservation of supplied parallel signatures.
 
 ## Problem
 

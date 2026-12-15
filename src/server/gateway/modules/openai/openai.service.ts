@@ -7,6 +7,7 @@ import { getGenerationTimeoutMs } from '../../common/generation-timeout-policy';
 import { MediaWindowLimitError } from '../../common/media-send-window';
 import { classifyMissingImage, type ImageOutputFailure } from './media/image-output-failure';
 import type { CloudAccount } from '@/modules/cloud-account/types';
+import type { BuiltinCodingToolId } from '@/modules/proxy-gateway/connection-profiles/builtin-coding-tools';
 import { runGenerationWithDeadline } from '../../common/generation-deadline';
 import { isUpstreamStreamInterruption } from '../../common/stream-interruption';
 import { assertOpenAIGenerationHistory } from '../../common/generation-history';
@@ -17,6 +18,7 @@ import { UpstreamGenerationError } from '../../../../modules/proxy-gateway/antig
 import { upstreamGenerationFailure } from '../../common/upstream-generation-failure';
 import { openAIHttpErrorFields } from '../../common/public-http-error-fields';
 import { resolveUpstreamErrorHttpStatus } from '../../common/upstream-error-http-status';
+import { alignOpenClawGenerationRequest } from '../../compatibility/openclaw-generation-request';
 import { hashSessionAnchor } from '../../common/session-anchor-hash';
 import { ResponseToolCallIdentity } from '../../../../modules/proxy-gateway/antigravity/ResponseToolCallIdentity';
 import { IncrementalSseLines } from '../../common/incremental-sse-lines';
@@ -76,6 +78,7 @@ import {
   OpenAIUsage,
 } from '@/server/gateway/common/interfaces/request-interfaces';
 import { resolveRequestUserAgent } from '@/server/gateway/common/utils/request-user-agent';
+import { openCodeMaxAttempts } from '../../compatibility/client-compatibility';
 import {
   applyOpenAIModelVariant,
   resolveOpenAIRoutingEffort,
@@ -152,7 +155,7 @@ export class OpenAIService extends BaseProxyService {
     signal?: AbortSignal,
     responsesContext?: OpenAIResponsesExecutionContext,
     schemaPreparation?: PreparedOpenAISchemas,
-    requestContext?: SignatureScopeContext,
+    requestContext?: SignatureScopeContext & { codingTool?: BuiltinCodingToolId },
     observeImageOutput?: (failure: ImageOutputFailure | undefined) => void,
   ): Promise<OpenAIChatResponse | Observable<string>> {
     return runGenerationWithDeadline(
@@ -179,7 +182,7 @@ export class OpenAIService extends BaseProxyService {
     signal: AbortSignal,
     responsesContext?: OpenAIResponsesExecutionContext,
     schemaPreparation?: PreparedOpenAISchemas,
-    requestContext?: SignatureScopeContext,
+    requestContext?: SignatureScopeContext & { codingTool?: BuiltinCodingToolId },
     observeImageOutput?: (failure: ImageOutputFailure | undefined) => void,
   ): Promise<OpenAIChatResponse | Observable<string>> {
     throwIfRequestAborted(signal);
@@ -285,6 +288,9 @@ export class OpenAIService extends BaseProxyService {
         signal,
         effort,
         label: 'OpenAI-compatible',
+        maxClientAttempts: openCodeMaxAttempts(requestContext?.headers['user-agent']),
+        skipInitialUnhintedRateLimitPenalty:
+          requestContext?.codingTool === 'openclaw' && !isImageRequest,
         targetAccountId,
         retry: {
           kind: 'scheduled',
@@ -321,7 +327,9 @@ export class OpenAIService extends BaseProxyService {
           resolvedModel: accountTargetModel,
           ...preparedSchemaState(schemaBatch),
           omitToolsWithResponseSchema: schemaProtocol === 'responses',
+          explicitToolChoiceOnly: requestContext?.codingTool === 'hermes',
           globalSystemPrompt,
+          injectOpenAiInitialTurnPrimer: true,
           mediaWindow: getServerConfig()?.image_scheduler,
           mediaWindowProtectLatestUserTurn: responsesContext?.mediaWindowProtectLatestUserTurn,
           imageRequest: {
@@ -332,6 +340,9 @@ export class OpenAIService extends BaseProxyService {
           signatureTargetFamily: effectiveVariantRequest.variant?.canonicalModel ?? null,
           signatureTargetFamilyModel: accountTargetModel,
         });
+        if (requestContext?.codingTool === 'openclaw') {
+          alignOpenClawGenerationRequest(geminiBody.request, accountRequest.tool_choice);
+        }
         this.applyInternalGenerationConstraints(
           geminiBody,
           geminiBody.model,
@@ -504,7 +515,9 @@ export class OpenAIService extends BaseProxyService {
               resolvedModel: accountTargetModel,
               ...preparedSchemaState(schemaBatch),
               omitToolsWithResponseSchema: schemaProtocol === 'responses',
+              explicitToolChoiceOnly: requestContext?.codingTool === 'hermes',
               globalSystemPrompt,
+              injectOpenAiInitialTurnPrimer: true,
               mediaWindow: getServerConfig()?.image_scheduler,
               mediaWindowProtectLatestUserTurn: responsesContext?.mediaWindowProtectLatestUserTurn,
               imageRequest: {
@@ -515,6 +528,9 @@ export class OpenAIService extends BaseProxyService {
               signatureTargetFamily: effectiveVariantRequest.variant?.canonicalModel ?? null,
               signatureTargetFamilyModel: accountTargetModel,
             });
+            if (requestContext?.codingTool === 'openclaw') {
+              alignOpenClawGenerationRequest(fallbackBody.request, accountRequest.tool_choice);
+            }
             this.applyInternalGenerationConstraints(
               fallbackBody,
               fallbackBody.model,

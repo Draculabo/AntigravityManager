@@ -46,6 +46,8 @@ export interface AntigravityRequestOptions {
   userAgent?: string;
   resolvedModel?: string;
   omitToolsWithResponseSchema?: boolean;
+  /** Use Gemini's canonical function config only when the client specified a tool choice. */
+  explicitToolChoiceOnly?: boolean;
   /** Undefined resolves current configuration for direct mapper/count callers; null pins disabled. */
   globalSystemPrompt?: string | null;
   schemasPrepared?: boolean;
@@ -56,6 +58,8 @@ export interface AntigravityRequestOptions {
   mediaWindow?: ImageSchedulerConfig;
   /** Responses protects the latest user request together with its following tool round. */
   mediaWindowProtectLatestUserTurn?: true;
+  /** The OpenAI mapper inserts Gemini's user primer for model-first or empty histories. */
+  injectOpenAiInitialTurnPrimer?: true;
   purpose?: 'generation' | 'count';
 }
 
@@ -193,13 +197,17 @@ export function buildAntigravityGenerationRequest(
   if (!protectedMediaContents) {
     applyGeminiMediaSendWindow(contents, options.mediaWindow);
   }
+  const generationContents =
+    options.injectOpenAiInitialTurnPrimer === true && options.purpose !== 'count'
+      ? addOpenAiInitialTurnPrimer(contents)
+      : contents;
 
   // 3. Tools
   const tools = buildTools(input.tools, hasWebSearchTool, requestConfig.finalModel, options);
 
   // Build inner request
   const innerRequest: GeminiRequest = {
-    contents,
+    contents: generationContents,
     safetySettings: [...SAFETY_SETTINGS],
   };
 
@@ -219,7 +227,11 @@ export function buildAntigravityGenerationRequest(
   if (requestConfig.injectGoogleSearch && !hasWebSearchTool) {
     injectGoogleSearchTool(innerRequest, requestConfig.finalModel);
   }
-  if (innerRequest.tools && innerRequest.toolConfig === undefined) {
+  if (options.explicitToolChoiceOnly) {
+    if (toolConfig.functionCallingConfig && !requestConfig.imageConfig) {
+      innerRequest.toolConfig = { functionCallingConfig: toolConfig.functionCallingConfig };
+    }
+  } else if (innerRequest.tools && innerRequest.toolConfig === undefined) {
     innerRequest.toolConfig = toolConfig;
     innerRequest.tool_config = toSnakeToolConfig(toolConfig);
   }
@@ -258,6 +270,18 @@ export function buildAntigravityGenerationRequest(
   });
 
   return body;
+}
+
+function addOpenAiInitialTurnPrimer(
+  contents: GeminiRequest['contents'],
+): GeminiRequest['contents'] {
+  if (contents.length === 0) {
+    return [{ role: 'user', parts: [{ text: 'Continue' }] }];
+  }
+  if (contents[0]?.role !== 'model') {
+    return contents;
+  }
+  return [{ role: 'user', parts: [{ text: 'Continue the task.' }] }, ...contents];
 }
 
 /**

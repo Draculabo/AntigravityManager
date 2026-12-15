@@ -77,6 +77,7 @@ export class AccountLeaseQuotaRecoveryPolicy {
     waitBudget: AccountLeaseSelectionWait;
     signal?: AbortSignal;
     allowance?: { used: boolean };
+    targetAccountId?: string;
   }): Promise<void> {
     const { model, effort, signal, physicalTarget } = request;
     const budget = Math.min(2000, request.waitBudget.remainingMs());
@@ -84,7 +85,9 @@ export class AccountLeaseQuotaRecoveryPolicy {
       return;
     }
     const now = Date.now();
-    const candidates = this.options.getCandidates(model, request.excluded, effort, physicalTarget);
+    const candidates = this.options
+      .getCandidates(model, request.excluded, effort, physicalTarget)
+      .filter(([id]) => !request.targetAccountId || id === request.targetAccountId);
     const needsRefresh = (id: string, token: AccountLeaseTokenData) =>
       needsQuotaWindowRefresh(
         token.quota,

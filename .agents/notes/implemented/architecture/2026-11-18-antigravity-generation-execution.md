@@ -40,7 +40,7 @@ publish their response events and commit a successful account outcome.
 
 The [thinking recovery tests](../../../../src/tests/unit/thinking-only-recovery-path.test.ts),
 [aggregation admission tests](../../../../src/tests/unit/aggregation-admission.test.ts), and
-[replay budget HTTP tests](../../../../src/tests/unit/d10-upstream-generation-http.test.ts)
+[replay budget HTTP tests](../../../../src/tests/unit/upstream-generation-http.test.ts)
 cover provider recovery, cancellation, and physical send budgets.
 
 The [ordinary retry fixtures](../../../../src/tests/unit/proxy-ordinary-retry-rounds.test.ts)

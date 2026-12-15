@@ -10,8 +10,11 @@ before installing a client. Reopen the client after applying changes.
 In **Gateway → Coding tools**, choose **Connect** on a tool's row. Manager writes the
 current local gateway address and credentials, using models from eligible accounts with
 observed quota. Set the API key under **Gateway settings** for tools that require it.
-OpenCode registers available models with its dedicated key and leaves account export off.
-DSH needs an initialized `web` profile. Manager asks for confirmation before replacing an
+OpenCode registers available models with its dedicated key. The tool row can also export managed
+accounts to OpenCode's sign-in plugin. Account export is off until selected. Disconnect restores
+the previous plugin account file or removes a file created by this connection. If the plugin has
+changed a newly exported file, disconnect reports the conflict and keeps the file.
+DSH needs an initialized `web` or `desktop` profile. Manager asks for confirmation before replacing an
 existing Claude Code or Codex provider.
 
 **Disconnect** removes the settings owned by Manager, including applied saved connections.
@@ -36,13 +39,18 @@ to check whether the model responded. If traffic recording is off, enable it in
 retention. Application settings links to the same page. For clients that accept a gateway user
 token, open [User tokens](user-tokens.md) for request examples.
 
-Claude uses the gateway root; Codex uses its `/v1` endpoint. Environment
-variables, command-line overrides and direct-login plugins can override client settings.
+Claude uses the gateway root and Codex uses its `/v1` endpoint. Quick connections for Hermes,
+OpenClaw, DSH, Kimi Code, Qwen Code and Pi use `/agent/<tool>/v1` on the local gateway. The prefix
+identifies the connection in Traffic Monitor. Model discovery, service probes and Chat Completions use the same
+gateway authentication and model policies as `/v1`. Existing connections keep their address until
+you apply a new quick connection. Environment variables, command-line overrides and direct-login
+plugins can override client settings.
 
 Claude and Codex require an existing Manager proxy key. They do not change Google authorization,
-Codex `auth.json`, client approval policy or sandbox permissions. Claude's default model family
-settings use the selected model. Codex selects the `antigravity_manager` Responses provider and
-uses its static authorization header. Configuration adds `codex-auto-review` model routing when
+Codex `auth.json`, client approval policy or sandbox permissions. Claude sets the selected model
+and clears previous provider-specific model overrides. Codex selects the `antigravity_manager` Responses provider and
+uses its static authorization header. Quick setup fills unset context and compaction limits for
+models with a declared window. Configuration adds `codex-auto-review` model routing when
 absent, preserves an enabled existing route and refuses a disabled route. That additive route
 remains after restoring client settings because other profiles may use it.
 
@@ -82,8 +90,8 @@ IPC, previews or renderer state. Changing the source replaces only that saved pr
 OpenCode, OpenClaw, DSH, Kimi Code and Pi receive an independent provider ID per saved connection. Qwen Code
 identifies saved model entries by their key reference and disallows duplicate model routes. OpenClaw
 allow tokens and default selections remain independently owned. Other provider nodes and later
-unrelated changes survive removal. Claude, Codex and Hermes keep a library of saved connections
-with one active native connection. Gemini CLI also uses one active native connection. Applying
+unrelated changes survive removal. Claude, Codex, Grok Build, Hermes and Gemini CLI keep a library
+of saved connections with one active native connection. Applying
 another switches that connection; the prior plan
 and credential remain saved. A saved or owned connection does not establish that the client
 has loaded it or that a model request succeeds.
@@ -101,6 +109,52 @@ key stops operations without a plaintext fallback. Native writes and catalog fin
 separate steps; an interrupted operation reports failure and reconciles known before/after
 bytes on the next operation. Unexpected intervening changes require resolving the conflict.
 
+## Grok Build configuration
+
+Grok Build targets `$GROK_HOME/config.toml` or `$GROKBUILD_HOME/config.toml` on the backend.
+Without an override, Manager uses `~/.grok/config.toml` and recognizes an existing `~/.grokbuild`
+directory if `~/.grok` is absent. Each selected gateway model receives a Manager-owned alias in
+`[model]` and uses OpenAI Responses at the gateway's `/v1` address. Manager writes the connection
+key to the private TOML file and sets `[models].default` to the selected alias. Reopen Grok Build
+to load the connection.
+
+Disconnect removes the owned models and restores the previous default. Unrelated settings and
+existing models survive. Changes to owned entries or the active default can cause a conflict.
+The TOML serializer normalizes formatting and removes comments. The original file is available
+through the connection profile's private recovery data.
+
+## Factory Droid configuration
+
+Manager adds custom models to `~/.factory/settings.json`. Claude models use Anthropic Messages
+at the gateway root. Other models use OpenAI Chat Completions at `/v1`. Select the models to add
+from the tool row. After connecting, select
+one of the Manager entries with `/model` in Droid. Disconnect removes the connection's entries
+from `customModels`, preserving personal models and settings.
+
+## Antigravity CLI gateway configuration
+
+Manager sets the Gemini provider and adds gateway model entries in
+`~/.gemini/antigravity-cli/settings.json`. Manager writes a private `manager-gateway.cjs` launcher
+alongside it. The launcher supplies the local gateway endpoint and an account-bound user token,
+selects the configured model, and forwards arguments to `agy`. It passes an inline settings object
+containing only the Gemini provider, Gemini API-key authentication mode and gateway model because
+`agy --settings` can reject fields from the user's settings file. It rejects overrides of the managed model or settings. Reapply an existing tool
+connection to refresh its launcher. The profile owner requires `antigravity-cli-account.json` in its Manager data
+directory with a single `accountId` field containing the approved local account UUID. The account
+must be active and enabled for the proxy. The connection is limited to the local Gemini endpoint on
+the running proxy port. Saving or applying a connection fails when the account binding cannot
+be established. Run the launcher in PowerShell or a POSIX shell with
+Node.js and `agy` on `PATH`:
+
+```sh
+node "$HOME/.gemini/antigravity-cli/manager-gateway.cjs"
+```
+
+Run the command as the selected Manager backend user. Disconnect restores the previous provider
+and auth mode, removes Manager model entries and clears the Manager launcher. It removes only empty
+settings maps created by that connection. The regular `agy` launcher and the existing local
+sign-in stay in place.
+
 ## Hermes and OpenClaw configuration
 
 Both cards use the selected backend's existing Manager proxy key. The key stays in the backend
@@ -115,6 +169,9 @@ adapter keeps comments and unrelated nodes. The `antigravity-manager` provider u
 `api_key`, `transport: chat_completions` and `discover_models`. Explicit model IDs are written
 when discovery is off. Conflicting credential or endpoint aliases in that provider are refused.
 Only explicit default activation changes `model.provider` and `model.default`.
+
+On the Hermes chat route, the gateway sends a single Gemini `toolConfig` only for an explicit
+OpenAI `tool_choice`. It forwards tool declarations independently of the choice.
 
 ### Compact Hermes system prompt
 
@@ -138,6 +195,15 @@ Separate instructions, the conversation, tool declarations and tool results
 continue through the normal mapper. The mode applies to streamed and non-streamed
 Chat requests. Unrecognized system messages, including auxiliary prompts and
 custom identities, follow ordinary mapping. Remove the header to disable the mode.
+
+### Shared Gemini prompt normalization
+
+Before serialization, the gateway applies identity and client-template rules to
+the system instruction. All-scoped rules also clean supported agent fingerprints
+from tool descriptions. Prompt-only rules do not rewrite tool descriptions or
+ordinary conversation text. Signed thought parts, fenced examples, block quotes
+and explicit example regions remain protected. Empty system parts are removed
+after rewriting.
 
 ### Kimi Code provider
 
@@ -179,14 +245,19 @@ Use its normal workspace trust flow and check for local environment overrides wh
 
 OpenClaw targets `OPENCLAW_CONFIG_PATH`, otherwise `OPENCLAW_DIR/openclaw.json` or
 `~/.openclaw/openclaw.json`. JSONC edits keep comments and unrelated nodes. The selected `v1`
-format owns individual Manager entries in `agents.defaults.models`; `v2` owns only its
-`antigravity-manager/*` token in an existing restrictive `agents.defaults.modelPolicy.allow`.
-An absent or empty allow list stays unrestricted. Quick setup uses `v2` and preserves `models.mode`.
-Changing formats removes
-only entries recorded by Manager. Personal allow entries remain. Provider fields use `baseUrl`,
-`apiKey`, `api: openai-completions` and the selected model IDs. Model capabilities are not guessed.
-`models.mode` stays unchanged by default. The separate merge option previews and changes that
-global field explicitly. Only explicit activation changes `agents.defaults.model.primary`.
+format owns individual Manager entries in `agents.defaults.models`; `v2` owns its
+`antigravity-manager/*` token in `agents.defaults.modelPolicy.allow`, adding the list when absent
+or empty. Quick setup uses `v2` for detected versions 2.x and later or date versions from 2026.8.1.
+Earlier versions use `v1`. An unknown version defaults to `v2`. The provider uses `models.mode: merge`
+while connected and restores its previous value on removal. Changing formats removes only entries
+recorded by Manager. Personal allow entries remain. Provider fields use `baseUrl`, `apiKey`,
+`api: openai-completions` and the selected model IDs. The provider infers model capabilities from
+each model ID and uses default metadata for unknown IDs.
+The provider declares the OpenClaw limits for the Gemini 4 Hydrogen family. The OpenClaw chat
+route normalizes the standard OpenClaw assistant opening, projects tool parameters to the
+supported Gemini schema, and writes a single `toolConfig` when the client supplies a tool choice.
+An initial unhinted request-level rate limit does not cool down the account on this route.
+Only explicit activation changes `agents.defaults.model.primary`.
 
 Apply and remove require a preview whose hash covers both the configuration and ownership
 receipt. Each backend admits at most 32 queued writes or previews and 32 independent status
@@ -211,13 +282,14 @@ error means that rollback completed. Both clients must be reopened after configu
 ## DSH profile configuration
 
 The DSH card uses the selected backend user's `DSH_HOME` or `~/.dsh`, and reads
-`profiles/<profile>/cordis.patch.yml` inside that directory. Quick setup targets the existing
-`web` profile. The selected profile must contain one supported
+`profiles/<profile>/cordis.patch.yml` inside that directory. Quick setup targets initialized
+`web` and `desktop` profiles. Each selected profile must contain one supported
 llm-pi-ai entry with a providers mapping. Preview shows the Manager provider, protocol, endpoint,
 models and credential reference. Existing-reference mode leaves credential provisioning to DSH.
-The explicit Manager-key option supports only the declared native version-1 credentials-local
-store without a custom path. Unknown declarations, unsafe permissions or unsupported formats
-are refused. Credential values stay in the backend and its native store.
+The explicit Manager-key option supports the native version-1 credentials-local store. The
+standard `desktop`, `web` and `headless` profiles can inherit it from DSH's `dsh-base` bundle.
+Manager rejects a disabled or redirected credential store, unsafe permissions and unsupported
+formats. Credential values stay in the backend and its native store.
 
 Default-model activation is separate. It requires a recognized agent-default-model entry and a
 model in the submitted list. Removal restores the exact unchanged owned default, preserving a

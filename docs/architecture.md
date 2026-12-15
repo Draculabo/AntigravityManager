@@ -22,11 +22,19 @@ and do not supply credentials, provider bodies or arbitrary metadata to reportin
 
 The desktop public envelope preserves validated `loginCode`/`switchCode` and the safe diagnostic.
 Standalone management and RPC carry the coordinator's identity; consumers reject mismatched
-identities. Management response version is `2` and owner compatibility is `30`. The handshake
+identities. Management response version is `2` and owner compatibility is `31`. The handshake
 envelope format and diagnostic schema remain `1`. Compatibility `6` includes the required
 independent Thought Store disk setting and coordinated management contracts.
 An incompatible owner fails startup verification before
 account mutations, with no local owner fallback.
+
+Owner compatibility `32` requires the selected connection owner to enforce the local Antigravity
+CLI account binding. A desktop using this contract cannot attach to an older owner that may apply
+an unrestricted key. See the [connection setup](modules/proxy-gateway/agent-tools.md#antigravity-cli-gateway-configuration).
+
+Owner compatibility `31` provides the coding-tool Chat addresses and related traffic client filters.
+Desktop requires a compatible Core before writing a connection that uses those addresses.
+It also supports the Factory Droid and Antigravity CLI connection profile entries.
 
 Owner compatibility `30` projects account groups and tags in cloud account lists and lets the
 selected owner update them. The binding uses the account's existing stable ID.
@@ -242,7 +250,7 @@ the explicit schema-0/1 replacement policy. See
 [diagnostic retention](modules/proxy-gateway/diagnostic-retention.md#reasoning-history-management)
 for limits, legacy ownership and recovery.
 
-Thought client scopes share D03 hint and caller normalization. Explicit deletion
+Thought client scopes share session hint and caller normalization. Explicit deletion
 coordinates the registered signature and Responses owners, including live socket
 transcripts, with per-owner completion receipts. The stores retain separate commit
 boundaries; unavailable owners and failed JSON replacement remain unconfirmed.
@@ -831,6 +839,13 @@ Errors crossing into the renderer must preserve actionable public information wi
 The proxy page's service control shows an account-risk notice before the first manual start. Only explicit confirmation records the versioned acknowledgement in the renderer profile's local storage and dispatches startup; dismissing the dialog does neither. Later manual starts reuse that acknowledgement, while stop remains available without it. If preference storage is unavailable, confirmation applies to the mounted control and the notice reappears after remounting. Pending start/stop operations disable the control and display loading. This UI notice does not change gateway IPC contracts or application auto-start behavior.
 
 The Electron main process starts and stops the NestJS/Fastify gateway through [src/server/main.ts](../src/server/main.ts). Protocol controllers, mappers, routing, quotas, retries, streaming state and provider adapters belong under `src/server/gateway` or another proxy-gateway-owned directory.
+
+The [built-in coding-tool catalog](../src/modules/proxy-gateway/connection-profiles/builtin-coding-tools.ts)
+supplies tool cards, connection profile constraints and the list of client-scoped Chat entry points.
+Fastify resolves those entry points to the existing model discovery and Chat Completions controllers
+before routing. Traffic audit records the scope as caller-supplied attribution. Request guards,
+protocol mapping and upstream account selection remain on the standard execution path. See
+[coding tool configuration](modules/proxy-gateway/agent-tools.md).
 
 Audit and thought management query/path parameters use their existing Zod schemas
 through the gateway's [Zod parameter Pipe](../src/server/gateway/common/zod-schema.pipe.ts).

@@ -1762,6 +1762,8 @@ const en = {
     'tool-traffic-instructions':
       'Reopen {{name}}, send a short request, then look for it in Traffic.',
     'tool-traffic-client-unknown': 'Traffic cannot filter this tool by client.',
+    'tool-connect-remaining': 'Connect remaining profiles',
+    'agy-managed-launcher': 'Run the manager-gateway.cjs file with Node.js to start agy.',
     'tool-traffic-audit-disabled':
       'Traffic recording is off. Enable it in Gateway settings, then send a new request.',
     'save-and-preview': 'Save and preview',
@@ -1820,6 +1822,8 @@ const en = {
       'The client configuration or storage format is unsupported. Preserve the file and check its format.',
     'config-read-failed': 'Could not read client settings. Check file permissions and retry.',
     'config-key-missing': 'Set the Manager proxy API key before syncing.',
+    'account-lock-required':
+      'Antigravity CLI requires an available account approved for this local gateway.',
     'config-backup-failed':
       'The required private backup could not be verified or created. Check the backup and permissions.',
     'config-unavailable':

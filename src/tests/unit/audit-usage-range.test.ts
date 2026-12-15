@@ -275,6 +275,26 @@ it('labels saved session groups only when the retained requests identify one cli
   ]);
 });
 
+it('groups and filters a tool-scoped request by its gateway address', () => {
+  const db = drizzle(raw);
+  const id = insert();
+  db.update(requestLogs)
+    .set({
+      url: '/agent/openclaw/v1/chat/completions',
+      requestHeaders: JSON.stringify({ 'user-agent': 'unrecognized-agent/1.0' }),
+    })
+    .where(eq(requestLogs.id, id))
+    .run();
+  insert();
+  const report = repository.execute({
+    operation: 'usageOverview',
+    payload: { from, to, asOf, client: 'openclaw', includeAnalytics: true },
+  });
+  expect(UsageOverviewResultSchema.parse(report).analytics?.clients.rows).toMatchObject([
+    { key: 'openclaw', requests: 1 },
+  ]);
+});
+
 it('uses a bounded first user prompt from the exact saved session only in its paged listing', () => {
   const sessionId = `session:store:v2:${'a'.repeat(64)}`;
   const otherSession = `session:store:v2:${'b'.repeat(64)}`;

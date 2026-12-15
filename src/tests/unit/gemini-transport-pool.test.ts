@@ -3,10 +3,20 @@ import http from 'node:http';
 import { once } from 'node:events';
 import { connect } from 'node:net';
 import type { Duplex } from 'node:stream';
-import { expect, it } from 'vitest';
+import { HttpsProxyAgent } from 'https-proxy-agent';
+import { expect, it, vi } from 'vitest';
 import { GeminiHttpTransport } from '@/server/gateway/modules/gemini/gemini-http-transport';
-import { GEMINI_TRANSPORT_LIMITS } from '@/server/gateway/modules/gemini/gemini-transport-pool';
+import {
+  GEMINI_TRANSPORT_LIMITS,
+  GeminiTransportPool,
+} from '@/server/gateway/modules/gemini/gemini-transport-pool';
 import { UpstreamTransportCapacityError } from '@/server/gateway/common/exceptions/upstream-transport-capacity.exception';
+import {
+  LOCAL_ACCEPTANCE_ACCOUNT_ID_ENV,
+  LOCAL_ACCEPTANCE_CA_CERT_PATH_ENV,
+  LOCAL_ACCEPTANCE_MODE_ENV,
+  LOCAL_ACCEPTANCE_PROXY_URL_ENV,
+} from '@/server/gateway/common/local-acceptance-guard';
 import {
   createAccount,
   createGateway,
@@ -79,6 +89,23 @@ async function fixture() {
     },
   };
 }
+
+it('forces the Proxyman agent during local acceptance even when a request disables proxying', () => {
+  vi.stubEnv(LOCAL_ACCEPTANCE_MODE_ENV, '1');
+  vi.stubEnv(LOCAL_ACCEPTANCE_ACCOUNT_ID_ENV, '11111111-1111-4111-8111-111111111111');
+  vi.stubEnv(LOCAL_ACCEPTANCE_PROXY_URL_ENV, 'http://127.0.0.1:9091');
+  vi.stubEnv(LOCAL_ACCEPTANCE_CA_CERT_PATH_ENV, process.execPath);
+  vi.stubEnv('NODE_EXTRA_CA_CERTS', process.execPath);
+  const pool = new GeminiTransportPool();
+  try {
+    const lease = pool.acquire('https://generativelanguage.googleapis.com/v1/models', false);
+    expect(lease.httpsAgent).toBeInstanceOf(HttpsProxyAgent);
+    lease.release();
+  } finally {
+    pool.close();
+    vi.unstubAllEnvs();
+  }
+});
 
 it('reuses a completed upstream tunnel for the next request', async () => {
   const server = await fixture();

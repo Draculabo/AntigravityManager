@@ -162,11 +162,12 @@ export class AgentToolsService {
       }
       const address = normalizeAgentToolUrl(input.tool, input.baseUrl);
       const source = original ?? this.empty(input.tool);
+      const backup = await this.backup(configPath);
       const next =
         input.tool === 'claude'
           ? configureClaude(source, address, input.model, key)
-          : configureCodex(source, address, input.model, key);
-      if (!(await this.backup(configPath))) {
+          : configureCodex(source, address, input.model, key, backup ?? undefined);
+      if (!backup) {
         try {
           await this.write(
             `${configPath}.antigravity-manager.bak`,

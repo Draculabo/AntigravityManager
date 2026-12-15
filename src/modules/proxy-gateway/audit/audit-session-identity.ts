@@ -3,7 +3,7 @@ import { resolveClientSessionHint } from '../../../server/gateway/common/client-
 import { resolveLineageAccountAffinity } from '../../../server/gateway/common/signature-session-scope';
 import { auditJsonObject } from './audit-json-object';
 
-/** Match D03's logical client session without persisting credentials or trusting response hints. */
+/** Match the logical client session without persisting credentials or trusting response hints. */
 export function resolveAuditSessionId(
   request: Pick<FastifyRequest, 'headers' | 'url' | 'body'>,
 ): string | undefined {

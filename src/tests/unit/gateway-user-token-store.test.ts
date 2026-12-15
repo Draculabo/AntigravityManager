@@ -66,6 +66,17 @@ describe('gateway user token storage', () => {
     rmSync(directory, { recursive: true });
   });
 
+  it('preserves the account binding on edits made without the new field', () => {
+    const accountId = '11111111-1111-4111-8111-111111111111';
+    const issued = store.create({ ...settings, accountId }, start);
+    const updated = store.update(issued.token.id, { ...settings, name: 'Renamed' }, start + 1);
+    expect(updated).toMatchObject({ accountId, name: 'Renamed' });
+    expect(store.authenticate(issued.secret, start + 2)).toMatchObject({
+      kind: 'accepted',
+      token: { accountId },
+    });
+  });
+
   it('stores only a verifier, keeping the key identity and usage across rotation', () => {
     expect(store.hasTokens()).toBe(false);
     const issued = store.create({ ...settings, expiresAt: start + 1_000 }, start);

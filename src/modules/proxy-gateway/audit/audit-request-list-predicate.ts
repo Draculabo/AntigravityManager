@@ -33,7 +33,9 @@ export function auditRequestListPredicate(
     conditions.push(eq(requestLogs.protocol, payload.protocol));
   }
   if (payload.client) {
-    conditions.push(eq(observedAuditClient(requestLogs.requestHeaders), payload.client));
+    conditions.push(
+      eq(observedAuditClient(requestLogs.requestHeaders, requestLogs.url), payload.client),
+    );
   }
   if (payload.sessionId) {
     conditions.push(eq(requestLogs.sessionId, payload.sessionId));

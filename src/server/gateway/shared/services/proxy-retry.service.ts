@@ -24,6 +24,10 @@ import { ProxyAccountUnavailableError } from '../../common/exceptions/proxy-acco
 import { OrdinaryAccountRotation } from './ordinary-account-rotation';
 import { throwIfRequestAborted } from '../../common/request-cancellation';
 import { OrdinaryRetryRounds } from './ordinary-retry-rounds';
+import {
+  getLocalAcceptanceConfiguration,
+  stopLocalAcceptanceAfter429,
+} from '../../common/local-acceptance-guard';
 
 export interface ImageSchedulerPermit {
   release(): void;
@@ -796,6 +800,20 @@ export class ProxyRetryService {
   }
 
   recordFailure(retryState: ProxyTokenRetryState, error: unknown): void {
+    if (
+      error instanceof UpstreamRequestError &&
+      error.status === 429 &&
+      getLocalAcceptanceConfiguration()
+    ) {
+      stopLocalAcceptanceAfter429();
+      retryState.failureCount += 1;
+      retryState.abortRetry = true;
+      retryState.fatalError = error;
+      retryState.allFailuresRateLimited = false;
+      retryState.lastNonRateLimitError = error;
+      return;
+    }
+
     const failedAccount = retryState.selectedToken;
     const accountFailure =
       error instanceof UpstreamRequestError

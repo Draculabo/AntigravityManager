@@ -34,6 +34,11 @@ Responses WebSocket. Administrative, audit, Thought Store, file, batch and inter
 routes remain outside this credential scope. Account-steering headers and local file references are
 not accepted for a user-token request.
 
+The token creation API can bind a new credential to one account using `accountId`.
+These credentials are accepted on native Gemini model routes, including generation and
+token counting. When the bound account is unavailable, generation and token counting
+stop without contacting another account. Token updates and rotation retain the binding.
+
 ## Usage and retention
 
 The token ledger records requests, failures, input and output tokens, incomplete attempts, and

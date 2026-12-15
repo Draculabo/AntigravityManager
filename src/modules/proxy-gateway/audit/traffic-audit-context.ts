@@ -35,6 +35,7 @@ import type {
   StartUpstreamAttemptInput,
 } from './traffic-audit.types';
 import { classifyHttpTraffic } from './traffic-classifier';
+import { codingToolAuditUrl } from '@/server/gateway/common/coding-tool-ingress';
 import { isSuccessfulProbeCandidate } from './audit-probe-policy';
 import { IncrementalSseRedactor } from './incremental-sse-redactor';
 import { auditJsonObject, parseAuditJsonBody } from './audit-json-object';
@@ -116,6 +117,7 @@ interface HttpAuditState extends TrafficAuditRequestContext {
   outputModalities?: AuditOutputModalities | null;
   responseCapture?: Promise<void>;
   responsePartial: boolean;
+  streamFailed?: boolean;
   sseRedactor?: IncrementalSseRedactor;
   sseWriter?: AuditSseBodyWriter | null;
 }
@@ -181,11 +183,12 @@ export function completeHijackedHttpResponse(
     parseErrorOffset: final?.result.parseErrorOffset,
     partial: state.responsePartial,
     rawBytes: state.hijackedResponseBytes ?? 0,
-    terminalStatus: options.error
-      ? 'upstream_error'
-      : state.responsePartial
-        ? 'client_disconnected'
-        : 'completed',
+    terminalStatus:
+      options.error || state.streamFailed
+        ? 'upstream_error'
+        : state.responsePartial
+          ? 'client_disconnected'
+          : 'completed',
   });
   completeHttpAuditStateAfterCapture(state, reply);
 }
@@ -302,7 +305,7 @@ export function captureCurrentAuditUsage(value: unknown): void {
   }
 }
 
-/** Only protocol-owned D03 resolution may supply a restored/generated logical identity. */
+/** Only the protocol resolver may supply a restored or generated session identity. */
 export function captureCurrentAuditSession(scope: SignatureSessionScope): void {
   const context = getTrafficAuditRequestContext();
   if (context) {
@@ -508,7 +511,11 @@ function completeHttpAuditState(
       sessionId: state.auditSessionId,
       tokenId: gatewayUserTokenIdForRequest(state.request),
       error: state.error,
-      outcome: outcome ?? resolveHttpOutcome(status, state.error ?? state.responseBody),
+      outcome:
+        outcome ??
+        (state.streamFailed && status >= 200 && status < 300
+          ? 'upstream_error'
+          : resolveHttpOutcome(status, state.error ?? state.responseBody)),
       partial: state.responsePartial,
       responseBody: state.responseBody,
       responseHeaders: reply.getHeaders(),
@@ -609,7 +616,7 @@ function startHttpParent(
     requestBody: request.body,
     sessionId: resolveAuditSessionId(request),
     trafficClass: classifyHttpTraffic(request.method, url),
-    url,
+    url: codingToolAuditUrl(request.raw, url),
   });
 }
 
@@ -669,11 +676,12 @@ function createCapturingTransform(payload: Readable, state: HttpAuditState): Tra
       parseErrorOffset: final.result.parseErrorOffset,
       partial: state.responsePartial,
       rawBytes,
-      terminalStatus: error
-        ? 'upstream_error'
-        : state.responsePartial
-          ? 'client_disconnected'
-          : 'completed',
+      terminalStatus:
+        error || state.streamFailed
+          ? 'upstream_error'
+          : state.responsePartial
+            ? 'client_disconnected'
+            : 'completed',
     });
     resolveCapture();
   };
@@ -705,6 +713,10 @@ function createCapturingTransform(payload: Readable, state: HttpAuditState): Tra
 function createStateSseRedactor(state: HttpAuditState): IncrementalSseRedactor {
   return new IncrementalSseRedactor({
     onParsedEvent: (event) => {
+      const frame = auditJsonObject(event);
+      if (frame?.type === 'response.failed' || (frame && auditJsonObject(frame.error))) {
+        state.streamFailed = true;
+      }
       state.outputModalities = mergeAuditOutputModalities(
         state.outputModalities ?? null,
         detectAuditOutputModalities(event),

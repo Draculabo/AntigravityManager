@@ -6,6 +6,13 @@ import { proxyModelAvailabilityStore } from '@/server/gateway/shared/services/mo
 import type { CloudAccount } from '@/modules/cloud-account/types';
 import { ProxyAccountUnavailableError } from '@/server/gateway/common/exceptions/proxy-account-unavailable.exception';
 import { UpstreamProxyConfigurationError } from '@/modules/config/upstream-proxy.schema';
+import {
+  isLocalAcceptanceStopped,
+  LOCAL_ACCEPTANCE_ACCOUNT_ID_ENV,
+  LOCAL_ACCEPTANCE_CA_CERT_PATH_ENV,
+  LOCAL_ACCEPTANCE_MODE_ENV,
+  LOCAL_ACCEPTANCE_PROXY_URL_ENV,
+} from '@/server/gateway/common/local-acceptance-guard';
 
 function createToken(id: string): CloudAccount {
   return {
@@ -88,6 +95,30 @@ describe('ProxyRetryService', () => {
     expect(permit.release).toHaveBeenCalledOnce();
     expect(state.imagePermit).toBeNull();
     expect(state.attemptedAccountIds).toEqual(new Set());
+  });
+
+  it('stops local acceptance retries and account selection after the first upstream 429', async () => {
+    vi.stubEnv(LOCAL_ACCEPTANCE_MODE_ENV, '1');
+    vi.stubEnv(LOCAL_ACCEPTANCE_ACCOUNT_ID_ENV, '11111111-1111-4111-8111-111111111111');
+    vi.stubEnv(LOCAL_ACCEPTANCE_PROXY_URL_ENV, 'http://127.0.0.1:9091');
+    vi.stubEnv(LOCAL_ACCEPTANCE_CA_CERT_PATH_ENV, process.execPath);
+    vi.stubEnv('NODE_EXTRA_CA_CERTS', process.execPath);
+    const { policy, accountLeaseService } = createPolicy();
+    const state = policy.createTokenRetryState();
+    const failure = new UpstreamRequestError({ status: 429, message: 'controlled rate limit' });
+
+    try {
+      policy.recordFailure(state, failure);
+
+      expect(state.abortRetry).toBe(true);
+      expect(state.fatalError).toBe(failure);
+      expect(isLocalAcceptanceStopped()).toBe(true);
+      expect(accountLeaseService.markFromUpstreamError).not.toHaveBeenCalled();
+      await expect(policy.selectRetryToken(state, 'gemini-3-flash')).resolves.toBeNull();
+      expect(accountLeaseService.getNextToken).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('releases an admitted image permit immediately on abort even after transport handoff', async () => {

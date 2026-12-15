@@ -310,6 +310,40 @@ describe('OpenCodeSyncService', () => {
     await expect(readFile(deletedAccountsPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('preserves personal plugin accounts when connecting without account export', async () => {
+    const { configDirectory, service } = await createFixture();
+    const path = join(configDirectory, 'antigravity-accounts.json');
+    const original = '{ "accounts": [{ "refreshToken": "synthetic-personal-token" }] }';
+    await writeFile(path, original);
+    const baseUrl = 'http://127.0.0.1:8045';
+    await service.sync({ baseUrl, syncAccounts: false });
+    await service.clear({ baseUrl, clearLegacy: false });
+    expect(await readFile(path, 'utf8')).toBe(original);
+  });
+
+  it('removes the new plugin account file on disconnect after repeated exports', async () => {
+    const { configDirectory, service } = await createFixture();
+    const path = join(configDirectory, 'antigravity-accounts.json');
+    const baseUrl = 'http://127.0.0.1:8045';
+    await service.sync({ baseUrl, syncAccounts: true });
+    await service.sync({ baseUrl, syncAccounts: true });
+    expect(await readFile(path, 'utf8')).toContain('"version": 3');
+    await service.clear({ baseUrl, clearLegacy: false });
+    await expect(readFile(path, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('preserves a changed plugin account export and the connection on a disconnect conflict', async () => {
+    const { configDirectory, service } = await createFixture();
+    const path = join(configDirectory, 'antigravity-accounts.json');
+    const baseUrl = 'http://127.0.0.1:8045';
+    await service.sync({ baseUrl, syncAccounts: true });
+    const edited = '{ "accounts": [{ "refreshToken": "synthetic-new-plugin-token" }] }';
+    await writeFile(path, edited);
+    await expect(service.clear({ baseUrl, clearLegacy: false })).rejects.toThrow('has changed');
+    expect(await readFile(path, 'utf8')).toBe(edited);
+    expect(await service.getStatus(baseUrl)).toMatchObject({ isConfigured: true });
+  });
+
   it('returns only a parsed and recursively redacted configuration preview', async () => {
     const fixture = await createFixture();
     const configPath = join(fixture.configDirectory, 'opencode.jsonc');

@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Scope: D04 R7 automatic-generation removal; explicit-client placeholder admission remains open.
+Scope: removal of automatic signature generation; explicit-client placeholder admission remains open.
 
 ## Problem
 
@@ -25,7 +25,7 @@ slice. This change neither treats those values as authentic nor certifies upstre
 
 ## Alternatives considered
 
-- Retaining the old Flash default would continue generating signatures automatically and violate the D04 contract.
+- Retaining the old Flash default would continue generating signatures automatically and violate the signature contract.
 - Dropping the whole unsigned tool history would lose caller history and change tool association.
 - Inventing local success text or executing tools to repair a model request would mask failure
   and could repeat side effects.
@@ -45,5 +45,4 @@ The upgrade action and rollback limits are in the
 Focused fixtures cover native and Claude unsigned history, preserved explicit signatures,
 recovery mode, placeholder cache rejection and unsigned Thought Store restoration. Gemini
 unary and streaming execution are checked through the existing synthetic real-path harness.
-That harness uses fixture upstream responses, not live providers. Final evidence is recorded
-in the D04 implementation report (local artifact `D04-no-auto-sentinel-implementation.md` in the 2026-10-11 review collection).
+That harness uses fixture upstream responses, not live providers.

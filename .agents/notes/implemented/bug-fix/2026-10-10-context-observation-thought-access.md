@@ -91,7 +91,7 @@ Evidence is retained under `artifacts/protocol-context-thought-2026-10-10`. Live
 packaging and cross-platform acceptance are not rerun for this batch. The running Electron
 instance continues to use its previous build.
 
-The D12 follow-up evidence (local artifact `d12-send-diagnostics-evidence.json` in the 2026-10-11 review collection)
+Send diagnostic coverage
 adds actual loopback HTTP byte readback for unary/stream bodies, cache rejection,
 regional failover, post-restoration estimates, cancellation/count exclusions,
 metadata overflow and concurrent-request isolation. These source-runtime checks

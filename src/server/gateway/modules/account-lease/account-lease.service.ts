@@ -2,6 +2,10 @@ import { getWeeklyQuotaResetAt } from './policies/account-lease-priority';
 import { quotaWindowWaitSeconds } from '@/modules/cloud-account/utils/quota-windows';
 import { RateLimitReason } from '../../shared/services/rate-limit-tracker.service';
 import {
+  getLocalAcceptanceConfiguration,
+  isLocalAcceptanceStopped,
+} from '@/server/gateway/common/local-acceptance-guard';
+import {
   AccountLeaseQuotaRecoveryPolicy,
   needsQuotaWindowRefresh,
 } from './policies/account-lease-quota-recovery.policy';
@@ -831,6 +835,18 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
       if (options?.signal?.aborted) {
         return null;
       }
+      if (isLocalAcceptanceStopped()) {
+        return null;
+      }
+      const acceptance = getLocalAcceptanceConfiguration();
+      const requestedTargetAccountId = options?.targetAccountId?.trim();
+      if (
+        acceptance &&
+        requestedTargetAccountId &&
+        requestedTargetAccountId !== acceptance.accountId
+      ) {
+        return null;
+      }
       const selectionConfig = this.configPolicy.getSelectionConfig();
       const waitBudget =
         options?.selectionWaitBudget ??
@@ -847,15 +863,25 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
       }
 
       const physicalTarget = options?.physicalTarget ?? false;
-      await this.quotaRecoveryPolicy.prepare({
-        model: options?.model,
-        effort: options?.effort,
-        physicalTarget,
-        excluded: options?.excludeAccountIds ?? [],
-        waitBudget,
-        allowance: options?.quotaRecoveryAllowance,
-        signal: options?.signal,
-      });
+      const targetAccountId = acceptance?.accountId ?? requestedTargetAccountId;
+      const recoveryAccountId = targetAccountId
+        ? this.findTargetEntry(targetAccountId)?.[0]
+        : undefined;
+      if (targetAccountId && !recoveryAccountId) {
+        return null;
+      }
+      if (!acceptance) {
+        await this.quotaRecoveryPolicy.prepare({
+          model: options?.model,
+          effort: options?.effort,
+          physicalTarget,
+          excluded: options?.excludeAccountIds ?? [],
+          waitBudget,
+          allowance: options?.quotaRecoveryAllowance,
+          signal: options?.signal,
+          targetAccountId: recoveryAccountId,
+        });
+      }
       if (options?.signal?.aborted) {
         return null;
       }
@@ -870,7 +896,6 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
       this.rateLimitTracker.cleanupExpired();
 
       let fullAccountPool = this.getLeaseCandidates(now);
-      const targetAccountId = options?.targetAccountId?.trim();
       if (targetAccountId) {
         const targetEntry = this.findTargetEntry(targetAccountId);
         if (!targetEntry) {

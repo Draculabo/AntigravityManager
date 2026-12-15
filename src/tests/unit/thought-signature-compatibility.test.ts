@@ -60,7 +60,7 @@ describe('thought signature compatibility', () => {
       functionResponse: {
         id: 'call_weather',
         name: 'get_weather',
-        response: { result: 'Cloudy' },
+        response: { output: 'Cloudy' },
       },
     });
   });
@@ -99,7 +99,7 @@ describe('thought signature compatibility', () => {
       {
         functionResponse: {
           name: 'structured_tool',
-          response: { result: 'first line\nsecond line' },
+          response: { output: 'first line\nsecond line' },
           id: 'call_structured_result',
         },
       },

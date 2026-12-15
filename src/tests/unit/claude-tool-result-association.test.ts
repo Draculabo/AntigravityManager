@@ -56,8 +56,8 @@ describe('chronological Claude tool-result association', () => {
       {
         role: 'user',
         parts: [
-          { functionResponse: { id: 'b', name: 'read', response: { result: 'B output' } } },
-          { functionResponse: { id: 'a', name: 'read', response: { result: 'A output' } } },
+          { functionResponse: { id: 'b', name: 'read', response: { output: 'B output' } } },
+          { functionResponse: { id: 'a', name: 'read', response: { output: 'A output' } } },
         ],
       },
     ]);
@@ -73,9 +73,37 @@ describe('chronological Claude tool-result association', () => {
         user(result('t', 'second')),
       ]).flatMap((message) => message.parts.map((part) => part.functionResponse).filter(Boolean)),
     ).toEqual([
-      { id: 't', name: 'read', response: { result: 'first' } },
-      { id: 't', name: 'write', response: { result: 'second' } },
+      { id: 't', name: 'read', response: { output: 'first' } },
+      { id: 't', name: 'write', response: { output: 'second' } },
     ]);
+  });
+
+  it('matches call IDs when the client dropped the separator', () => {
+    const messages = [
+      assistant(call('call573077', 'read')),
+      user(result('call_573077', 'file contents')),
+    ];
+    const before = structuredClone(messages);
+
+    expect(map(messages)).toEqual([
+      {
+        role: 'model',
+        parts: [{ functionCall: { id: 'call_573077', name: 'read', args: { path: 'fixture' } } }],
+      },
+      {
+        role: 'user',
+        parts: [
+          {
+            functionResponse: {
+              id: 'call_573077',
+              name: 'read',
+              response: { output: 'file contents' },
+            },
+          },
+        ],
+      },
+    ]);
+    expect(messages).toStrictEqual(before);
   });
 
   it('keeps parallel tool responses contiguous before their associated media', () => {
@@ -85,8 +113,8 @@ describe('chronological Claude tool-result association', () => {
     ])[1]?.parts;
 
     expect(parts).toEqual([
-      { functionResponse: { id: 'a', name: 'read', response: { result: 'a output' } } },
-      { functionResponse: { id: 'b', name: 'read', response: { result: 'b output' } } },
+      { functionResponse: { id: 'a', name: 'read', response: { output: 'a output' } } },
+      { functionResponse: { id: 'b', name: 'read', response: { output: 'b output' } } },
       { inlineData: { mimeType: 'image/png', data: 'QQ==' } },
       { inlineData: { mimeType: 'image/png', data: 'Qg==' } },
     ]);
@@ -164,7 +192,7 @@ describe('chronological Claude tool-result association', () => {
           functionResponse: {
             id: 't',
             name: 'read',
-            response: { result: 'Tool execution failed with no output.' },
+            response: { output: 'Tool execution failed with no output.' },
           },
         },
       ],

@@ -5,6 +5,7 @@ import {
   type ImageOutputFailure,
 } from './media/image-output-failure';
 import { resolveClientSessionHint } from '../../common/client-session-hint';
+import { codingToolRequestClient } from '../../common/coding-tool-ingress';
 import {
   HERMES_PROMPT_HEADER,
   prepareClientChatRequest,
@@ -817,7 +818,9 @@ export class OpenAIOperations extends BaseProxyController {
           deadline.signal,
           responsesContext,
           undefined,
-          req ? { headers: req.headers, url: req.url } : undefined,
+          req
+            ? { headers: req.headers, url: req.url, codingTool: codingToolRequestClient(req.raw) }
+            : undefined,
         ),
         deadline.signal,
       );

@@ -63,8 +63,8 @@ Direct mapper callers without a service scope use only the model/session or resp
 provided to that mapper.
 
 A digest identifies the history actually supplied; it cannot recover causal evidence removed
-by compaction or prove a provider signature valid. D04 R2/R9 signature-cache turn identity
-and the rest of D04 remain separate obligations.
+by compaction or prove a provider signature valid. Signature-cache turn identity
+and other signature checks remain separate obligations.
 
 Existing protocol fields carry the generated value. No database schema, file version,
 credential handling or encryption changes. There is no migration of the user's real files.
@@ -88,7 +88,5 @@ synthetic fallback paths, including same-request replay, long-history middle edi
 parallel identical calls, argument key-order canonicalization, name/argument changes,
 explicit-ID preservation and signature association. Type checking and focused ESLint pass.
 
-The Responses implementation report (local artifact `D04-responses-tool-id-implementation.md` in the 2026-10-11 review collection)
-and Chat/Gemini implementation report (local artifact `D04-chat-gemini-tool-id-implementation.md` in the 2026-10-11 review collection)
-record executable evidence. Real provider, installed-client and real-profile acceptance
+Real provider, installed-client and real-profile acceptance
 remain deferred.

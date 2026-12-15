@@ -347,7 +347,7 @@ describe('Responses full-history media through HTTP and the real upstream client
         .flatMap((item) => item.parts)
         .filter((part) => part.functionResponse)
         .map((part) => part.functionResponse),
-    ).toEqual([{ name: 'capture', id: 'capture-1', response: { result: '' } }]);
+    ).toEqual([{ name: 'capture', id: 'capture-1', response: { output: '' } }]);
   });
 
   it('retains hard aggregate admission when the window is disabled', async () => {

@@ -20,6 +20,12 @@ The thinking-recovery adapter may buffer upstream bytes before the protocol
 mapper asks for its next frame. An upstream failure while the client is blocked
 on the opening frame follows the adapter's normal stream failure path.
 
+Gemini internal streams can carry a safety metadata event with an empty `response`
+after the model has finished. The gateway retains the event in the upstream capture
+and excludes it from generation validation. Clients requesting usage can receive
+late usage and the normal completion marker. A generation error or malformed event
+still follows the adapter's failure path.
+
 Native Gemini forwards upstream SSE comments and generates no heartbeat frames of its own.
 
 Anthropic Messages uses the shared
@@ -29,6 +35,12 @@ output. Raw upstream data reschedules the next downstream ping. Cancellation cle
 timers and pending output, and a later drain cannot resume a closed stream.
 
 ## Public stream error messages
+
+OpenAI Responses keeps the same Unix `created_at` timestamp on the opening,
+in-progress and terminal response objects. When Responses emits usage, both token
+detail objects are present with zero for unreported cached and reasoning counts.
+Strict clients such as Grok Build validate these fields when they deserialize the
+response events.
 
 Generation SSE failures in Chat, Responses, Anthropic and Gemini use the
 [public message redaction and byte-limit policy](compatibility.md#public-http-error-messages).
@@ -50,6 +62,8 @@ the original cause for the owning diagnostic completion.
 If the Gemini generation deadline expires before response headers are sent,
 the gateway returns HTTP 504 with a JSON `DEADLINE_EXCEEDED` error. Once headers
 are sent, the gateway preserves the HTTP status and sends the error in the SSE stream.
+Traffic Monitor records a failure frame as an upstream error even when the HTTP status was
+already committed as 200. The exported HTTP status continues to show the actual wire status.
 
 Gemini retains data fragments until the existing event parser produces a complete
 payload. It inspects that payload before emitting a normalized SSE data event,

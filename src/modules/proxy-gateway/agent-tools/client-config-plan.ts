@@ -6,6 +6,7 @@ import {
   type ClientConfigValue,
 } from './client-config-document';
 import { ClientConfigPreviewSchema, type ClientConfigPlan } from './client-config.schema';
+import { openClawProviderModels } from './openclaw-provider-models';
 
 const pathSchema = z.array(z.string().min(1).max(512)).min(1).max(8);
 const fieldSchema = z.strictObject({
@@ -144,21 +145,19 @@ export function planClientConfig(
       set([...path, 'baseUrl'], address);
       set([...path, 'apiKey'], apiKey);
       set([...path, 'api'], 'openai-completions');
-      // No guessed context windows or modalities are advertised for arbitrary model IDs.
+      // Infer capabilities from model IDs and use default metadata for unknown models.
       set(
         [...path, 'models'],
-        ids.map((id) => ({ id, name: `${id} (Antigravity)` })),
+        openClawProviderModels(ids, (id) => `${id} (Antigravity)`),
       );
-      if (input.modelsMode === 'merge') {
-        set(['models', 'mode'], 'merge', true);
-      }
+      set(['models', 'mode'], 'merge', true);
       if (input.version === 'v1') {
         for (const id of ids) {
           set(['agents', 'defaults', 'models', `${managed}/${id}`], {});
         }
       } else {
         const allow = allowValues();
-        if (allow.length > 0 && !allow.includes(allowToken)) {
+        if (!allow.includes(allowToken)) {
           if (!allowAdded) {
             allowWasAbsent = document.get(allowPath) === undefined;
           }
@@ -171,7 +170,7 @@ export function planClientConfig(
         set(['agents', 'defaults', 'model', 'primary'], `${managed}/${input.activateModel}`, true);
       }
     }
-    // Unrequested default activation and models.mode stay unchanged across another sync.
+    // Unrequested default activation stays unchanged across another sync.
     if (input.activateModel === null) {
       for (const [id, field] of fields) {
         if (
@@ -196,9 +195,6 @@ export function planClientConfig(
           wanted.add(id);
         }
       }
-    }
-    if (input.client === 'openclaw' && input.modelsMode === 'preserve') {
-      wanted.add(JSON.stringify(['models', 'mode']));
     }
   }
   for (const [id, field] of fields) {
@@ -253,7 +249,7 @@ export function planClientConfig(
       version: input.action === 'sync' && input.client === 'openclaw' ? input.version : null,
       discoverModels:
         input.action === 'sync' && input.client === 'hermes' ? input.discoverModels : null,
-      modelsMode: input.action === 'sync' && input.client === 'openclaw' ? input.modelsMode : null,
+      modelsMode: input.action === 'sync' && input.client === 'openclaw' ? 'merge' : null,
       modelsModeChanged:
         input.client === 'openclaw' &&
         valueHash(originalModelsMode) !== valueHash(document.get(['models', 'mode'])),

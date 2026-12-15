@@ -316,6 +316,20 @@ export class GoogleUserInfoHttpError extends GoogleApiDiagnosticError {
   }
 }
 
+export interface GoogleApiRetryPolicy {
+  stopOn429?: boolean;
+}
+
+export class GoogleApiHttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'GoogleApiHttpError';
+  }
+}
+
 export const UserInfoSchema = z.object({
   id: z.string(),
   email: z.string(),
@@ -1014,6 +1028,7 @@ export class GoogleAPIService {
     signal?: AbortSignal,
     deadlineAt = Date.now() + REQUEST_TIMEOUT_MS,
     proxyOptions?: GoogleApiProxyOptions,
+    retryPolicy?: GoogleApiRetryPolicy,
   ): Promise<ProjectContext> {
     const body = {
       metadata: { ideType: 'ANTIGRAVITY' },
@@ -1053,6 +1068,10 @@ export class GoogleAPIService {
         }
       } catch (error) {
         signal?.throwIfAborted();
+        if (retryPolicy?.stopOn429 && axios.isAxiosError(error) && error.response?.status === 429) {
+          lastError = new GoogleApiHttpError(429, error.message);
+          break;
+        }
         lastError = error;
         if (hasNextEndpoint) {
           logger.warn(
@@ -1076,7 +1095,13 @@ export class GoogleAPIService {
         break;
       }
 
-      lastError = new Error(`HTTP ${response.status}: ${responseDataToText(response.data)}`);
+      lastError = new GoogleApiHttpError(
+        response.status,
+        `HTTP ${response.status}: ${responseDataToText(response.data)}`,
+      );
+      if (retryPolicy?.stopOn429 && response.status === 429) {
+        break;
+      }
       if (!hasNextEndpoint || !shouldFallbackProjectContextStatus(response.status)) {
         break;
       }
@@ -1101,10 +1126,25 @@ export class GoogleAPIService {
     accessToken: string,
     proxyUrl?: string,
     signal?: AbortSignal,
+    retryPolicy?: GoogleApiRetryPolicy,
   ): Promise<string | null> {
     const context = signal
-      ? await this.fetchProjectContext(accessToken, proxyUrl, signal)
-      : await this.fetchProjectContext(accessToken, proxyUrl);
+      ? await this.fetchProjectContext(
+          accessToken,
+          proxyUrl,
+          signal,
+          undefined,
+          undefined,
+          retryPolicy,
+        )
+      : await this.fetchProjectContext(
+          accessToken,
+          proxyUrl,
+          undefined,
+          undefined,
+          undefined,
+          retryPolicy,
+        );
     return context.projectId ?? null;
   }
 
@@ -1186,6 +1226,7 @@ export class GoogleAPIService {
     accessToken: string,
     proxyUrl?: string,
     signal?: AbortSignal,
+    retryPolicy?: GoogleApiRetryPolicy,
   ): Promise<QuotaData> {
     const deadlineAt = Date.now() + REQUEST_TIMEOUT_MS;
     const axiosOptions = this.getAxiosOptions(proxyUrl);
@@ -1197,9 +1238,13 @@ export class GoogleAPIService {
         signal,
         deadlineAt,
         axiosOptions,
+        retryPolicy,
       );
     } catch (error) {
       signal?.throwIfAborted();
+      if (retryPolicy?.stopOn429 && error instanceof GoogleApiHttpError && error.status === 429) {
+        throw error;
+      }
       projectContext = {
         subscription: { refresh_status: 'failed', checked_at: Date.now() },
       };
@@ -1263,6 +1308,9 @@ export class GoogleAPIService {
 
             const text = responseDataToText(response.data);
             const errorMsg = `HTTP ${status} - ${text}`;
+            if (retryPolicy?.stopOn429 && status === 429) {
+              throw new GoogleApiHttpError(status, errorMsg);
+            }
             if (hasNextEndpoint && this.shouldFallbackQuotaEndpoint(status)) {
               logger.warn(
                 `[GoogleAPIService] Quota API ${endpoint} returned ${status}, falling back to next endpoint`,
@@ -1290,6 +1338,7 @@ export class GoogleAPIService {
             axiosOptions,
             signal,
             deadlineAt,
+            retryPolicy,
           );
           signal?.throwIfAborted();
           if (quotaGroups) {
@@ -1306,6 +1355,20 @@ export class GoogleAPIService {
           return result;
         } catch (error: unknown) {
           signal?.throwIfAborted();
+          if (
+            retryPolicy?.stopOn429 &&
+            error instanceof GoogleApiHttpError &&
+            error.status === 429
+          ) {
+            throw error;
+          }
+          if (
+            retryPolicy?.stopOn429 &&
+            axios.isAxiosError(error) &&
+            error.response?.status === 429
+          ) {
+            throw new GoogleApiHttpError(429, error.message);
+          }
           const errorMsg = error instanceof Error ? error.message : String(error);
           lastError = error instanceof Error ? error : new Error(String(error));
 
@@ -1343,6 +1406,7 @@ export class GoogleAPIService {
     axiosOptions: GoogleApiProxyOptions,
     signal: AbortSignal | undefined,
     deadlineAt: number,
+    retryPolicy?: GoogleApiRetryPolicy,
   ): Promise<QuotaGroup[] | undefined> {
     let currentPayload: { project?: string } = projectId ? { project: projectId } : {};
     // Model-specific groups such as Gemini 4 Argon are not returned to the bare client identity.
@@ -1372,6 +1436,9 @@ export class GoogleAPIService {
 
           signal?.throwIfAborted();
           if (!isSuccessfulHttpStatus(response.status)) {
+            if (retryPolicy?.stopOn429 && response.status === 429) {
+              throw new GoogleApiHttpError(429, `HTTP 429: ${responseDataToText(response.data)}`);
+            }
             logger.warn(
               `[GoogleAPIService] Quota summary API ${endpoint} returned ${response.status}`,
             );
@@ -1404,6 +1471,20 @@ export class GoogleAPIService {
           }
         } catch (error) {
           signal?.throwIfAborted();
+          if (
+            retryPolicy?.stopOn429 &&
+            error instanceof GoogleApiHttpError &&
+            error.status === 429
+          ) {
+            throw error;
+          }
+          if (
+            retryPolicy?.stopOn429 &&
+            axios.isAxiosError(error) &&
+            error.response?.status === 429
+          ) {
+            throw new GoogleApiHttpError(429, error.message);
+          }
           logger.warn(`[GoogleAPIService] Quota summary API request failed at ${endpoint}`, error);
           break;
         }

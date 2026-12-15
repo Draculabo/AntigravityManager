@@ -597,7 +597,7 @@ describe('real request path, Responses input compatibility', () => {
         expect.objectContaining({
           functionResponse: {
             name: 'view_image',
-            response: { result: 'image generated' },
+            response: { output: 'image generated' },
             id: 'call_image',
           },
         }),
@@ -680,7 +680,7 @@ describe('real request path, Responses input compatibility', () => {
       expect.objectContaining({
         functionResponse: {
           name: 'inspect_audio',
-          response: { result: '[audio]' },
+          response: { output: '[audio]' },
           id: 'call_audio',
         },
       }),

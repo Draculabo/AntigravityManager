@@ -183,7 +183,7 @@ it.runIf(Boolean(codexExecutable))(
       ).toContainEqual({
         name: 'apply_patch',
         id: 'call_patch',
-        response: { result: expect.stringContaining(target) },
+        response: { output: expect.stringContaining(target) },
       });
     } finally {
       await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 });
@@ -275,7 +275,7 @@ it('replays Chat custom history with the unchanged payload and associated result
     { name: 'apply_patch', id: 'call_patch', args: { input: patch } },
   ]);
   expect(parts?.flatMap((part) => (part.functionResponse ? [part.functionResponse] : []))).toEqual([
-    { name: 'apply_patch', id: 'call_patch', response: { result: 'Patch failure details' } },
+    { name: 'apply_patch', id: 'call_patch', response: { output: 'Patch failure details' } },
   ]);
 });
 
@@ -311,7 +311,7 @@ it('delivers all patch failures and media to the upstream request', async () => 
   expect(response.status, await response.text()).toBe(200);
   const parts = upstream.calls[0]?.body.request.contents.flatMap((content) => content.parts);
   expect(parts?.flatMap((part) => (part.functionResponse ? [part.functionResponse] : []))).toEqual(
-    failures.map(({ id, text }) => ({ id, name: 'apply_patch', response: { result: text } })),
+    failures.map(({ id, text }) => ({ id, name: 'apply_patch', response: { output: text } })),
   );
   expect(parts?.flatMap((part) => (part.inlineData ? [part.inlineData] : []))).toEqual([
     { mimeType: 'image/png', data: encoded },

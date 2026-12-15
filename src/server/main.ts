@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { rewriteCodingToolUrl } from './gateway/common/coding-tool-ingress';
 import fastifyMultipart from '@fastify/multipart';
 import { AppModule } from './app.module';
 import { logger } from '../shared/logging/logger';
@@ -139,7 +140,7 @@ async function cleanupFailedServerStart() {
 }
 
 export function createFastifyAdapter(): FastifyAdapter {
-  const adapter = new FastifyAdapter();
+  const adapter = new FastifyAdapter({ rewriteUrl: rewriteCodingToolUrl });
   registerHttpQueryCredentialIngress(adapter.getInstance());
   registerImageGenerationBodyLimit(adapter.getInstance());
   registerModelRouteBodyLimits(adapter.getInstance());

@@ -12,11 +12,19 @@ import type {
   ProxyTokenRetryState,
 } from '../shared/services/proxy-retry.service';
 import { isGeminiImageModel } from '../shared/services/rate-limit-tracker.service';
+import { isLocalAcceptanceStopped } from './local-acceptance-guard';
+import {
+  classifyUpstreamRateLimit,
+  hasExplicitQuotaExhaustedSignal,
+  parseRetryDelay,
+} from '../shared/services/rate-limit-evidence';
+import { RateLimitReason } from '../shared/services/rate-limit-types';
 import { AggregationAdmissionError } from './aggregation-admission';
 import { selectAuditedRetryAccount, type RetryAccountSelection } from './audited-retry-account';
 import { CoworkCompactionControl } from './cowork-compaction-control';
 import { GenerationDeadlineExceededError } from './exceptions/generation-deadline.exception';
 import { UpstreamEndpointConfigurationError } from './exceptions/upstream-endpoint-configuration.exception';
+import { UpstreamRequestError } from './exceptions/upstream-request.exception';
 import { generationDeadlineAt } from './generation-deadline';
 import { InvalidGenerationHistoryError } from './generation-history';
 import { admitGenerationProjectRecovery } from './generation-project-recovery';
@@ -37,6 +45,8 @@ interface GenerationAccountPlan extends Omit<RetryAccountSelection, 'imageReques
   label: string;
   unavailableMessage?: string;
   exhaustedMessage?: string;
+  maxClientAttempts?: number;
+  skipInitialUnhintedRateLimitPenalty?: boolean;
   retry:
     | { kind: 'anthropic'; allowImageGrace: boolean }
     | {
@@ -100,10 +110,11 @@ export class GenerationAccountExecution {
     const { model, label, signal, effort, targetAccountId, retry } = this.plan;
     try {
       throwIfRequestAborted(signal);
-      const maxAttempts = await awaitRequestOperation(
+      const accountLimit = await awaitRequestOperation(
         this.retryPolicy.getMaxRetryAttempts(model, this.imageRequest, this.state, effort),
         signal,
       );
+      const maxAttempts = Math.min(accountLimit, this.plan.maxClientAttempts ?? accountLimit);
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (this.imageRequest) {
           await this.retryPolicy.waitBeforeRetry(
@@ -205,6 +216,17 @@ export class GenerationAccountExecution {
     ) {
       throw error;
     }
+    const skipPenalty =
+      this.lastError === null &&
+      this.plan.skipInitialUnhintedRateLimitPenalty &&
+      error instanceof UpstreamRequestError &&
+      error.status === 429 &&
+      !error.details?.length &&
+      error.headers?.retryAfter === undefined &&
+      parseRetryDelay(error.body ?? error.message) === null &&
+      !hasExplicitQuotaExhaustedSignal(error.body ?? error.message) &&
+      classifyUpstreamRateLimit(429, error.body ?? error.message) ===
+        RateLimitReason.RateLimitExceeded;
     this.lastError = error;
     this.retryPolicy.recordFailure(this.state, error);
     const { label, signal, effort, retry, targetAccountId } = this.plan;
@@ -218,7 +240,9 @@ export class GenerationAccountExecution {
       );
     if (this.state.abortRetry) {
       this.releaseImagePermit();
-      await penalize();
+      if (!skipPenalty && !isLocalAcceptanceStopped()) {
+        await penalize();
+      }
       return;
     }
     if (retry.kind === 'scheduled' && retry.imageRequest) {
@@ -238,7 +262,7 @@ export class GenerationAccountExecution {
     const penaltyBeforeGrace =
       retry.kind === 'scheduled' &&
       this.retryPolicy.shouldRecordImagePenaltyBeforeGrace(model, error);
-    if (penaltyBeforeGrace) {
+    if (penaltyBeforeGrace && !skipPenalty) {
       await penalize();
     }
     const imageModel = isGeminiImageModel(this.plan.model);
@@ -256,7 +280,7 @@ export class GenerationAccountExecution {
       this.repeatAttempt = retry.kind === 'scheduled' || !imageModel;
       return;
     }
-    if (!penaltyBeforeGrace) {
+    if (!penaltyBeforeGrace && !skipPenalty) {
       await penalize();
     }
     if (targetAccountId) {

@@ -2,8 +2,8 @@
 
 Status: implemented
 
-This implements D04 R5 format conversion and generation request/response alias guards,
-plus the follow-up target-model gate for recognized signature families. Other D04 obligations
+This implements signature format conversion and generation request/response alias guards,
+plus the follow-up target-model gate for recognized signature families. Other signature obligations
 remain pending.
 
 ## Problem
@@ -110,16 +110,14 @@ Installed-client behavior remains open.
 Focused and expanded protocol tests check canonical raw/wrapped conversion, idempotence,
 unknown/Gemini preservation, alias preservation, caller immutability, client output,
 original session/tool cache values, restoration and serialized unary/stream bodies.
-The follow-up target-model gate report (local artifact `D04-target-model-gate-implementation.md` in the 2026-10-11 review collection)
-records cross-family rejection, explicit-placeholder policy, unknown opaque pass-through and
+Target-model tests cover cross-family rejection, explicit-placeholder policy, unknown opaque pass-through and
 the before-account-selection execution path.
 Production Thought Store worker tests use isolated native SQLite files to check save,
-historical ingestion, preserved values, restart and idempotence. The implementation
-report (local artifact `D04-known-format-implementation.md` in the 2026-10-11 review collection)
-records commands, failures, final counts and evidence limits.
-The request guard report (local artifact `D04-request-alias-implementation.md` in the 2026-10-11 review collection)
+historical ingestion, preserved values, restart and idempotence.
+
+Request guard coverage
 records failing controller/transport baselines, safe rejection and equivalent-pair coverage.
-The response guard report (local artifact `D04-response-alias-implementation.md` in the 2026-10-11 review collection)
+Response guard coverage
 records fragmented-event isolation, safe terminal errors, parser bounds and protocol evidence.
 The model switch checks exercise unary and streaming continuations over loopback HTTP, including
 the original 400 when projection is disabled. A real Gemini-to-Claude replay through the

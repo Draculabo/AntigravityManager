@@ -132,6 +132,11 @@ export function authorizeGatewayUserToken(
   ) {
     throw new ForbiddenException('Gateway token cannot use this endpoint or account override');
   }
+  if (decision.token.accountId && !/^\/v1beta\/models(?:\/|$)/u.test(gatewayRoutePath(entry.url))) {
+    throw new ForbiddenException(
+      'Account-bound gateway tokens require a native Gemini model route',
+    );
+  }
   if (!gatewayUserTokenAllowsAddress(clientAddress, decision.token.allowedCidrs)) {
     throw new ForbiddenException('Gateway token cannot be used from this address');
   }
@@ -197,6 +202,10 @@ export function hasGatewayUserTokenContext(): boolean {
 
 export function currentGatewayUserTokenId(): string | undefined {
   return context.getStore()?.policy.id;
+}
+
+export function currentGatewayUserTokenAccountId(): string | undefined {
+  return context.getStore()?.policy.accountId;
 }
 
 export function filterGatewayUserTokenModels<T>(

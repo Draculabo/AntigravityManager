@@ -158,8 +158,8 @@ describe('tool-result admission through protocol services', () => {
           message.parts.flatMap((part) => (part.functionResponse ? [part.functionResponse] : [])),
         ),
       ).toEqual([
-        { id: 't', name: 'read', response: { result: 'A output' } },
-        { id: 't', name: 'write', response: { result: 'B output' } },
+        { id: 't', name: 'read', response: { output: 'A output' } },
+        { id: 't', name: 'write', response: { output: 'B output' } },
       ]);
       expect(lease.penalties).toEqual([]);
     },

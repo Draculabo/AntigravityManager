@@ -77,7 +77,7 @@ own signed parts; this change adds no Gemini history reconstruction.
 An ambiguous miss can leave a client without cached recovery. Request-local signatures
 remain authoritative; the cache does not execute tools, concatenate opaque signatures
 or introduce retries to repair a miss. Proving stream-fragment ownership requires a
-separate response/part owner and remains a D04 obligation.
+separate response/part owner and remains a signature obligation.
 
 ## Verification
 
@@ -100,7 +100,7 @@ returning their own exact file content with no foreign marker. All four requests
 receive successful provider responses. These real-agent sessions are ephemeral; persisted
 session restart and resume remain unverified.
 
-The D04 cache ambiguity follow-up (local artifact `D04-signature-cache-ambiguity-implementation.md` in the 2026-10-11 review collection)
+The signature cache ambiguity follow-up
 adds controlled regressions for reused IDs, distinct models, opaque conflicts, exact
 wrapper equivalence, mapper preservation, expiry and clearing. It does not extend the
 earlier live acceptance to the changed cache policy.

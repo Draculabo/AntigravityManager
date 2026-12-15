@@ -36,6 +36,23 @@ describe('OpenAIResponsesStreamingMapper', () => {
     SignatureStore.clear();
   });
 
+  it.each(['completed', 'failed'] as const)(
+    'keeps the creation timestamp through a %s response',
+    (terminal) => {
+      const mapper = createMapper();
+      const created = parseEvent(mapper.createResponseCreatedEvent());
+      const inProgress = parseEvent(mapper.createResponseInProgressEvent());
+      const finish = terminal === 'completed' ? mapper.complete() : mapper.fail('error', 'failed');
+      const last = Array.from(finish, parseEvent).at(-1);
+      const response = z.object({ created_at: z.number().int().positive() });
+      const initial = response.parse(created.response);
+
+      expect(last?.type).toBe(`response.${terminal}`);
+      expect(response.parse(inProgress.response).created_at).toBe(initial.created_at);
+      expect(response.parse(last?.response).created_at).toBe(initial.created_at);
+    },
+  );
+
   it('emits a complete Responses tool-call lifecycle without creating an empty text item', () => {
     const mapper = createMapper();
     const events = [

@@ -94,16 +94,13 @@ runtime/type boundaries and Agent contracts passed for that slice.
 The initial matrix also exposed a stale lease fixture and intermittent durable
 replacement behavior. Later passing runs alone did not establish that variability's
 cause. Subsequent investigation captured Windows `EPERM` during atomic replacement;
-the conflicting Windows handle owner remains unidentified. The local reports
-`D03-history-owner-implementation.md` and `D03-retention-replacement-implementation.md`
-under ignored `artifacts/` retain the detailed investigation; this note preserves
-its evidence limits without requiring those reports in a checkout.
+the conflicting Windows handle owner remains unidentified.
 
 These are historical v2 results. The earlier fresh-v3 initial-identity matrix passed
 530 tests in 42 files, but it predates the user's in-place reset decision and does not
 verify replacement of the active file.
 
-The current 2026-10-18 focused D03/D05 run passes 180 tests across 16 files under
+The current 2026-10-18 focused session identity and tool compatibility run passes 180 tests across 16 files under
 Node 24.22.0 on Windows. It includes active-file replacement, older-filename isolation,
 caller ownership, restart, and tool compatibility. The Agent contract check passes
 28 checks, and focused ESLint and Prettier pass. The HTTP/WebSocket fixture logs that

@@ -62,7 +62,7 @@ export function captureGeminiStreamResult(
         if (signatureConflict) {
           return;
         }
-        const decoded = decodeInternalGeminiPayload(event);
+        const decoded = decodeInternalGeminiPayload(event, 'sse');
         if (decoded.kind === 'error') {
           generationFailure ??= upstreamGenerationFailure(decoded.error);
         } else if (decoded.kind === 'invalid') {

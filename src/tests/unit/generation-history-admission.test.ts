@@ -268,10 +268,18 @@ describe.each(['chat', 'responses', 'messages', 'gemini'] as const)(
         expect(histories).toStrictEqual(before);
       },
     );
-    it('retains a complete leading tool round without inventing a user request', async () => {
+    it('adds a continuation primer to a complete leading tool round', async () => {
       const { histories, before, upstream, execute } = await fixture('tool-round', false);
       await execute();
-      expect(upstream.calls[0].body.request.contents).toHaveLength(2);
+      expect(upstream.calls[0].body.request.contents[0]).toEqual({
+        role: 'user',
+        parts: [{ text: 'Continue the task.' }],
+      });
+      expect(upstream.calls[0].body.request.contents).toHaveLength(3);
+      expect(upstream.calls[0].body.request.contents[1]?.role).toBe('model');
+      expect(upstream.calls[0].body.request.contents[2]?.role).toBe(
+        protocol === 'messages' ? 'user' : 'model',
+      );
       expect(
         upstream.calls[0].body.request.contents.at(-1)?.parts[0].functionResponse?.response,
       ).toEqual({ result: 'actual result' });

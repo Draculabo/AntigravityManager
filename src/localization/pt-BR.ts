@@ -2020,6 +2020,8 @@ const ptBR = {
       'Reabra {{name}}, envie uma requisição curta e procure por ela em Tráfego.',
     'tool-traffic-client-unknown':
       'Tráfego não pode filtrar as requisições desta ferramenta por cliente.',
+    'tool-connect-remaining': 'Conectar os perfis restantes',
+    'agy-managed-launcher': 'Execute manager-gateway.cjs com o Node.js para iniciar o agy.',
     'tool-traffic-audit-disabled':
       'O registro de tráfego está desativado. Ative-o nas configurações do gateway e envie uma nova requisição.',
     'save-and-preview': 'Salvar e visualizar',
@@ -2079,6 +2081,8 @@ const ptBR = {
     'config-read-failed':
       'Não foi possível ler as configurações do cliente. Verifique as permissões e tente novamente.',
     'config-key-missing': 'Defina a chave API do proxy Manager antes de sincronizar.',
+    'account-lock-required':
+      'O Antigravity CLI exige uma conta disponível e autorizada para este gateway local.',
     'config-backup-failed':
       'Não foi possível verificar ou criar o backup privado necessário. Verifique o backup e as permissões.',
     'config-unavailable':

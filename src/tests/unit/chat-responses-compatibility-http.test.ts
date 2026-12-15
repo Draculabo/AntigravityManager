@@ -151,11 +151,11 @@ it('uses the schema admitted by Responses WebSocket in the upstream generation r
   expect(upstream.calls).toHaveLength(1);
   const body = upstream.calls[0]?.body;
   expect(body?.request.generationConfig).toMatchObject({
-    temperature: 1,
-    topP: 0.95,
     responseMimeType: 'application/json',
     responseSchema: structuredFormat.schema,
   });
+  expect(body?.request.generationConfig).not.toHaveProperty('temperature');
+  expect(body?.request.generationConfig).not.toHaveProperty('topP');
   expect(body?.request).not.toHaveProperty('tools');
 });
 
@@ -180,11 +180,11 @@ it.each([false, true])(
     expect(upstream.calls).toHaveLength(1);
     const request = upstream.calls[0]?.body.request;
     expect(request?.generationConfig).toMatchObject({
-      temperature: 1,
-      topP: 0.95,
       responseMimeType: 'application/json',
       responseSchema: structuredFormat.schema,
     });
+    expect(request?.generationConfig).not.toHaveProperty('temperature');
+    expect(request?.generationConfig).not.toHaveProperty('topP');
     expect(request).not.toHaveProperty('tools');
     expect(request).not.toHaveProperty('toolConfig');
     expect(request).not.toHaveProperty('tool_config');

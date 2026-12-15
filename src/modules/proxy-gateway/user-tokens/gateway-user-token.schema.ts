@@ -27,6 +27,7 @@ export const gatewayUserTokenSettingsSchema = z.strictObject({
   expiresAt: timestamp.nullable(),
   enabled: z.boolean(),
   models: z.array(modelId).min(1).max(16).nullable(),
+  accountId: z.uuid().optional(),
   allowedCidrs: z.array(cidr).max(12),
   requestsPerMinute: z.int().positive().max(100_000).nullable(),
   tokenBudget: z
