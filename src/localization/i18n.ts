@@ -19,6 +19,7 @@ i18n
   .use(initReactI18next)
   .init({
     fallbackLng: 'en',
+    interpolation: { escapeValue: false },
     detection: {
       order: ['localStorage'],
       caches: [],
