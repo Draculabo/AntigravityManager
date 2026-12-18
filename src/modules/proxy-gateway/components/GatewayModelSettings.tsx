@@ -217,6 +217,22 @@ export function GatewayModelSettings({
               />
             </div>
 
+            <div className="flex items-center justify-between rounded-lg border p-4">
+              <div className="space-y-1">
+                <Label htmlFor="gemini-quota-only">{t('proxy.mapping.gemini-quota-only')}</Label>
+                <p className="text-xs text-gray-500">
+                  {t('proxy.mapping.gemini-quota-only-desc')}
+                </p>
+              </div>
+              <Switch
+                id="gemini-quota-only"
+                checked={proxyConfig.gemini_quota_only}
+                onCheckedChange={(checked) =>
+                  updateProxyConfig({ ...proxyConfig, gemini_quota_only: checked })
+                }
+              />
+            </div>
+
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {/* Sonnet 4.6 Card */}
               <div className="bg-muted/20 flex flex-col rounded-lg border p-4">

@@ -168,6 +168,11 @@ target, while the upstream model is the ID sent on the successful provider attem
 
 ## Model routes, variants and capability evidence
 
+`proxy.gemini_quota_only` defaults to `false`. When enabled, the gateway routes Claude, GPT
+and OpenAI o1/o3/o4 targets to `gemini-3-flash` before adaptive selection. This overrides
+configured aliases that target those families, including `auto:claude-opus`. Gemini routes
+and model listings stay unchanged. Turning the setting off restores normal alias behavior.
+
 Enabled model aliases accept generation requests independently of their optional `published`
 flag. Existing exact aliases default to published; aliases targeting `auto:*` default to hidden
 unless explicitly published. Wildcard patterns and strategy identifiers are never published.

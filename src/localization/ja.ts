@@ -1833,6 +1833,9 @@ const ja = {
       description: '各 Claude モデルリクエストを処理する Gemini モデルを選択します。',
       maps_to: 'マッピング先',
       restore: 'デフォルトに戻す',
+      'gemini-quota-only': 'Gemini の割り当てのみを使用',
+      'gemini-quota-only-desc':
+        'Claude と GPT へのリクエストは、エイリアス経由でも gemini-3-flash に転送します。',
       'only-raw-quota-models': 'アカウントで見つかったモデルのみリスト',
       'only-raw-quota-models-desc':
         '接続されたツールは最新のアカウントクォータ確認からのモデル名のみ参照します。追加のモデルエイリアスは表示されません。',

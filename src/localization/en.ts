@@ -2805,6 +2805,9 @@ const en = {
         'Map requested model names to fixed models or available models in your account pool.',
       maps_to: 'Maps to',
       restore: 'Restore Defaults',
+      'gemini-quota-only': 'Use only Gemini quota',
+      'gemini-quota-only-desc':
+        'Route Claude and GPT requests to gemini-3-flash, including aliases that target those models.',
       'only-raw-quota-models': 'Only list models found in your accounts',
       'only-raw-quota-models-desc':
         'Connected tools see only model names from the latest account quota checks. Additional model aliases are not listed.',

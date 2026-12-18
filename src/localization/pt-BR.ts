@@ -1300,6 +1300,9 @@ const ptBR = {
         'Mapeie os nomes solicitados para modelos fixos ou modelos disponíveis nas suas contas.',
       maps_to: 'Mapeia para',
       restore: 'Restaurar padrões',
+      'gemini-quota-only': 'Usar apenas a cota do Gemini',
+      'gemini-quota-only-desc':
+        'Enviar solicitações para Claude e GPT ao gemini-3-flash, inclusive por meio de aliases.',
       'only-raw-quota-models': 'Listar apenas modelos encontrados em suas contas',
       'only-raw-quota-models-desc':
         'As ferramentas conectadas veem apenas nomes de modelos das últimas verificações de cota de contas. Aliases adicionais de modelos não são listados.',

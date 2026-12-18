@@ -46,6 +46,7 @@ export const ServiceProxySchema = ProxyConfigSchema.omit({ api_key: true, upstre
     scheduling_mode: ProxyConfigSchema.shape.scheduling_mode.removeDefault(),
     account_selection_strategy: ProxyConfigSchema.shape.account_selection_strategy.removeDefault(),
     circuit_breaker_enabled: z.boolean(),
+    gemini_quota_only: z.boolean(),
     only_raw_quota_models: z.boolean(),
     port: z.number().int().min(1024).max(65535),
     preferred_account_id: z.string().max(256),

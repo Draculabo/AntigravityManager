@@ -112,6 +112,7 @@ export const ProxyConfigSchema = z.object({
   preferred_account_id: z.string().default(''),
   circuit_breaker_enabled: z.boolean().default(true),
   circuit_breaker_backoff_steps: z.array(z.number()).default([60, 300, 1800, 7200]),
+  gemini_quota_only: z.boolean().default(false),
   only_raw_quota_models: z.boolean().default(false),
   model_aliases: z.array(ModelAliasRouteSchema).default([]),
   // Superseded by `model_aliases`; kept so an existing config still loads, and emptied by the
@@ -280,6 +281,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     circuit_breaker_enabled: true,
     circuit_breaker_backoff_steps: [60, 300, 1800, 7200],
     model_aliases: [],
+    gemini_quota_only: false,
     only_raw_quota_models: false,
     custom_mapping: {},
     anthropic_mapping: {},
