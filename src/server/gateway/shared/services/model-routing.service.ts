@@ -7,6 +7,7 @@ import {
   lookupBuiltInModelMapping,
   supportsWebSearchModel,
   lookupGeminiModelAlias,
+  resolveGeminiQuotaOnlyModel,
   normalizeGeminiModelAlias,
 } from '../../../../modules/proxy-gateway/antigravity/ModelMapping';
 import { getConfiguredModelMapping } from '@/modules/config/model-aliases';
@@ -116,6 +117,12 @@ export class ModelRoutingService {
             onlineSearch: true,
           };
         }
+      }
+    }
+    if (config?.gemini_quota_only) {
+      const resolvedModel = resolveGeminiQuotaOnlyModel(route.resolvedModel);
+      if (resolvedModel !== route.resolvedModel) {
+        return { ...route, resolvedModel, source: 'built-in', match: 'built-in' };
       }
     }
     if (isRetiredModel(model) && route.source !== 'configured') {

@@ -2743,6 +2743,9 @@ const zhCn = {
       description: '将请求中的模型名称映射到固定模型，或按账号池中的可用模型自动选择。',
       maps_to: '映射到',
       restore: '恢复默认',
+      'gemini-quota-only': '仅使用 Gemini 配额',
+      'gemini-quota-only-desc':
+        '将 Claude 和 GPT 请求转发到 gemini-3-flash，包括指向这些模型的别名。',
       'only-raw-quota-models': '只列出账号中已有的模型',
       'only-raw-quota-models-desc':
         '连接的工具只会看到最近检查账号额度时返回的模型名称，不再列出额外的模型别名。',

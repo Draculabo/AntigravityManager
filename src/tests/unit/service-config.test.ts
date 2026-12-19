@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { call } from '@orpc/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_APP_CONFIG } from '@/modules/config/types';
+import { DEFAULT_APP_CONFIG, ProxyConfigSchema } from '@/modules/config/types';
 import { DEFAULT_CLOUD_ACCOUNT_ALERT_POLICY } from '@/modules/cloud-account/services/cloud-account-alert-policy.schema';
 import {
   ServiceConfigUpdateSchema,
@@ -144,6 +144,14 @@ async function connected() {
 }
 
 describe('service configuration', () => {
+  it('defaults Gemini-only quota routing off and accepts service updates', () => {
+    expect(DEFAULT_APP_CONFIG.proxy.gemini_quota_only).toBe(false);
+    const legacyProxy = { ...DEFAULT_APP_CONFIG.proxy, gemini_quota_only: undefined };
+    expect(ProxyConfigSchema.parse(legacyProxy).gemini_quota_only).toBe(false);
+    const patch = { proxy: { gemini_quota_only: true } };
+    expect(ServiceConfigUpdateSchema.parse(patch)).toEqual(patch);
+  });
+
   it('round trips alias publication through Core and persists route removal without resurrecting legacy projections', async () => {
     const { client } = await connected();
     const aliases = [
