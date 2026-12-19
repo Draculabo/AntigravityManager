@@ -18,6 +18,7 @@ import { shutdownDiagnosticStores } from '@/modules/proxy-gateway/diagnostics/sh
 import { ipcAuditRecorder } from '@/modules/proxy-gateway/audit/ipc-audit-recorder';
 import { AppError } from '@/shared/errors/appError';
 import { applyStartupGpuSwitches } from '@/modules/app-shell/utils/startupGpuSwitches';
+import { prunePackages } from '@/modules/app-shell/diagnosis/store';
 import { initializeDesktopAccountSecurity } from '@/modules/app-shell/services/account-security-startup';
 import {
   bootstrapDesktopOwner,
@@ -827,6 +828,9 @@ app
   .whenReady()
   .then(async () => {
     installDesktopMenu();
+    prunePackages().catch(() => {
+      logger.warn('Could not clean up expired diagnostic packages');
+    });
     if (process.platform === 'win32' && process.env.DISABLE_WINDOWS_POWER_THROTTLING === 'true') {
       disableWindowsPowerThrottling()
         .then(() => {

@@ -1,3 +1,4 @@
+import { publishServiceConfig } from '@/modules/config/service-config-client';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -76,7 +77,7 @@ export function ErrorDiagnosticsCard({
                   const result = await ipc.client.config.service.update({
                     error_diagnostics: { max_storage_mib: value },
                   });
-                  cache.setQueryData(['serviceConfig'], result.snapshot);
+                  await publishServiceConfig(cache, result.snapshot);
                   setFeedback(
                     t(
                       result.state === 'applied'

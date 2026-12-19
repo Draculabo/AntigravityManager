@@ -1,3 +1,4 @@
+import { DiagnosisButton } from '../DiagnosisButton';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, FileText, Loader2 } from 'lucide-react';
@@ -92,6 +93,9 @@ export function AppToaster() {
         renderErrorActions={(notification) => (
           <div className="mt-2 space-y-2">
             <div className="flex flex-wrap gap-2">
+              {notification.reportable !== false && (
+                <DiagnosisButton source="error" details={notification.details} />
+              )}
               {notification.reportable !== false ? reportButton(notification) : null}
               <Button
                 type="button"
@@ -134,6 +138,9 @@ export function AppToaster() {
           {selected ? reportStatus(selected) : null}
           {selected ? <DiagnosticLogAttachment key={selected.id} /> : null}
           <DialogFooter>
+            {selected && selected.reportable !== false && (
+              <DiagnosisButton source="error" details={selected.details} />
+            )}
             {selected && selected.reportable !== false ? reportButton(selected) : null}
             <DialogClose asChild>
               <Button type="button" variant="outline">

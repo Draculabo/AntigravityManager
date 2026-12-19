@@ -1,3 +1,4 @@
+import { DiagnosisButton } from '@/modules/app-shell/DiagnosisButton';
 import { ExternalLink, FileText, Loader2, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -142,6 +143,7 @@ export function CloudAccountLoadError({ error, onRetry }: CloudAccountLoadErrorP
           )}
           {t(reporting ? 'cloud.error.report-preparing' : 'cloud.error.report-issue')}
         </Button>
+        <DiagnosisButton source="accounts" details={details || message} />
         {details ? (
           <Dialog>
             <DialogTrigger asChild>

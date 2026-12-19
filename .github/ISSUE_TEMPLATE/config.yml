@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Troubleshoot with your AI assistant
+    url: https://github.com/Draculabo/AntigravityManager#troubleshooting-and-feedback
+    about: Copy a short prompt to check for problems, even if Manager won't open.
   - name: 📖 Documentation
     url: https://github.com/Draculabo/AntigravityManager#readme
     about: Check our README for usage information
