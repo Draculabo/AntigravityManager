@@ -13,7 +13,7 @@ import {
   resolveHubClientVersion,
   resolveLocalInstalledVersion,
 } from '@/server/gateway/common/utils/request-user-agent';
-import { isObjectLike, isString } from 'lodash-es';
+import { isNumber, isObjectLike, isString } from 'lodash-es';
 import { logger } from '@/shared/logging/logger';
 import {
   type OAuthClientDescriptor,
