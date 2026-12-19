@@ -32,6 +32,49 @@ function createMapper(clientTools?: OpenAITool[]): OpenAIResponsesStreamingMappe
 }
 
 describe('OpenAIResponsesStreamingMapper', () => {
+  it.each(['error', 'tool', 'oversize'])(
+    'retains fenced text on %s without duplicating it',
+    (mode) => {
+      const mapper = new OpenAIResponsesStreamingMapper({
+        model: 'gemini-3-pro',
+        responseId: 'resp_test',
+        structuredOutput: true,
+      });
+      const prefix = '\x60\x60\x60json\n';
+      const payload =
+        mode === 'oversize' ? JSON.stringify('界'.repeat(350000)) : JSON.stringify({ ok: true });
+      const text = prefix + payload + '\n\x60\x60\x60';
+      expect([...mapper.processPart({ text: prefix })]).toEqual([]);
+      const chunks = Array.from(
+        mapper.processPart({ text: text.slice(prefix.length) }),
+        parseEvent,
+      );
+      if (mode === 'oversize') {
+        expect(chunks.some((event) => event.type === 'response.output_text.delta')).toBe(true);
+      }
+      if (mode === 'tool') {
+        chunks.push(
+          ...Array.from(
+            mapper.processPart({ toolCall: { id: 'one', name: 'read', arguments: {} } }),
+            parseEvent,
+          ),
+        );
+      }
+      chunks.push(
+        ...Array.from(
+          mode === 'error' ? mapper.fail('failed', 'test') : mapper.complete('STOP'),
+          parseEvent,
+        ),
+      );
+      expect(
+        chunks
+          .filter((event) => event.type === 'response.output_text.delta')
+          .map((event) => event.delta)
+          .join(''),
+      ).toBe(text);
+      expect(chunks.at(-1)?.type).toBe(mode === 'error' ? 'response.failed' : 'response.completed');
+    },
+  );
   afterEach(() => {
     SignatureStore.clear();
   });

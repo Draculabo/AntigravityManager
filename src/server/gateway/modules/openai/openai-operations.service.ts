@@ -53,6 +53,7 @@ import { modelNotFoundError, readOpenAIModelCatalog } from './openai-model-catal
 import { readModelDetailAvailability } from '../../shared/services/model-detail-availability';
 import {
   assertGatewayUserTokenModel,
+  currentGatewayUserTokenAccountId,
   filterGatewayUserTokenModels,
 } from '../../guards/gateway-user-token-policy';
 import { toOpenAIResponsesResponse } from './responses/OpenAIResponsesResponseMapper';
@@ -135,6 +136,7 @@ import {
   buildResponsesChatRequest,
   type ResponsesRequestBody,
   extractCompletedResponsesEvent,
+  extractResponsesTools,
   normalizeResponsesInputItems,
   parseResponsesSessionResponse,
   resolveInlineData,
@@ -223,6 +225,15 @@ export class OpenAIOperations extends BaseProxyController {
     super();
     this.responsesSessions = responsesSessions ?? OpenAIResponsesSessionStore;
     this.storedCompletions = storedCompletions ?? OpenAIChatCompletionStore;
+  }
+
+  quota(res: FastifyReply) {
+    const models =
+      this.accountLeaseService?.getQuotaSummary(currentGatewayUserTokenAccountId()) ?? [];
+    res.status(HttpStatus.OK).send({
+      object: 'quota',
+      models: filterGatewayUserTokenModels(models, (model) => model.id),
+    });
   }
 
   listModels(res: FastifyReply) {
@@ -876,7 +887,10 @@ export class OpenAIOperations extends BaseProxyController {
     }
     const captureLease = getTrafficAuditRequestContext()?.thoughtCaptureLease;
 
-    const originalInputItems = normalizeResponsesInputItems(body.input);
+    const { input: originalInputItems, tools } = extractResponsesTools(
+      normalizeResponsesInputItems(body.input),
+      body.tools ?? previousSession?.session.tools,
+    );
     if (containsResponsesMediaReference(originalInputItems)) {
       throw new BadRequestException('Client supplied an internal Responses media reference');
     }
@@ -895,7 +909,6 @@ export class OpenAIOperations extends BaseProxyController {
       body.store !== false,
     );
     const instructions = body.instructions ?? previousSession?.session.instructions;
-    const tools = body.tools ?? previousSession?.session.tools;
     const responseId = `resp_${randomUUID()}`;
     const requestSessionId = body.previous_response_id ?? responseId;
     const explicitSessionId = resolveClientSessionHint(

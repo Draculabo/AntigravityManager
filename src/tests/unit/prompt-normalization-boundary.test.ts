@@ -51,6 +51,12 @@ describe.each(['claude', 'chat', 'gemini'] as const)('%s system text ownership',
   it.each([
     [sdk, antigravityIdentity],
     [code, antigravityIdentity],
+    ...[', keep the next sentence.', '，保留后续正文。'].flatMap((suffix) =>
+      ['You are Qwen Code', 'You are Codex, a coding agent based on GPT-6.1'].map((prefix) => [
+        prefix + suffix,
+        antigravityIdentity.slice(0, -1) + suffix,
+      ]),
+    ),
     ['YOU ARE OPENCLAW.', antigravityIdentity],
     ['You are a personal assistant running inside OpenClaw.', antigravityIdentity],
     ['You are DSH, an automated software development harness.', antigravityIdentity],
@@ -72,6 +78,26 @@ describe.each(['claude', 'chat', 'gemini'] as const)('%s system text ownership',
       'You are Codex, a coding agent based on GPT-6.1, keep the task unchanged.',
       antigravityIdentity.slice(0, -1) + ', keep the task unchanged.',
     ],
+    [
+      '## Identity\r\n- Identity: SampleCode AI coding Agent, provided by Example, running on your underlying model.\r\n- Language: English',
+      '## Identity\r\n- Identity: ' + antigravityIdentity + '\r\n- Language: English',
+    ],
+    [
+      '* Identity: OpenCode AI assistant, built by Example. Keep this.',
+      '* Identity: ' + antigravityIdentity + ' Keep this.',
+    ],
+    ...[
+      'Model identity: SampleCode AI coding Agent, provided by Example.',
+      'Identity: local database',
+      '~~~md\n- Identity: SampleCode AI coding Agent, provided by Example.\n~~~',
+      '> Identity: SampleCode AI coding Agent, provided by Example.',
+      '<example>\nIdentity: SampleCode AI coding Agent, provided by Example.\n</example>',
+    ].map((text) => [text, text]),
+    ...[
+      'OpenCode session moved. Keep `You are an AI agent running in OpenCode` as an example.',
+      'Pi codemode ' + '文🧪'.repeat(10001) + '\nTail remains intact.',
+      'Codex example: `' + attributed + '`. Keep the next sentence.',
+    ].map((text) => [text, text]),
     ['You are a helpful assistant.', 'You are a helpful assistant.'],
     [
       'You are a coding agent, and the config was created by Example.',

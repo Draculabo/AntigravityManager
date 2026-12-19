@@ -94,6 +94,7 @@ export function createUpstream(options: {
         _signal?: AbortSignal,
         generationOptions?: InternalGenerationOptions,
       ): Promise<unknown> => {
+        generationOptions?.admitTextSend?.();
         calls.push({
           accessToken,
           body,
@@ -116,6 +117,7 @@ export function createUpstream(options: {
         _signal?: AbortSignal,
         generationOptions?: InternalGenerationOptions,
       ): Promise<Readable> => {
+        generationOptions?.admitTextSend?.();
         calls.push({
           accessToken,
           body,

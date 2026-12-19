@@ -6,6 +6,12 @@ by the request mapper. Image generation and multipart edit inputs use the same i
 
 ## Media admission
 
+A standalone base64 image data URL in an OpenAI Chat, Anthropic or native Gemini user text block
+uses the explicit image path and its size and count limits. Explicit image payloads
+may contain CR/LF wrapping. Canonical base64 and byte limits apply after unwrapping.
+Embedded prose, system
+text and assistant history retain their text representation for bare URLs.
+
 Admission precedes account selection and upstream execution. Empty, malformed or
 noncanonical Base64 and invalid data URL metadata return HTTP 400. These errors identify
 the media category without including encoded bytes. A rejected request creates no upstream
@@ -56,6 +62,12 @@ in the configured history window even when they arrive in the same HTTP body.
 Without a user message, the supplied tool results remain protected. Identical images
 in separate turns are matched as separate occurrences. The Responses and mapped
 Gemini windows preserve the same current user-and-tool boundary.
+
+The Gemini send window also counts PDF parts and image or PDF attachments in
+functionResponse.parts. Omission removes only the selected attachments. It retains
+the call ID, name, and result object, including arbitrary data inside that object.
+Native inline function images share the existing request image limits even with
+windowing disabled. Neither strategy discards current attachments.
 
 Each submitted structured inline image is validated before window selection, with
 the 20 MiB single-image ceiling. The protected operation and the final send retain

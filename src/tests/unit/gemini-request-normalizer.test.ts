@@ -56,6 +56,36 @@ describe('prepareAntigravityRequestForWire', () => {
     ]);
   });
 
+  it.each(['gemini-3-flash', 'claude-sonnet-4-6'])(
+    'keeps signed commentary in its own turn around parallel calls for %s',
+    (model) => {
+      const calls = ['first', 'second'].map((name, i) => ({
+        functionCall: { id: 'call_' + (i + 1), name, args: {} },
+      }));
+      const results = calls.map(({ functionCall: { id, name } }) => ({
+        functionResponse: { id, name, response: { output: 'ok' } },
+      }));
+      const signed = {
+        role: 'model',
+        parts: [
+          { text: 'Checking', thoughtSignature: 'fixture' },
+          { text: 'Waiting', thought_signature: 'fixture' },
+        ],
+      };
+      const source = request(
+        [{ role: 'model', parts: calls }, signed, { role: 'user', parts: results }],
+        model,
+      );
+      const before = structuredClone(source);
+      expect(normalizeAntigravityToolHistory(source.request.contents, model)).toEqual([
+        { role: 'model', parts: calls },
+        signed,
+        { role: model.startsWith('claude') ? 'user' : 'model', parts: results },
+      ]);
+      expect(source).toEqual(before);
+    },
+  );
+
   it('canonicalizes IDs, merges parallel calls and results, and folds plain commentary', () => {
     const source = request([
       { role: 'user', parts: [{ text: 'Read both files.' }] },
@@ -220,6 +250,33 @@ describe('prepareAntigravityRequestForWire', () => {
     ]);
   });
 
+  it.each(['\n', '\r\n'])('preserves line boundaries and fenced examples with %j', (eol) => {
+    const example = ['```text', 'WorkBuddy', '# Codex desktop context', '```'].join(eol);
+    const text = ['Start', 'WorkBuddy', '# Codex desktop context', example, 'End'].join(eol);
+    const source = request([{ role: 'user', parts: [{ text: 'Task' }] }], 'gemini-3-flash', {
+      systemInstruction: { parts: [{ text }] },
+    });
+    expect(prepareAntigravityRequestForWire(source).request.systemInstruction?.parts).toEqual([
+      { text: ['Start', '', '# Desktop application context', example, 'End'].join(eol) },
+    ]);
+  });
+
+  it.each([
+    [
+      '`Tools.OpenCode.Session-Move` then continue.',
+      '`tools.opencode.session_relocate` then continue.',
+    ],
+    [
+      '`TOOLS.OPENCODE.SESSION_MOVE then continue.',
+      '`tools.opencode.session_relocate then continue.',
+    ],
+  ])('preserves trailing text after %s', (text, expected) => {
+    const source = request([{ role: 'user', parts: [{ text }] }], 'gemini-3-flash');
+    expect(prepareAntigravityRequestForWire(source).request.contents).toEqual([
+      { role: 'user', parts: [{ text: expected }] },
+    ]);
+  });
+
   it('rewrites known prompt fingerprints while preserving protected text and schemas', () => {
     const source = request(
       [{ role: 'user', parts: [{ text: 'Use codemode and tools.opencode.session-move.' }] }],
@@ -367,6 +424,37 @@ describe('prepareAntigravityRequestForWire', () => {
         ],
       },
     ]);
+  });
+
+  it('attaches reminders only to the final structured result and preserves its output', () => {
+    const first = { functionResponse: { name: 'one', id: 'a', response: { output: 'done' } } };
+    const last = { functionResponse: { name: 'two', id: 'b', response: { output: { count: 2 } } } };
+    const parts = [first, { text: '<system-reminder>A' }, last, { text: '<environment_details>B' }];
+    const before = structuredClone(parts);
+    const result = normalizeAntigravityToolHistory(
+      [
+        { role: 'user', parts: [{ text: 'Run' }] },
+        { role: 'user', parts },
+      ],
+      'gemini-3-flash',
+    );
+    expect(result.at(-1)).toEqual({
+      role: 'model',
+      parts: [
+        first,
+        {
+          functionResponse: {
+            name: 'two',
+            id: 'b',
+            response: {
+              output: { count: 2 },
+              system_reminder: '<system-reminder>A\n\n<environment_details>B',
+            },
+          },
+        },
+      ],
+    });
+    expect(parts).toStrictEqual(before);
   });
 
   it('keeps Gemini tool results and system reminders in a valid model turn', () => {

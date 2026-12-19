@@ -14,6 +14,53 @@ import { SchemaInputError } from '@/modules/proxy-gateway/antigravity/schema/Sch
 import { ToolConfigurationError } from '@/modules/proxy-gateway/antigravity/ToolChoiceCompat';
 
 describe('OpenAIResponsesWebSocketProtocol', () => {
+  it('evicts the oldest call after 512 distinct IDs and recovers recent calls after compaction', async () => {
+    const protocol = new OpenAIResponsesWebSocketProtocol();
+    const call = (index: number) => ({
+      type: 'function_call',
+      call_id: `call_${index}`,
+      name: 'read',
+      arguments: '{}',
+    });
+    const result = (index: number) => ({
+      type: 'function_call_output',
+      call_id: `call_${index}`,
+      output: 'done',
+    });
+    const compact = () =>
+      protocol.accept({ type: 'response.append', input: [{ type: 'compaction' }] });
+    await protocol.accept({ type: 'response.create', model: 'fixture', input: [] });
+    for (let index = 0; index < 512; index += 1) {
+      protocol.complete({ id: `response_${index}`, output: [call(index)] });
+      await compact();
+    }
+    protocol.complete({ id: 'repeat', output: [call(0), { ...call(0), call_id: '' }] });
+    const beforeEviction = await protocol.accept({
+      type: 'response.append',
+      input: [{ type: 'compaction' }, result(0)],
+    });
+    expect(beforeEviction).toMatchObject({ request: { input: [call(0), result(0)] } });
+
+    protocol.complete({ id: 'new', output: [call(512)] });
+    const afterEviction = await protocol.accept({
+      type: 'response.append',
+      input: [{ type: 'compaction' }, result(0), result(1), result(511), result(512)],
+    });
+    expect(afterEviction).toMatchObject({
+      request: {
+        input: [result(0), call(1), result(1), call(511), result(511), call(512), result(512)],
+      },
+    });
+
+    protocol.dispose();
+    await protocol.accept({ type: 'response.create', model: 'fixture', input: [] });
+    const afterDispose = await protocol.accept({
+      type: 'response.append',
+      input: [{ type: 'compaction' }, result(512)],
+    });
+    expect(afterDispose).toMatchObject({ request: { input: [result(512)] } });
+  });
+
   it('times out socket preparation without publishing the late transcript', async () => {
     const server = createServer();
     let release: () => void = () => undefined;

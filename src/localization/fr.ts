@@ -2192,6 +2192,8 @@ const fr = {
         'Le port {{port}} est deja utilise par un autre processus. Fermez ce processus, ou modifiez le port d ecoute du proxy API dans les parametres puis reessayez.',
     },
     config: {
+      'extended-first-output':
+        'Attendre la première réponse au-delà de 180 secondes, jusqu’à la fin du délai de génération',
       port: 'Port d ecoute',
       timeout: 'Delai de requete',
       api_key: 'Cle API',

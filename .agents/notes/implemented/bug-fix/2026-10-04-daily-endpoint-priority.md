@@ -15,7 +15,7 @@ it does not establish Google's internal capacity or quota cause.
 
 ## Decision
 
-The confirmed D10 policy uses Daily, Sandbox, then production in the default GeminiClient
+The confirmed endpoint policy uses Daily, Sandbox, then production in the default GeminiClient
 endpoint list. Explicit environment overrides retain validated, deduplicated preference.
 Regional HTTP fallback permits 408/404/5xx; 429 and 499 remain with account/request failure
 ownership. The replacement decision defines candidate bounds and configuration failure.

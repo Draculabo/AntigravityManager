@@ -1881,6 +1881,8 @@ const vi = {
         'Cổng {{port}} đang được một tiến trình khác sử dụng. Hãy đóng tiến trình đó, hoặc đổi cổng lắng nghe API proxy trong Cài đặt rồi thử lại.',
     },
     config: {
+      'extended-first-output':
+        'Chờ phản hồi đầu tiên lâu hơn 180 giây, tối đa đến khi hết thời gian tạo phản hồi',
       port: 'Cổng lắng nghe',
       timeout: 'Thời gian chờ request',
       api_key: 'API Key',

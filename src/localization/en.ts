@@ -2802,6 +2802,8 @@ const en = {
         'Port {{port}} is already in use by another process. Close that process, or change the API proxy listen port in Settings and try again.',
     },
     config: {
+      'extended-first-output':
+        'Allow more than 180 seconds for the first reply, up to the generation timeout',
       port: 'Listen Port',
       timeout: 'Request Timeout',
       api_key: 'API Key',

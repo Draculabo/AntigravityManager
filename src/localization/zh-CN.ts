@@ -2611,6 +2611,7 @@ const zhCn = {
         '端口 {{port}} 已被其他进程占用。请关闭占用该端口的程序，或在设置中修改 API 反代监听端口后重试。',
     },
     config: {
+      'extended-first-output': '延长首次回复的等待时间（默认 180 秒，最长等到本次生成超时）',
       port: '监听端口',
       timeout: '请求超时',
       api_key: 'API 密钥',

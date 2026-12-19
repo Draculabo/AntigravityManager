@@ -218,6 +218,59 @@ describe('Google API project, quota and summary fallback matrix', () => {
     },
   );
 
+  it.each([
+    [['VALIDATION_REQUIRED'], 'VALIDATION_REQUIRED'],
+    [['VALIDATION_REQUIRED', 'TOS_VIOLATION'], 'TOS_VIOLATION'],
+    [['ORG_RESTRICTION_VIOLATION'], 'ORG_RESTRICTION_VIOLATION'],
+  ] as const)(
+    'propagates structured summary restrictions %j before publishing fresh quota',
+    async (reasons, expected) => {
+      const details = reasons.map((reason) => ({
+        '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+        reason,
+        domain: 'cloudcode-pa.googleapis.com',
+      }));
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(mainQuotaResponse())
+        .mockResolvedValue(http(403, { error: { details } }));
+      const googleApi = await loadGoogleApi(fetchMock, {});
+      await expect(googleApi.fetchQuota('fixture')).rejects.toMatchObject({
+        status: 403,
+        message: expect.stringContaining(expected),
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
+  it.each([
+    'Gemini Code Assist is not available in your region',
+    'service has been disabled',
+    'permission denied',
+  ])('retains primary quota on an unstructured summary denial: %s', async (message) => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(mainQuotaResponse())
+      .mockResolvedValue(http(403, { error: { message } }));
+    const googleApi = await loadGoogleApi(fetchMock, {});
+    await expect(googleApi.fetchQuota('fixture')).resolves.toMatchObject({
+      models: { 'gemini-3-flash': { percentage: 65 } },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('reports a regional primary denial without turning it into an account restriction', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        http(403, { error: { message: 'Gemini Code Assist is not available in your region' } }),
+      );
+    const googleApi = await loadGoogleApi(fetchMock, {});
+    await expect(googleApi.fetchQuota('fixture')).rejects.toMatchObject({
+      status: 403,
+      message: 'HTTP 403 - Gemini Code Assist is unavailable in this location',
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it.each([400, 401, 403, 404, 405, 409, 422, 499, 600])(
     'preserves primary quota and stops summary traversal on permanent HTTP %i',
     async (status) => {

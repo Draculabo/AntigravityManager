@@ -1,3 +1,5 @@
+import { thoughtStoreService } from '@/modules/proxy-gateway/thought-store/thought-store.service';
+import type { CloudAccount } from '@/modules/cloud-account/types';
 import {
   GenerationAccountExecution,
   throwIfTerminalGenerationFailure,
@@ -17,7 +19,10 @@ import { UpstreamGenerationError } from '../../../../modules/proxy-gateway/antig
 import { upstreamGenerationFailure } from '../../common/upstream-generation-failure';
 import { isUpstreamStreamInterruption } from '../../common/stream-interruption';
 import { resolveUpstreamErrorHttpStatus } from '../../common/upstream-error-http-status';
-import { anthropicHttpErrorType } from '../../common/public-http-error-fields';
+import {
+  anthropicInputLimitMessage,
+  anthropicHttpErrorType,
+} from '../../common/public-http-error-fields';
 import { hashSessionAnchor } from '../../common/session-anchor-hash';
 import { ResponseToolCallIdentity } from '../../../../modules/proxy-gateway/antigravity/ResponseToolCallIdentity';
 import { IncrementalSseLines } from '../../common/incremental-sse-lines';
@@ -166,11 +171,18 @@ export class AnthropicService extends BaseProxyService {
 
     const requestUserAgent = await resolveRequestUserAgent();
     const geminiBody = transformClaudeRequestIn(prepared, '', requestUserAgent, targetModel, {
+      onlineSearch: routeResolution.onlineSearch,
       schemasPrepared: true,
       cacheSchemas: !batch.degraded,
       purpose: 'count',
     });
 
+    await thoughtStoreService.prepareInternalRequest(
+      geminiBody,
+      geminiBody.model,
+      undefined,
+      'count',
+    );
     return completeCountEstimate(geminiBody, 'anthropic-local');
   }
 
@@ -317,8 +329,9 @@ export class AnthropicService extends BaseProxyService {
           compaction,
           upstreamOptions: accountExecution.upstreamOptions(token),
           globalSystemPrompt,
+          onlineSearch: routeResolution.onlineSearch,
           signal,
-          accountId: token.id,
+          account: token,
           accessToken: token.token.access_token,
           upstreamProxyUrl: token.token.upstream_proxy_url,
           extraHeaders: this.resolveAccountTelemetryHeaders(token, extraHeaders),
@@ -349,6 +362,7 @@ export class AnthropicService extends BaseProxyService {
             toolCallIdentity,
             signal,
           );
+          accountExecution.holdTextStream(execution.stream);
           return preparedStream;
         }
         this.markUpstreamSuccess(token, execution.body.model);
@@ -381,7 +395,8 @@ export class AnthropicService extends BaseProxyService {
               upstreamOptions: accountExecution.upstreamOptions(token),
               signal,
               globalSystemPrompt,
-              accountId: token.id,
+              onlineSearch: routeResolution.onlineSearch,
+              account: token,
               accessToken: token.token.access_token,
               upstreamProxyUrl: token.token.upstream_proxy_url,
               extraHeaders: this.resolveAccountTelemetryHeaders(token, extraHeaders),
@@ -412,6 +427,7 @@ export class AnthropicService extends BaseProxyService {
                 toolCallIdentity,
                 signal,
               );
+              accountExecution.holdTextStream(execution.stream);
               return preparedStream;
             }
             this.markUpstreamSuccess(token, execution.body.model);
@@ -472,13 +488,14 @@ export class AnthropicService extends BaseProxyService {
               compaction,
               upstreamOptions: accountExecution.upstreamOptions(token),
               signal,
-              accountId: token.id,
+              account: token,
               accessToken: token.token.access_token,
               upstreamProxyUrl: token.token.upstream_proxy_url,
               extraHeaders: this.resolveAccountTelemetryHeaders(token, extraHeaders),
               projectId: token.token.project_id ?? '',
               request: downgradedRequest,
               globalSystemPrompt,
+              onlineSearch: routeResolution.onlineSearch,
               targetModel: downgradedVariant.request.model,
               signatureFamily: downgradedFamily,
               signatureSessionKey: sessionKey,
@@ -504,6 +521,7 @@ export class AnthropicService extends BaseProxyService {
                 toolCallIdentity,
                 signal,
               );
+              accountExecution.holdTextStream(execution.stream);
               return preparedStream;
             }
             this.markUpstreamSuccess(token, execution.body.model);
@@ -547,9 +565,10 @@ export class AnthropicService extends BaseProxyService {
   private async executeAnthropicAccountRequest(params: {
     compaction?: CoworkCompactionRequest;
     globalSystemPrompt: string | null;
+    onlineSearch?: boolean;
     upstreamOptions: InternalGenerationOptions;
     signal?: AbortSignal;
-    accountId: string;
+    account: CloudAccount;
     accessToken: string;
     upstreamProxyUrl?: string;
     extraHeaders: Record<string, string>;
@@ -573,6 +592,7 @@ export class AnthropicService extends BaseProxyService {
         {
           schemasPrepared: true,
           globalSystemPrompt: params.globalSystemPrompt,
+          onlineSearch: params.onlineSearch,
           mediaWindow: getServerConfig()?.image_scheduler,
           cacheSchemas: params.cacheSchemas,
           signatureTargetFamily: params.signatureFamily,
@@ -583,7 +603,7 @@ export class AnthropicService extends BaseProxyService {
       this.applyInternalGenerationConstraints(
         body,
         body.model,
-        params.accountId,
+        params.account,
         params.variant,
         usesAuthoritativeThinkingBudget(params.request.model),
       );
@@ -677,7 +697,7 @@ export class AnthropicService extends BaseProxyService {
         }
         const status = cause ? (resolveUpstreamErrorHttpStatus(cause) ?? 502) : 502;
         subscriber.next(
-          `event: error\ndata: ${JSON.stringify({ type: 'error', error: { type: anthropicHttpErrorType(status === 403 ? 503 : status), message: publicProxyErrorMessage(message) } })}\n\n`,
+          `event: error\ndata: ${JSON.stringify({ type: 'error', error: { type: anthropicHttpErrorType(status === 403 ? 503 : status), message: anthropicInputLimitMessage(cause) ?? publicProxyErrorMessage(message) } })}\n\n`,
         );
         subscriber.complete();
       };

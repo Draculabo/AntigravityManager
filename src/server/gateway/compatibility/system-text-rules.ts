@@ -169,6 +169,78 @@ function normalizeKnownClientIdentity(text: string, onChange: ReportChange): str
   return `${indentation}${identity}${trailingWhitespace}${text.slice(match[0].length)}`;
 }
 
+const IDENTITY_PREFIX = /^ {0,3}(?:[-*+][\t ]+)?identity:[\t ]+/gimu;
+const IDENTITY_WORD = /^[\w'-]+$/iu;
+const IDENTITY_ROLES = new Set(['agent', 'assistant']);
+const ATTRIBUTION_VERBS = new Set(['provided', 'built', 'created', 'developed']);
+
+function isAttributedIdentity(value: string): boolean {
+  const description = value.replace(/,[\t ]+running on your underlying model$/iu, '');
+  const words = description.split(/[\t ]+/u);
+  if (!IDENTITY_WORD.test(words[0])) {
+    return false;
+  }
+
+  let index = 1;
+  while (index <= 2 && (words[index] === 'ai' || words[index] === 'coding')) {
+    index++;
+  }
+  const role = words[index]?.replace(/,$/u, '');
+  if (!IDENTITY_ROLES.has(role)) {
+    return false;
+  }
+  if (!ATTRIBUTION_VERBS.has(words[index + 1]) || words[index + 2] !== 'by') {
+    return false;
+  }
+  const provider = words.slice(index + 3);
+  return (
+    provider.length >= 1 &&
+    provider.length <= 5 &&
+    provider.every((word) => IDENTITY_WORD.test(word))
+  );
+}
+
+function isIdentityValue(value: string): boolean {
+  // Preserve the Unicode case folding of the original case-insensitive word matches.
+  const normalized = value.toLowerCase().replaceAll('ſ', 's');
+  return (
+    normalized === "claude code, anthropic's official cli for claude" ||
+    isAttributedIdentity(normalized)
+  );
+}
+
+function normalizeIdentityField(text: string, onChange: ReportChange): string {
+  const head = text.slice(0, MAX_HEAD_CHARACTERS);
+  let protectedRegions: PromptRange[] | undefined;
+  let result = '';
+  let cursor = 0;
+
+  for (const prefix of head.matchAll(IDENTITY_PREFIX)) {
+    const start = prefix.index + prefix[0].length;
+    let end = start;
+    while (end < head.length && !/[.。\r\n\u2028\u2029]/u.test(head[end])) {
+      end++;
+    }
+    if (end === head.length && end < text.length && !/[\r\n\u2028\u2029]/u.test(text[end])) {
+      continue;
+    }
+    if (!isIdentityValue(head.slice(start, end))) {
+      continue;
+    }
+    if (head[end] === '.' || head[end] === '。') {
+      end++;
+    }
+    protectedRegions ??= promptProtectedRegions(text);
+    if (overlapsPromptProtection(protectedRegions, prefix.index, end)) {
+      continue;
+    }
+    result += text.slice(cursor, start) + OFFICIAL_ANTIGRAVITY_IDENTITY;
+    cursor = end;
+    onChange?.('identity-normalized');
+  }
+  return result + text.slice(cursor);
+}
+
 function normalizeIdentityHead(cleaned: string, onChange: ReportChange): string {
   if (cleaned.trimStart().startsWith(OFFICIAL_ANTIGRAVITY_IDENTITY.replace(/\.$/u, ''))) {
     return cleaned;
@@ -234,6 +306,7 @@ const systemTextRules: readonly SystemTextRule[] = [
   removeKnownClientPolicy,
   normalizeClaudeIdentity,
   normalizeKnownClientIdentity,
+  normalizeIdentityField,
   normalizeIdentityHead,
   normalizeCodexIdentity,
 ];

@@ -913,7 +913,7 @@ describe('GeminiClient internal endpoint selection', () => {
         Authorization: 'Bearer synthetic-token',
         'Content-Type': 'application/json',
         'anthropic-beta': 'interleaved-thinking-2025-05-14',
-        'User-Agent': `antigravity/hub/2.17.0 (aidev_client; os_type=${platform}; arch=${arch}; cl=986210228)`,
+        'User-Agent': `antigravity/hub/2.34.0 (aidev_client; os_type=${platform}; arch=${arch}; cl=1026637980)`,
       });
       let text = '';
       if (wireBody instanceof Readable) {

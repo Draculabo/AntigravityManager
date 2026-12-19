@@ -69,6 +69,82 @@ afterEach(async () => {
 });
 
 describe('ordinary retry waiting with the real account lease and tracker', () => {
+  it.each([
+    ['cache-first', 500],
+    ['cache-first', 503],
+    ['cache-first', 529],
+    ['cache-first', 'ECONNRESET'],
+    ['balance', 'ECONNRESET'],
+  ] as const)(
+    'keeps the committed session in %s after transient %s without a hard quota lock',
+    async (mode, cause) => {
+      setServerConfig({
+        ...DEFAULT_APP_CONFIG.proxy,
+        account_selection_strategy: 'balanced',
+        scheduling_mode: mode,
+      });
+      const { lease, policy, tracker, state } = fixture(2);
+      state.textGeneration = true;
+      await policy.getMaxRetryAttempts(model, false, state);
+      const sessionKey = 'temporary-failure';
+      const initial = await lease.getNextToken({ model, sessionKey });
+      if (!initial) {
+        throw new Error('Expected initial account');
+      }
+      lease.commitSession(initial);
+      const failure =
+        typeof cause === 'number'
+          ? new UpstreamRequestError({ status: cause, message: 'temporary upstream failure' })
+          : new Error(cause);
+      const selected = await policy.selectRetryToken(state, model, sessionKey);
+      expect(selected?.id).toBe(initial.id);
+      if (!selected) {
+        throw new Error('Expected committed session');
+      }
+      policy.recordFailure(state, failure);
+      const grace = policy.prepareGraceRetry(state, selected, failure, 'transient');
+      await vi.runAllTimersAsync();
+      expect(await grace).toBe(true);
+      expect(lease.hasSessionBinding(sessionKey, initial.id)).toBe(true);
+      expect(tracker.hasActiveQuotaLock(initial.id, model)).toBe(false);
+      const retry = await policy.selectRetryToken(state, model, sessionKey);
+      expect(retry?.id).toBe(initial.id);
+      policy.recordFailure(state, failure);
+      expect(await policy.prepareGraceRetry(state, selected, failure, 'repeated')).toBe(false);
+      await policy.applyUpstreamPenalty(initial.id, model, failure);
+      const fallback = policy.selectRetryToken(state, model, sessionKey);
+      await vi.runAllTimersAsync();
+      expect((await fallback)?.id).toBe(initial.id === 'lease-a' ? 'lease-b' : 'lease-a');
+    },
+  );
+
+  it.each([
+    new UpstreamRequestError({ status: 503, message: 'MODEL_CAPACITY_EXHAUSTED' }),
+    new UpstreamRequestError({ status: 503, message: 'unavailable', headers: { retryAfter: '4' } }),
+    new UpstreamRequestError({ status: 403, message: 'permission denied' }),
+    new UpstreamRequestError({ transportFailure: 'cancelled', message: 'cancelled' }),
+    new Error('socket closed: unauthorized'),
+  ])('does not retry a blocked or cancelled request on the same account: %s', async (failure) => {
+    setServerConfig({ ...DEFAULT_APP_CONFIG.proxy, scheduling_mode: 'cache-first' });
+    const { policy, lease, state } = fixture(2);
+    state.textGeneration = true;
+    await policy.getMaxRetryAttempts(model, false, state);
+    const sessionKey = 'no-grace';
+    const initial = await lease.getNextToken({ model, sessionKey });
+    if (!initial) {
+      throw new Error('Expected first candidate');
+    }
+    lease.commitSession(initial);
+    const selected = await policy.selectRetryToken(state, model, sessionKey);
+    if (!selected) {
+      throw new Error('Expected committed account');
+    }
+    policy.recordFailure(state, failure);
+    const grace = policy.prepareGraceRetry(state, selected, failure, 'rejected');
+    await vi.runAllTimersAsync();
+    expect(await grace).toBe(false);
+  });
+
   it('waits for the live cooldown and re-enters using the existing account-first policy', async () => {
     const { policy, state, lease, tracker, upstream } = fixture(2);
     expect(await policy.getMaxRetryAttempts(model, false, state)).toBe(4);

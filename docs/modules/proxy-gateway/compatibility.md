@@ -2,6 +2,13 @@
 
 ## OpenAI Chat Completions generation controls
 
+Structured Chat and Responses streams remove one enclosing Markdown fence only
+when the complete payload parses as JSON and ends normally. A possible fenced
+payload is held per choice up to 1 MiB. Larger payloads, malformed JSON, tool
+continuations and truncated answers retain their text. Unfenced JSON streams
+as soon as the first non-whitespace character rules out a fence.
+See [structured stream compatibility](../../upgrade-guides/next/structured-streams.md).
+
 The gateway's `POST /v1/chat/completions` uses `n` as Google's
 `generationConfig.candidateCount`. When `n` is greater than one, JSON and SSE responses retain
 the choices returned by the selected model, using the upstream candidate indexes. The model
@@ -171,6 +178,12 @@ target, while the upstream model is the ID sent on the successful provider attem
 
 ## Model routes, variants and capability evidence
 
+A single `-online` suffix first uses the complete configured alias. If that lookup
+misses, the gateway checks the base route or registered variant. Supported search
+targets request Google Search through the existing tool compatibility rules.
+Unknown or unsupported base names retain their original routing result. The
+modifier does not create extra catalog entries.
+
 Enabled model aliases accept generation requests independently of their optional `published`
 flag. Existing exact aliases default to published; aliases targeting `auto:*` default to hidden
 unless explicitly published. Wildcard patterns and strategy identifiers are never published.
@@ -193,6 +206,7 @@ Automatic targets are opt-in rule targets, never injected replacements or upstre
 
 | Target                  | Selection                                                                                                                                                                                                  |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto:background`       | Prefer eligible versioned Flash Lite, then low or extra-low Flash, then Gemini 3 Flash Agent. To accept the preview name, map `gemini-3.1-flash-lite-preview` to this target.                              |
 | `auto:gemini-flash-low` | Highest-version eligible physical Flash with the requested tier, defaulting to Low. Registered recipes, explicit tier names and client effort retain their existing precedence. Image models are excluded. |
 | `auto:claude-opus`      | Eligible Opus 5.5, then Opus 4.6. No Sonnet fallback.                                                                                                                                                      |
 | `auto:claude-opus-4-7`  | Eligible Opus 4.7, then 4.6, then 5.5. No Sonnet fallback.                                                                                                                                                 |
@@ -342,6 +356,11 @@ Project, endpoint, authentication, validation, security-policy, tool and schema
 failures remain with their existing owners. Ambiguous 404 and all 403 credential
 or account-validation responses do not create a capability denial.
 
+When initial account selection fails and every account admitted for the requested route
+has an active capability denial, the 503 message identifies model support or access as
+the cause. Empty pools and missing evidence retain the general availability error.
+An upstream 429 cooldown still takes precedence.
+
 ## Account Scheduling and Stream Completion
 
 Chat, Responses, Anthropic and Gemini evaluate the actual generation request
@@ -374,7 +393,10 @@ The `overload_thinking_retry` diagnostic records the transformation and actual
 wire model and thinking setting.
 
 Anthropic `messages/count_tokens` estimates mapped input locally, with source `estimated`
-and reason `anthropic-local`. It uses no provider account or upstream request. A model-scoped
+and reason `anthropic-local`. Structured counts include recoverable Thought Store
+history from the current session. Counting does not ingest submitted turns or
+establish a generation capture anchor. Normal cache access bookkeeping still applies.
+It uses no provider account or upstream request. A model-scoped
 gateway token still requires an allowed `model`. Other authenticated callers may omit `model`
 and use the local Claude Sonnet 4.6 mapping for structured input. For string-valued `messages`,
 the gateway estimates the compact request JSON. For explicit inline PNG blocks, the count
@@ -421,6 +443,13 @@ for a larger pool. A remaining lock after that wait ends selection. Forbidden,
 validation-blocked, OAuth-disabled and hard-quota accounts do not qualify for
 this waiting; account-first also excludes depleted model quotas.
 
+Text generation in balance and cache-first modes can retry a transfer reset on
+the same eligible account once. Cache-first also keeps a committed session for
+an unhinted transient HTTP 500, 503 or 529, excluding explicit capacity and quota
+failures. This uses the same per-account grace slot and request deadline as rate
+limit recovery. A repeated failure returns to normal rotation. Image scheduling,
+token counting and performance-first selection do not use this exception.
+
 Ordinary same-account HTTP 429 grace is available once per account and consumes
 no normal attempt slot, including Anthropic generation and both token-count
 surfaces. Multi-account first rounds rotate; later rounds allow a parsed actual
@@ -452,13 +481,22 @@ output phase. The phases are `waiting_for_output`, `thinking_only` and `output_s
 Heartbeats and usage metadata do not advance the phase. The diagnostic records the phase
 and the audit request ID when available.
 
+The optional `allow_extended_ttft_budget` switch lets a stream wait for its first
+output until the generation deadline. It defaults to off (180 seconds for first
+output). Each request snapshots this choice at admission. It cannot extend the
+total budget or relax activity and transition timeouts.
+
 The existing `request_timeout` remains the transport limit for non-generation operations,
 including account maintenance. It does not shorten generation. The gateway timeout control
 edits `generation_timeout`. Custom limits accept whole seconds from 1 through 3600; see the
 [upgrade guide](../../upgrade-guides/next/generation-timeout-policy.md) when preserving an
 older custom generation limit.
 
-Each physical upstream SSE send starts a 180-second initial output window. HTTP headers,
+By default, each physical upstream SSE send starts a 180-second initial output window. For serialized
+Gemini requests of at least 4 MiB, the gateway reserves additional upload time at 0.8 Mbps
+plus 40% headroom, rounded up to whole seconds. Slower observed uploads can increase this
+allowance. A native upload finish starts the ordinary initial window without carrying over
+unused upload time. HTTP headers,
 heartbeat comments and usage-only frames do not satisfy or renew it. Meaningful thought,
 text, tool calls or inline media starts the 120-second activity window. Silence then receives
 one 180-second transition window. All windows and retries remain capped by the original
@@ -721,9 +759,9 @@ Supported anchored assistant prefill keeps its role and exact text. Only a
 non-image Gemini target receives one `.` user tail in a temporary outbound
 copy. Claude and other targets keep their tail. Repeated preparation is
 idempotent; signed/thought turns retain whitespace companion parts. The gateway
-does not insert dummy thinking or `Continue` for empty history. A complete
-history that begins with a model tool call receives `Continue the task.` as a
-user primer before it is sent upstream. Count-token requests bypass generation
+does not insert dummy thinking or `Continue` for empty history. OpenAI Chat and Responses
+add `Continue the task.` before a leading model turn. Messages and native
+Gemini preserve the leading turn. Count-token requests bypass generation
 admission and both generation-only adapters, and still send only contents
 upstream.
 
@@ -731,9 +769,10 @@ The shared Antigravity generation executor normalizes outbound tool history for
 all protocol adapters. It canonicalizes `call` IDs that are missing the
 separator before a numeric or hexadecimal suffix, merges adjacent unsigned
 pure model tool-call turns and result-only turns, and folds plain model commentary
-between a tool call and its result into the call turn. Result-only turns use
-`model` for Gemini targets and `user` for Claude targets. The existing
-`functionResponse.response.result` payload shape remains in use.
+between a tool call and its result into the call turn. A commentary turn containing a thought or either signature spelling stays in place. Result-only turns use
+`model` for Gemini targets and `user` for Claude targets. OpenAI and Messages map text
+tool results to `functionResponse.response.output`. Native Gemini preserves
+the supplied response object.
 
 The executor also rewrites the known Pi `codemode`, OpenCode tool-guideline,
 DSH browser-context and Codex desktop prompt fingerprints. It applies the same
@@ -815,6 +854,11 @@ provider retirement notices remain visible to clients.
 
 ## Thinking control and output planning
 
+For Gemini 4 models with an account-declared level channel, the physical
+`-xhigh` and `-minimal` tiers send the integer `100` and the string `MINIMAL`
+respectively. A disabled channel omits the thinking configuration. Budget
+channels retain numeric token budgets.
+
 Gateway control uses registered model recipes and configured family budgets. Flash low and
 medium nonpositive settings resolve to 1,000 and 4,000 tokens. These defaults do not apply
 to an explicit Client budget.
@@ -856,6 +900,10 @@ to each system text block. Each matching standalone identity is normalized indep
 other blocks, so adjacent instructions retain their order and content.
 
 ## Cowork Coordination State
+
+Automatic compaction defers when the latest user message contains a structured
+`tool_result`, including mixed text and tool results. The next ordinary turn
+is evaluated against the configured threshold.
 
 The internal compaction coordinator is separate from ordinary generation. It rejects
 unknown sources and owns bounded active operations, adoption confirmations and
@@ -1012,7 +1060,7 @@ The Anthropic streaming mapper attaches signature-only parts to an already open 
 block, emits one correctly closed carrier and commits that block's latest complete value
 when the block closes. It does not choose opaque values by length. A parse failure closes
 the current thought block without committing its pending signature. Whole-response
-commit and cleanup after transport failure remain governed by D11.
+commit and cleanup after transport failure remain governed by the stream termination policy.
 
 Missing tool-call signatures remain absent after exact scoped recovery. Claude request mapping does not invent a compatibility sentinel. Native Gemini mapping only completes the camel-case and snake-case aliases from a value the caller actually supplied, and does not generate a sentinel for Flash or pro-agent routes. The exact text `skip_thought_signature_validator` and its canonical Base64 representation are both treated as placeholders. Both follow the existing Gemini-only model check and are excluded from signature cache and Thought Store recovery. A saved placeholder is read as an absent signature while its thought and tool metadata remain available. If the provider requires a genuine signature and scoped recovery misses, the request follows the normal failure path.
 
@@ -1144,7 +1192,7 @@ ordinary message path.
 
 Role-bearing messages with a missing or non-string `type` use the message path. Explicit empty-string and unknown string types are ignored as whole input items. Non-string roles default to `user`. String roles are retained through input parsing; the shared downstream conversion treats `system` and `developer` as instructions, keeps `assistant` and tool semantics, and degrades every other string role to `user` instead of forwarding an unknown Gemini role. Array content and a single typed object collect every string `text`, including empty strings, join them with newlines, and then append validated image or supported audio blocks. Both `input_image` and `image_url` accept a URL string or a validated URL object. URLs must be non-empty strings, `detail` must be `auto`, `low` or `high`, and other JSON extensions are retained. Supporting the object form for `input_image` is an intentional compatibility extension beyond upstream. Malformed image blocks are ignored rather than forwarded unchecked. `audio_url` accepts a URL object with optional `mime_type`, `mimeType`, or `format`: data URLs become Gemini `inlineData`, HTTP(S) URLs become `fileData`, and an unreadable tool-result source becomes the protocol-compatible `[audio]` text fallback. An untyped JSON object contributes no text; the enclosing message remains available to the existing cleanup rules. Top-level input objects and primitive content retain their existing conversion behavior.
 
-Function and custom-tool outputs unwrap an enclosing `content` field, accept an array or one typed object, keep text and supported image/audio media together, and retain the prior JSON-string fallback only when no supported part was recognized. Each tool result keeps its extracted text, including repeated failures, and its supported media. Downstream mapping emits Gemini `functionResponse` first and then media `inlineData`; a pure-media result keeps an empty function result instead of fabricating success text.
+Function and custom-tool outputs unwrap an enclosing `content` field, accept an array or one typed object, keep text and supported image/audio media together, and retain the prior JSON-string fallback only when no supported part was recognized. Each tool result keeps its extracted text, including repeated failures, and its supported media. Downstream mapping emits Gemini `functionResponse` first and then media `inlineData`. On Gemini routes, wire normalization sends the result as a model turn and its media at the start of the immediately following user turn. Claude routes keep both parts in the user turn. A pure-media result keeps an empty function result.
 
 Raw history and input parsing share their type resolver. Native `reasoning` output items,
 `msg_thought_` IDs and the reserved thinking prefix identify transcript-only items.
@@ -1212,3 +1260,36 @@ Equivalent, known tool configurations use the existing canonical cachedContents 
 ## Verification
 
 The upgrade fixture in `src/tests/fixtures/responses-format-v1` was written before the format change. The unit suites cover protocol normalization, old-session recovery, controller errors and actual HTTP serialization against a synthetic loopback upstream. These are regression evidence, not live-provider evidence. See [testing.md](../../testing.md) for validation scope and the [decision record](../../../.agents/notes/implemented/bug-fix/2026-08-30-responses-history-compatibility.md) for deliberate compatibility boundaries.
+
+## Google subscription evidence
+
+Plus is distinct from Pro. Standard and GCP PAYGO report as enterprise. The gateway checks the original PAYGO identity or GCP terms with a concrete project when adding GOOGLE_ONE_AI to generation requests. Only the project saved for the selected account can qualify through GCP terms. Placeholder and gateway fallback projects do not qualify. Project-less retries recompute eligibility. Existing agent requests keep their tool quota route. A structured INSUFFICIENT_G1_CREDITS_BALANCE reason follows quota exhaustion handling.
+
+For a Google 403 with multiple structured reasons, an explicit account suspension or organization restriction takes precedence over a network policy denial. A network policy denial alone leaves the account in rotation.
+
+## Text generation limits
+
+OpenAI, Anthropic and Gemini generation share limits per upstream account in one gateway process. Image scheduling and token counting are independent. Under `proxy.text_scheduler`, each optional nonnegative integer defaults to zero.
+
+| Setting                   | Environment override               | Effect                                                 |
+| ------------------------- | ---------------------------------- | ------------------------------------------------------ |
+| `per_account_concurrency` | `ABV_TEXT_PER_ACCOUNT_CONCURRENCY` | Active generations, including open streams             |
+| `per_account_rpm`         | `ABV_TEXT_PER_ACCOUNT_RPM`         | Generation attempts in the last 60 seconds             |
+| `per_account_model_rpm`   | `ABV_TEXT_PER_ACCOUNT_MODEL_RPM`   | Same window per normalized quota model family          |
+| `saturation_wait_seconds` | `ABV_TEXT_SATURATION_WAIT_SECONDS` | Maximum local wait when all eligible accounts are busy |
+
+Zero disables each limit. A zero wait returns HTTP 429 immediately on saturation. A free account can serve an unbound request. Explicit targets and selected session bindings stay on their account. Unused reservations are returned before dispatch. Each outbound content attempt, including endpoint failover and compatibility retries, consumes one rate slot. A dispatched generation keeps its rate charge after cancellation. Ending or cancelling the stream releases concurrency. Local saturation does not mark an upstream quota failure.
+
+## Anthropic effort controls
+
+Messages and structured token counting use the last nonblank
+`output_config.effort` on a system message before considering the top-level
+setting. Empty control messages are omitted from the conversation. User text
+and user-supplied message fields cannot change the effort this way.
+
+## Anthropic input limits
+
+After upstream recovery, a provider 400 with both the actual input count and a
+smaller positive maximum is reported as an Anthropic invalid request with
+`prompt is too long` and both counts. Other provider errors retain their original
+public message. The same rule applies to a terminal stream error.

@@ -199,6 +199,7 @@ export class ThoughtStoreService {
     body: GeminiInternalRequest,
     model: string,
     signal?: AbortSignal,
+    purpose: 'generation' | 'count' = 'generation',
   ): Promise<void> {
     if (signal?.aborted) {
       recordThoughtRestoreOutcome('cancelled');
@@ -231,7 +232,7 @@ export class ThoughtStoreService {
     const generation = this.hydrationGeneration;
     const hydrationLease = this.hydrationLeases.acquire(sessionKey);
     const captureLease = this.getCurrentCaptureLease();
-    if (captureLease) {
+    if (captureLease && purpose === 'generation') {
       this.captureAnchors.set(captureLease, thoughtCausalHistory(contents).after);
     }
     try {
@@ -333,7 +334,10 @@ export class ThoughtStoreService {
         recordThoughtRestoreOutcome(signal?.aborted ? 'cancelled' : 'invalidated');
         return;
       }
-      this.ingestContents(sessionKey, contents, model, true, records, causal.before);
+      // A count may read the active session, but cannot contribute a new turn to it.
+      if (purpose === 'generation') {
+        this.ingestContents(sessionKey, contents, model, true, records, causal.before);
+      }
       this.restoreContents(
         sessionKey,
         contents,

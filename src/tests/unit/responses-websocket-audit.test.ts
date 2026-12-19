@@ -113,6 +113,8 @@ it('audits each socket message and associates its physical send with a distinct 
     });
   });
   try {
+    expect(audit.start).not.toHaveBeenCalled();
+    expect(audit.complete).not.toHaveBeenCalled();
     await test.send();
     await vi.waitFor(() => expect(audit.complete).toHaveBeenCalledTimes(1));
     await test.send();
@@ -159,6 +161,8 @@ it('redacts credentials in captured WebSocket output and records a failed termin
     }),
   );
   try {
+    expect(audit.start).not.toHaveBeenCalled();
+    expect(audit.complete).not.toHaveBeenCalled();
     await test.send();
     await vi.waitFor(() => expect(audit.complete).toHaveBeenCalledTimes(1));
     expect(audit.complete.mock.calls[0][1]).toMatchObject({

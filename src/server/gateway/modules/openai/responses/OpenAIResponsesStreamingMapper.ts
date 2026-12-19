@@ -1,3 +1,4 @@
+import { StructuredJsonStream } from '../openai-structured-output';
 import { randomUUID } from 'node:crypto';
 import { SignatureStore } from '@/modules/proxy-gateway/antigravity/SignatureStore';
 import { ResponseToolCallIdentity } from '@/modules/proxy-gateway/antigravity/ResponseToolCallIdentity';
@@ -53,6 +54,7 @@ export interface SerializedResponsesFrame {
   completedState?: { id: string; output: ResponsesOutputItem[] };
 }
 interface OpenAIResponsesStreamingMapperOptions {
+  structuredOutput?: boolean;
   toolCallIdentity?: ResponseToolCallIdentity;
   onSerializedFrame?: (frame: SerializedResponsesFrame) => void;
   clientTools?: OpenAITool[];
@@ -66,6 +68,7 @@ interface OpenAIResponsesStreamingMapperOptions {
 }
 /** Operations are single-use iterators: drain or close one before starting another. */
 export class OpenAIResponsesStreamingMapper {
+  private readonly json?: StructuredJsonStream;
   private readonly createdAt = Math.floor(Date.now() / 1000);
   private readonly emittedToolCallIds = new Set<string>();
   private readonly itemIdPrefix = randomUUID().replaceAll('-', '').slice(0, 16);
@@ -83,6 +86,7 @@ export class OpenAIResponsesStreamingMapper {
   private readonly toolCallIdentity: ResponseToolCallIdentity;
 
   constructor(private readonly options: OpenAIResponsesStreamingMapperOptions) {
+    this.json = options.structuredOutput ? new StructuredJsonStream() : undefined;
     this.toolCallIdentity =
       options.toolCallIdentity ??
       new ResponseToolCallIdentity(() => hashSessionAnchor([options.model, options.responseId]));
@@ -120,6 +124,10 @@ export class OpenAIResponsesStreamingMapper {
 
     const { signature } = part;
     if (part.toolCall?.name) {
+      const pending = this.json?.finish(false);
+      if (pending) {
+        yield* this.processText(pending);
+      }
       yield* this.processFunctionCall(part.toolCall, signature);
       return;
     }
@@ -138,7 +146,10 @@ export class OpenAIResponsesStreamingMapper {
       return;
     }
     if (part.text) {
-      yield* this.processText(part.text);
+      const text = this.json?.push(part.text) ?? part.text;
+      if (text) {
+        yield* this.processText(text);
+      }
     }
   }
   public *processGrounding(grounding: GenerationStreamGrounding): Generator<string> {
@@ -164,6 +175,10 @@ export class OpenAIResponsesStreamingMapper {
   public *complete(finishReason?: string | null): Generator<string> {
     if (this.completed) {
       return;
+    }
+    const pending = this.json?.finish(finishReason === 'STOP' && !this.hasToolCall);
+    if (pending) {
+      yield* this.processText(pending);
     }
     if (isMalformedFunctionCallFinishReason(finishReason)) {
       yield* this.processText(
@@ -199,6 +214,10 @@ export class OpenAIResponsesStreamingMapper {
   public *fail(code: string, message: string): Generator<string> {
     if (this.completed) {
       return;
+    }
+    const pending = this.json?.finish(false);
+    if (pending) {
+      yield* this.processText(pending);
     }
     this.completed = true;
     yield* this.closeThought('incomplete');

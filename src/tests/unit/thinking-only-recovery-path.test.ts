@@ -345,10 +345,15 @@ describe.each(['chat', 'responses', 'messages', 'gemini'] as const)(
       },
     );
 
-    it.each([false, true])('does not continue by default (stream=%s)', async (stream) => {
+    it.each([false, true])('does not continue when disabled (stream=%s)', async (stream) => {
       state.enabled = false;
       const { execute, post, lease } = await run(protocol, stream);
-      if (stream) {
+      if (stream && protocol === 'gemini') {
+        const output = await execute();
+        expect(output).toContain('"finishReason":"STOP"');
+        expect(output).toContain('"totalTokenCount":10');
+        expect(output).not.toContain('"error":');
+      } else if (stream) {
         expect(await execute()).toContain('"error":');
       } else {
         await expect(execute()).rejects.toMatchObject({ code: 'empty_thinking_response' });

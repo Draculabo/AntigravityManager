@@ -1,3 +1,4 @@
+import { observeSubscription } from '@/modules/cloud-account/utils/subscription-tier';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Observable } from 'rxjs';
 
@@ -225,6 +226,32 @@ describe('real request path, Gemini surface', () => {
     );
     expect(lease.commitSession).toHaveBeenCalledOnce();
   });
+  it.each([
+    ['GCP_GE_PAYGO_TIER', false, 'test-project', true],
+    ['standard-tier', false, 'enterprise-project', false],
+    ['standard-tier', true, 'enterprise-project', true],
+    ['standard-tier', true, 'aicode-consumers', false],
+    ['g1-plus-tier', false, 'test-project', false],
+  ] as const)(
+    'resolves credits for %s with GCP terms %s and project %s',
+    async (id, terms, project, enabled) => {
+      const account = createAccount('acc-paygo', project);
+      account.token.is_gcp_tos = terms;
+      account.quota = { models: {}, subscription: observeSubscription({ paidTier: { id } }, 100) };
+      const upstream = createUpstream({ generate: geminiTextResponse('ok') });
+      const service = createGateway(upstream, createLease([account])).geminiService;
+      await service.handleGeminiGenerateContent(
+        'gemini-3.1-flash-image',
+        geminiRequest('draw a fox'),
+        'image_gen',
+      );
+      expect(upstream.calls).toHaveLength(1);
+      expect(upstream.calls[0].body.enabledCreditTypes).toEqual(
+        enabled ? ['GOOGLE_ONE_AI'] : undefined,
+      );
+    },
+  );
+
   it('builds a true image-generation wire envelope when requested by the OpenAI fallback', async () => {
     const upstream = createUpstream({ generate: geminiTextResponse('ok') });
     const service = createGateway(upstream, createLease([createAccount('acc-1')])).geminiService;

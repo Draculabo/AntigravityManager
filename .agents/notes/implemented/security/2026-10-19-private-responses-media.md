@@ -61,9 +61,9 @@ delete the private original.
 The focused media-store tests cover image/audio externalization and restoration,
 tool argument preservation, missing-content HTTP 410 behavior, and
 non-canonical Base64 rejection. Real cold-restart and live-provider acceptance
-remain deferred by the D01–D29 rollout contract.
+remain deferred.
 
-The D06 continuation adds real ingress and upstream HTTP regression coverage for
+The HTTP compatibility work adds real ingress and upstream HTTP regression coverage for
 full replay above 32 MiB, count/memory selection, current user plus tool images,
 hard limits and preserved stored originals. An explicitly enabled installed-Codex
 check uses an isolated profile, a synthetic image and a loopback upstream.

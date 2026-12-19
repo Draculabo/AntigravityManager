@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
 import {
   admitAnthropicInlineMedia,
+  admitGeminiInlineMedia,
   admitOpenAIInlineMedia,
 } from '@/server/gateway/common/inline-media-admission';
 import type {
@@ -117,6 +118,107 @@ describe('inline media admission before account selection', () => {
     source: { type: 'base64', media_type: mime, data },
   });
 
+  it('unwraps line breaks in explicit clipboard images before validating the bytes', () => {
+    const wrapped = png.slice(0, 76) + '\r\n' + png.slice(76) + '\n';
+    const model = 'gemini-3-flash';
+    const anthropic = (data: string) => ({
+      model,
+      messages: [{ role: 'user', content: [image(data)] }],
+    });
+    expect(admitAnthropicInlineMedia(anthropic(wrapped))).toEqual(anthropic(png));
+    const chat = (data: string) => ({
+      model,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image_url' as const, image_url: { url: 'data:image/png;base64,' + data } },
+          ],
+        },
+      ],
+    });
+    expect(admitOpenAIInlineMedia(chat(wrapped))).toEqual(chat(png));
+    expect(() => admitOpenAIInlineMedia(chat(wrapped + '!'))).toThrow('invalid base64');
+    expect(() => admitAnthropicInlineMedia(anthropic('YW\nJj'))).toThrow(BadRequestException);
+  });
+
+  it('counts native function images with top-level images and leaves result metadata opaque', () => {
+    const image = { inlineData: { mimeType: 'image/png', data: png } };
+    const response = {
+      name: 'read',
+      response: { metadata: { inlineData: { mimeType: 'image/png', data: 'bad' } } },
+      parts: [image],
+    };
+    const contents = [{ role: 'user', parts: [{ functionResponse: response }] }];
+    expect(admitGeminiInlineMedia({ contents })).toEqual({ contents });
+    expect(() =>
+      admitGeminiInlineMedia({
+        contents: [
+          {
+            role: 'user',
+            parts: [...Array.from({ length: 16 }, () => image), { functionResponse: response }],
+          },
+        ],
+      }),
+    ).toThrow('Too many input images');
+  });
+  it('promotes only plain user text parts in native Gemini', () => {
+    const text = 'data:image/png;base64,' + png;
+    const retained = [
+      { text, thought: true },
+      { text, thoughtSignature: 'opaque' },
+      { text: 'Example: ' + text },
+    ];
+    const history = { role: 'model', parts: [{ text }] };
+    const systemInstruction = { parts: [{ text }] };
+    const inlineData = { mimeType: 'image/png', data: png };
+    expect(
+      admitGeminiInlineMedia({
+        systemInstruction,
+        contents: [history, { role: 'user', parts: [...retained, { text }] }],
+      }),
+    ).toEqual({
+      systemInstruction,
+      contents: [history, { role: 'user', parts: [...retained, { inlineData }] }],
+    });
+  });
+
+  it('sends a standalone image URL as one media part in generation and counting', async () => {
+    const url = 'data:image/png;base64,' + png;
+    const upstream = createUpstream({
+      generate: geminiTextResponse('ok'),
+      countTokens: { totalTokens: 4 },
+    });
+    const gateway = createGateway(upstream, createLease([createAccount('media-test')]));
+    const request = { model: 'gemini-3-flash', messages: [{ role: 'user', content: url }] };
+    await gateway.anthropicService.handleAnthropicMessages(request);
+    const counted = await gateway.anthropicService.handleAnthropicCountTokens(request);
+    const explicit = await gateway.anthropicService.handleAnthropicCountTokens({
+      ...request,
+      messages: [{ role: 'user', content: [image(png)] }],
+    });
+    await gateway.openAIService.handleChatCompletions({
+      ...request,
+      messages: [{ role: 'user', content: [{ type: 'text', text: url }] }],
+    });
+    const parts = [{ inlineData: { mimeType: 'image/png', data: png } }];
+    expect(upstream.calls.map((call) => call.body.request.contents[0].parts)).toEqual([
+      parts,
+      parts,
+    ]);
+    expect(counted).toBe(explicit);
+    expect(upstream.countTokensCalls).toEqual([]);
+    const literal = {
+      ...request,
+      messages: [
+        { role: 'user', content: 'Example: ' + url },
+        { role: 'assistant', content: url },
+        { role: 'system', content: url },
+      ],
+    };
+    expect(admitAnthropicInlineMedia(literal)).toEqual(literal);
+  });
+
   it.each([false, true])(
     'normalizes valid Chat images without mutating the request (stream=%s)',
     async (stream) => {
@@ -148,42 +250,53 @@ describe('inline media admission before account selection', () => {
     },
   );
 
-  it('admits a nested tool-result image and PDF with complete bytes preserved', async () => {
-    const lease = createLease([createAccount('media-test')]);
-    const upstream = createUpstream({ generate: geminiTextResponse('ok') });
-    const pdf = Buffer.from('%PDF-1.7\nfixture').toString('base64');
-    await createGateway(upstream, lease).anthropicService.handleAnthropicMessages({
-      model: 'gemini-3-flash',
-      messages: [
-        { role: 'user', content: 'Read the files.' },
-        {
-          role: 'assistant',
-          content: [{ type: 'tool_use', id: 'read-1', name: 'read', input: {} }],
-        },
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: 'read-1',
-              content: [
-                image(png, 'image/jpeg'),
-                {
-                  type: 'document',
-                  source: { type: 'base64', media_type: 'application/pdf', data: pdf },
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    });
-    expect(upstream.calls[0].body.request.contents[2].parts).toEqual([
-      { functionResponse: { id: 'read-1', name: 'read', response: { output: '' } } },
-      { inlineData: { mimeType: 'image/png', data: png } },
-      { inlineData: { mimeType: 'application/pdf', data: pdf } },
-    ]);
-  });
+  it.each(['gemini-3-flash', 'claude-sonnet-4-6'])(
+    'preserves complete nested tool media on the correct %s turns',
+    async (model) => {
+      const lease = createLease([createAccount('media-test')]);
+      const upstream = createUpstream({ generate: geminiTextResponse('ok') });
+      const pdf = Buffer.from('%PDF-1.7\nfixture').toString('base64');
+      await createGateway(upstream, lease).anthropicService.handleAnthropicMessages({
+        model,
+        messages: [
+          { role: 'user', content: 'Read the files.' },
+          {
+            role: 'assistant',
+            content: [{ type: 'tool_use', id: 'read-1', name: 'read', input: {} }],
+          },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: 'read-1',
+                content: [
+                  image(png, 'image/jpeg'),
+                  {
+                    type: 'document',
+                    source: { type: 'base64', media_type: 'application/pdf', data: pdf },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      const result = { functionResponse: { id: 'read-1', name: 'read', response: { output: '' } } };
+      const media = [
+        { inlineData: { mimeType: 'image/png', data: png } },
+        { inlineData: { mimeType: 'application/pdf', data: pdf } },
+      ];
+      expect(upstream.calls[0].body.request.contents.slice(2)).toEqual(
+        model === 'gemini-3-flash'
+          ? [
+              { role: 'model', parts: [result] },
+              { role: 'user', parts: media },
+            ]
+          : [{ role: 'user', parts: [result, ...media] }],
+      );
+    },
+  );
 
   it('rejects malformed images on count_tokens without selecting an account', async () => {
     const lease = createLease([createAccount('media-test')]);

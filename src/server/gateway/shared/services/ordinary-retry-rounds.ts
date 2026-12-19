@@ -135,6 +135,7 @@ export class OrdinaryRetryRounds {
     signal?: AbortSignal,
     effort?: string,
     physicalTarget = false,
+    admit?: (token: CloudAccount, excluded: string[], deadline: number) => Promise<CloudAccount>,
   ): Promise<CloudAccount | null> {
     throwIfRequestAborted(signal);
     if (
@@ -194,6 +195,13 @@ export class OrdinaryRetryRounds {
     throwIfRequestAborted(signal);
     if (Date.now() >= this.deadlineMs) {
       return null;
+    }
+    if (admit) {
+      token = await admit(token, [...this.roundAccountIds], this.deadlineMs);
+      throwIfRequestAborted(signal);
+      if (Date.now() >= this.deadlineMs) {
+        return null;
+      }
     }
     this.normalSends += 1;
     this.roundAccountIds.add(token.id);

@@ -49,9 +49,9 @@ project fallback. Other chat routes retain the shared mapper's tool configuratio
 The shared `AntigravityGenerationExecutor` normalizes Google-bound generation history for all
 four public protocol adapters before transport and recovery capture. It canonicalizes supported
 call IDs, groups adjacent unsigned tool-call and result-only turns, folds plain commentary between
-a call and its result, changes result-only roles for the target model family, and adds a
-continuation primer only for a leading model tool call. Tool results retain the `response.result`
-shape verified by offline tool-loop tests. Wire-level verification remains pending.
+a call and its result, and selects the result role for the target model family.
+The OpenAI adapter requests a user primer for a leading model turn. OpenAI and Messages
+map text tool results to `response.output`. Native Gemini preserves the supplied response.
 
 The same boundary rewrites known Pi, OpenCode, DSH and Codex prompt fingerprints in
 unprotected text and function tool descriptions. Signed/thought parts, fenced code, quoted text

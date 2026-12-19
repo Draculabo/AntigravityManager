@@ -1211,6 +1211,8 @@ const ptBR = {
         'A porta {{port}} já está em uso por outro processo. Feche esse processo ou altere a porta de escuta do proxy de API nas Configurações e tente novamente.',
     },
     config: {
+      'extended-first-output':
+        'Aguardar mais de 180 segundos pela primeira resposta, até o limite de tempo da geração',
       port: 'Porta de escuta',
       timeout: 'Tempo limite da requisição',
       api_key: 'Chave de API',

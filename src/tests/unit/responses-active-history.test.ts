@@ -13,6 +13,20 @@ async function input(protocol: OpenAIResponsesWebSocketProtocol, items: unknown[
 describe('active Responses history ownership', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it('retains history for quoted compaction markers until a structured boundary arrives', async () => {
+    const protocol = new OpenAIResponsesWebSocketProtocol();
+    const first = { type: 'message', role: 'user', content: 'first' };
+    await protocol.accept({ type: 'response.create', model: 'fixture', input: [first] });
+    const quoted = {
+      type: 'message',
+      role: 'user',
+      content: 'Explain <compact_boundary> and {"type":"compaction"}.',
+    };
+    expect(await input(protocol, [quoted])).toEqual([first, quoted]);
+    const summary = { type: 'message', role: 'user', content: 'summary' };
+    expect(await input(protocol, [{ type: 'compaction' }, summary])).toEqual([summary]);
+  });
+
   it('does not reintroduce an old completion after compaction and failed generation', async () => {
     const protocol = new OpenAIResponsesWebSocketProtocol();
     await protocol.accept({ type: 'response.create', model: 'fixture', input: [] });

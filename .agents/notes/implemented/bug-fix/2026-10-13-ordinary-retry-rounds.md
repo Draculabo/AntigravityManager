@@ -34,7 +34,7 @@ their own lifecycle. Current retry behavior belongs in
 
 Candidate IDs use deterministic binary order before existing weighted rotation or
 account-first choice. Storage reload order is not scheduling evidence. Priority
-fields remain D18 work; subscription/health ranking is not added speculatively.
+fields remain a separate scheduling task; subscription/health ranking is not added speculatively.
 
 ## Alternatives considered
 
@@ -59,13 +59,11 @@ it also bounds initial selection waits but does not cancel account hydration or
 replace transport timeouts. Successful affinity has its
 [separate owner](2026-10-15-success-only-account-affinity.md). Account removal during
 selection waiting is observed through cache-entry identity; complete deletion and
-in-flight token/project work remain separate D01-R12 obligations.
+in-flight token/project work remain separate account lifecycle obligations.
 
 ## Verification
 
-Controlled regression evidence is recorded in
-the D01 rounds report (local artifact `D01-ordinary-rounds-implementation.md` in the 2026-10-11 review collection).
-Coverage includes generation and stream establishment across four protocol
+The [retry tests](../../../../src/tests/unit/proxy-ordinary-retry-rounds.test.ts) cover generation and stream establishment across four protocol
 surfaces, both token-count surfaces, normal/grace budgets, buffered window edges,
 deadline and cancellation, real account-lease cooldowns, physical model quota,
 account deletion/disable during grace, and suppression of stacked selector waits.

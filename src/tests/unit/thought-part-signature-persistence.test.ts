@@ -40,6 +40,24 @@ function replay(parts: GeminiContent['parts'], records: ThoughtRecord[]): Gemini
 }
 
 describe('per-part Thought Store ownership', () => {
+  it('excludes empty unsigned thought records from persistence but keeps recoverable signatures', () => {
+    for (const text of ['', '  \n ']) {
+      const content = {
+        role: 'model',
+        parts: [{ thought: true, text }, { text: 'visible answer' }],
+      };
+      expect(extractThoughtRecord(content, model)).toBeNull();
+      expect(extractThoughtRecord(content, model, true)).not.toBeNull();
+    }
+    expect(
+      extractThoughtRecord(
+        { role: 'model', parts: [{ thought: true, text: '', thoughtSignature: 'opaque' }] },
+        model,
+      ),
+    ).toMatchObject({ signature: 'opaque', thought: '' });
+    expect(extractThoughtRecord({ role: 'model', parts: [first] }, model)).not.toBeNull();
+  });
+
   it('restores parallel tool signatures independently, including short opaque signatures', () => {
     const record = captured([first, second]);
     const actual = replay(

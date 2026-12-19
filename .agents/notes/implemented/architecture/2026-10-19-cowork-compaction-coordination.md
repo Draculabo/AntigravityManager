@@ -9,7 +9,7 @@ Keep ordinary conversation history intact. Cowork compaction is an opt-in coordi
 
 ## Decision
 
-D13 adds the bounded coordination state machine, configuration defaults, fixed-overhead
+The compaction coordinator adds the bounded coordination state machine, configuration defaults, fixed-overhead
 threshold calculation and settings UI. The Messages route owns the local control response.
 The client initiates the provider summary and adopts the resulting history.
 
@@ -55,7 +55,7 @@ Keeping compaction as an implicit gateway rewrite was rejected because it could 
 
 ## Verification
 
-See local artifact `D13-context-compaction-implementation.md` in the 2026-10-11 review collection.
+See the [compaction HTTP tests](../../../../src/tests/unit/cowork-compaction-http.integration.test.ts).
 
 The 2026-11-05 continuation follow-up uses deterministic clocks for 299/300-second
 activation, 29/30-second renewal, capacity reservation, tenant/generation/adopted-root

@@ -374,19 +374,21 @@ function mergeConsecutiveToolCallTurns(contents: GeminiContent[]): GeminiContent
   return changed ? output : contents;
 }
 
+function isPlainCommentaryPart(part: GeminiPart): boolean {
+  if (typeof part.text !== 'string' || isSignedOrThoughtPart(part)) {
+    return false;
+  }
+  if (hasFunctionCall(part) || hasFunctionResponse(part)) {
+    return false;
+  }
+  return !hasInlineData(part) && !part.fileData;
+}
+
 function isPlainCommentaryTurn(content: GeminiContent): boolean {
   return (
     (content.role === 'model' || content.role === 'assistant') &&
     content.parts.length > 0 &&
-    content.parts.every(
-      (part) =>
-        typeof part.text === 'string' &&
-        part.thought !== true &&
-        !hasFunctionCall(part) &&
-        !hasFunctionResponse(part) &&
-        !hasInlineData(part) &&
-        !part.fileData,
-    )
+    content.parts.every(isPlainCommentaryPart)
   );
 }
 
@@ -429,7 +431,7 @@ function foldCommentaryBeforeResults(contents: GeminiContent[]): GeminiContent[]
   return changed ? output : contents;
 }
 
-function isSystemReminderPart(part: GeminiPart): boolean {
+function isSystemReminderPart(part: GeminiPart): part is GeminiPart & { text: string } {
   return (
     typeof part.text === 'string' &&
     (part.text.includes('<system-reminder>') ||
@@ -447,6 +449,65 @@ function isMediaPart(part: GeminiPart): boolean {
   );
 }
 
+function mergeSystemReminders(parts: GeminiPart[]): GeminiPart[] {
+  const reminders = parts.filter(isSystemReminderPart);
+  if (!reminders.length) {
+    return parts;
+  }
+  const remaining = parts.filter((part) => !isSystemReminderPart(part));
+  const index = remaining.findLastIndex(hasFunctionResponse);
+  const part = remaining[index];
+  const result = part?.functionResponse;
+  if (!result) {
+    return remaining;
+  }
+  const current = result.response;
+  if (
+    current !== undefined &&
+    (current === null || typeof current !== 'object' || Array.isArray(current))
+  ) {
+    return remaining;
+  }
+  const reminder = reminders.map((item) => item.text).join('\n\n');
+  const response = { ...current };
+  if (!Object.hasOwn(response, 'output')) {
+    response.output = reminder;
+  } else if (typeof response.output === 'string') {
+    response.output += '\n\n' + reminder;
+  } else {
+    response.system_reminder = reminder;
+  }
+  remaining[index] = { ...part, functionResponse: { ...result, response } };
+  return remaining;
+}
+
+function isToolResultPart(part: GeminiPart): boolean {
+  return hasFunctionResponse(part) || isMediaPart(part);
+}
+
+function splitToolResultParts(parts: GeminiPart[]) {
+  const segments: Array<{ responseFamily: boolean; parts: GeminiPart[] }> = [];
+  for (const part of parts) {
+    const previous = segments.at(-1);
+    const responseFamily =
+      hasFunctionResponse(part) || (isMediaPart(part) && previous?.responseFamily === true);
+    if (previous?.responseFamily === responseFamily) {
+      previous.parts.push(part);
+    } else {
+      segments.push({ responseFamily, parts: [part] });
+    }
+  }
+  return segments;
+}
+
+function isResponseOnly(content: GeminiContent, targetRole: GeminiContent['role']): boolean {
+  return (
+    content.role === targetRole &&
+    content.parts.some(hasFunctionResponse) &&
+    content.parts.every(isToolResultPart)
+  );
+}
+
 function normalizeToolResultTurns(contents: GeminiContent[], targetModel: string): GeminiContent[] {
   const targetRole = targetModel.toLowerCase().includes('claude') ? 'user' : 'model';
   let changed = false;
@@ -458,82 +519,19 @@ function normalizeToolResultTurns(contents: GeminiContent[], targetModel: string
       continue;
     }
 
-    let parts = content.parts;
-    if (targetRole === 'model' && parts.some(isSystemReminderPart)) {
-      const reminders = parts
-        .filter(isSystemReminderPart)
-        .flatMap((part) => (typeof part.text === 'string' ? [part.text] : []));
-      parts = parts.filter((part) => !isSystemReminderPart(part));
-      const reminderText = reminders.join('\n\n');
-      const responseIndex = parts.findLastIndex(hasFunctionResponse);
-      if (reminderText.length > 0 && responseIndex >= 0) {
-        const responsePart = parts[responseIndex];
-        const functionResponse = responsePart.functionResponse;
-        if (functionResponse) {
-          const currentResponse: unknown = functionResponse.response;
-          let response: Record<string, unknown> | undefined;
-          if (currentResponse === undefined) {
-            response = { output: reminderText };
-          } else if (
-            currentResponse !== null &&
-            typeof currentResponse === 'object' &&
-            !Array.isArray(currentResponse)
-          ) {
-            response = { ...(currentResponse as Record<string, unknown>) };
-            if (Object.hasOwn(response, 'output')) {
-              if (typeof response.output === 'string') {
-                response.output = `${response.output}\n\n${reminderText}`;
-              } else {
-                response.system_reminder = reminderText;
-              }
-            } else {
-              response.output = reminderText;
-            }
-          }
-          if (response) {
-            const updatedPart = {
-              ...responsePart,
-              functionResponse: { ...functionResponse, response },
-            };
-            parts = parts.map((part, index) => (index === responseIndex ? updatedPart : part));
-            changed = true;
-          }
-        }
-      }
-      if (parts.length !== content.parts.length) {
+    const parts = targetRole === 'model' ? mergeSystemReminders(content.parts) : content.parts;
+    if (parts.every(isToolResultPart)) {
+      const role = targetRole === 'model' && output.length === 0 ? content.role : targetRole;
+      if (role === content.role && parts === content.parts) {
+        output.push(content);
+      } else {
+        output.push({ ...content, role, parts });
         changed = true;
       }
-    }
-
-    const allResponse = parts.every((part) => hasFunctionResponse(part) || isMediaPart(part));
-    if (content.role === targetRole && allResponse) {
-      output.push(parts === content.parts ? content : { ...content, parts });
-      continue;
-    }
-    if (allResponse) {
-      if (targetRole === 'model' && output.length === 0) {
-        output.push(parts === content.parts ? content : { ...content, parts });
-        continue;
-      }
-      output.push({ ...content, role: targetRole, parts });
-      changed = true;
       continue;
     }
 
-    const segments: Array<{ responseFamily: boolean; parts: GeminiPart[] }> = [];
-    for (const part of parts) {
-      const responseFamily = hasFunctionResponse(part)
-        ? true
-        : isMediaPart(part)
-          ? (segments.at(-1)?.responseFamily ?? false)
-          : false;
-      const previous = segments.at(-1);
-      if (previous?.responseFamily === responseFamily) {
-        previous.parts.push(part);
-      } else {
-        segments.push({ responseFamily, parts: [part] });
-      }
-    }
+    const segments = splitToolResultParts(parts);
     if (segments.length <= 1) {
       output.push({ ...content, role: targetRole, parts });
       if (content.role !== targetRole || parts !== content.parts) {
@@ -542,29 +540,17 @@ function normalizeToolResultTurns(contents: GeminiContent[], targetModel: string
       continue;
     }
 
-    segments.forEach((segment, segmentIndex) => {
-      const role = segment.responseFamily
-        ? targetRole === 'model' && segmentIndex === 0 && output.length === 0
-          ? content.role
-          : targetRole
-        : content.role;
-      output.push({ role, parts: segment.parts });
-    });
+    for (const segment of segments) {
+      const keepRole = !segment.responseFamily || (targetRole === 'model' && output.length === 0);
+      output.push({ role: keepRole ? content.role : targetRole, parts: segment.parts });
+    }
     changed = true;
   }
 
   const merged: GeminiContent[] = [];
   for (const content of output) {
-    const isResponseOnly =
-      content.role === targetRole &&
-      content.parts.some(hasFunctionResponse) &&
-      content.parts.every((part) => hasFunctionResponse(part) || isMediaPart(part));
     const previous = merged.at(-1);
-    const previousIsResponseOnly =
-      previous?.role === targetRole &&
-      previous.parts.some(hasFunctionResponse) &&
-      previous.parts.every((part) => hasFunctionResponse(part) || isMediaPart(part));
-    if (isResponseOnly && previous && previousIsResponseOnly) {
+    if (previous && isResponseOnly(previous, targetRole) && isResponseOnly(content, targetRole)) {
       merged[merged.length - 1] = { ...previous, parts: [...previous.parts, ...content.parts] };
       changed = true;
     } else {

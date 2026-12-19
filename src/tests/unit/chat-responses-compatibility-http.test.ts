@@ -44,15 +44,17 @@ afterEach(async () => {
 
 async function fixture(
   generate: unknown = geminiTextResponse('Character A is ready.'),
-  streamResponse: Parameters<typeof geminiStreamFrame>[0] = geminiTextResponse(
-    'Character A is ready.',
-  ),
+  streamResponse:
+    | Parameters<typeof geminiStreamFrame>[0]
+    | Array<Parameters<typeof geminiStreamFrame>[0]> = geminiTextResponse('Character A is ready.'),
 ) {
   const store = new OpenAIResponsesSessionService({});
   const completions = new OpenAIChatCompletionStoreImpl({});
   const upstream = createUpstream({
     generate,
-    streamFrames: [geminiStreamFrame(streamResponse)],
+    streamFrames: (Array.isArray(streamResponse) ? streamResponse : [streamResponse]).map(
+      geminiStreamFrame,
+    ),
   });
   const lease = createLease([createAccount('chat-compatibility')]);
   const gateway = createGateway(upstream, lease);
@@ -234,34 +236,83 @@ it('preserves tools for Responses JSON object mode', async () => {
   });
 });
 
-it('keeps structured Responses stream deltas byte-for-byte', async () => {
-  const fenced = '```json\n{"ok":true}\n```';
-  const { send } = await fixture(undefined, geminiTextResponse(fenced));
-  const response = await send(
+const fencedJson = '\x60\x60\x60json\n{"ok":true}\n\x60\x60\x60';
+const brokenJson = '\x60\x60\x60json\n{broken}\n\x60\x60\x60';
+const splitFrames = ['\x60', '\x60\x60js', 'on\n{"ok":', 'true}\n\x60', '\x60\x60'].map(
+  (text, index) => ({
+    candidates: [
+      {
+        content: { parts: [{ text }], role: 'model' },
+        ...(index === 4 ? { finishReason: 'STOP' } : {}),
+      },
+    ],
+  }),
+);
+it.each([
+  ['complete', geminiTextResponse(fencedJson), '{"ok":true}'],
+  ['split', splitFrames, '{"ok":true}'],
+  ['invalid', geminiTextResponse(brokenJson), brokenJson],
+  [
+    'incomplete',
     {
-      ...structuredRequest,
-      stream: true,
-      input: 'Answer',
+      candidates: [
+        { content: { role: 'model', parts: [{ text: brokenJson }] }, finishReason: 'MAX_TOKENS' },
+      ],
     },
-    '/v1/responses',
-  );
-  expect(response.status).toBe(200);
-  expect(await response.text()).toContain(JSON.stringify({ delta: fenced }).slice(1, -1));
-});
-
-it('keeps structured Chat stream deltas byte-for-byte', async () => {
-  const fenced = '```json\n{"ok":true}\n```';
-  const { send } = await fixture(undefined, geminiTextResponse(fenced));
+    brokenJson,
+  ],
+  ['unfenced', geminiTextResponse('{"ok":true}'), '{"ok":true}'],
+] as const)(
+  'preserves structured stream semantics for %s JSON on Chat and Responses',
+  async (_name, frames, expected) => {
+    const { send } = await fixture(undefined, frames);
+    const responses = await send(
+      { ...structuredRequest, stream: true, input: 'Answer' },
+      '/v1/responses',
+    );
+    expect(responses.status).toBe(200);
+    const events = await responses.text();
+    expect(events).toContain(JSON.stringify({ delta: expected }).slice(1, -1));
+    expect(events).toContain(JSON.stringify({ text: expected }).slice(1, -1));
+    const chat = await send({
+      model: 'gemini-3-flash',
+      messages: [{ role: 'user', content: 'Answer' }],
+      response_format: { type: 'json_object' },
+      stream: true,
+    });
+    expect(chat.status).toBe(200);
+    const output = await chat.text();
+    expect(output).toContain(JSON.stringify({ content: expected }).slice(1, -1));
+    expect(output).toContain('data: [DONE]');
+    if (expected !== brokenJson) {
+      expect(output).not.toContain('\x60');
+      expect(events).not.toContain('\x60');
+    }
+  },
+);
+it('retains pending structured Chat text when the transport ends before STOP', async () => {
+  const { send } = await fixture(undefined, {
+    candidates: [{ content: { role: 'model', parts: [{ text: fencedJson }] } }],
+  });
   const response = await send({
     model: 'gemini-3-flash',
-    messages: [{ role: 'user', content: 'Answer' }],
+    messages: [{ role: 'user', content: 'Example' }],
     response_format: { type: 'json_object' },
     stream: true,
   });
-  expect(response.status).toBe(200);
-  const body = await response.text();
-  expect(body).toContain(JSON.stringify({ content: fenced }).slice(1, -1));
-  expect(body).toContain('data: [DONE]');
+  const output = await response.text();
+  expect(output).toContain(JSON.stringify({ content: fencedJson }).slice(1, -1));
+  expect(output).toContain('"finish_reason":"length"');
+});
+
+it('keeps a JSON example in ordinary Chat output byte-for-byte', async () => {
+  const { send } = await fixture(undefined, geminiTextResponse(fencedJson));
+  const response = await send({
+    model: 'gemini-3-flash',
+    messages: [{ role: 'user', content: 'Example' }],
+    stream: true,
+  });
+  expect(await response.text()).toContain(JSON.stringify({ content: fencedJson }).slice(1, -1));
 });
 
 it.each([

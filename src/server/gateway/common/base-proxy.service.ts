@@ -1,4 +1,5 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { assertGatewayUserTokenTarget } from '../guards/gateway-user-token-policy';
 import { awaitRequestOperation, throwIfRequestAborted } from './request-cancellation';
 import { GeminiClient } from '../modules/gemini/gemini-client.service';
 import { AccountLeaseService } from '../modules/account-lease/account-lease.service';
@@ -113,11 +114,13 @@ export abstract class BaseProxyService {
   }
 
   protected resolveRequestModelRoute(model: string, effort?: string, targetAccountId?: string) {
-    return this.modelRoutingPolicy.resolveModelRouteForRequest(model, {
+    const route = this.modelRoutingPolicy.resolveModelRouteForRequest(model, {
       effort,
       getAvailableModels: () =>
         this.accountLeaseService.getAvailableAdaptiveModels(targetAccountId),
     });
+    assertGatewayUserTokenTarget(route.resolvedModel);
+    return route;
   }
 
   protected createOfficialRequestId(): string {
@@ -303,7 +306,7 @@ export abstract class BaseProxyService {
   protected applyInternalGenerationConstraints(
     body: GeminiInternalRequest,
     model: string,
-    accountId: string,
+    account: CloudAccount,
     registered?: RegisteredGenerationConstraints,
     enforceAuthoritativeThinkingBudget = false,
   ): void {
@@ -311,10 +314,22 @@ export abstract class BaseProxyService {
       body.request.systemInstruction.role = 'user';
     }
 
+    const observation = account.quota?.subscription?.observation;
+    const rawTier = observation && observation.status !== 'missing' ? observation.raw_value : '';
+    const project = body.project?.trim();
+    // A project-less retry loses project-based eligibility, but retains an explicit PAYGO tier.
+    if (
+      rawTier.toUpperCase().includes('PAYGO') ||
+      (account.token.is_gcp_tos &&
+        project &&
+        !['aicode-consumers', 'test-project', 'project-id'].includes(project))
+    ) {
+      body.enabledCreditTypes = ['GOOGLE_ONE_AI'];
+    }
     this.generationConstraints.applyInternalGenerationConstraints(
       body,
       model,
-      accountId,
+      account.id,
       registered,
       enforceAuthoritativeThinkingBudget,
     );
@@ -408,6 +423,7 @@ export abstract class BaseProxyService {
         physicalTarget,
       );
 
+      assertGatewayUserTokenTarget(effectiveTargetModel);
       let totalTokens: number;
       try {
         const response = await awaitRequestOperation(

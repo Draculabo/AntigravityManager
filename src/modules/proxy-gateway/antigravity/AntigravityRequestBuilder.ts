@@ -45,6 +45,7 @@ export interface AntigravityRequestOptions {
   projectId?: string;
   userAgent?: string;
   resolvedModel?: string;
+  onlineSearch?: boolean;
   omitToolsWithResponseSchema?: boolean;
   /** Use Gemini's canonical function config only when the client specified a tool choice. */
   explicitToolChoiceOnly?: boolean;
@@ -106,6 +107,7 @@ export function buildAntigravityGenerationRequest(
     normalizedTools,
     options.imageRequest,
     resolvedModel !== undefined,
+    options.onlineSearch,
   );
   const signatureTarget = {
     model: requestConfig.finalModel,

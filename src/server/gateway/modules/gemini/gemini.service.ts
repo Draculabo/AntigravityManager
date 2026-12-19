@@ -1,3 +1,4 @@
+import { injectGoogleSearchTool } from '@/modules/proxy-gateway/antigravity/AntigravityRequestTools';
 import {
   GenerationAccountExecution,
   throwIfTerminalGenerationFailure,
@@ -102,6 +103,15 @@ export interface GeminiGenerationChecks {
   response: (response: GeminiResponse) => void;
 }
 
+function withOnlineSearch(request: GeminiRequest, enabled?: boolean): GeminiRequest {
+  if (!enabled || request.tools?.some((tool) => tool.googleSearch || tool.googleSearchRetrieval)) {
+    return request;
+  }
+  const grounded = { ...request };
+  injectGoogleSearchTool(grounded);
+  return grounded;
+}
+
 @Injectable()
 export class GeminiService extends BaseProxyService {
   private readonly modelSwitchHistory = new GeminiModelSwitchHistory();
@@ -162,7 +172,7 @@ export class GeminiService extends BaseProxyService {
       routeResolution.source === 'configured' || routeResolution.source === 'dynamic-legacy';
     const appliedVariantRequest = applyGeminiModelVariant(
       routeResolution.resolvedModel,
-      admittedRequest,
+      withOnlineSearch(admittedRequest, routeResolution.onlineSearch),
       explicitPhysicalTarget,
     );
     this.logger.log(
@@ -250,7 +260,7 @@ export class GeminiService extends BaseProxyService {
       routeResolution.source === 'configured' || routeResolution.source === 'dynamic-legacy';
     const variantRequest = applyGeminiModelVariant(
       routeResolution.resolvedModel,
-      request,
+      withOnlineSearch(request, routeResolution.onlineSearch),
       explicitPhysicalTarget,
     );
     const enforceAuthoritativeThinkingBudget = usesAuthoritativeThinkingBudget(
@@ -327,7 +337,7 @@ export class GeminiService extends BaseProxyService {
         this.applyInternalGenerationConstraints(
           internalBody,
           accountTargetModel,
-          token.id,
+          token,
           effectiveVariantRequest.variant ?? undefined,
           enforceAuthoritativeThinkingBudget,
         );
@@ -376,7 +386,7 @@ export class GeminiService extends BaseProxyService {
             this.applyInternalGenerationConstraints(
               fallbackBody,
               accountTargetModel,
-              token.id,
+              token,
               effectiveVariantRequest.variant ?? undefined,
               enforceAuthoritativeThinkingBudget,
             );
@@ -474,7 +484,7 @@ export class GeminiService extends BaseProxyService {
       routeResolution.source === 'configured' || routeResolution.source === 'dynamic-legacy';
     const variantRequest = applyGeminiModelVariant(
       routeResolution.resolvedModel,
-      request,
+      withOnlineSearch(request, routeResolution.onlineSearch),
       explicitPhysicalTarget,
     );
     const enforceAuthoritativeThinkingBudget = usesAuthoritativeThinkingBudget(
@@ -550,7 +560,7 @@ export class GeminiService extends BaseProxyService {
         this.applyInternalGenerationConstraints(
           internalBody,
           accountTargetModel,
-          token.id,
+          token,
           effectiveVariantRequest.variant ?? undefined,
           enforceAuthoritativeThinkingBudget,
         );
@@ -570,7 +580,7 @@ export class GeminiService extends BaseProxyService {
           stream,
           token,
           accountTargetModel,
-          accountExecution.takeImagePermit(),
+          accountExecution.takeStreamPermit(),
           () => this.modelSwitchHistory.recordSuccess(modelSwitchKey, accountTargetModel),
         );
       } catch (err) {
@@ -597,7 +607,7 @@ export class GeminiService extends BaseProxyService {
             this.applyInternalGenerationConstraints(
               fallbackBody,
               accountTargetModel,
-              token.id,
+              token,
               effectiveVariantRequest.variant ?? undefined,
               enforceAuthoritativeThinkingBudget,
             );
@@ -619,7 +629,7 @@ export class GeminiService extends BaseProxyService {
               stream,
               token,
               accountTargetModel,
-              accountExecution.takeImagePermit(),
+              accountExecution.takeStreamPermit(),
               () => this.modelSwitchHistory.recordSuccess(modelSwitchKey, accountTargetModel),
             );
           } catch (fallbackErr) {
@@ -766,7 +776,8 @@ export class GeminiService extends BaseProxyService {
             }
             if (outputState.terminal) {
               const failure = outputState.failure();
-              if (failure) {
+              // Native SSE can forward a provider's explicit thought-only STOP, including usage.
+              if (failure && (observesImageSuccess || !outputState.recoveryEligible)) {
                 return { valid: false, error: failure.message };
               }
             }
@@ -890,13 +901,8 @@ export class GeminiService extends BaseProxyService {
           fail('Upstream stream ended without output or a finish reason.');
           return;
         }
-        if (
-          successLease &&
-          model &&
-          !streamFailed &&
-          sawFinishReason &&
-          (!observesImageSuccess || sawImageData)
-        ) {
+        const imageSucceeded = !observesImageSuccess || sawImageData;
+        if (successLease && model && !outputState.recoveryEligible && imageSucceeded) {
           this.markUpstreamSuccess(successLease, model);
           onSuccess?.();
         }

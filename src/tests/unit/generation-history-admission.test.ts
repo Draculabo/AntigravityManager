@@ -268,21 +268,24 @@ describe.each(['chat', 'responses', 'messages', 'gemini'] as const)(
         expect(histories).toStrictEqual(before);
       },
     );
-    it('adds a continuation primer to a complete leading tool round', async () => {
+    it('preserves the leading tool round and applies the protocol-specific primer and result shape', async () => {
       const { histories, before, upstream, execute } = await fixture('tool-round', false);
       await execute();
-      expect(upstream.calls[0].body.request.contents[0]).toEqual({
-        role: 'user',
-        parts: [{ text: 'Continue the task.' }],
-      });
-      expect(upstream.calls[0].body.request.contents).toHaveLength(3);
-      expect(upstream.calls[0].body.request.contents[1]?.role).toBe('model');
-      expect(upstream.calls[0].body.request.contents[2]?.role).toBe(
+      const contents = upstream.calls[0].body.request.contents;
+      const openAi = protocol === 'chat' || protocol === 'responses';
+      if (openAi) {
+        expect(contents[0]).toEqual({ role: 'user', parts: [{ text: 'Continue the task.' }] });
+      }
+      expect(contents.map((turn) => turn.role)).toEqual([
+        ...(openAi ? ['user'] : []),
+        'model',
         protocol === 'messages' ? 'user' : 'model',
+      ]);
+      expect(contents.at(-2)?.parts[0].functionCall).toMatchObject({ name: 'read_file' });
+      expect(contents.at(-1)?.parts[0].functionResponse).toMatchObject({ name: 'read_file' });
+      expect(contents.at(-1)?.parts[0].functionResponse?.response).toEqual(
+        protocol === 'gemini' ? { result: 'actual result' } : { output: 'actual result' },
       );
-      expect(
-        upstream.calls[0].body.request.contents.at(-1)?.parts[0].functionResponse?.response,
-      ).toEqual({ result: 'actual result' });
       expect(histories).toStrictEqual(before);
     });
     it('preserves cancellation precedence before history admission', async () => {

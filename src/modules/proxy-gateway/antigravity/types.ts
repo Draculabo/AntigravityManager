@@ -333,6 +333,8 @@ export interface FunctionCall {
  * Gemini Function Response
  */
 export interface FunctionResponse {
+  /** Native function attachments are siblings of the result, never arbitrary fields inside it. */
+  parts?: Array<Pick<GeminiPart, 'inlineData' | 'fileData'>>;
   /** Function name */
   name: string;
   /** Function response result */

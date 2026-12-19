@@ -1,3 +1,4 @@
+import { publishServiceConfig } from '@/modules/config/service-config-client';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -39,7 +40,7 @@ export function ImageSendWindowSettings({
   const strategy = draft.send_window_strategy ?? config.send_window_strategy;
   const dirty = Object.keys(draft).length > 0 || countDraft !== null || memoryDraft !== null;
 
-  const save = async () => {
+  async function save() {
     if (!available || pending.current) {
       return;
     }
@@ -71,7 +72,7 @@ export function ImageSendWindowSettings({
     setFeedback(null);
     try {
       const result = await ipc.client.config.service.update({ proxy: { image_scheduler: change } });
-      cache.setQueryData(['serviceConfig'], result.snapshot);
+      await publishServiceConfig(cache, result.snapshot);
       setDraft({});
       setCountDraft(null);
       setMemoryDraft(null);
@@ -82,7 +83,7 @@ export function ImageSendWindowSettings({
       pending.current = false;
       setSaving(false);
     }
-  };
+  }
 
   return (
     <Card>

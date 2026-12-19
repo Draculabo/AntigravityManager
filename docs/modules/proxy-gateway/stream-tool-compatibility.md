@@ -122,8 +122,11 @@ independently of the client-facing finish reason.
 
 The unary and SSE boundaries reject malformed generation containers, parts and
 interpreted usage counts. Error envelopes take precedence over candidate data.
-A normal `STOP` must accompany usable text, a tool call or inline media; signatures,
-usage and whitespace alone do not establish an answer. Explicit refusal,
+An answer requires usable text, a tool call or inline media. Signatures, usage
+and whitespace alone do not establish an answer. When a single thought-only
+candidate reaches native Gemini text SSE with an explicit `STOP`, the adapter
+forwards that frame and its usage without marking the account successful.
+Missing terminal events and failed continuations still fail. Explicit refusal,
 `MAX_TOKENS` and malformed-tool semantics remain distinct. Anthropic does not
 fabricate a period or token usage to make an empty answer appear successful.
 
@@ -242,6 +245,21 @@ error outcome and takes precedence in the attempt error field.
 
 ## Tool passthrough
 
+Responses accepts `additional_tools` input items over HTTP and WebSocket. Each item's
+`tools` array extends the explicit or inherited tool list in input order. A later
+declaration replaces a matching name within the same namespace, leaving sibling
+tools and the parent response unchanged. The gateway retains the merged declarations
+as tools and excludes them from the conversation. An explicit top-level `tools: []`
+clears inherited declarations before processing new additions.
+
+Each Responses WebSocket connection caches up to 512 distinct tool call IDs for
+transcript repair. The cache evicts the earliest inserted ID when it exceeds
+the limit and ignores calls without an ID. Conflicting calls with the same ID
+remain ambiguous until eviction. After compaction, the gateway cannot recover
+an evicted call from this cache. The client must include the call in its
+transcript if it sends the corresponding result. Closing the connection clears
+the cache.
+
 Ordinary tool names and argument objects are preserved across unary, streaming and
 unary-to-stream fallback responses. The gateway does not substitute shell tool aliases,
 rename `cmd`, `code` or `input` to `command`, add descriptions or metadata, or fabricate
@@ -264,14 +282,13 @@ cover clients that relied on the previous response shape or automatic repairs.
 ## Cloud Code content request identity
 
 The HTTP `User-Agent` for `generateContent` and `streamGenerateContent`, including warmup,
-uses the Hub client identity with the verified version/build pair `2.17.0` / `986210228`.
+uses the Hub client identity with the verified version/build pair `2.34.0` / `1026637980`.
 The IDE-version resolver continues to own discovery, noncontent requests and request-envelope
 `userAgent` values. The HTTP identity does not rewrite the envelope or change endpoint selection.
 
-Live comparison established that changing only this HTTP header changed the same Daily
-content request from 404 to 200. Endpoint switching alone did not resolve that comparison.
-A future Hub version/build update
-requires a live-provider check; model availability can change independently of local tests.
+Verify the app version and language server changelist in the same official Hub distribution.
+Before changing this pair, compare live content requests using the same account, model,
+endpoint and payload. Check the generated content as well as the HTTP status.
 
 ## Verification evidence
 

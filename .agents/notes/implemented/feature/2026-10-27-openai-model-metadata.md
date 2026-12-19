@@ -71,7 +71,7 @@ whose accounts are currently unavailable. Provider release dates are unknown, so
 creation time uses the epoch sentinel. The list remains usable for catalog discovery
 during account and quota outages.
 
-The D06 follow-up keeps root and `/v1` props/version routes under the proxy guard.
+The model discovery follow-up keeps root and `/v1` props/version routes under the proxy guard.
 Props reads the same catalog and does not guess capacity for an unpublished model.
 Its omitted-model default is the existing `gemini-3-flash`; if raw-only filtering
 excludes that ID, the result is an explicit 404 rather than an unrelated model's
@@ -122,13 +122,12 @@ complete list payload, and `src/tests/unit/openai-models-http.integration.test.t
 routes serialize the fields over a real Nest/Fastify surface. Behavior is documented in
 [the compatibility reference](../../../../docs/modules/proxy-gateway/compatibility.md).
 
-The D06 follow-up adds negative controls for native Anthropic item/list equality and
+The model discovery follow-up adds negative controls for native Anthropic item/list equality and
 unique Gemini folded lookup. Synthetic raw catalogs exercise empty pages, exact-name
 collisions, unknown names and route guards. The shared Nest/Fastify model HTTP fixture
 covers both protocol directories; known Gemini limits are pinned independently to
 registered specs. No live provider model directory or installed SDK acceptance is claimed.
 
-The D06 probe follow-up adds guarded root/version aliases, exact unknown-model
+The model probe follow-up adds guarded root/version aliases, exact unknown-model
 errors, alias-specific limits and a loopback HTTP discovery sequence based on
-the official Hermes consumer. See the implementation evidence (local artifact `d06-model-probes-status.md` in the 2026-11-07 review collection)
-for executed checks and installed-client limits.
+the official Hermes consumer.

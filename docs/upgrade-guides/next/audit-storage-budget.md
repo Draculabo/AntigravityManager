@@ -25,7 +25,7 @@ Enable **Capture successful probes** if their successful history is needed. Fail
 probes and business GET requests remain captured when request history is enabled.
 Existing history is not removed by this setting.
 
-New model audit sessions use D03 scoped digests, including verified Responses
+New model audit sessions use client-scoped digests, including verified Responses
 continuations. Older raw values remain readable but cannot safely be merged across
 callers. Export those records per body; full session export accepts scoped keys
 and refuses active/changed/oversized data. Desktop and standalone core must both

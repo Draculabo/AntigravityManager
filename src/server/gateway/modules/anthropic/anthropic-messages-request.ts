@@ -51,6 +51,37 @@ const content: z.ZodType<AnthropicContent> = z.discriminatedUnion('type', [
 const unsigned = z.number().int().min(0).max(0xffff_ffff).nullish();
 const optionalText = z.string().nullish();
 const effortAlias = z.union([z.string(), z.number().int()]).nullish();
+const controlMessage = z.object({
+  role: z.string().toLowerCase().pipe(z.literal('system')),
+  output_config: z.object({ effort: optionalText }),
+  content: z.unknown().optional(),
+});
+
+function applyEffortControls(input: unknown) {
+  const parsed = countEnvelope.safeParse(input);
+  if (!parsed.success || !Array.isArray(parsed.data.messages)) {
+    return input;
+  }
+  let effort: string | undefined;
+  const messages: unknown[] = [];
+  for (const message of parsed.data.messages) {
+    const control = controlMessage.safeParse(message);
+    if (!control.success) {
+      messages.push(message);
+      continue;
+    }
+    const level = control.data.output_config.effort?.trim();
+    if (level) {
+      effort = level.toLowerCase();
+    }
+    const value = control.data.content;
+    if (value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)) {
+      messages.push(message);
+    }
+  }
+  return { ...parsed.data, messages, ...(effort ? { output_config: { effort } } : {}) };
+}
+
 const bodySchema = z.object({
   model,
   messages: z.array(
@@ -142,7 +173,7 @@ export function readAnthropicCountEnvelope(input: unknown) {
 }
 
 export function readStructuredAnthropicCountRequest(input: unknown): AnthropicChatRequest {
-  const body = parseRequest(structuredCountSchema, input);
+  const body = parseRequest(structuredCountSchema, applyEffortControls(input));
   return {
     model: body.model,
     messages: body.messages,
@@ -173,7 +204,7 @@ export function estimateSerializedAnthropicCount(input: z.infer<typeof countEnve
 }
 
 export function readAnthropicMessagesRequest(input: unknown): AnthropicChatRequest {
-  const body = parseRequest(bodySchema, input);
+  const body = parseRequest(bodySchema, applyEffortControls(input));
   const limits = [
     body.max_tokens,
     body.maxTokens,

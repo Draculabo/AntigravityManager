@@ -1893,6 +1893,8 @@ const tr = {
         '{{port}} portu başka bir işlem tarafından kullanılıyor. Bu işlemi kapatın veya Ayarlar bölümünden API proxy dinleme portunu değiştirip tekrar deneyin.',
     },
     config: {
+      'extended-first-output':
+        'İlk yanıt için 180 saniyeden uzun bekle (yanıt oluşturma süresi dolana kadar)',
       port: 'Dinleme Portu',
       timeout: 'İstek Zaman Aşımı',
       api_key: 'API Anahtarı',

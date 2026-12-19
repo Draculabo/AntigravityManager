@@ -1,3 +1,5 @@
+import { serializeAuditPayloadIncrementally } from '@/modules/proxy-gateway/audit/incremental-audit-serializer';
+import * as auditContext from '@/modules/proxy-gateway/audit/traffic-audit-context';
 import axios from 'axios';
 import { createServer, type Server } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +92,54 @@ function body(): GeminiInternalRequest {
   };
 }
 describe('tool configuration at the actual HTTP serialization boundary', () => {
+  it('bounds the captured copy while sending the complete request', async () => {
+    vi.stubEnv('PROXY_CONTEXT_CACHE_ENABLED', 'false');
+    const capture = vi.spyOn(auditContext, 'startCurrentUpstreamAttempt');
+    const request = body();
+    const text = 'payload'.repeat(20000) + '-end';
+    request.request.contents = [{ role: 'user', parts: [{ text }] }];
+    const client = new GeminiClient(new Upstream4xxCaptureService());
+    await client.generateInternal(request, 'fixture', undefined, undefined, undefined, {
+      thoughtReplay: 'skip',
+    });
+    const snapshot = capture.mock.calls[0][0].requestBody;
+    const chunks: string[] = [];
+    const result = await serializeAuditPayloadIncrementally(
+      snapshot,
+      (chunk) => {
+        chunks.push(chunk);
+        return true;
+      },
+      1024,
+    );
+    expect(result).toMatchObject({ oversized: true, storedBytes: 1024 });
+    expect(Buffer.byteLength(chunks.join(''))).toBe(1024);
+    expect(packets[0].body).toMatchObject({
+      request: { contents: [{ role: 'user', parts: [{ text }] }] },
+    });
+    expect(snapshot).toEqual(packets[0].body);
+  });
+  it('audits the exact Gemini 4 wire representation without changing the semantic request', async () => {
+    vi.stubEnv('PROXY_CONTEXT_CACHE_ENABLED', 'false');
+    const capture = vi.spyOn(auditContext, 'startCurrentUpstreamAttempt');
+    const request = body();
+    request.model = 'gemini-4-hydrogen-xhigh';
+    request.request.generationConfig = {
+      thinkingConfig: { thinkingLevel: 'XHIGH', includeThoughts: true },
+    };
+    const client = new GeminiClient(new Upstream4xxCaptureService());
+    await client.generateInternal(request, 'fixture', undefined, undefined, undefined, {
+      thoughtReplay: 'skip',
+    });
+    expect(packets).toHaveLength(1);
+    expect(packets[0].body).toMatchObject({
+      request: { generationConfig: { thinkingConfig: { thinkingLevel: 100 } } },
+    });
+    expect(capture.mock.calls.map(([attempt]) => attempt.requestBody)).toEqual(
+      packets.map((packet) => packet.body),
+    );
+    expect(request.request.generationConfig?.thinkingConfig?.thinkingLevel).toBe('XHIGH');
+  });
   it.each(['generate', 'stream'] as const)(
     'does not restore rejected thought history during %s recovery',
     async (mode) => {
