@@ -2,6 +2,83 @@
 
 # Changelog
 
+# 🚀 Antigravity Manager Release v0.37.0
+
+**Release Date:** 2026-12-19
+**Since v0.36.0:** 14 commits · 3 merged PRs · 2 verified contributors
+
+> This release includes updates in Desktop & User Experience, Tooling & Maintenance, Proxy Gateway & Models, Security & Reliability, Accounts & Core.
+
+---
+
+## ✨ Highlights
+
+- **Feature** — improve compatibility with coding tools ([57c5632](https://github.com/Draculabo/AntigravityManager/commit/57c56329a9bc4ef56b0416bf8643d102f927f766), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Feature** — synchronize WSL accounts and verify macOS client credential writes ([288c521](https://github.com/Draculabo/AntigravityManager/commit/288c52177dae7379495fcc2d371e938e8fd9a8e2), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Feature** — enforce token model policies and validate service settings ([53bb2b5](https://github.com/Draculabo/AntigravityManager/commit/53bb2b51cdd95bb7fb8524b5a563d6237d766742), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Feature** — manage account groups, verify client switches and schedule quota-aware routing ([a2ad36f](https://github.com/Draculabo/AntigravityManager/commit/a2ad36fa8b6945917923dc38da9be496f2937091), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Feature** — handle dynamic tools, structured streams and generation recovery ([9c9891e](https://github.com/Draculabo/AntigravityManager/commit/9c9891e9738fd5b30be70588c8f4639c01a5c218), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+
+---
+
+## 🖥️ Desktop & User Experience
+
+- **Maintenance** — update package metadata to v0.36.0 ([e227b80](https://github.com/Draculabo/AntigravityManager/commit/e227b80184172edf07a6b8bba0f54841576c8412), [#490](https://github.com/Draculabo/AntigravityManager/pull/490))
+- **Fix** — leave fullscreen before hiding the window and cover update prompts ([f754573](https://github.com/Draculabo/AntigravityManager/commit/f754573ce9f30e957bbe388458f469c44229dfe2), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Feature** — report service readiness and isolate standalone runtime packaging ([515c639](https://github.com/Draculabo/AntigravityManager/commit/515c6392ea7be71c9587807a82ff8328136a9279), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+
+---
+
+## 🔧 Tooling & Maintenance
+
+- **Fix** — list commits from shared pull requests ([ea51c98](https://github.com/Draculabo/AntigravityManager/commit/ea51c987b5b63df07881d5fb0fa6fbca6c82e5c6), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Refactoring** — execute SQLite migrations through Drizzle ([3cf6f61](https://github.com/Draculabo/AntigravityManager/commit/3cf6f61b5e2b5264b8c1bef9e7c7f45bd1bcd159), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Fix** — render interpolated values without HTML escaping ([e86e886](https://github.com/Draculabo/AntigravityManager/commit/e86e8860a4e3514a5f08b0ab9fd194c89dfe517e), [#508](https://github.com/Draculabo/AntigravityManager/pull/508))
+- **Performance** — share CLI version checks and refresh changed installations ([13434d7](https://github.com/Draculabo/AntigravityManager/commit/13434d75625785fcdfbfd66f234246e32090e456), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Fix** — prefer indexed CLI workspace paths for session activity ([b6c13a1](https://github.com/Draculabo/AntigravityManager/commit/b6c13a1a17e979be9a956a082284f41122bf167a), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Feature** — guide local troubleshooting from settings, errors and issue templates ([26cf45a](https://github.com/Draculabo/AntigravityManager/commit/26cf45aff30455c6640408e5c141adce43473f93), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+
+---
+
+## 🌐 Proxy Gateway & Models
+
+- **Feature** — improve compatibility with coding tools ([57c5632](https://github.com/Draculabo/AntigravityManager/commit/57c56329a9bc4ef56b0416bf8643d102f927f766), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Feature** — enforce token model policies and validate service settings ([53bb2b5](https://github.com/Draculabo/AntigravityManager/commit/53bb2b51cdd95bb7fb8524b5a563d6237d766742), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+- **Feature** — handle dynamic tools, structured streams and generation recovery ([9c9891e](https://github.com/Draculabo/AntigravityManager/commit/9c9891e9738fd5b30be70588c8f4639c01a5c218), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+
+---
+
+## 🔒 Security & Reliability
+
+- **Feature** — synchronize WSL accounts and verify macOS client credential writes ([288c521](https://github.com/Draculabo/AntigravityManager/commit/288c52177dae7379495fcc2d371e938e8fd9a8e2), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+
+---
+
+## 🏗️ Accounts & Core
+
+- **Feature** — manage account groups, verify client switches and schedule quota-aware routing ([a2ad36f](https://github.com/Draculabo/AntigravityManager/commit/a2ad36fa8b6945917923dc38da9be496f2937091), [#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+
+---
+
+## 👥 Contributors
+
+Thanks to everyone who contributed to this release.
+
+@Draculabo · @Realmagnum
+
+<details>
+<summary>Merged pull requests and authors</summary>
+
+- chore(linux): update package metadata to v0.36.0 by @Draculabo ([#490](https://github.com/Draculabo/AntigravityManager/pull/490))
+- fix(localization): render interpolated values without HTML escaping by @Realmagnum ([#508](https://github.com/Draculabo/AntigravityManager/pull/508))
+- dev by @Draculabo ([#519](https://github.com/Draculabo/AntigravityManager/pull/519))
+
+</details>
+
+---
+
+**Full Changelog:** https://github.com/Draculabo/AntigravityManager/compare/v0.36.0...v0.37.0
+
 # 🚀 Antigravity Manager Release v0.36.0
 
 **Release Date:** 2026-12-03
