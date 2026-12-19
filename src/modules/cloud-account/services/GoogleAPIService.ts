@@ -13,7 +13,7 @@ import {
   resolveHubClientVersion,
   resolveLocalInstalledVersion,
 } from '@/server/gateway/common/utils/request-user-agent';
-import { isNumber, isString } from 'lodash-es';
+import { isObjectLike, isString } from 'lodash-es';
 import { logger } from '@/shared/logging/logger';
 import {
   type OAuthClientDescriptor,
@@ -40,6 +40,7 @@ import { observeSubscription } from '../utils/subscription-tier';
 // --- Constants & Config ---
 const URLS = {
   TOKEN: 'https://oauth2.googleapis.com/token',
+  TOKEN_INFO: 'https://oauth2.googleapis.com/tokeninfo',
   USER_INFO: 'https://www.googleapis.com/oauth2/v2/userinfo',
   AUTH: 'https://accounts.google.com/o/oauth2/v2/auth',
   LOAD_PROJECT: 'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist',
@@ -1079,6 +1080,31 @@ export class GoogleAPIService {
     }
   }
 
+  public static async getGrantedScopes(
+    accessToken: string,
+    proxyUrl?: string,
+    requestSignal?: AbortSignal,
+  ): Promise<Set<string>> {
+    const requestAbort = createGoogleApiRequestSignal(REQUEST_TIMEOUT_MS, requestSignal);
+    const response = await requestGoogleApi(URLS.TOKEN_INFO, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      method: 'GET',
+      signal: requestAbort.signal,
+      ...this.getAxiosOptions(proxyUrl),
+    });
+    if (!isSuccessfulHttpStatus(response.status) || !isObjectLike(response.data)) {
+      throw new GoogleApiDiagnosticError('OAuth scope inspection failed', {
+        reason: 'unknown',
+      });
+    }
+    const scope = (response.data as { scope?: unknown }).scope;
+    if (typeof scope !== 'string') {
+      throw new GoogleApiDiagnosticError('OAuth scope inspection returned no scope', {
+        reason: 'malformed-response',
+      });
+    }
+    return new Set(scope.split(/\s+/).filter(Boolean));
+  }
   public static async fetchProjectContext(
     accessToken: string,
     proxyUrl?: string,
