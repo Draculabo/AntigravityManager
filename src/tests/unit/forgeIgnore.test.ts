@@ -8,7 +8,19 @@ describe('Forge package ignore policy', () => {
     expect(shouldIgnorePackagePath('/node_modules/better-sqlite3/package.json')).toBe(false);
     expect(shouldIgnorePackagePath('/package.json')).toBe(false);
     expect(shouldIgnorePackagePath('/images/icon.ico')).toBe(false);
-    expect(shouldIgnorePackagePath('/dist/index.html')).toBe(false);
+    expect(shouldIgnorePackagePath('/.vite/renderer/main_window/index.html')).toBe(false);
+    expect(shouldIgnorePackagePath('/node_modules/zod/dist/index.js')).toBe(false);
+  });
+
+  it.each([
+    '/dist',
+    '/dist/index.html',
+    '/dist/core/main.cjs',
+    '/dist/assets/old.js',
+    '/dist/live-acceptance-openclaw/node_modules/@opentelemetry/semantic-conventions',
+    'dist\\arbitrary-local-fixture\\state.db',
+  ])('excludes local build and acceptance output %s from the desktop archive', (entry) => {
+    expect(shouldIgnorePackagePath(entry)).toBe(true);
   });
 
   it('excludes production sourcemaps from the shipped app', () => {

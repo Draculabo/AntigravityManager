@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { encryptWithKey } from '@/shared/security/crypto';
+import { canDecryptPayloadWithKey, encryptWithKey } from '@/shared/security/crypto';
 import { FileMasterKeyProvider } from '@/shared/security/key-providers/file-provider';
 
 const keyring = vi.hoisted(() => ({
@@ -47,6 +47,15 @@ beforeEach(() => {
 });
 
 describe('standalone security runtime', () => {
+  it('authenticates the stored ciphertext and rejects changed data or a different key', () => {
+    const key = Buffer.alloc(32, 0x33);
+    const sample = encryptWithKey(key, 'synthetic fixture');
+    const changed = sample.slice(0, -1) + (sample.endsWith('0') ? '1' : '0');
+    expect(canDecryptPayloadWithKey(sample, key)).toBe(true);
+    expect(canDecryptPayloadWithKey(changed, key)).toBe(false);
+    expect(canDecryptPayloadWithKey(sample, Buffer.alloc(32, 0x44))).toBe(false);
+  });
+
   it('initializes and reads a master key using only the OS keyring', async () => {
     const security = await import('@/shared/security/security');
     const status = await security.initializeMasterKey({ encryptedSamples: [] });

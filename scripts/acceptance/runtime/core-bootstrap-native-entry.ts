@@ -31,25 +31,32 @@ import {
   LARGE_THOUGHT_SESSION,
 } from './fixtures/thought-capacity';
 
+function runPackagedCli(entry: string, ...args: string[]) {
+  const result = spawnSync(process.execPath, [entry, ...args], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 15_000,
+    maxBuffer: 8_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  return result;
+}
+
+function verifyNotReady(entry: string, expected: 'gateway-stopped' | 'no-models'): void {
+  const result = runPackagedCli(entry, 'service', 'ready');
+  assert.equal(result.status, 3);
+  assert.equal(result.stdout.trim(), expected);
+}
+
 async function verifyPackagedCli(entry: string, home: string): Promise<void> {
-  const run = (...args: string[]) => {
-    const result = spawnSync(process.execPath, [entry, ...args], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 15_000,
-      maxBuffer: 8_000,
-    });
-    assert.ifError(result.error);
-    assert.equal(result.signal, null);
-    return result;
-  };
-  const help = run('--help');
+  const help = runPackagedCli(entry, '--help');
   assert.equal(help.status, 0);
   assert.match(help.stdout, /Usage: antigravity-manager \[/);
-  const serviceHelp = run('service', '--help');
+  const serviceHelp = runPackagedCli(entry, 'service', '--help');
   assert.equal(serviceHelp.status, 0);
   assert.match(serviceHelp.stdout, /Usage: antigravity-manager service \[/);
-  const invalid = run('--invalid-acceptance-option');
+  const invalid = runPackagedCli(entry, '--invalid-acceptance-option');
   assert.equal(invalid.status, 2);
   assert.match(invalid.stderr, /unknown option '--invalid-acceptance-option'/);
 
@@ -60,7 +67,7 @@ async function verifyPackagedCli(entry: string, home: string): Promise<void> {
   await fs.mkdir(configDirectory);
   await fs.writeFile(settings, original);
 
-  const noBackup = run('tools', 'restore', 'claude', '--yes');
+  const noBackup = runPackagedCli(entry, 'tools', 'restore', 'claude', '--yes');
   assert.equal(noBackup.status, 1);
   assert.equal(noBackup.stdout, '');
   assert.equal(
@@ -71,7 +78,16 @@ async function verifyPackagedCli(entry: string, home: string): Promise<void> {
 
   const baseUrl = 'http://127.0.0.1:8045';
   const model = 'acceptance-model';
-  const configured = run('tools', 'configure', 'claude', '--base-url', baseUrl, '--model', model);
+  const configured = runPackagedCli(
+    entry,
+    'tools',
+    'configure',
+    'claude',
+    '--base-url',
+    baseUrl,
+    '--model',
+    model,
+  );
   assert.equal(configured.status, 0, configured.stderr);
   assert.equal(configured.stderr, '');
   assert.equal(
@@ -226,6 +242,7 @@ async function check(): Promise<void> {
     const cli = process.argv[2];
     if (cli) {
       await verifyPackagedCli(cli, home);
+      verifyNotReady(cli, 'gateway-stopped');
     }
     assert.deepEqual(await getCloudAccountAdapter().listViews(), []);
     process.stdout.write('Standalone-core account view passed.\n');
@@ -375,6 +392,9 @@ async function check(): Promise<void> {
     });
     const gateway = await client.startGateway(address.port);
     assert.equal(gateway.success, true);
+    if (cli) {
+      verifyNotReady(cli, 'no-models');
+    }
     const rejected = await fetch(`http://127.0.0.1:${address.port}/v1/models`, {
       signal: AbortSignal.timeout(10_000),
     });

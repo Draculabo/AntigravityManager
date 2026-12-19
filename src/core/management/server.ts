@@ -12,7 +12,11 @@ import { bindLocalEndpoint } from '@/core/local-endpoint';
 import { registerCoreRpcRoutes } from '@/core/rpc/server';
 import { CORE_ACCOUNT_MUTATION_TIMEOUT_MS } from '@/core/rpc/timeouts';
 import type { CoreRpcOperations } from '@/core/rpc/router';
-import { MANAGEMENT_PROTOCOL_VERSION, type ManagementResponse } from './protocol';
+import {
+  MANAGEMENT_PROTOCOL_VERSION,
+  type ManagementResponse,
+  type ReadinessState,
+} from './protocol';
 import { GoogleLoginOperation } from '@/modules/cloud-account/services/google-login-operation';
 import { classifyOperationCause } from '@/modules/cloud-account/services/operation-cause';
 import { UPSTREAM_PROXY_CONFIGURATION_MESSAGE } from '@/modules/config/upstream-proxy.schema';
@@ -36,6 +40,7 @@ export interface ManagementServerOptions {
   endpoint: string;
   platform?: NodeJS.Platform;
   getStatus(): CoreStatus;
+  checkReady?(): ReadinessState;
   shutdown(): Promise<void>;
   onShutdownError(error: unknown): void;
   oauth?: Pick<HeadlessOAuthSessionService, 'start' | 'status' | 'cancel' | 'completeCode'>;
@@ -48,6 +53,21 @@ export class ManagementServer {
   private readonly ownerEpoch = randomUUID();
 
   constructor(private readonly options: ManagementServerOptions) {}
+
+  private readiness(): ReadinessState {
+    const status = this.options.getStatus();
+    if (this.shuttingDown || status.state !== 'running') {
+      return 'core-stopped';
+    }
+    if (!status.gateway.running) {
+      return 'gateway-stopped';
+    }
+    try {
+      return this.options.checkReady?.() ?? 'catalog-unavailable';
+    } catch {
+      return 'catalog-unavailable';
+    }
+  }
 
   private async listen(): Promise<void> {
     const server = Fastify({
@@ -71,6 +91,10 @@ export class ManagementServer {
         ready: !this.shuttingDown && this.options.getStatus().state === 'running',
       }),
     );
+    server.get('/v1/ready', async () => ({
+      version: MANAGEMENT_PROTOCOL_VERSION,
+      state: this.readiness(),
+    }));
     if (this.options.rpc) {
       registerCoreRpcRoutes(
         server,

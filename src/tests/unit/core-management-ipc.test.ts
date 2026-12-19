@@ -51,6 +51,44 @@ afterEach(async () => {
 });
 
 describe('core management IPC', () => {
+  it('reports readiness independently of management liveness without exposing errors', async () => {
+    const socketPath = await endpoint();
+    let gatewayRunning = false;
+    const checkReady = vi
+      .fn()
+      .mockReturnValueOnce('ready')
+      .mockReturnValueOnce('no-models')
+      .mockReturnValueOnce('database-unavailable')
+      .mockImplementationOnce(() => {
+        throw new Error('private diagnostic');
+      });
+    const server = new ManagementServer({
+      endpoint: socketPath,
+      getStatus: () => ({
+        state: 'running',
+        pid: 123,
+        gateway: { running: gatewayRunning, port: 8045 },
+      }),
+      checkReady,
+      shutdown: async () => {},
+      onShutdownError: vi.fn(),
+    });
+    servers.push(server);
+    await server.start();
+    const client = new ManagementClient(socketPath);
+    expect(await client.ready()).toBe('gateway-stopped');
+    expect(checkReady).not.toHaveBeenCalled();
+    gatewayRunning = true;
+    expect(await client.ready()).toBe('ready');
+    expect(await client.ready()).toBe('no-models');
+    expect(await client.ready()).toBe('database-unavailable');
+    expect(await client.ready()).toBe('catalog-unavailable');
+    expect((await client.status()).state).toBe('running');
+    server.beginShutdown();
+    expect(await client.ready()).toBe('core-stopped');
+    expect(checkReady).toHaveBeenCalledTimes(4);
+  });
+
   it('returns a safe strict handshake and rejects stale desktop epochs before side effects', async () => {
     const socketPath = await endpoint();
     const shutdown = vi.fn(async () => undefined);

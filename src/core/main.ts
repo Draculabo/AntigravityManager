@@ -1,3 +1,4 @@
+import { checkAccountDatabaseReadable } from '@/modules/cloud-account/persistence/cloud-account-db';
 import { configureCoreOwnerPresentation } from '@/modules/cloud-account/services/account-owner-presentation.service';
 import { localAccountImportCoordinator } from '@/modules/cloud-account/local-import/local-account-import-coordinator.service';
 import { CoreService } from './core-service';
@@ -12,7 +13,7 @@ import {
 import { startOwnedCore } from './owned-startup';
 import { logger } from '@/shared/logging/logger';
 import { HeadlessOAuthSessionService } from '@/modules/cloud-account/services/headless-oauth-session.service';
-import { reloadNestServerAccountLeaseCache } from '@/server/main';
+import { gatewayReadiness, reloadNestServerAccountLeaseCache } from '@/server/main';
 import { createCoreRpcOperations } from './rpc/router';
 import { cloudAccountWeeklyWarmupRunner } from '@/modules/cloud-account/services/cloud-account-weekly-warmup-runner';
 import { createWeeklyWarmupExecutor } from '@/modules/proxy-gateway/weekly-warmup-executor';
@@ -34,6 +35,14 @@ async function runCore(): Promise<void> {
   const management = new ManagementServer({
     endpoint: getManagementEndpoint(),
     getStatus: () => core.getStatus(),
+    checkReady: () => {
+      try {
+        checkAccountDatabaseReadable();
+      } catch {
+        return 'database-unavailable';
+      }
+      return gatewayReadiness();
+    },
     shutdown: () => shutdown(),
     onShutdownError: (error) => {
       logger.error('Core shutdown failed', error);

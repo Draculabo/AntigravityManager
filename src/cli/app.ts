@@ -21,7 +21,8 @@ export async function runCli(
   args: string[],
   launcher: Pick<ServiceLauncher, 'status' | 'start' | 'stop'>,
   output: CliOutput,
-  oauth?: Pick<ManagementClient, 'startOAuth' | 'oauthStatus'>,
+  management?: Pick<ManagementClient, 'startOAuth' | 'oauthStatus'> &
+    Partial<Pick<ManagementClient, 'ready'>>,
   accounts?: AccountCommandClient,
   tools?: AgentToolsCommandClient,
 ): Promise<number> {
@@ -32,6 +33,15 @@ export async function runCli(
   command.showHelpAfterError();
   const service = command.command('service').description('Control the local core service');
   let exitCode = 0;
+
+  service
+    .command('ready')
+    .description('Check the local gateway listener, account database and model availability')
+    .action(async () => {
+      const state = (await management?.ready?.()) ?? 'core-stopped';
+      output.stdout(state + '\n');
+      exitCode = state === 'ready' ? 0 : 3;
+    });
 
   service
     .command('status')
@@ -72,7 +82,7 @@ export async function runCli(
   account
     .command('login')
     .description('Authorize a Google account through the standalone core')
-    .action(async () => loginGoogleAccount(oauth, () => launcher.start(), output));
+    .action(async () => loginGoogleAccount(management, () => launcher.start(), output));
 
   try {
     await command.parseAsync(args, { from: 'user' });

@@ -7,6 +7,20 @@ import { GoogleLoginDiagnosticSchema } from '@/modules/cloud-account/diagnostics
 export const MANAGEMENT_PROTOCOL_VERSION = 2;
 export const OAuthSessionIdSchema = z.uuid();
 
+const ReadinessStateSchema = z.enum([
+  'ready',
+  'core-stopped',
+  'gateway-stopped',
+  'database-unavailable',
+  'catalog-unavailable',
+  'no-models',
+]);
+export type ReadinessState = z.infer<typeof ReadinessStateSchema>;
+export const ManagementReadinessSchema = z.strictObject({
+  version: z.literal(MANAGEMENT_PROTOCOL_VERSION),
+  state: ReadinessStateSchema,
+});
+
 export const ManagementStatusResponseSchema = z.object({
   version: z.literal(MANAGEMENT_PROTOCOL_VERSION),
   ok: z.literal(true),

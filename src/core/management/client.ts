@@ -10,6 +10,7 @@ import {
   type CoreShutdownIdentity,
 } from './handshake';
 import {
+  ManagementReadinessSchema,
   ManagementShutdownResponseSchema,
   ManagementStatusResponseSchema,
   OAuthCancelResponseSchema,
@@ -135,6 +136,11 @@ export class ManagementClient {
       throw new ManagementProtocolError('Management response has an invalid version or shape');
     }
     return parsed.data;
+  }
+
+  async ready() {
+    const response = await this.request('GET', '/v1/ready', ManagementReadinessSchema);
+    return response.state;
   }
 
   async status(): Promise<CoreStatus> {

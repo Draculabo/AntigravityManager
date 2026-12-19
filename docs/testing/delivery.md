@@ -12,6 +12,11 @@ token report for a real file-writing task; a successful HTTP response alone does
 
 ### Packaged resources
 
+The Electron archive contains the Vite renderer and main bundles. Exclude the entire
+workspace-level `dist` tree, including prior acceptance outputs. Verify that no archive
+entry starts with that directory, that the OpenTelemetry semantic conventions package
+occurs once and that the standalone runtime remains under resources outside the archive.
+
 `pnpm run package` prepares the standalone resource tree as part of Forge packaging. For a local
 verification build, set `AGM_PACKAGE_OUTPUT` to an isolated output directory and
 `AGM_DISABLE_SENTRY_UPLOAD=1` to suppress build-time source-map upload. Release defaults are unchanged.
@@ -37,7 +42,9 @@ recovery and stale-epoch rejection. The whole-run timeout accommodates four cold
 terminal drains; individual production startup and shutdown deadlines remain unchanged.
 The installed CLI exercises top-level and subcommand help, invalid-argument exit status, a
 structured missing-backup error from Core, and a successful edit to an isolated JSONC settings
-file that preserves comments and unrelated settings.
+file that preserves comments and unrelated settings. With a live Core and an empty account list,
+`service ready` must exit with code 3 and report `gateway-stopped` before startup and `no-models`
+after the gateway starts.
 The gateway WebSocket check rejects an unauthenticated upgrade, receives the authenticated local
 prewarm event sequence and completes a normal close. A separate loopback socket pair verifies
 the bundled WebSocket implementation's compressed UTF-8 round trip and normal close.
@@ -55,6 +62,21 @@ then repeats terminal reopen and crash recovery. It records core peak RSS. This 
 read compatibility; it does not prove admission of a new 64 MiB capture into the background write
 queue, whose byte budget is a separate backpressure contract. Three reads do not establish soak-test
 memory behavior.
+
+### macOS packaged troubleshooting
+
+Run `AGM_VERIFY_TROUBLESHOOTING=1 pnpm run test:acceptance runtime desktop "<app>/Contents/MacOS/antigravity-manager"`
+from a signed-in Mac desktop with a trusted build and explicit permission to use the
+user's real login keychain. The check isolates Manager settings and account data.
+It temporarily links the test home's Library/Keychains directory to the user's
+keychains and checks that the default keychain resolves to the same file before launch.
+The application can access the real keychain under normal macOS permissions.
+The runner removes the link before removing the temporary profile.
+
+An empty test home can leave Chromium waiting for a default keychain before the
+first window opens. A missing or different default keychain fails setup. Do not
+count a mock keychain run as native acceptance. The test checks startup, preview,
+section selection, the embedded Skill, handoff paths, deletion and clean shutdown.
 
 ### Windows desktop
 

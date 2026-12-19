@@ -53,6 +53,7 @@ describe('ManagementClient', () => {
     { compatibility: 29, canAttach: false, canStop: true },
     { compatibility: 30, canAttach: false, canStop: true },
     { compatibility: 31, canAttach: false, canStop: true },
+    { compatibility: 32, canAttach: false, canStop: true },
     { compatibility: CORE_OWNER_COMPATIBILITY, canAttach: true, canStop: true },
     { compatibility: 23, canAttach: false, canStop: false },
   ])(
