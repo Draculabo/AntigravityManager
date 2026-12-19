@@ -44,6 +44,7 @@ function mockAdapter(): CloudAccountAdapter {
     switchAccount: vi.fn(),
     listViews: vi.fn(),
     refreshQuota: vi.fn(),
+    manualWarmup: vi.fn(),
     clearServiceDisabled: vi.fn(),
     syncFromIde: vi.fn(),
     getSecurityStatus: vi.fn(),

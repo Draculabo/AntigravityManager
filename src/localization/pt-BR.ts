@@ -364,7 +364,7 @@ const ptBR = {
     'configured-executable-missing':
       'O arquivo executável configurado do Antigravity não foi encontrado. Selecione o arquivo novamente em Configurações, na seção Locais do cliente e opções de inicialização.',
     'switched-identity-unconfirmed':
-      'As credenciais foram atualizadas, mas o Agent do IDE reiniciado não confirmou a conta selecionada. Verifique a conta no IDE antes de tentar novamente. Feche todos os clientes Antigravity antes de restaurar.',
+      'Não foi possível confirmar a conta selecionada. Confira a conta no aplicativo e conclua o login antes de tentar novamente. Feche todos os aplicativos Antigravity antes de restaurar o login anterior.',
     'update-in-progress':
       'O Antigravity está atualizando. Conclua a atualização e tente novamente.',
     'close-failed':
@@ -1285,6 +1285,9 @@ const ptBR = {
       allowlist_precedence_desc: 'An allowlisted address can bypass a matching blocklist entry.',
     },
     mapping: {
+      'auto-background': 'Tarefas em segundo plano',
+      'auto-background-description':
+        'Priorizar Flash Lite, depois Flash com raciocínio baixo ou Flash Agent.',
       'alias-rules': 'Aliases de modelos',
       'alias-rules-description':
         'Escolha um destino por nome solicitado. Aliases ocultos continuam aceitando solicitações. Destinos automáticos usam modelos elegíveis das suas contas.',
@@ -2388,6 +2391,43 @@ const ptBR = {
     card: {
       'client-app': 'App',
       'client-ide': 'IDE',
+      'boost-title': 'Cota semanal perto da renovação',
+      'boost-description':
+        'Priorize as contas selecionadas até a cota acabar ou ser renovada. As demais continuam disponíveis.',
+      'boost-all': 'Selecionar tudo',
+      'boost-later': 'Em 2 horas',
+      'boost-mute': 'Silenciar esta série por enquanto',
+      'boost-start': 'Priorizar selecionados',
+      'routing-title': 'Acesso a modelos',
+      'routing-hint':
+        'Sem regras, a conta pode usar todos os modelos. Separe os nomes por vírgulas. Use * para qualquer texto e ? para um caractere. Exemplo: gemini-*.',
+      'routing-access': 'Regras por conta',
+      'routing-account': 'Conta',
+      'routing-missing': 'Conta ausente',
+      'routing-allow': 'Permitir apenas',
+      'routing-deny': 'Bloquear',
+      'routing-patterns': 'Nomes dos modelos',
+      'routing-remove': 'Remover regra',
+      'routing-add-access': 'Adicionar regra',
+      'routing-bindings': 'Contas por modelo',
+      'routing-policy-hint':
+        '“Usar primeiro” tenta outras contas se as selecionadas estiverem indisponíveis. “Usar apenas” limita o uso às selecionadas. Vale a regra mais específica. Em caso de empate, vale “Usar apenas”.',
+      'routing-enabled': 'Ativar vínculo',
+      'routing-pattern': 'Nome do modelo',
+      'routing-priority': 'Usar primeiro',
+      'routing-exclusive': 'Usar apenas',
+      'routing-add-binding': 'Adicionar vínculo',
+      'routing-invalid': 'Informe o nome do modelo e selecione ao menos uma conta para cada regra.',
+      'routing-save': 'Salvar regras',
+      'boost-active': 'Em prioridade',
+      'boost-stop': 'Remover prioridade',
+      'priority-model': 'ID do modelo ou série',
+      'priority-add': 'Adicionar regra',
+      'priority-remove': 'Remover regra',
+      'client-acp': 'ACP',
+      'switch-target': 'Escolher cliente',
+      'switch-to-agy': 'Alternar para o Antigravity CLI',
+      'switch-to-acp': 'Alternar para o plugin Antigravity para IDE (ACP)',
       'client-cli': 'CLI',
       'client-usage': 'Uso pelo cliente',
       'client-in-use': 'Em uso por {{client}}',
@@ -2396,6 +2436,12 @@ const ptBR = {
       use: 'Usar',
       rateLimited: 'Limite Atingido',
       accountDisabledToS: 'Desativado (ToS)',
+      'warm-now': 'Aquecer agora',
+      'warm-cost':
+        'Enviar uma solicitação por família disponível (Claude Sonnet e Gemini Flash). Isso consome cota.',
+      'warm-none': 'Nenhum modelo disponível para esta conta.',
+      'warm-result': 'Sucessos {{succeeded}} · Falhas {{failed}}',
+      'warm-error': 'Aquecimento interrompido. Confira a cota antes de tentar novamente.',
       submitAppeal: 'Enviar Recurso',
       'clear-disabled': 'Remover quarentena',
       'clear-disabled-title': 'Remover a quarentena da conta?',
@@ -2408,6 +2454,20 @@ const ptBR = {
       validationRiskControlled: 'Risco / Limite Atingido',
       validationOAuthReauthRequired: 'Fazer login no Google novamente',
       validationRequired: 'Verificação Necessária',
+      'client-verification': {
+        title: 'Verificar login no aplicativo',
+        details:
+          'O Google precisa verificar esta conta. Conclua a verificação, entre no Antigravity com esta conta e confira novamente. As configurações do proxy não mudam.',
+        copy: 'Copiar link de verificação',
+        copied: 'Link de verificação copiado',
+        help: 'Ajuda oficial de login',
+        check: 'Já verifiquei a conta. Conferir novamente',
+        checking: 'Conferindo o login…',
+        confirmed: 'Login confirmado',
+        pending:
+          'Esta conta ainda não está conectada. Confira a conta no Antigravity ou tente trocar de conta novamente.',
+        failed: 'Não foi possível conferir o login. Tente mais tarde.',
+      },
       completeValidation: 'Verificar',
       left: 'restante',
       used: 'Usado',
@@ -2442,6 +2502,11 @@ const ptBR = {
       proxyPlaceholder: 'ex.: http://127.0.0.1:7890',
       proxySaved: 'Proxy salvo',
       'network-proxy': 'Proxy de rede',
+      'import-proxy-help':
+        'Proxy HTTP(S) opcional para verificação e novas contas. Se falhar, não haverá conexão direta.',
+      'import-proxy-invalid': 'Informe um endereço de proxy HTTP ou HTTPS válido.',
+      'import-proxy-conflict':
+        'A conta salva usa outra configuração de proxy. Confira o proxy antes de tentar novamente.',
       'network-proxy-description':
         'Opcional: use um proxy de rede para esta conta. Pressione Enter ou saia do campo de endereço para salvar.',
       'proxy-replace-placeholder': 'Digite um novo endereço de proxy',
@@ -2579,7 +2644,7 @@ const ptBR = {
           'login-active': 'Um login no Google já está em andamento.',
           'login-cancelled': 'O login foi cancelado.',
           'login-timeout':
-            'O tempo limite de login expirou. Inicie novamente quando estiver pronto.',
+            'O link expirou após 10 minutos. Abra a página de login ou copie um novo link.',
           'duplicate-account': 'Esta conta Google já foi adicionada.',
           'browser-open-failed':
             'Não foi possível abrir o navegador. Verifique seu navegador padrão e tente novamente.',
@@ -2606,6 +2671,10 @@ const ptBR = {
           'Não foi possível confirmar que o Antigravity foi fechado. Salve seu trabalho, feche eventuais caixas de diálogo e feche o Antigravity antes de alternar novamente.',
         'process-control-failed':
           'Não foi possível fechar ou reiniciar o Antigravity. Tente novamente.',
+        'account-verification-required':
+          'O Google precisa verificar esta conta. Siga as instruções do Google para concluir a verificação e tente novamente ou escolha outra conta.',
+        'acp-shared-login':
+          'O ACP usa a mesma conta da CLI agy. Inicie agy_acp_server no IDE para trocar de conta separadamente.',
         'target-write-failed':
           'Não foi possível usar a conta selecionada no Antigravity. Tente novamente.',
         'switch-failed': 'Não foi possível alternar contas. Tente novamente.',
@@ -2661,7 +2730,7 @@ const ptBR = {
       },
     },
     search: {
-      email: 'Buscar por e-mail',
+      email: 'Buscar por e-mail, nome ou apelido',
       health: 'Estado da conta',
       all: 'Todos os estados',
       'enabled-normal': 'Ativas e operacionais',
@@ -2706,6 +2775,7 @@ const ptBR = {
       quotaFlash: 'Cota Flash',
     },
     organization: {
+      alias: 'Apelido local',
       'group-filter': 'Grupos',
       'tag-filter': 'Etiquetas',
       'all-groups': 'Todos os grupos',
@@ -2797,6 +2867,7 @@ const ptBR = {
   },
 
   'account-evidence': {
+    'flagship-models': 'Modelos de ponta: {{models}}',
     'subscription-unavailable':
       'Subscription refresh failed; no previously confirmed tier is available.',
     'observed-at': 'Last observed: {{time}}',

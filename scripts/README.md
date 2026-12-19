@@ -154,7 +154,8 @@ docker build --build-arg RUNTIME_ARCH=x64 -f docker/standalone-core/Dockerfile .
 ```
 
 The container entrypoint uses the existing CLI management endpoint for health
-and sends `service stop` before waiting for Core to drain on `SIGTERM`. Docker
+and sends `service stop` before waiting for Core to drain on `SIGTERM`. The container
+returns the Core exit status after the drain, including a nonzero shutdown failure. Docker
 builds, native system-library availability and live gateway behavior require
 the Docker/target platform and are separate acceptance evidence.
 

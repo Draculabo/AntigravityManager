@@ -38,6 +38,35 @@ const groups = [
 ];
 
 describe('quota window display', () => {
+  it.each([true, false])(
+    'renders only observed weekly pools when the flagship shares quota: %s',
+    (shared) => {
+      const flagship = 'gemini-4-argon-high';
+      const pools = [
+        {
+          ...groups[0],
+          display_name: 'Gemini',
+          model_ids: shared ? ['gemini-3.8-flash', flagship] : ['gemini-3.8-flash'],
+        },
+        { ...groups[0], display_name: 'Claude', model_ids: ['claude-sonnet-4-6'] },
+        ...(shared ? [] : [{ ...groups[0], display_name: 'Argon', model_ids: [flagship] }]),
+      ];
+      render(
+        createElement(WeeklyQuotaDisplay, {
+          items: selectWeeklyQuotaItems(pools),
+          hasQuotaSummary: true,
+          variant: 'compact',
+        }),
+      );
+      expect(
+        screen.getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label')),
+      ).toEqual(
+        shared
+          ? ['Gemini: Seven days', 'Claude: Seven days']
+          : ['Gemini: Seven days', 'Claude: Seven days', 'Argon: Seven days'],
+      );
+    },
+  );
   it('retains detailed non-weekly buckets, including accounts without model entries', () => {
     render(createElement(DetailedQuotaDisplay, { groups }));
     expect(screen.getByText('Rolling window')).toBeTruthy();

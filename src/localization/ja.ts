@@ -1,4 +1,7 @@
 const ja = {
+  'account-evidence': {
+    'flagship-models': 'フラッグシップモデル：{{models}}',
+  },
   'session-activity': {
     'reference-cost': 'API 参考費用',
     'combined-tokens': '合計トークン',
@@ -353,7 +356,7 @@ const ja = {
     'configured-executable-missing':
       '設定された Antigravity の実行ファイルが見つかりません。設定の「クライアントの場所と起動オプション」でファイルを選び直してください。',
     'switched-identity-unconfirmed':
-      '認証情報は更新されましたが、再起動された IDE Agent が選択されたアカウントを確認していません。再試行する前に IDE のアカウントを確認してください。復旧には、すべての Antigravity クライアントを閉じる必要があります。',
+      '選択したアカウントを確認できませんでした。アプリでアカウントを確認し、ログインを完了してからもう一度お試しください。以前のログイン状態に戻す前に、すべての Antigravity アプリを閉じてください。',
     'update-in-progress': 'Antigravity を更新中です。更新を完了してから再試行してください。',
     'close-failed':
       'Antigravity を閉じられませんでした。チャットとファイルを保存し、アプリを手動で閉じてから再試行してください。',
@@ -1378,6 +1381,43 @@ const ja = {
     card: {
       'client-app': 'アプリ',
       'client-ide': 'IDE',
+      'boost-title': '週間割り当てのリセットが近づいています',
+      'boost-description':
+        '使い切るかリセットされるまで選択したアカウントを優先します。他のアカウントも利用できます。',
+      'boost-all': 'すべて選択',
+      'boost-later': '2 時間後',
+      'boost-mute': '今回はこのシリーズの通知をオフ',
+      'boost-start': '選んだアカウントを優先',
+      'routing-title': 'モデルアクセス',
+      'routing-hint':
+        'ルールがないアカウントではすべてのモデルを使えます。モデル名は半角カンマで区切ります。* は任意の文字列、? は 1 文字を表します。例：gemini-*',
+      'routing-access': 'アカウントルール',
+      'routing-account': 'アカウント',
+      'routing-missing': '存在しないアカウント',
+      'routing-allow': '指定のみ許可',
+      'routing-deny': '拒否',
+      'routing-patterns': 'モデル名（複数可）',
+      'routing-remove': 'ルールを削除',
+      'routing-add-access': 'ルールを追加',
+      'routing-bindings': 'モデルごとに使うアカウント',
+      'routing-policy-hint':
+        '「優先して使う」では、選択したアカウントが使えないときに他のアカウントも試します。「この中からのみ」では試しません。より具体的なルールが優先され、同じ条件なら「この中からのみ」が優先されます。',
+      'routing-enabled': '割り当てを有効化',
+      'routing-pattern': 'モデル名',
+      'routing-priority': '優先して使う',
+      'routing-exclusive': 'この中からのみ',
+      'routing-add-binding': '割り当てを追加',
+      'routing-invalid': '各ルールにモデル名を入力し、アカウントを少なくとも 1 つ選んでください。',
+      'routing-save': 'ルールを保存',
+      'boost-active': '優先使用中',
+      'boost-stop': '優先を解除',
+      'priority-model': 'モデルまたはシリーズ ID',
+      'priority-add': '優先度を追加',
+      'priority-remove': '優先度を削除',
+      'client-acp': 'ACP',
+      'switch-target': 'クライアントを選択',
+      'switch-to-agy': 'Antigravity CLI に切り替え',
+      'switch-to-acp': 'Antigravity IDE プラグイン（ACP）に切り替える',
       'client-cli': 'CLI',
       'client-usage': 'クライアント使用状況',
       'client-in-use': '{{client}} が使用中',
@@ -1386,6 +1426,12 @@ const ja = {
       use: '使用',
       rateLimited: 'レート制限',
       accountDisabledToS: '無効化 (ToS)',
+      'warm-now': '今すぐウォームアップ',
+      'warm-cost':
+        '利用可能な Claude Sonnet と Gemini Flash に各 1 件のリクエストを送信します。利用枠を消費します。',
+      'warm-none': '対象モデルがありません。',
+      'warm-result': '成功 {{succeeded}} 件、失敗 {{failed}} 件',
+      'warm-error': '処理が中断されました。再試行前に利用枠を確認してください。',
       submitAppeal: '異議申し立てを送信',
       'clear-disabled': '隔離を解除',
       'clear-disabled-title': 'アカウントの隔離を解除しますか?',
@@ -1398,6 +1444,20 @@ const ja = {
       validationRiskControlled: 'リスク / レート制限',
       validationOAuthReauthRequired: 'Google に再度サインインしてください',
       validationRequired: '検証が必要',
+      'client-verification': {
+        title: 'ログインに確認が必要です',
+        details:
+          'Google の案内に従って確認を完了し、このアカウントで Antigravity にログインしてから再確認してください。プロキシ設定は変更されません。',
+        copy: '確認リンクをコピー',
+        copied: '確認リンクをコピーしました',
+        help: '公式のログインヘルプを見る',
+        check: '確認が完了したので再確認する',
+        checking: 'ログインを確認中…',
+        confirmed: 'ログインを確認しました',
+        pending:
+          'このアカウントでのログインを確認できません。Antigravity のアカウントを確認するか、もう一度切り替えてください。',
+        failed: '確認できませんでした。後でもう一度お試しください。',
+      },
       completeValidation: '検証',
       left: '残り',
       used: '使用済み',
@@ -1433,6 +1493,11 @@ const ja = {
       proxyPlaceholder: '例: http://127.0.0.1:7890',
       proxySaved: 'プロキシを保存しました',
       'network-proxy': 'ネットワークプロキシ',
+      'import-proxy-help':
+        '確認と新規アカウントに使用する HTTP(S) プロキシ（任意）。失敗しても直接接続しません。',
+      'import-proxy-invalid': '有効な HTTP または HTTPS プロキシのアドレスを入力してください。',
+      'import-proxy-conflict':
+        '既存のアカウントとプロキシ設定が異なります。設定を確認してから再試行してください。',
       'network-proxy-description':
         'オプション: このアカウント用のネットワークプロキシを使用します。Enter を押すかアドレスフィールドを離れると保存されます。',
       'proxy-replace-placeholder': '新しいプロキシアドレスを入力',
@@ -1540,7 +1605,8 @@ const ja = {
             'Google 認可が拒否されました。アカウントを追加するには再試行してください。',
           'login-active': 'Google サインインがすでに進行中です。',
           'login-cancelled': 'サインインがキャンセルされました。',
-          'login-timeout': 'サインインがタイムアウトしました。準備ができたら再度開始してください。',
+          'login-timeout':
+            'ログインリンクは10分で期限切れになります。ログインページを開くか、新しいリンクをコピーしてください。',
           'duplicate-account': 'この Google アカウントはすでに追加されています。',
           'browser-open-failed':
             'ブラウザを開けませんでした。デフォルトブラウザを確認して再試行してください。',
@@ -1565,6 +1631,10 @@ const ja = {
           'Antigravity の終了を確認できませんでした。作業を保存し、確認ダイアログを解決し、Antigravity を閉じてから再度切り替えてください。',
         'process-control-failed':
           'Antigravity を閉じるまたは再起動できませんでした。再試行してください。',
+        'account-verification-required':
+          'このアカウントには Google の確認が必要です。Google の案内に従って確認を完了してからもう一度お試しいただくか、別のアカウントを選択してください。',
+        'acp-shared-login':
+          'ACP は agy CLI とログインを共有しています。個別にアカウントを切り替えるには、IDE で agy_acp_server を起動してください。',
         'target-write-failed':
           'Antigravity で選択されたアカウントを使用できませんでした。再試行してください。',
         'switch-failed': 'アカウントを切り替えできませんでした。再試行してください。',
@@ -1620,7 +1690,7 @@ const ja = {
       },
     },
     search: {
-      email: 'メールアドレスで検索',
+      email: 'メール、名前、別名で検索',
       health: 'アカウントの状態',
       all: 'すべての状態',
       'enabled-normal': '有効で正常',
@@ -1666,6 +1736,7 @@ const ja = {
       quotaFlash: 'Flash クォータ',
     },
     organization: {
+      alias: 'ローカル別名',
       'group-filter': 'グループ',
       'tag-filter': 'タグ',
       'all-groups': 'すべてのグループ',
@@ -1858,6 +1929,9 @@ const ja = {
       hide_key: '非表示',
     },
     mapping: {
+      'auto-background': 'バックグラウンド処理',
+      'auto-background-description':
+        '利用可能な Flash Lite、思考量の少ない Flash、Flash Agent の順に選択します。',
       title: 'モデルマッピング',
       description: '各 Claude モデルリクエストを処理する Gemini モデルを選択します。',
       maps_to: 'マッピング先',

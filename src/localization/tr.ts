@@ -170,6 +170,7 @@ const tr = {
   'image-send-window': imageSendWindowEnglish,
   'error-diagnostics': errorDiagnosticsEnglish,
   'account-evidence': {
+    'flagship-models': 'Amiral gemisi modeller: {{models}}',
     'subscription-unavailable': 'Abonelik yenilenemedi; önceden doğrulanmış bir düzey yok.',
     'observed-at': 'Son gözlem: {{time}}',
     'checked-at': 'Son kontrol: {{time}}',
@@ -263,7 +264,7 @@ const tr = {
     'configured-executable-missing':
       'Yapılandırılan Antigravity çalıştırılabilir dosyası bulunamadı. Ayarlar bölümünde İstemci konumu ve başlatma ayarları altında dosyayı yeniden seçin.',
     'switched-identity-unconfirmed':
-      'Kimlik bilgileri güncellendi ancak yeniden başlatılan IDE Agent seçilen hesabı doğrulamadı. Yeniden denemeden önce IDE hesabını kontrol edin. Geri yüklemeden önce tüm Antigravity istemcilerini kapatın.',
+      'Seçilen hesap doğrulanamadı. Uygulamadaki hesabı kontrol edin ve oturum açtıktan sonra tekrar deneyin. Önceki oturumu geri yüklemeden önce tüm Antigravity uygulamalarını kapatın.',
     'update-in-progress': 'Antigravity güncelleniyor. Güncellemeyi tamamlayıp tekrar deneyin.',
     'close-failed':
       'Antigravity kapatılamadı. Sohbetlerinizi ve dosyalarınızı kaydedin, uygulamayı elle kapatıp tekrar deneyin.',
@@ -1329,6 +1330,43 @@ const tr = {
     card: {
       'client-app': 'App',
       'client-ide': 'IDE',
+      'boost-title': 'Haftalık kota yakında yenilenecek',
+      'boost-description':
+        'Kota tükenene veya yenilenene kadar seçili hesaplara öncelik verilir. Diğer hesaplar kullanılabilir.',
+      'boost-all': 'Tümünü seç',
+      'boost-later': '2 saat sonra',
+      'boost-mute': 'Bu seri için şimdilik hatırlatma',
+      'boost-start': 'Seçilenlere öncelik ver',
+      'routing-title': 'Model erişimi',
+      'routing-hint':
+        'Kuralı olmayan hesaplar tüm modelleri kullanabilir. Adları virgülle ayırın. Herhangi bir metin için *, tek karakter için ? kullanın. Örnek: gemini-*.',
+      'routing-access': 'Hesap kuralları',
+      'routing-account': 'Hesap',
+      'routing-missing': 'Hesap bulunamadı',
+      'routing-allow': 'Yalnızca izin ver',
+      'routing-deny': 'Engelle',
+      'routing-patterns': 'Model adları',
+      'routing-remove': 'Kuralı kaldır',
+      'routing-add-access': 'Kural ekle',
+      'routing-bindings': 'Modele göre hesaplar',
+      'routing-policy-hint':
+        '“Önce kullan” seçili hesaplar kullanılamıyorsa diğerlerini dener. “Yalnızca seçilenler” diğer hesapları kullanmaz. En ayrıntılı kural uygulanır. Eşitlikte “Yalnızca seçilenler” geçerlidir.',
+      'routing-enabled': 'Bağı etkinleştir',
+      'routing-pattern': 'Model adı',
+      'routing-priority': 'Önce kullan',
+      'routing-exclusive': 'Yalnızca seçilenler',
+      'routing-add-binding': 'Bağ ekle',
+      'routing-invalid': 'Her kural için bir model adı girin ve en az bir hesap seçin.',
+      'routing-save': 'Kuralları kaydet',
+      'boost-active': 'Öncelikli',
+      'boost-stop': 'Önceliği kaldır',
+      'priority-model': 'Model veya seri kimliği',
+      'priority-add': 'Kural ekle',
+      'priority-remove': 'Kuralı sil',
+      'client-acp': 'ACP',
+      'switch-target': 'İstemci seç',
+      'switch-to-agy': 'Antigravity CLI’ye geç',
+      'switch-to-acp': 'Antigravity IDE eklentisine geç (ACP)',
       'client-cli': 'CLI',
       'client-usage': 'İstemci kullanımı',
       'client-in-use': '{{client}} tarafından kullanılıyor',
@@ -1337,6 +1375,12 @@ const tr = {
       use: 'Kullan',
       rateLimited: 'Hız Sınırına Takıldı',
       accountDisabledToS: 'Devre Dışı (ToS)',
+      'warm-now': 'Şimdi ısıt',
+      'warm-cost':
+        'Kullanılabilir her aileye (Claude Sonnet ve Gemini Flash) bir istek gönderilir. Bu işlem kota kullanır.',
+      'warm-none': 'Bu hesap için uygun model yok.',
+      'warm-result': 'Başarılı {{succeeded}} · Başarısız {{failed}}',
+      'warm-error': 'Isıtma kesildi. Tekrar denemeden önce kotayı kontrol edin.',
       submitAppeal: 'İtiraz Et',
       'clear-disabled': 'Karantinayı kaldır',
       'clear-disabled-title': 'Hesap karantinası kaldırılsın mı?',
@@ -1349,6 +1393,20 @@ const tr = {
       validationRiskControlled: 'Risk / Hız Sınırı',
       validationOAuthReauthRequired: 'Google hesabına yeniden giriş yapın',
       validationRequired: 'Doğrulama Gerekiyor',
+      'client-verification': {
+        title: 'Uygulama girişini doğrulayın',
+        details:
+          'Google bu hesabı doğrulamanızı istiyor. Doğrulamayı tamamlayıp bu hesapla Antigravity’de oturum açın ve tekrar kontrol edin. Proxy ayarları değişmez.',
+        copy: 'Doğrulama bağlantısını kopyala',
+        copied: 'Doğrulama bağlantısı kopyalandı',
+        help: 'Resmî giriş yardımı',
+        check: 'Hesabımı doğruladım. Tekrar kontrol et',
+        checking: 'Oturum kontrol ediliyor…',
+        confirmed: 'Oturum doğrulandı',
+        pending:
+          'Bu hesapla henüz oturum açılmadı. Antigravity hesabını kontrol edin veya tekrar geçiş yapın.',
+        failed: 'Oturum kontrol edilemedi. Daha sonra tekrar deneyin.',
+      },
       completeValidation: 'Doğrulamayı tamamla',
       left: 'kaldı',
       used: 'Kullanılan',
@@ -1403,6 +1461,11 @@ const tr = {
       proxyPlaceholder: 'örn. http://127.0.0.1:7890',
       proxySaved: 'Proxy kaydedildi',
       'network-proxy': 'Ağ proxy’si',
+      'import-proxy-help':
+        'Doğrulama ve yeni hesaplar için isteğe bağlı HTTP(S) proxy. Hata durumunda doğrudan bağlantı kurulmaz.',
+      'import-proxy-invalid': 'Geçerli bir HTTP veya HTTPS proxy adresi girin.',
+      'import-proxy-conflict':
+        'Kayıtlı hesabın proxy ayarları farklı. Tekrar denemeden önce ayarları kontrol edin.',
       'network-proxy-description':
         'İsteğe bağlı: bu hesap için bir ağ proxy’si kullanın. Kaydetmek için Enter tuşuna basın veya adres alanından çıkın.',
       'proxy-replace-placeholder': 'Yeni proxy adresi girin',
@@ -1496,7 +1559,8 @@ const tr = {
           'authorization-denied': 'Google erişimine izin verilmedi. Tekrar deneyin.',
           'login-active': 'Google girişi zaten devam ediyor.',
           'login-cancelled': 'Giriş iptal edildi.',
-          'login-timeout': 'Giriş süresi doldu. Yeniden başlayın.',
+          'login-timeout':
+            'Giriş bağlantısının 10 dakikalık süresi doldu. Giriş sayfasını açın veya yeni bir bağlantı kopyalayın.',
           'duplicate-account': 'Bu Google hesabı zaten ekli.',
           'browser-open-failed': 'Tarayıcı açılamadı. Varsayılan tarayıcınızı kontrol edin.',
           'login-failed': 'Hesap eklenemedi. Tekrar deneyin.',
@@ -1522,6 +1586,10 @@ const tr = {
           'Antigravity uygulamasının kapandığı doğrulanamadı. Çalışmanızı kaydedin, onay pencerelerini yanıtlayın ve hesabı yeniden değiştirmeden önce Antigravity uygulamasını kapatın.',
         'process-control-failed':
           'Antigravity kapatılamadı veya yeniden başlatılamadı. Tekrar deneyin.',
+        'account-verification-required':
+          'Google bu hesabı doğrulamanızı istiyor. Google’ın talimatlarını izleyerek doğrulamayı tamamlayın ve tekrar deneyin veya başka bir hesap seçin.',
+        'acp-shared-login':
+          'ACP, agy CLI ile aynı hesabı kullanıyor. Hesabı bağımsız olarak değiştirmek için IDE içinde agy_acp_server başlatın.',
         'target-write-failed': "Seçilen hesap Antigravity'de kullanılamadı. Tekrar deneyin.",
         'switch-failed': 'Hesap değiştirilemedi. Tekrar deneyin.',
       },
@@ -1576,7 +1644,7 @@ const tr = {
       },
     },
     search: {
-      email: 'E-posta ile ara',
+      email: 'E-posta, ad veya takma ad ara',
       health: 'Hesap durumu',
       all: 'Tüm durumlar',
       'enabled-normal': 'Etkin ve sağlıklı',
@@ -1620,6 +1688,7 @@ const tr = {
       quotaFlash: 'Flash Kotası',
     },
     organization: {
+      alias: 'Yerel takma ad',
       'group-filter': 'Gruplar',
       'tag-filter': 'Etiketler',
       'all-groups': 'Tüm gruplar',
@@ -1894,6 +1963,9 @@ const tr = {
         'Eski Cloud Code araçlarının ihtiyaç duyduğu ek yanıt bilgilerini ekler. Diğer araçlar bu bilgileri kabul etmeyebilir; yalnızca gerektiğinde açın.',
     },
     mapping: {
+      'auto-background': 'Arka plan görevleri',
+      'auto-background-description':
+        'Önce Flash Lite, ardından düşük düşünme düzeyli Flash veya Flash Agent seçilir.',
       'alias-rules': 'Model takma adları',
       'alias-rules-description':
         'İstenen her ad için hedef seçin. Gizli takma adlar istekleri kabul eder. Otomatik hedefler hesap havuzundaki uygun modelleri kullanır.',

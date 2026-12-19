@@ -1,3 +1,4 @@
+import { ManualWarmupResultSchema } from '@/modules/cloud-account/services/weekly-warmup-contract';
 import type { AuditFileOperations } from '@/modules/proxy-gateway/audit/audit-file-owner.service';
 import {
   GatewayRememberChoiceSchema,
@@ -107,7 +108,10 @@ import {
   GatewayStopResultSchema,
 } from './schema';
 import type { CoreRpcRouter } from './router';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type {
+  AntigravityAppTarget,
+  CloudSwitchTarget,
+} from '@/shared/platform/antigravityAppTarget';
 import { CloudAccountSecurityStatusSchema } from '@/modules/cloud-account/services/cloud-account-security-status.schema';
 import { AccountValidationUrlResultSchema } from '@/modules/cloud-account/services/account-validation-link.schema';
 import { CloudAccountSwitchResultSchema } from '@/modules/cloud-account/services/cloud-account-switch.schema';
@@ -454,6 +458,11 @@ export class CoreRpcClient {
     );
   }
 
+  async manualWarmup(accountId: string) {
+    return ManualWarmupResultSchema.parse(
+      await this.accountMutationRpc.accountManualWarmup({ accountId }),
+    );
+  }
   async clearServiceDisabled(accountId: string): Promise<void> {
     await this.accountMutationRpc.accountClearServiceDisabled({ accountId });
   }
@@ -466,7 +475,7 @@ export class CoreRpcClient {
     );
   }
 
-  async switchCloudAccount(accountId: string, appTarget?: AntigravityAppTarget): Promise<void> {
+  async switchCloudAccount(accountId: string, appTarget?: CloudSwitchTarget): Promise<void> {
     const operation = new OperationContext('cloud-account-switch');
     try {
       CloudAccountSwitchResultSchema.parse(

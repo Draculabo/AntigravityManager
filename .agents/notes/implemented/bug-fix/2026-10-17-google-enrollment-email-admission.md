@@ -63,6 +63,5 @@ unrelated emails, non-normalized aliases, unreadable stored credentials, inserti
 rollback, explicit retry after failure/deletion and confirmed finalization failure.
 Diagnostic tests cover desktop and real private-management transport with simulated
 Google responses, and distinguish arbitrary storage errors from typed conflicts.
-Results and environment limits are in the
-implementation report (local artifact `D01-google-email-admission-implementation.md` in the 2026-10-11 review collection).
+
 Live-account, client interoperability and packaged acceptance remain deferred.

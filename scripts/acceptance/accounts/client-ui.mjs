@@ -126,7 +126,8 @@ export async function verifyClientIdentity(
     }
     return false;
   }
-  let accountPanelOpened = visible || (await revealAccountPanel());
+  let accountPanelOpened = visible;
+  let termsSubmitted = false;
   const authenticationDeadline = Date.now() + 60000;
   let authenticated = false;
   let screen;
@@ -138,7 +139,7 @@ export async function verifyClientIdentity(
       const text = document.body.innerText;
       return {
         onboarding: /Welcome|Get started|Set up|Next/i.test(text),
-        signInRequired: /Sign in|Log in/i.test(text),
+        signInRequired: /Sign in|Log in|Continue with Google/i.test(text),
         authenticating: /Authenticating/i.test(text),
         termsRequired:
           /Accept and continue/i.test(text) ||
@@ -151,6 +152,32 @@ export async function verifyClientIdentity(
         textLength: text.length,
       };
     });
+    if (completeSetup && screen.termsRequired && !termsSubmitted) {
+      const dialog = page
+        .getByRole('dialog')
+        .filter({ hasText: /Google Antigravity Terms of Service/i })
+        .filter({ hasText: /Google Privacy Policy/i })
+        .filter({ hasText: /Interactions data/i });
+      const proceed = dialog.getByRole('button', { name: 'Continue', exact: true });
+      if ((await dialog.count()) === 1 && (await proceed.isVisible())) {
+        const boxes = dialog.getByRole('checkbox');
+        const count = await boxes.count();
+        if (count > 0) {
+          for (const box of await dialog
+            .getByRole('checkbox', { name: /Interactions data/i })
+            .all()) {
+            await box.uncheck({ timeout: 3000 });
+          }
+          if ((await dialog.getByRole('checkbox', { checked: true }).count()) === 0) {
+            // IDE 2.10 can leave this dialog open after a pointer click.
+            await proceed.press('Enter', { timeout: 3000 });
+            termsSubmitted = true;
+            await delay(500);
+            continue;
+          }
+        }
+      }
+    }
     termsAcceptance = await readTermsAcceptance?.();
     if (
       (!readTermsAcceptance || termsAcceptance?.state === 'recorded') &&

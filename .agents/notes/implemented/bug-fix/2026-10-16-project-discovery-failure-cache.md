@@ -41,7 +41,7 @@ Current behavior belongs in [account leases](../../../../docs/modules/proxy-gate
 A provider that recovers immediately can remain undiscovered until the interval
 expires, unless a valid project or explicit account-context invalidation arrives.
 Late project work cannot revive deleted cache state; this does not establish the
-remaining D01-R12 guarantees for OAuth refresh, quota work or already started writes.
+remaining account lifecycle guarantees for OAuth refresh, quota work or already started writes.
 No credential location, database schema, protocol field or durable format changes.
 
 ## Verification
@@ -51,6 +51,6 @@ Coverage includes TTL settlement and expiry, invalid and rejected discovery,
 single-flight requests, per-account isolation, identity changes, deletion/reload,
 authoritative project updates and deferred persistence before/after store reads.
 Real lease tests exercise the service callback and invalidation wiring with
-synthetic accounts and in-memory stores. Executed checks and remaining limits are
-recorded in D01 R8 evidence (local artifact `d01-r8-implementation.json` in the 2026-10-11 review collection).
+synthetic accounts and in-memory stores.
+
 Live provider and packaged-client acceptance remain deferred by the rollout contract.

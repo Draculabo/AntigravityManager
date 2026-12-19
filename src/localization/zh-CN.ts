@@ -256,6 +256,7 @@ const zhCn = {
     'no-results': '未找到与“{{query}}”匹配的实例。',
   },
   'account-evidence': {
+    'flagship-models': '旗舰模型：{{models}}',
     'subscription-unavailable': '订阅刷新失败，暂无此前已确认的档位记录。',
     'observed-at': '上次观测：{{time}}',
     'checked-at': '上次查询：{{time}}',
@@ -355,7 +356,7 @@ const zhCn = {
     'configured-executable-missing':
       '找不到当前配置的 Antigravity 可执行文件。请在设置的「客户端位置与启动设置」中重新选择文件。',
     'switched-identity-unconfirmed':
-      '凭据已更新，但重启后的 IDE Agent 尚未确认目标账号。请先检查 IDE 中的账号再重试；恢复旧凭据前须关闭所有 Antigravity 客户端。',
+      '无法确认客户端已切换到所选账号。请检查客户端当前登录的账号，完成登录后再重试。如需恢复之前的登录，请先关闭所有 Antigravity 客户端。',
     'update-in-progress': 'Antigravity 正在更新。请先完成更新，再重试。',
     'close-failed': '未能关闭 Antigravity。请先保存聊天和文件，手动关闭应用后重试。',
     'exit-unconfirmed': 'Antigravity 尚未退出。请先保存聊天和文件，手动关闭应用后重试。',
@@ -1981,6 +1982,42 @@ const zhCn = {
     card: {
       'client-app': 'App',
       'client-ide': 'IDE',
+      'boost-title': '每周额度即将重置',
+      'boost-description': '优先使用所选账号的剩余额度，直到每周额度用完或重置。其他账号仍可使用。',
+      'boost-all': '全选',
+      'boost-later': '2 小时后提醒',
+      'boost-mute': '这次不再提醒该系列',
+      'boost-start': '优先使用所选账号',
+      'routing-title': '模型使用规则',
+      'routing-hint':
+        '未设置规则的账号可使用所有模型。多个名称用英文逗号分隔。* 代表任意文字，? 代表一个字符。例如 gemini-* 可匹配所有以 gemini- 开头的模型。',
+      'routing-access': '账号规则',
+      'routing-account': '账号',
+      'routing-missing': '账号不存在',
+      'routing-allow': '仅允许',
+      'routing-deny': '禁止',
+      'routing-patterns': '模型名称（可填多个）',
+      'routing-remove': '移除规则',
+      'routing-add-access': '添加账号规则',
+      'routing-bindings': '为模型指定账号',
+      'routing-policy-hint':
+        '“优先使用”会在所选账号不可用时尝试其他账号。“仅使用”则不会。多条规则同时匹配时，先用更具体的规则。匹配程度相同时，“仅使用”优先。',
+      'routing-enabled': '启用此规则',
+      'routing-pattern': '模型名称',
+      'routing-priority': '优先使用',
+      'routing-exclusive': '仅使用',
+      'routing-add-binding': '添加模型规则',
+      'routing-invalid': '请为每条规则填写模型名称，并至少选择一个账号。',
+      'routing-save': '保存规则',
+      'boost-active': '优先使用中',
+      'boost-stop': '取消优先使用',
+      'priority-model': '模型或系列标识（ID）',
+      'priority-add': '添加优先级规则',
+      'priority-remove': '删除优先级规则',
+      'client-acp': 'ACP',
+      'switch-target': '选择客户端',
+      'switch-to-agy': '切换到 Antigravity CLI',
+      'switch-to-acp': '切换到 Antigravity IDE 插件 (ACP)',
       'client-cli': 'CLI',
       'client-usage': '客户端使用状态',
       'client-in-use': '{{client}} 使用中',
@@ -1989,6 +2026,12 @@ const zhCn = {
       use: '使用',
       rateLimited: '受限',
       accountDisabledToS: '已停用 (ToS)',
+      'warm-now': '立即预热',
+      'warm-cost':
+        '预热会消耗额度。Claude Sonnet 和 Gemini Flash 中，每个可用的系列都会收到一次请求。',
+      'warm-none': '这个账号目前没有可预热的模型。',
+      'warm-result': '预热成功 {{succeeded}} 项，失败 {{failed}} 项',
+      'warm-error': '预热中断了。请先查看剩余额度，再决定是否重试。',
       submitAppeal: '提交申诉',
       'clear-disabled': '解除隔离',
       'clear-disabled-title': '解除账号隔离？',
@@ -2000,6 +2043,19 @@ const zhCn = {
       validationRiskControlled: '风控 / 限流',
       validationOAuthReauthRequired: '需要重新登录 Google',
       validationRequired: '需要校验',
+      'client-verification': {
+        title: '客户端登录需验证',
+        details:
+          'Google 要求先验证这个账号。完成验证后，请在 Antigravity 中登录这个账号，再回来检查。此提示不影响代理设置。',
+        copy: '复制验证链接',
+        copied: '验证链接已复制',
+        help: '查看官方登录帮助',
+        check: '我已完成验证，重新检查',
+        checking: '正在检查登录账号…',
+        confirmed: '已确认客户端登录',
+        pending: '还没检测到这个账号。请确认 Antigravity 登录的是所选账号，或重新尝试切换。',
+        failed: '暂时无法检查登录状态，请稍后重试。',
+      },
       completeValidation: '完成验证',
       left: '剩余',
       used: '已用',
@@ -2050,6 +2106,10 @@ const zhCn = {
       proxyPlaceholder: '例如 http://127.0.0.1:7890',
       proxySaved: '代理已保存',
       'network-proxy': '网络代理',
+      'import-proxy-help':
+        '可选。验证和添加账号时会使用此 HTTP 或 HTTPS 代理。连接失败时，导入会停止，不会尝试直连。',
+      'import-proxy-invalid': '请输入有效的 HTTP 或 HTTPS 代理地址。',
+      'import-proxy-conflict': '这个账号已设置其他代理。请先核对账号的代理设置，再重试。',
       'network-proxy-description':
         '可选：为此账号单独设置网络代理。填写地址后按 Enter 或离开输入框即可保存。',
       'proxy-replace-placeholder': '输入新的代理地址',
@@ -2151,7 +2211,7 @@ const zhCn = {
           'authorization-denied': 'Google 授权被拒绝，请重试。',
           'login-active': '已有 Google 登录正在进行。',
           'login-cancelled': '登录已取消。',
-          'login-timeout': '登录已超时，请重新开始。',
+          'login-timeout': '登录链接已过期。请重新打开登录页或复制新链接，并在 10 分钟内完成登录。',
           'duplicate-account': '此 Google 账号已添加。',
           'browser-open-failed': '无法打开浏览器，请检查默认浏览器后重试。',
           'login-failed': '无法添加账号，请重试。',
@@ -2173,6 +2233,10 @@ const zhCn = {
         'process-close-failed':
           '无法确认 Antigravity 已退出。请保存工作、处理确认窗口并关闭 Antigravity，再切换账号。',
         'process-control-failed': '无法关闭或重启 Antigravity，请重试。',
+        'account-verification-required':
+          'Google 要求验证这个账号。请按 Google 的提示完成验证后再试，或切换到其他账号。',
+        'acp-shared-login':
+          'ACP 和 agy 命令行正在使用同一个账号。要单独切换 ACP 账号，请先在 IDE 中启动独立服务 agy_acp_server。',
         'target-write-failed': '无法将所选账号应用到 Antigravity，请重试。',
         'switch-failed': '无法切换账号，请重试。',
       },
@@ -2227,7 +2291,7 @@ const zhCn = {
       },
     },
     search: {
-      email: '按邮箱搜索',
+      email: '按邮箱、姓名或别名搜索',
       health: '健康状态',
       all: '全部健康状态',
       'enabled-normal': '已启用且正常',
@@ -2271,6 +2335,7 @@ const zhCn = {
       quotaFlash: 'Flash 配额',
     },
     organization: {
+      alias: '本地别名',
       'group-filter': '分组',
       'tag-filter': '标签',
       'all-groups': '所有分组',
@@ -2612,6 +2677,9 @@ const zhCn = {
       hide_key: '隐藏密钥',
     },
     mapping: {
+      'auto-background': '后台任务',
+      'auto-background-description':
+        '优先使用 Flash Lite。不可用时，先尝试低思考强度的 Flash，再尝试 Flash Agent。',
       'alias-rules': '模型别名',
       'alias-rules-description':
         '为请求中的模型名称选择目标。隐藏的别名仍可接收请求；自动目标只使用账号池中符合条件的模型。',

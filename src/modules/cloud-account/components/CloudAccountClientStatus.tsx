@@ -1,10 +1,13 @@
-import { AppWindow, Monitor, Terminal } from 'lucide-react';
+import { AppWindow, Monitor, Terminal, Plug } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/ui/utils';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 
 interface CloudAccountClientStatusProps {
-  account: Pick<CloudAccountView, 'is_active_classic' | 'is_active_ide' | 'is_active_agy'>;
+  account: Pick<
+    CloudAccountView,
+    'is_active_classic' | 'is_active_ide' | 'is_active_agy' | 'is_active_acp'
+  >;
   className?: string;
 }
 
@@ -15,6 +18,7 @@ export function CloudAccountClientStatus({ account, className }: CloudAccountCli
     { active: account.is_active_classic, label: t('cloud.card.client-app'), Icon: AppWindow },
     { active: account.is_active_ide, label: t('cloud.card.client-ide'), Icon: Monitor },
     { active: account.is_active_agy, label: t('cloud.card.client-cli'), Icon: Terminal },
+    { active: account.is_active_acp, label: t('cloud.card.client-acp'), Icon: Plug },
   ].filter((client) => client.active);
 
   return (

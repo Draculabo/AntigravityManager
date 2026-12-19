@@ -1,3 +1,4 @@
+import { ManualWarmupResultSchema } from '@/modules/cloud-account/services/weekly-warmup-contract';
 import type { CoreRpcOperations, CoreRpcWorkLifecycle } from './operations';
 import {
   GatewayRememberChoiceSchema,
@@ -326,6 +327,8 @@ export function createCoreRpcOperations(
         });
         return projectCloudAccountView(account);
       }),
+    accountManualWarmup: (accountId) =>
+      runAccountMutation(() => cloudAccountWeeklyWarmupRunner.runManual(accountId)),
     accountClearServiceDisabled: (accountId) =>
       runAccountMutation(() => clearServiceDisabledManually(accountId)),
     accountSyncFromIde: (appTarget) =>
@@ -523,6 +526,10 @@ export function createCoreRpcRouter(operations: CoreRpcOperations) {
       .input(z.strictObject({ accountId: CloudAccountIdSchema }))
       .output(CloudAccountViewSchema)
       .handler(({ input }) => operations.accountRefreshQuota(input.accountId)),
+    accountManualWarmup: os
+      .input(z.strictObject({ accountId: CloudAccountIdSchema }))
+      .output(ManualWarmupResultSchema)
+      .handler(({ input }) => operations.accountManualWarmup(input.accountId)),
     accountClearServiceDisabled: os
       .input(z.strictObject({ accountId: CloudAccountIdSchema }))
       .output(z.void())

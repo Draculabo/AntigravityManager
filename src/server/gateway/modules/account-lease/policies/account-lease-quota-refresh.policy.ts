@@ -1,3 +1,4 @@
+import { pick } from 'lodash-es';
 import {
   mergeQuotaWindows,
   hasFreshQuotaWindows,
@@ -22,6 +23,22 @@ import { getQuotaModelFamilyId } from '@/modules/cloud-account/utils/quota-model
 import { captureLeaseWriteGuard } from './account-lease-writeback';
 import { CloudAccountRefreshContextChangedError } from '@/modules/cloud-account/services/cloud-account-refresh-context';
 import { CloudAccountQuotaObservation } from '@/modules/cloud-account/services/cloud-account-quota-observation';
+
+const QUOTA_CONTEXT_FIELDS = [
+  'access_token',
+  'refresh_token',
+  'oauth_client_key',
+  'upstream_proxy_url',
+  'email',
+  'project_id',
+] as const;
+
+function matchesQuotaContext(
+  token: AccountLeaseTokenData,
+  expected: Pick<AccountLeaseTokenData, (typeof QUOTA_CONTEXT_FIELDS)[number]>,
+): boolean {
+  return QUOTA_CONTEXT_FIELDS.every((field) => token[field] === expected[field]);
+}
 
 interface AccountLeaseQuotaRefreshLogger {
   warn(message: string, error?: unknown): void;
@@ -192,25 +209,34 @@ export class AccountLeaseQuotaRefreshPolicy {
     isCompletionCurrent?: () => boolean,
     recovery?: { signal: AbortSignal; requireCurrentWindows: true; effort?: string },
   ): Promise<AccountLeaseQuotaRefreshOutcome> {
-    const tokenData = this.options.getTokenCache().get(accountId);
-    if (!tokenData) {
+    const currentToken = this.options.getTokenCache().get(accountId);
+    if (!currentToken) {
       return 'stale';
     }
-    const { access_token, refresh_token, oauth_client_key, upstream_proxy_url, email } = tokenData;
+    const tokenData = currentToken;
+    const expected = pick(tokenData, QUOTA_CONTEXT_FIELDS);
     const previousQuota = tokenData.quota;
     const observation = new CloudAccountQuotaObservation(accountId);
-    const isCurrent = () =>
-      observation.isCurrent() &&
-      !recovery?.signal.aborted &&
-      (!isCompletionCurrent || isCompletionCurrent()) &&
-      this.options.getTokenCache().get(accountId) === tokenData &&
-      !tokenData.oauth_health?.refresh_blocked &&
-      (tokenData.validation_blocked_until_ms ?? 0) <= Date.now() &&
-      tokenData.access_token === access_token &&
-      tokenData.refresh_token === refresh_token &&
-      tokenData.oauth_client_key === oauth_client_key &&
-      tokenData.upstream_proxy_url === upstream_proxy_url &&
-      tokenData.email === email;
+    const options = this.options;
+    function isCurrent(): boolean {
+      if (
+        !observation.isCurrent() ||
+        recovery?.signal.aborted ||
+        (isCompletionCurrent && !isCompletionCurrent())
+      ) {
+        return false;
+      }
+      if (
+        options.getTokenCache().get(accountId) !== tokenData ||
+        tokenData.oauth_health?.refresh_blocked
+      ) {
+        return false;
+      }
+      return (
+        (tokenData.validation_blocked_until_ms ?? 0) <= Date.now() &&
+        matchesQuotaContext(tokenData, expected)
+      );
+    }
 
     try {
       const guard = captureLeaseWriteGuard(tokenData, isCurrent);
@@ -218,16 +244,12 @@ export class AccountLeaseQuotaRefreshPolicy {
         return 'stale';
       }
       this.options.accountStore.assertCurrentAccount?.(accountId, guard);
-      const observedQuota = recovery
-        ? await this.options.upstream.fetchQuota(
-            tokenData.access_token,
-            tokenData.upstream_proxy_url,
-            recovery.signal,
-          )
-        : await this.options.upstream.fetchQuota(
-            tokenData.access_token,
-            tokenData.upstream_proxy_url,
-          );
+      const observedQuota = await this.options.upstream.fetchQuota(
+        tokenData.access_token,
+        tokenData.upstream_proxy_url,
+        recovery?.signal,
+        expected.project_id,
+      );
       if (!isCurrent()) {
         return 'stale';
       }

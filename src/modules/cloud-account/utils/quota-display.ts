@@ -1,5 +1,8 @@
 import { differenceInHours, differenceInMinutes, isBefore } from 'date-fns';
-import type { CloudAccount } from '@/modules/cloud-account/types';
+import { modelQuotaWindows, isWeeklyWindow } from './quota-windows';
+import type { QuotaWindow } from './quota-groups';
+import { normalizeQuotaModelId } from './quota-group-model-membership';
+import type { CloudAccount, CloudQuotaBucket, CloudQuotaData } from '@/modules/cloud-account/types';
 import { aggregateVisibleQuotaModelFamilies } from '@/modules/cloud-account/utils/quota-model-families';
 import {
   applyQuotaLowerBound,
@@ -13,6 +16,7 @@ const CLAUDE_GROUP_MATCH_TOKENS = ['claude', 'gpt', '3p'] as const;
 
 export type QuotaStatus = 'high' | 'medium' | 'low';
 export type AccountSortKey =
+  | { model: string }
   | 'recently-used'
   | 'quota-overall'
   | 'quota-claude'
@@ -127,7 +131,9 @@ function getVisibleModelEntries(
   account: Pick<CloudAccount, 'quota'>,
   modelVisibility: Record<string, boolean>,
 ): Array<[string, NonNullable<CloudAccount['quota']>['models'][string]]> {
-  if (!account.quota?.models) return [];
+  if (!account.quota?.models) {
+    return [];
+  }
   return Object.entries(aggregateVisibleQuotaModelFamilies(account.quota.models, modelVisibility));
 }
 
@@ -163,11 +169,51 @@ function modelMatchesText(modelName: string, displayName: string | undefined, pa
   return pattern.test(modelName) || pattern.test(displayName || '');
 }
 
+function matchesQuotaWindow(bucket: CloudQuotaBucket, window: QuotaWindow): boolean {
+  switch (window) {
+    case 'both':
+      return true;
+    case 'weekly':
+      return isWeeklyWindow(bucket);
+    case '5h':
+      return /5h|5_hour/i.test(bucket.window + ' ' + bucket.bucket_id);
+  }
+}
+
+function modelSortPercentage(
+  quota: CloudQuotaData | undefined,
+  modelId: string,
+  window: QuotaWindow,
+): number {
+  const model = normalizeQuotaModelId(modelId);
+  const percentages: number[] = [];
+  for (const bucket of modelQuotaWindows(quota, model)) {
+    if (matchesQuotaWindow(bucket, window)) {
+      percentages.push(100 * bucket.remaining_fraction);
+    }
+  }
+
+  if (window !== 'weekly') {
+    const entry = Object.entries(quota?.models ?? {}).find(
+      ([id]) => normalizeQuotaModelId(id) === model,
+    );
+    if (entry && Number.isFinite(entry[1].percentage)) {
+      percentages.push(entry[1].percentage);
+    }
+  }
+  return getMinimumQuotaPercentage(percentages) ?? -1;
+}
+
 export function getAccountSortValue(
   account: Pick<CloudAccount, 'quota'>,
   sortKey: AccountSortKey,
   modelVisibility: Record<string, boolean> = {},
+  window: QuotaWindow = 'both',
 ): number {
+  if (typeof sortKey === 'object') {
+    return modelSortPercentage(account.quota, sortKey.model, window);
+  }
+
   const visibleModelEntries = getVisibleModelEntries(account, modelVisibility);
   if (visibleModelEntries.length === 0) {
     return 0;

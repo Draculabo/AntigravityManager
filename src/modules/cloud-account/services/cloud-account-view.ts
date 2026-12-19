@@ -90,6 +90,7 @@ export const CloudAccountViewSchema = CloudAccountSchema.pick({
   is_active_classic: true,
   is_active_ide: true,
   is_active_agy: true,
+  is_active_acp: true,
   proxy_priority: true,
   proxy_priority_overrides: true,
   proxy_enabled: true,
@@ -97,6 +98,7 @@ export const CloudAccountViewSchema = CloudAccountSchema.pick({
   .extend({
     quota: CloudAccountViewQuotaSchema.optional(),
     health: CloudAccountViewHealthSchema.optional(),
+    client_verification: z.strictObject({ has_link: z.boolean() }).optional(),
     status_reason: z
       .enum(['rate_limited', 'oauth_reauth', 'validation_required', 'service_disabled'])
       .optional(),
@@ -232,11 +234,14 @@ export function projectCloudAccountView(account: CloudAccount): CloudAccountView
     created_at: account.created_at,
     last_used: account.last_used,
     status: account.status,
-    status_reason: projectStatusReason(account.status_reason),
+    status_reason: account.health?.service_disabled
+      ? 'service_disabled'
+      : projectStatusReason(account.status_reason),
     is_active: account.is_active,
     is_active_classic: account.is_active_classic,
     is_active_ide: account.is_active_ide,
     is_active_agy: account.is_active_agy,
+    is_active_acp: account.is_active_acp,
     proxy_priority: account.proxy_priority ?? 50,
     ...(account.proxy_priority_overrides && {
       proxy_priority_overrides: account.proxy_priority_overrides,

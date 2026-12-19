@@ -7,6 +7,40 @@ afterEach(() => {
 });
 
 describe('quota summary boundary evidence', () => {
+  it('distinguishes absent quota information from omitted and explicit zero fractions', async () => {
+    const resetTime = '2090-01-01T01:00:00Z';
+    mockAxiosRequests(
+      vi.fn(async (url: string) => ({
+        status: 200,
+        json: async () =>
+          url.includes('loadCodeAssist')
+            ? { cloudaicompanionProject: 'fixture' }
+            : url.includes('retrieveUserQuotaSummary')
+              ? { groups: [] }
+              : {
+                  models: {
+                    'gemini-4-argon': {},
+                    'gemini-4-neon-medium': {
+                      disabled: true,
+                      quotaInfo: { resetTime, remainingFraction: 1 },
+                    },
+                    'gemini-4-carbon-xhigh': { quotaInfo: { resetTime } },
+                    'gemini-4-neon-high': { quotaInfo: { resetTime, remainingFraction: 0 } },
+                    'gemini-4-hydrogen-xhigh': {
+                      quotaInfo: { resetTime, remainingFraction: 0.61 },
+                    },
+                  },
+                },
+      })),
+    );
+    const result = await GoogleAPIService.fetchQuota('fixture');
+    expect(result.models).toEqual({
+      'gemini-4-carbon-xhigh': { percentage: 0, resetTime },
+      'gemini-4-neon-high': { percentage: 0, resetTime },
+      'gemini-4-hydrogen-xhigh': { percentage: 61, resetTime },
+    });
+  });
+
   it('records one local observation instant for successfully decoded buckets', async () => {
     const observedAt = 1_800_000_000_000;
     vi.spyOn(Date, 'now').mockReturnValue(observedAt);

@@ -51,7 +51,7 @@ Turning on local video paths is a broad trust decision rather than a per-file gr
 Refresh context comparisons introduce no new database schema, persisted generation,
 credential location or provider retry. Already dispatched writes and caller-owned
 token/status updates retain existing semantics. Same-value delete/recreate histories,
-full deletion cleanup and overlapping account-cache loads remain separate D01-R12
+full deletion cleanup and overlapping account-cache loads remain separate account lifecycle
 obligations. The operation lock still serializes requests for one account ID.
 
 ## Verification
@@ -61,6 +61,5 @@ Focused tests cover JSON Schema mapping and malformed envelopes, audio validatio
 Context-ownership regressions cover old success/failure after deletion or a changed
 grant/client/proxy, stale requests before dispatch, queued health mutations and the
 running lease's synchronous side-effect guard. The eight initial context controls
-all fail against the previous implementation. Controlled evidence is recorded in
-the D01 OAuth context report (local artifact `D01-oauth-context-implementation.md` in the 2026-10-11 review collection);
-live-provider acceptance remains deferred.
+all fail against the previous implementation.
+Live-provider acceptance remains deferred.

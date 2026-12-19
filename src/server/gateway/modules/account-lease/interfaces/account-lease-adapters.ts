@@ -51,7 +51,12 @@ export interface AccountLeaseAccountStore {
 }
 
 export interface AccountLeaseUpstream {
-  fetchQuota(accessToken: string, proxyUrl?: string, signal?: AbortSignal): Promise<CloudQuotaData>;
+  fetchQuota(
+    accessToken: string,
+    proxyUrl?: string,
+    signal?: AbortSignal,
+    projectId?: string,
+  ): Promise<CloudQuotaData>;
   refreshAccessToken(
     accountId: string,
     refreshToken: string,
@@ -111,15 +116,17 @@ export const cloudAccountStoreAdapter: AccountLeaseAccountStore = {
 };
 
 export const googleAccountLeaseUpstreamAdapter: AccountLeaseUpstream = {
-  fetchQuota: (accessToken, proxyUrl, signal) => {
+  fetchQuota: (accessToken, proxyUrl, signal, projectId) => {
     const acceptance = getLocalAcceptanceConfiguration();
     const request = acceptance
-      ? GoogleAPIService.fetchQuota(accessToken, LOCAL_ACCEPTANCE_PROXY_URL, signal, {
-          stopOn429: true,
-        })
-      : signal
-        ? GoogleAPIService.fetchQuota(accessToken, proxyUrl, signal)
-        : GoogleAPIService.fetchQuota(accessToken, proxyUrl);
+      ? GoogleAPIService.fetchQuota(
+          accessToken,
+          LOCAL_ACCEPTANCE_PROXY_URL,
+          signal,
+          { stopOn429: true },
+          projectId,
+        )
+      : GoogleAPIService.fetchQuota(accessToken, proxyUrl, signal, undefined, projectId);
     return stopAcceptanceOn429(request);
   },
   refreshAccessToken: (accountId, refreshToken, proxyUrl, oauthClientKey, health, execution) =>

@@ -266,7 +266,7 @@ export async function clearValidationHealthAfterSuccessfulProbe(
         if (guard) {
           guard(await CloudAccountRepo.getAccount(account.id));
         }
-        await reloadNestServerAccountLeaseCache();
+        await reloadNestServerAccountLeaseCache('validation-recovery');
       },
       rollbackOnAfterCommitFailure: true,
     },

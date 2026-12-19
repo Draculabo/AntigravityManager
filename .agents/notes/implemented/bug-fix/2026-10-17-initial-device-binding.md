@@ -72,7 +72,5 @@ cover a competing creator, complete publication, preservation of existing malfor
 bytes, ordinary failures and combined publication/cleanup failure. Transport tests
 retain the public profile categories and privacy policy.
 
-Commands and counts are recorded in the
-implementation report (local artifact `D01-initial-device-binding-implementation.md` in the 2026-10-11 review collection).
 All account/provider/process inputs are synthetic or substituted. Real acceptance
 remains deferred; no credentials, official clients or subagents are used.

@@ -183,6 +183,7 @@ describe('cloud account active actions', () => {
         { label: 'Switch to AntigravityActive', disabled: '' },
         { label: 'Switch to Antigravity IDE', disabled: '' },
         { label: 'Switch to Antigravity CLI', disabled: '' },
+        { label: 'Switch to Antigravity IDE Plugin (ACP)', disabled: '' },
         { label: 'Launch Isolated IDE', disabled: '' },
       ]);
     },

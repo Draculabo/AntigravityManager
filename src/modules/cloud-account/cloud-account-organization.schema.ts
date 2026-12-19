@@ -23,6 +23,7 @@ const OrganizationTagsSchema = z
   .refine((tags) => new Set(tags.map(normalizeCloudAccountOrganizationName)).size === tags.length);
 
 export const CloudAccountOrganizationSchema = z.strictObject({
+  alias: OrganizationNameSchema.optional(),
   group: OrganizationNameSchema.nullable(),
   tags: OrganizationTagsSchema,
 });
@@ -41,10 +42,16 @@ export const UpdateCloudAccountOrganizationInputSchema = z
       .max(CLOUD_ACCOUNT_ORGANIZATION_BATCH_LIMIT)
       .refine((ids) => new Set(ids).size === ids.length),
     group: OrganizationNameSchema.nullable().optional(),
+    alias: OrganizationNameSchema.nullable().optional(),
     tags: OrganizationTagsSchema.optional(),
   })
-  .refine((input) => input.group !== undefined || input.tags !== undefined)
-  .refine((input) => input.tags === undefined || input.accountIds.length === 1)
+  .refine(
+    (input) => input.group !== undefined || input.tags !== undefined || input.alias !== undefined,
+  )
+  .refine(
+    (input) =>
+      (input.tags === undefined && input.alias === undefined) || input.accountIds.length === 1,
+  )
   .refine((input) => new TextEncoder().encode(JSON.stringify(input)).byteLength <= 3600);
 export type UpdateCloudAccountOrganizationInput = z.infer<
   typeof UpdateCloudAccountOrganizationInputSchema

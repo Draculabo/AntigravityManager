@@ -19,6 +19,7 @@ import addIsActive from './migrations/add-is-active.sql?raw';
 import addProxyClaudePriority from './migrations/add-proxy-claude-priority.sql?raw';
 import addProxyEnabled from './migrations/add-proxy-enabled.sql?raw';
 import addProxyGeminiPriority from './migrations/add-proxy-gemini-priority.sql?raw';
+import addProxyModelPriorities from './migrations/add-proxy-model-priorities.sql?raw';
 import addProxyPriority from './migrations/add-proxy-priority.sql?raw';
 import addProxyUrl from './migrations/add-proxy-url.sql?raw';
 import addStatusReason from './migrations/add-status-reason.sql?raw';
@@ -44,6 +45,7 @@ const legacyColumns = [
   'proxy_enabled',
   'proxy_gemini_priority',
   'proxy_claude_priority',
+  'proxy_model_priorities_json',
 ] as const;
 
 function readAccountColumns(database: Database.Database): Set<string> {
@@ -90,6 +92,9 @@ function ensureAccountColumns(database: Database.Database, orm: ReturnType<typeo
       }
       if (!columns.has('proxy_gemini_priority')) {
         tx.run(addProxyGeminiPriority);
+      }
+      if (!columns.has('proxy_model_priorities_json')) {
+        tx.run(addProxyModelPriorities);
       }
       if (!columns.has('proxy_claude_priority')) {
         tx.run(addProxyClaudePriority);
@@ -141,4 +146,18 @@ export function getCloudDb(customDbPath?: string): {
     { readonly: false, fileMustExist: false },
     { busyTimeoutMs: CLOUD_ACCOUNT_SQLITE_BUSY_TIMEOUT_MS },
   );
+}
+
+/** Probe an existing table without initializing the profile or reading token columns. */
+export function checkAccountDatabaseReadable(): void {
+  const { raw, orm } = openDrizzleConnection(
+    getCloudAccountsDbPath(),
+    { readonly: true, fileMustExist: true },
+    { readOnly: true, busyTimeoutMs: 250 },
+  );
+  try {
+    orm.select({ id: drizzleSchema.accounts.id }).from(drizzleSchema.accounts).limit(1).get();
+  } finally {
+    raw.close();
+  }
 }

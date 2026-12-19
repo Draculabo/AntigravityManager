@@ -36,7 +36,7 @@ export interface AccountLeaseTokenData {
 
 export type AccountLeaseSelectionToken = Pick<
   AccountLeaseTokenData,
-  'proxy_enabled' | 'proxy_priority' | 'proxy_priority_overrides'
+  'quota' | 'proxy_enabled' | 'proxy_priority' | 'proxy_priority_overrides'
 >;
 
 export function normalizeProjectId(projectId: string | null | undefined): string | undefined {

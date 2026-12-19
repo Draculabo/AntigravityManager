@@ -89,7 +89,8 @@ async function run(owner: Owner, account: CloudAccount): Promise<unknown> {
   const lease = new AccountLeaseService(
     cloudAccountStoreAdapter,
     {
-      fetchQuota: (...args) => GoogleAPIService.fetchQuota(...args),
+      fetchQuota: (accessToken, proxyUrl, signal, projectId) =>
+        GoogleAPIService.fetchQuota(accessToken, proxyUrl, signal, undefined, projectId),
       fetchProjectId: vi.fn(),
       refreshAccessToken: vi.fn(),
       normalizeRefreshedOAuthClientKey: vi.fn(),

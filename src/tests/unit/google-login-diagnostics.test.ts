@@ -364,6 +364,11 @@ describe('Google login diagnostic preservation', () => {
               http: { route: 'https-connect' },
             },
           });
+          expect(fixture.counts()).toEqual({
+            requests: 2,
+            forwardedRequests: 0,
+            authenticatedConnects: 2,
+          });
           return;
         }
         result = await failLogin(undefined, true);
@@ -371,10 +376,11 @@ describe('Google login diagnostic preservation', () => {
         await fixture.close();
       }
       const { diagnostic, envelope } = result;
+      // One refresh followed by the initial exchange and its two bounded 5xx retries.
       expect(fixture.counts()).toEqual({
-        requests: 2,
+        requests: 4,
         forwardedRequests: 0,
-        authenticatedConnects: 2,
+        authenticatedConnects: 4,
       });
       expect(report).toHaveBeenCalledOnce();
       expect(diagnostic).toEqual({

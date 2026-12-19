@@ -46,7 +46,7 @@ token-save rejection remains diagnostic and does not retroactively undo a return
 lease. Stored comparison does not order independent quota results within unchanged
 token context, or distinguish identical-value delete/recreate. Late generation
 penalties, Google enrollment follow-up, persisted preference cleanup and gaps after
-the final check remain separate D01-R12 work. D01 is not complete.
+the final check remain separate account lifecycle work.
 
 ## Verification
 

@@ -28,6 +28,7 @@ const versionedMigrations = new Map([
         './migrations/add-proxy-enabled.sql?raw',
         './migrations/add-proxy-gemini-priority.sql?raw',
         './migrations/add-proxy-claude-priority.sql?raw',
+        './migrations/add-proxy-model-priorities.sql?raw',
       ]),
     },
   ],

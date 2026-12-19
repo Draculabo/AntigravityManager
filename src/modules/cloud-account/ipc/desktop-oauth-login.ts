@@ -186,6 +186,12 @@ export class DesktopOAuthLogin {
     if (expectedSessionId && (session?.mode !== 'prepared' || session.id !== expectedSessionId)) {
       throw new DesktopOAuthLoginError('login-cancelled');
     }
+    if (
+      expectedSessionId &&
+      this.dependencies.session.status(expectedSessionId)?.state === 'succeeded'
+    ) {
+      return;
+    }
     const sessionId = expectedSessionId ?? (session?.mode === 'legacy' ? session.id : null);
     let accepted = false;
     try {

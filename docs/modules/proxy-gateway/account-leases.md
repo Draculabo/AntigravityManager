@@ -48,7 +48,7 @@ group-window protection independently of temporary model locks.
 Realtime refresh retains omitted active windows before persistence and cache
 publication. Only matching fresh window evidence can clear previously observed
 protection; another model/group or an incomplete summary cannot recover it.
-Account-wide recovery additionally checks previously known model coverage. D01's
+Account-wide recovery additionally checks previously known model coverage. The account scheduler's
 incarnation, token, completion and quota-observation fences still govern publication.
 Quota recovery releases only eligible quota constraints. Model and account rate-limit
 backoffs, capacity cooldowns and forbidden cooldowns retain their own deadlines, even
@@ -95,7 +95,7 @@ late results remain fenced. A permit acquired across cancellation is released.
 An independently owned project probe retains its own lifetime when another caller
 joins it; cancellation of the joining caller does not revoke other callers' work.
 
-Final D08 identity integration, freshness/reason UI, subscription and official-cycle
+Final model identity integration, freshness/reason UI, subscription and official-cycle
 accounting remain work. These checks are not live-provider acceptance.
 
 ## Weekly quota expiry preference
@@ -174,7 +174,7 @@ already dispatched provider work is not cancelled or retried.
 Manual quota and monitor token/quota/status writes use
 [guarded refresh writeback](../cloud-account/overview.md#oauth-refresh-ownership).
 Stored incarnation checks reject same-value deletion/recreation. Independent
-quota-result ordering across background/manual owners remains a D01-R12 obligation. Google enrollment has
+quota-result ordering across background/manual owners remains an account lifecycle obligation. Google enrollment has
 [guarded follow-up](../cloud-account/overview.md#google-enrollment-follow-up). Import transactions have
 [their own snapshot guards](../cloud-account/overview.md#import-commit-ownership). Cleanup does not cancel
 already dispatched provider work.
@@ -246,7 +246,7 @@ pretending that the committed quota was rolled back. Restrictive error reporting
 remains separate from permission to recover an account.
 
 Manual, monitor, enrollment and warmup quota observations do not share this gateway
-completion clock. Their mutual ordering remains separate D01 work. An external
+completion clock. Their mutual ordering remains separate account scheduling work. An external
 eligibility change and reversal that no owner or guard observes is not fenced by
 this process-local policy. Effects after the last synchronous check retain their
 existing cross-owner limits.
@@ -285,7 +285,7 @@ to disable selector waits, leaving their separate bounded retry owner in control
 The selection-wait budget bounds transient-lock waiting. Bounded quota recovery
 also caps preparation and lookup; the separate image queue owner caps its whole
 acquisition. Ordinary hydration without an owned signal retains its existing
-provider timeout. Complete account-deletion and in-flight cleanup remain D01-R12 work.
+provider timeout. Complete account-deletion and in-flight cleanup remain account lifecycle work.
 
 ## Successful account affinity
 
@@ -374,7 +374,7 @@ physical resolution; malformed effort fails before selection.
 This implementation uses known model-family identity within the existing Google
 gateway. Independent upstream-entry identities and an authoritative per-account
 positive catalog remain open. Complete deletion/in-flight account lifecycle
-guarantees remain D01-R12 work.
+guarantees remain account lifecycle work.
 
 ## Project discovery failures
 

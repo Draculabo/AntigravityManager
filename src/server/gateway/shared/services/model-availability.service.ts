@@ -81,6 +81,9 @@ function shouldRetainEntry(entry: ProxyModelAvailability, now: number): boolean 
 @Injectable()
 export class ModelAvailabilityService {
   private readonly entries = new Map<string, ProxyModelAvailability>();
+  // Persisted family rows do not identify individual physical models. Only a known
+  // single source can be cleared early by a successful image request.
+  private readonly capabilitySource = new WeakMap<ProxyModelAvailability, string>();
   private isHydrated = false;
   private hydrationFailed = false;
 
@@ -128,6 +131,17 @@ export class ModelAvailabilityService {
       (!hasQualifiedQuotaDeadline(incoming) || current.unavailableUntil > incoming.unavailableUntil)
     ) {
       return;
+    }
+    if (isCapabilityReason(reason)) {
+      const source = normalizeModelId(modelId);
+      if (
+        !current ||
+        !isCapabilityReason(current.reason) ||
+        current.unavailableUntil <= Date.now() ||
+        this.capabilitySource.get(current) === source
+      ) {
+        this.capabilitySource.set(incoming, source);
+      }
     }
     this.entries.set(key, incoming);
     this.persist();
@@ -187,7 +201,7 @@ export class ModelAvailabilityService {
       if (
         entry.accountId === accountId &&
         getQuotaModelFamilyId(entry.modelId) === family &&
-        (!capabilityFailure || entry.modelId === normalizeModelId(modelId))
+        (!capabilityFailure || this.capabilitySource.get(entry) === normalizeModelId(modelId))
       ) {
         this.entries.delete(key);
         deleted += 1;
@@ -205,15 +219,18 @@ export class ModelAvailabilityService {
       advertisedModels && new Set(advertisedModels.map(getCapabilityModelId));
     let changed = false;
     for (const [key, entry] of this.entries) {
-      if (
-        entry.accountId === accountId &&
-        entry.modelId.includes('image') &&
-        (!advertisedFamilies || advertisedFamilies.has(entry.modelId)) &&
-        (entry.reason === 'model_not_supported' || entry.reason === 'model_forbidden')
-      ) {
-        this.entries.delete(key);
-        changed = true;
+      if (entry.accountId !== accountId || !entry.modelId.includes('image')) {
+        continue;
       }
+      // Discovery proves model support, but cannot establish permission to generate.
+      if (
+        entry.reason !== 'model_not_supported' ||
+        (advertisedFamilies && !advertisedFamilies.has(entry.modelId))
+      ) {
+        continue;
+      }
+      this.entries.delete(key);
+      changed = true;
     }
     if (changed) {
       this.persist();

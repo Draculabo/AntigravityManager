@@ -252,3 +252,31 @@ export function resolveModelRoute(
   // 4. Fall through to system default mapping logic
   return mapClaudeModelToGemini(originalModel);
 }
+
+const SEARCH_MODEL_PREFIXES = [
+  'gemini-1.5-pro-',
+  'gemini-2.5-flash-',
+  'gemini-2.0-flash',
+  'gemini-3-',
+  'gemini-3.',
+  'gemini-pro-',
+  'agent',
+];
+const SEARCH_MODEL_MARKERS = [
+  'claude-3-5-sonnet',
+  'claude-3-opus',
+  'claude-sonnet',
+  'claude-opus',
+  'claude-4',
+];
+
+export function supportsWebSearchModel(modelName: string): boolean {
+  const normalized = modelName.toLowerCase();
+  if (normalized === 'gemini-2.5-flash' || normalized === 'gemini-1.5-pro') {
+    return true;
+  }
+  return (
+    SEARCH_MODEL_PREFIXES.some((prefix) => normalized.startsWith(prefix)) ||
+    SEARCH_MODEL_MARKERS.some((marker) => normalized.includes(marker))
+  );
+}

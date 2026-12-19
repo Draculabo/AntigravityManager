@@ -305,6 +305,20 @@ export async function stopNestServer(): Promise<boolean> {
   return true;
 }
 
+/** Local readiness requires a listening gateway and a currently admissible model. */
+export function gatewayReadiness(): 'ready' | 'gateway-stopped' | 'no-models' {
+  if (!app?.getHttpAdapter().getInstance().server.listening) {
+    return 'gateway-stopped';
+  }
+  const lease = app.get(AccountLeaseService);
+  for (const model of lease.getAvailableAdaptiveModels()) {
+    if (lease.getModelDetailAvailability(model, true) === 'available') {
+      return 'ready';
+    }
+  }
+  return 'no-models';
+}
+
 export function isNestServerRunning(): boolean {
   return app !== null;
 }
@@ -335,13 +349,15 @@ export function getNestServerRestartFields(config: ProxyConfig): string[] {
   return fields;
 }
 
-export async function reloadNestServerAccountLeaseCache(): Promise<boolean> {
+export async function reloadNestServerAccountLeaseCache(
+  reason?: 'validation-recovery',
+): Promise<boolean> {
   if (!app) {
     return false;
   }
 
   const accountLeaseService = app.get(AccountLeaseService);
-  await accountLeaseService.reloadAllAccountsOrThrow();
+  await accountLeaseService.reloadAllAccountsOrThrow(reason);
   return true;
 }
 

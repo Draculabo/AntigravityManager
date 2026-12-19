@@ -28,6 +28,22 @@ describe('getAnthropicFamilyMappingKey', () => {
 });
 
 describe('ModelRoutingService', () => {
+  it('prioritizes an exact online alias and leaves unknown and unsupported suffixes unchanged', () => {
+    const policy = new ModelRoutingService();
+    const config = createProxyConfig({
+      custom_mapping: {
+        search: 'gemini-3.1-pro-low',
+        'search-online': 'gemini-3.5-flash-high',
+        other: 'unlisted-model',
+      },
+    });
+    expect(policy.resolveModelRoute('search-online', config).resolvedModel).toBe(
+      'gemini-3.5-flash-high',
+    );
+    for (const id of ['other-online', 'unknown-online', 'search-online-online']) {
+      expect(policy.resolveModelRoute(id, config).resolvedModel).toBe(id);
+    }
+  });
   afterEach(() => {
     setServerConfig(DEFAULT_APP_CONFIG.proxy);
   });

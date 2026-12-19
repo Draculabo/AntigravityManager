@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Copy, ExternalLink, Loader2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -37,6 +37,7 @@ function loginFailureDescription(error: unknown, t: TFunction): string {
         'duplicate-account',
         'authorization-denied',
         'login-active',
+        'login-timeout',
         'login-cancelled',
         'invalid-manual-input',
       ].includes(loginCode))
@@ -54,67 +55,84 @@ interface OAuthAttemptProps {
 }
 
 type Attempt =
+  | { kind: 'idle' }
   | { kind: 'preparing' }
   | { kind: 'ready'; sessionId: string }
   | { kind: 'failed'; error: unknown };
 
 function OAuthAttempt({ clientKey, sessionQueueRef, onAuthorized, onRestart }: OAuthAttemptProps) {
   const { t } = useTranslation();
-  const [attempt, setAttempt] = useState<Attempt>({ kind: 'preparing' });
+  const [attempt, setAttempt] = useState<Attempt>({ kind: 'idle' });
   const [callback, setCallback] = useState('');
   const [action, setAction] = useState<'open' | 'copy' | 'submit'>();
   const [status, setStatus] = useState<'waiting' | 'copied'>();
   const [actionError, setActionError] = useState<string>();
 
+  const owner = useRef<{ active: boolean; sessionId?: string }>({ active: true });
+
   useEffect(() => {
-    let current = true;
-    let sessionId: string | undefined;
-    // A new attempt must wait for the previous listener to release its session.
-    sessionQueueRef.current = sessionQueueRef.current.then(async () => {
-      if (!current) {
-        return;
-      }
-      try {
-        const prepared = await prepareOAuthSession(clientKey);
-        if (!current) {
-          await cancelOAuthSession(prepared.sessionId);
-          return;
-        }
-        sessionId = prepared.sessionId;
-        setAttempt({ kind: 'ready', sessionId });
-        waitForOAuthSession(sessionId).then(
-          () => onAuthorized(current),
-          (error: unknown) => {
-            if (current) {
-              setAttempt({ kind: 'failed', error });
-            }
-          },
-        );
-      } catch (error) {
-        if (current) {
-          setAttempt({ kind: 'failed', error });
-        }
-      }
-    });
+    const current = owner.current;
+    current.active = true;
     return () => {
-      current = false;
-      const previousId = sessionId;
+      current.active = false;
+      const previousId = current.sessionId;
       if (previousId) {
         sessionQueueRef.current = sessionQueueRef.current
           .then(() => cancelOAuthSession(previousId))
           .catch(() => undefined);
       }
     };
-  }, [clientKey, onAuthorized, sessionQueueRef]);
+  }, [sessionQueueRef]);
+
+  async function startSession() {
+    const current = owner.current;
+    setAttempt({ kind: 'preparing' });
+    // Keep listener creation and teardown ordered across tab and client changes.
+    sessionQueueRef.current = sessionQueueRef.current.then(async () => {
+      if (!current.active) {
+        return;
+      }
+      try {
+        const { sessionId } = await prepareOAuthSession(clientKey);
+        if (!current.active) {
+          await cancelOAuthSession(sessionId);
+          return;
+        }
+        current.sessionId = sessionId;
+        setAttempt({ kind: 'ready', sessionId });
+        waitForOAuthSession(sessionId).then(
+          () => onAuthorized(current.active),
+          (error: unknown) => {
+            if (current.active && current.sessionId === sessionId) {
+              current.sessionId = undefined;
+              setCallback('');
+              setStatus(undefined);
+              setActionError(undefined);
+              setAttempt({ kind: 'failed', error });
+            }
+          },
+        );
+      } catch (error) {
+        if (current.active) {
+          setAttempt({ kind: 'failed', error });
+        }
+      }
+    });
+    await sessionQueueRef.current;
+    return current.active ? current.sessionId : undefined;
+  }
 
   async function runAction(next: 'open' | 'copy' | 'submit') {
-    if (attempt.kind !== 'ready' || action) {
+    if (action || attempt.kind === 'preparing' || (next === 'submit' && attempt.kind !== 'ready')) {
       return;
     }
-    const { sessionId } = attempt;
     setAction(next);
     setActionError(undefined);
     try {
+      const sessionId = attempt.kind === 'ready' ? attempt.sessionId : await startSession();
+      if (!sessionId) {
+        return;
+      }
       if (next === 'open') {
         await openOAuthSession(sessionId);
         setStatus('waiting');
@@ -140,32 +158,40 @@ function OAuthAttempt({ clientKey, sessionQueueRef, onAuthorized, onRestart }: O
     }
   }
 
-  if (attempt.kind === 'failed') {
-    const diagnostic = readFinalizedOperationDiagnostic(attempt.error);
+  const expired =
+    attempt.kind === 'failed' && readDesktopOAuthLoginErrorCode(attempt.error) === 'login-timeout';
+  const diagnostic =
+    attempt.kind === 'failed' ? readFinalizedOperationDiagnostic(attempt.error) : null;
+  const failure = attempt.kind === 'failed' && (
+    <>
+      <p role="alert" className="text-destructive">
+        {loginFailureDescription(attempt.error, t)}
+      </p>
+      {diagnostic && (
+        <details className="min-w-0 border-t pt-3">
+          <summary className="focus-visible:ring-ring cursor-pointer rounded-sm text-sm font-medium focus-visible:ring-2 focus-visible:outline-none">
+            {t('action.details')}
+          </summary>
+          <pre className="bg-muted mt-2 max-h-40 overflow-auto rounded-md p-3 text-xs break-all whitespace-pre-wrap">
+            {formatOperationDiagnostic(diagnostic)}
+          </pre>
+        </details>
+      )}
+    </>
+  );
+  if (attempt.kind === 'failed' && !expired) {
     return (
       <div className="grid gap-3">
-        <p role="alert" className="text-destructive">
-          {loginFailureDescription(attempt.error, t)}
-        </p>
-        {diagnostic && (
-          <details className="min-w-0 border-t pt-3">
-            <summary className="focus-visible:ring-ring cursor-pointer rounded-sm text-sm font-medium focus-visible:ring-2 focus-visible:outline-none">
-              {t('action.details')}
-            </summary>
-            <pre className="bg-muted mt-2 max-h-40 overflow-auto rounded-md p-3 text-xs break-all whitespace-pre-wrap">
-              {formatOperationDiagnostic(diagnostic)}
-            </pre>
-          </details>
-        )}
+        {failure}
         <Button type="button" variant="outline" className="justify-self-start" onClick={onRestart}>
           {t('cloud.add-flow.retry-authorization')}
         </Button>
       </div>
     );
   }
-
   return (
     <div className="grid gap-3">
+      {failure}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -212,7 +238,7 @@ function OAuthAttempt({ clientKey, sessionQueueRef, onAuthorized, onRestart }: O
             <Input
               id="add-account-callback"
               value={callback}
-              disabled={attempt.kind === 'preparing' || Boolean(action)}
+              disabled={attempt.kind !== 'ready' || Boolean(action)}
               onChange={(event) => {
                 setCallback(event.target.value);
                 setActionError(undefined);
@@ -226,7 +252,7 @@ function OAuthAttempt({ clientKey, sessionQueueRef, onAuthorized, onRestart }: O
             <Button
               type="submit"
               variant="outline"
-              disabled={attempt.kind === 'preparing' || Boolean(action) || !callback.trim()}
+              disabled={attempt.kind !== 'ready' || Boolean(action) || !callback.trim()}
             >
               {t('cloud.add-flow.submit-callback')}
             </Button>

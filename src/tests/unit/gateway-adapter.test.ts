@@ -241,6 +241,7 @@ describe('Electron gateway read adapter', () => {
         sqmId: '{SQM}',
       })),
       accountProfileDeleteRevision: vi.fn(async () => ({ success: true as const })),
+      accountManualWarmup: vi.fn(),
       accountClearServiceDisabled: vi.fn(),
       accountRefreshQuota: vi.fn(async () => ({
         id: 'account-1',

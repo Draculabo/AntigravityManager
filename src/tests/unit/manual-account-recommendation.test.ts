@@ -127,66 +127,69 @@ describe('manual account recommendations', () => {
     );
   });
 
-  it('prioritizes paid accounts and grouped five-hour quota once the weekly guard passes', () => {
-    const accounts = [
-      account(
-        'depleted',
-        { 'gemini-3.1-pro': 100 },
-        {
-          tier: 'Ultra',
-          groups: [quotaGroup('Gemini', 'weekly', 5)],
-        },
-      ),
-      account(
-        'free',
-        { 'gemini-3.1-pro': 99 },
-        {
-          groups: [quotaGroup('Claude', '5h', 95)],
-        },
-      ),
-      account(
-        'paid',
-        { 'gemini-3.8-flash': 35 },
-        {
-          tier: 'Pro',
-          groups: [quotaGroup('Gemini', '5h', 20)],
-        },
-      ),
-      account(
-        'blocked',
-        { 'gemini-3.1-pro': 100 },
-        {
-          tier: 'Ultra',
-          state: {
-            health: {
-              validation: {
-                status: 'requires_action',
-                reason: 'VALIDATION_REQUIRED',
-                has_verification_link: false,
+  it.each(['Pro', 'Plus', 'Enterprise', 'Ultra'])(
+    'prioritizes %s and grouped five-hour quota once the weekly guard passes',
+    (tier) => {
+      const accounts = [
+        account(
+          'depleted',
+          { 'gemini-3.1-pro': 100 },
+          {
+            tier: 'Ultra',
+            groups: [quotaGroup('Gemini', 'weekly', 5)],
+          },
+        ),
+        account(
+          'free',
+          { 'gemini-3.1-pro': 99 },
+          {
+            groups: [quotaGroup('Claude', '5h', 95)],
+          },
+        ),
+        account(
+          'paid',
+          { 'gemini-3.8-flash': 35 },
+          {
+            tier,
+            groups: [quotaGroup('Gemini', '5h', 20)],
+          },
+        ),
+        account(
+          'blocked',
+          { 'gemini-3.1-pro': 100 },
+          {
+            tier: 'Ultra',
+            state: {
+              health: {
+                validation: {
+                  status: 'requires_action',
+                  reason: 'VALIDATION_REQUIRED',
+                  has_verification_link: false,
+                },
               },
             },
           },
-        },
-      ),
-    ];
+        ),
+      ];
 
-    expect(getManualAccountRecommendations(accounts)).toEqual(
-      new Map([
-        ['depleted', [{ kind: 'weekly-cutoff', family: 'gemini', percentage: 5, threshold: 5 }]],
-        [
-          'paid',
+      expect(getManualAccountRecommendations(accounts)).toEqual(
+        new Map([
+          ['depleted', [{ kind: 'weekly-cutoff', family: 'gemini', percentage: 5, threshold: 5 }]],
           [
-            {
-              kind: 'recommended',
-              family: 'gemini',
-              balance: { source: 'five-hour-pool', percentage: 20 },
-              targets: ALL_CLIENTS,
-            },
+            'paid',
+            [
+              {
+                kind: 'recommended',
+                family: 'gemini',
+                balance: { source: 'five-hour-pool', percentage: 20 },
+                targets: ALL_CLIENTS,
+              },
+            ],
           ],
-        ],
-      ]),
-    );
-  });
+        ]),
+      );
+    },
+  );
 
   it('uses Flash when Pro is absent and preserves an explicit zero Pro balance', () => {
     const accounts = [

@@ -51,7 +51,7 @@ The generation protects this cache owner, not durable rows or arbitrary nested
 in-place mutations. Eviction must reach the owner to invalidate an empty-cache
 read. Wiring every desktop/core deletion entry point, clearing all account-owned
 state, same-value delete/recreate histories and caller-owned persistence remain
-D01-R12 obligations. Global forwarding updates keep their existing synchronous
+account lifecycle obligations. Global forwarding updates keep their existing synchronous
 callback semantics; no general rollback of callback side effects is introduced.
 
 ## Verification
@@ -61,5 +61,4 @@ both load completion orders, a newer failed read, eviction from loaded/empty poo
 live credential/project/health changes, replacement entry identity, a rejected
 conditional eviction, fresh loading after eviction, and strict reload preserving
 unrelated quota locks. The owning cache/service tests and protocol/queue regressions
-run without real accounts or providers. See the
-D01 load-publication report (local artifact `D01-load-publication-implementation.md` in the 2026-10-11 review collection).
+run without real accounts or providers.

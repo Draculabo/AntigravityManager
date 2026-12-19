@@ -68,10 +68,23 @@ missing/mismatched state and invalid code input are rejected before single-use a
 user can correct the input and try again. A matching denial follows the existing
 `authorization-denied` terminal path without enrollment.
 
+User information lookups retry temporary transport failures at most twice within the original
+deadline. Cancellation stops retries. HTTP errors return immediately without replaying the authorization code.
+
+Authorization-code exchange retries transient connection failures, HTTP 429 and 5xx
+after 500 ms and 1 second within the existing 30-second client deadline. Retries
+reuse the same client, redirect and proxy. A permanent rejection ends that attempt.
+Only explicit client mismatch can advance to another configured client.
+
 The pasted URL supplies code/state data only. It cannot replace the session's captured OAuth
 client or exact token-exchange redirect. The automatic listener and accepted manual completion
 still share one admission, cleanup and final-outcome owner. Desktop and standalone Core upgrade
 together for this input contract; see the [same-release guide](../../upgrade-guides/next/desktop-core-project-id.md).
+
+The listener ignores unrelated requests and rejects both success and error callbacks with an
+incorrect state. Individual connections and requests have a timeout within the session's overall
+deadline. A late manual submission for the current successful prepared session reuses its result
+without another exchange. Closing or replacing that session prevents reuse.
 
 Google login in both the standalone core and Electron main uses a loopback-only callback listener
 owned by the account runtime. Each
@@ -138,6 +151,11 @@ the strict cloud-account view. Provider errors and internal account fields are n
 the caller. The core schedules weekly warmups only after successful refresh paths; shutdown
 cancels and drains those tasks before persistence teardown. The local transport uses a separate
 bounded timeout for this multi-request operation.
+
+Manual warmup accepts only an account ID. The account owner selects the targets,
+checks the stored token and account eligibility before sending, and returns only
+success and failure counts. Shutdown cancels and drains in-flight requests.
+Project discovery and account changes produce a generic interruption error.
 
 IDE account sync reads local IDE state only in the process that owns account persistence. The
 renderer and private core RPC receive a strict account view or null, and sync failures expose a

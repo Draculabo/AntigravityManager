@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { QuotaWindow } from '../utils/quota-groups';
 import {
   normalizeCloudAccountOrganizationName,
   type OrganizedCloudAccountView,
@@ -43,11 +44,54 @@ export interface CloudAccountListView {
   visibleAccountIds: string[];
 }
 
+function matchesAccountSearch(account: OrganizedCloudAccountView, query: string): boolean {
+  if (!query || account.email.toLowerCase().includes(query)) {
+    return true;
+  }
+  if (account.name?.normalize().toLowerCase().includes(query)) {
+    return true;
+  }
+  return account.organization?.alias?.toLowerCase().includes(query) ?? false;
+}
+
+function matchesListFilter(
+  account: OrganizedCloudAccountView,
+  { email, group, tag, health }: CloudAccountListFilter,
+): boolean {
+  if (!matchesAccountSearch(account, email)) {
+    return false;
+  }
+  const organization = account.organization;
+  if (
+    group &&
+    (!organization?.group || normalizeCloudAccountOrganizationName(organization.group) !== group)
+  ) {
+    return false;
+  }
+  if (
+    tag &&
+    !organization?.tags.some((name) => normalizeCloudAccountOrganizationName(name) === tag)
+  ) {
+    return false;
+  }
+  switch (health) {
+    case 'all':
+      return true;
+    case 'rate-limited':
+      return account.status === 'rate_limited';
+    case 'enabled-normal':
+      return account.status === 'active' && getAccountPoolState(account) === health;
+    default:
+      return getAccountPoolState(account) === health;
+  }
+}
+
 export function useCloudAccountListView(
   accounts: OrganizedCloudAccountView[] | undefined,
   config: Pick<AppConfig, 'account_tier_filter' | 'model_visibility'> | undefined,
   currentSort: AccountSortKey,
   { email, health, group, tag }: CloudAccountListFilter,
+  quotaWindow: QuotaWindow = 'both',
 ): CloudAccountListView {
   const sourceAccounts = accounts ?? EMPTY_ACCOUNTS;
   const selectedTierKeys = config?.account_tier_filter ?? EMPTY_SELECTED_TIER_KEYS;
@@ -64,45 +108,19 @@ export function useCloudAccountListView(
   );
 
   const sortedAccounts = useMemo(() => {
-    const query = email.trim().toLowerCase();
+    const query = normalizeCloudAccountOrganizationName(email);
     const tierFiltered = filterAndSortCloudAccounts(sourceAccounts, {
       selectedTierKeys: effectiveSelectedTierKeys,
       sortKey: currentSort,
+      quotaWindow,
       modelVisibility,
       tierOptions,
     });
-    return tierFiltered.filter((account) => {
-      if (query && !account.email.toLowerCase().includes(query)) {
-        return false;
-      }
-      const organization = account.organization;
-      if (
-        group &&
-        (!organization?.group ||
-          normalizeCloudAccountOrganizationName(organization.group) !== group)
-      ) {
-        return false;
-      }
-      if (
-        tag &&
-        !organization?.tags.some((name) => normalizeCloudAccountOrganizationName(name) === tag)
-      ) {
-        return false;
-      }
-      if (health === 'rate-limited') {
-        return account.status === 'rate_limited';
-      }
-      if (health === 'all') {
-        return true;
-      }
-      const state =
-        account.health?.service_disabled || account.status_reason === 'service_disabled'
-          ? 'exception'
-          : getAccountPoolState(account);
-      return state === health && (health !== 'enabled-normal' || account.status === 'active');
-    });
+    const filter = { email: query, health, group, tag };
+    return tierFiltered.filter((account) => matchesListFilter(account, filter));
   }, [
     currentSort,
+    quotaWindow,
     effectiveSelectedTierKeys,
     email,
     health,

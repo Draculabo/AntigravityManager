@@ -31,6 +31,13 @@ it('saves changed overrides together and clears an override when its field is em
   expect(claude).toHaveValue(8);
   fireEvent.change(gemini, { target: { value: '30' } });
   fireEvent.change(claude, { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'cloud.card.priority-add' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'cloud.card.priority-model 1' }), {
+    target: { value: 'Gemini-4-Argon' },
+  });
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'cloud.card.proxy-priority 1' }), {
+    target: { value: '3' },
+  });
   expect(mutate).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'cloud.card.proxy-routing-save' }));
   expect(mutate).toHaveBeenCalledExactlyOnceWith(
@@ -38,7 +45,7 @@ it('saves changed overrides together and clears an override when its field is em
       accountId: 'account',
       proxyPriority: 50,
       proxyEnabled: true,
-      proxyPriorityOverrides: { gemini: 30 },
+      proxyPriorityOverrides: { gemini: 30, models: { 'gemini-4-argon': 3 } },
     },
     expect.any(Object),
   );

@@ -59,9 +59,14 @@ afterEach(() => {
 });
 
 describe('SQLite import commit ownership', () => {
-  it.each(['available', 'unavailable'] as const)(
-    'keeps a newly imported credential when provider quota is %s',
-    async (availability) => {
+  it.each([
+    ['available', undefined],
+    ['unavailable', undefined],
+    ['available', 'http://127.0.0.1:18082'],
+    ['unavailable', 'http://127.0.0.1:18082'],
+  ] as const)(
+    'keeps a newly imported credential when provider quota is %s (proxy %s)',
+    async (availability, proxyUrl) => {
       const original = account('unrelated');
       await CloudAccountRepo.addAccount(original);
       const unrelated = await CloudAccountRepo.getAccount(original.id);
@@ -86,7 +91,7 @@ describe('SQLite import commit ownership', () => {
       vi.spyOn(GoogleAPIService, 'fetchAICredits').mockResolvedValue(null);
 
       await expect(
-        importCloudAccountRefreshToken({ refreshToken: 'imported-grant' }),
+        importCloudAccountRefreshToken({ refreshToken: 'imported-grant', proxyUrl }),
       ).resolves.toEqual({
         status: 'added',
         email: 'imported@example.test',
@@ -99,7 +104,23 @@ describe('SQLite import commit ownership', () => {
       expect(stored?.quota?.models).toEqual(
         availability === 'available' ? importedQuota.models : undefined,
       );
-      expect(fetchQuota).toHaveBeenCalledExactlyOnceWith('pasted-access', undefined);
+      expect(stored?.proxy_url).toBe(proxyUrl);
+      expect(GoogleAPIService.refreshAccessToken).toHaveBeenCalledExactlyOnceWith(
+        'imported-grant',
+        proxyUrl,
+        undefined,
+      );
+      expect(GoogleAPIService.getUserInfo).toHaveBeenCalledExactlyOnceWith(
+        'pasted-access',
+        proxyUrl,
+      );
+      expect(fetchQuota).toHaveBeenCalledExactlyOnceWith(
+        'pasted-access',
+        proxyUrl,
+        undefined,
+        undefined,
+        undefined,
+      );
       expect(await CloudAccountRepo.getAccount(original.id)).toEqual(unrelated);
     },
   );

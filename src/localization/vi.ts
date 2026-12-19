@@ -169,6 +169,7 @@ const vi = {
   'image-send-window': imageSendWindowEnglish,
   'error-diagnostics': errorDiagnosticsEnglish,
   'account-evidence': {
+    'flagship-models': 'Mô hình hàng đầu: {{models}}',
     'subscription-unavailable':
       'Làm mới gói đăng ký thất bại; chưa có cấp đăng ký nào được xác nhận trước đó.',
     'observed-at': 'Quan sát gần nhất: {{time}}',
@@ -262,7 +263,7 @@ const vi = {
     'configured-executable-missing':
       'Không tìm thấy tệp chạy Antigravity đã chọn. Hãy vào phần Vị trí và cách khởi chạy ứng dụng trong Cài đặt để chọn lại tệp.',
     'switched-identity-unconfirmed':
-      'Thông tin đăng nhập đã được cập nhật nhưng Agent của IDE vừa khởi động lại chưa xác nhận tài khoản đã chọn. Hãy kiểm tra tài khoản trong IDE trước khi thử lại. Đóng tất cả ứng dụng Antigravity trước khi khôi phục.',
+      'Không thể xác nhận tài khoản đã chọn. Hãy kiểm tra tài khoản trong ứng dụng và hoàn tất đăng nhập trước khi thử lại. Đóng tất cả ứng dụng Antigravity trước khi khôi phục phiên đăng nhập trước.',
     'update-in-progress': 'Antigravity đang cập nhật. Hãy hoàn tất cập nhật rồi thử lại.',
     'close-failed':
       'Không thể đóng Antigravity. Hãy lưu cuộc trò chuyện và tệp, đóng ứng dụng thủ công rồi thử lại.',
@@ -1324,6 +1325,43 @@ const vi = {
     card: {
       'client-app': 'App',
       'client-ide': 'IDE',
+      'boost-title': 'Hạn mức tuần sắp đặt lại',
+      'boost-description':
+        'Ưu tiên tài khoản đã chọn đến khi hết hoặc đặt lại hạn mức. Những tài khoản khác vẫn dùng được.',
+      'boost-all': 'Chọn tất cả',
+      'boost-later': 'Sau 2 giờ',
+      'boost-mute': 'Tạm tắt nhắc nhở cho dòng này',
+      'boost-start': 'Ưu tiên tài khoản đã chọn',
+      'routing-title': 'Quyền dùng mô hình',
+      'routing-hint':
+        'Tài khoản chưa có quy tắc có thể dùng mọi mô hình. Phân cách các tên bằng dấu phẩy. Dùng * cho chuỗi bất kỳ và ? cho một ký tự. Ví dụ: gemini-*.',
+      'routing-access': 'Quy tắc tài khoản',
+      'routing-account': 'Tài khoản',
+      'routing-missing': 'Không tìm thấy tài khoản',
+      'routing-allow': 'Chỉ cho phép',
+      'routing-deny': 'Chặn',
+      'routing-patterns': 'Tên các mô hình',
+      'routing-remove': 'Xóa quy tắc',
+      'routing-add-access': 'Thêm quy tắc',
+      'routing-bindings': 'Tài khoản cho từng mô hình',
+      'routing-policy-hint':
+        '“Ưu tiên dùng” sẽ thử tài khoản khác nếu tài khoản đã chọn không dùng được. “Chỉ dùng” sẽ không thử tài khoản khác. Quy tắc cụ thể hơn được ưu tiên. Nếu ngang nhau, áp dụng “Chỉ dùng”.',
+      'routing-enabled': 'Bật liên kết',
+      'routing-pattern': 'Tên mô hình',
+      'routing-priority': 'Ưu tiên dùng',
+      'routing-exclusive': 'Chỉ dùng',
+      'routing-add-binding': 'Thêm liên kết',
+      'routing-invalid': 'Nhập tên mô hình và chọn ít nhất một tài khoản cho mỗi quy tắc.',
+      'routing-save': 'Lưu quy tắc',
+      'boost-active': 'Đang ưu tiên',
+      'boost-stop': 'Bỏ ưu tiên',
+      'priority-model': 'ID mô hình hoặc dòng',
+      'priority-add': 'Thêm quy tắc',
+      'priority-remove': 'Xóa quy tắc',
+      'client-acp': 'ACP',
+      'switch-target': 'Chọn ứng dụng',
+      'switch-to-agy': 'Chuyển sang Antigravity CLI',
+      'switch-to-acp': 'Chuyển sang tiện ích IDE Antigravity (ACP)',
       'client-cli': 'CLI',
       'client-usage': 'Trạng thái sử dụng của ứng dụng',
       'client-in-use': 'Đang được {{client}} sử dụng',
@@ -1332,6 +1370,12 @@ const vi = {
       use: 'Sử dụng',
       rateLimited: 'Bị giới hạn tốc độ',
       accountDisabledToS: 'Bị vô hiệu hóa (ToS)',
+      'warm-now': 'Làm nóng ngay',
+      'warm-cost':
+        'Gửi một yêu cầu cho mỗi dòng khả dụng (Claude Sonnet và Gemini Flash). Thao tác này tiêu tốn hạn mức.',
+      'warm-none': 'Tài khoản này không có mô hình phù hợp.',
+      'warm-result': 'Thành công {{succeeded}} · Thất bại {{failed}}',
+      'warm-error': 'Quá trình bị gián đoạn. Hãy kiểm tra hạn mức trước khi thử lại.',
       submitAppeal: 'Gửi kháng nghị',
       'clear-disabled': 'Gỡ cách ly',
       'clear-disabled-title': 'Gỡ cách ly tài khoản?',
@@ -1344,6 +1388,20 @@ const vi = {
       validationRiskControlled: 'Rủi ro / Bị giới hạn',
       validationOAuthReauthRequired: 'Cần đăng nhập lại Google',
       validationRequired: 'Cần xác minh',
+      'client-verification': {
+        title: 'Xác minh đăng nhập ứng dụng',
+        details:
+          'Google yêu cầu xác minh tài khoản này. Hãy hoàn tất xác minh, đăng nhập Antigravity bằng tài khoản này rồi kiểm tra lại. Cài đặt proxy không thay đổi.',
+        copy: 'Sao chép liên kết xác minh',
+        copied: 'Đã sao chép liên kết xác minh',
+        help: 'Xem trợ giúp đăng nhập chính thức',
+        check: 'Đã xác minh, kiểm tra lại',
+        checking: 'Đang kiểm tra đăng nhập…',
+        confirmed: 'Đã xác nhận đăng nhập',
+        pending:
+          'Chưa thấy tài khoản này đăng nhập. Kiểm tra tài khoản trong Antigravity hoặc thử chuyển lại.',
+        failed: 'Không thể kiểm tra đăng nhập. Hãy thử lại sau.',
+      },
       completeValidation: 'Hoàn tất xác minh',
       left: 'còn lại',
       used: 'Đã dùng',
@@ -1398,6 +1456,11 @@ const vi = {
       proxyPlaceholder: 'ví dụ: http://127.0.0.1:7890',
       proxySaved: 'Đã lưu proxy',
       'network-proxy': 'Proxy mạng',
+      'import-proxy-help':
+        'Proxy HTTP(S) tùy chọn để xác minh và thêm tài khoản mới. Nếu proxy lỗi, ứng dụng sẽ không kết nối trực tiếp.',
+      'import-proxy-invalid': 'Nhập địa chỉ proxy HTTP hoặc HTTPS hợp lệ.',
+      'import-proxy-conflict':
+        'Tài khoản đã lưu có cài đặt proxy khác. Hãy kiểm tra trước khi thử lại.',
       'network-proxy-description':
         'Tùy chọn: dùng proxy mạng cho tài khoản này. Nhấn Enter hoặc rời ô địa chỉ để lưu.',
       'proxy-replace-placeholder': 'Nhập địa chỉ proxy mới',
@@ -1491,7 +1554,8 @@ const vi = {
           'authorization-denied': 'Chưa cấp quyền truy cập Google. Hãy thử lại.',
           'login-active': 'Đang có một lần đăng nhập Google khác.',
           'login-cancelled': 'Đã hủy đăng nhập.',
-          'login-timeout': 'Đăng nhập quá thời gian. Hãy bắt đầu lại.',
+          'login-timeout':
+            'Liên kết đã hết hạn sau 10 phút. Hãy mở trang đăng nhập hoặc sao chép liên kết mới.',
           'duplicate-account': 'Tài khoản Google này đã được thêm.',
           'browser-open-failed': 'Không thể mở trình duyệt. Hãy kiểm tra trình duyệt mặc định.',
           'login-failed': 'Không thể thêm tài khoản. Hãy thử lại.',
@@ -1513,6 +1577,10 @@ const vi = {
         'process-close-failed':
           'Không thể xác nhận Antigravity đã thoát. Hãy lưu công việc, xử lý các hộp thoại xác nhận và đóng Antigravity trước khi chuyển tài khoản lại.',
         'process-control-failed': 'Không thể đóng hoặc khởi động lại Antigravity. Hãy thử lại.',
+        'account-verification-required':
+          'Google yêu cầu xác minh tài khoản này. Hãy làm theo hướng dẫn của Google để xác minh rồi thử lại hoặc chọn tài khoản khác.',
+        'acp-shared-login':
+          'ACP dùng chung tài khoản với agy CLI. Hãy khởi chạy agy_acp_server trong IDE để chuyển tài khoản riêng.',
         'target-write-failed': 'Không thể dùng tài khoản đã chọn trong Antigravity. Hãy thử lại.',
         'switch-failed': 'Không thể chuyển tài khoản. Hãy thử lại.',
       },
@@ -1567,7 +1635,7 @@ const vi = {
       },
     },
     search: {
-      email: 'Tìm theo email',
+      email: 'Tìm theo email, tên hoặc bí danh',
       health: 'Trạng thái tài khoản',
       all: 'Tất cả trạng thái',
       'enabled-normal': 'Đang bật và bình thường',
@@ -1611,6 +1679,7 @@ const vi = {
       quotaFlash: 'Quota Flash',
     },
     organization: {
+      alias: 'Bí danh cục bộ',
       'group-filter': 'Nhóm',
       'tag-filter': 'Nhãn',
       'all-groups': 'Tất cả nhóm',
@@ -1883,6 +1952,9 @@ const vi = {
         'Thêm thông tin phản hồi cần thiết cho các công cụ Cloud Code cũ. Chỉ bật khi công cụ cần, vì công cụ khác có thể không chấp nhận thông tin này.',
     },
     mapping: {
+      'auto-background': 'Tác vụ nền',
+      'auto-background-description':
+        'Ưu tiên Flash Lite, sau đó là Flash suy luận thấp hoặc Flash Agent.',
       'alias-rules': 'Bí danh mô hình',
       'alias-rules-description':
         'Chọn đích cho từng tên được yêu cầu. Bí danh ẩn vẫn nhận yêu cầu. Đích tự động chỉ dùng mô hình đủ điều kiện trong các tài khoản.',

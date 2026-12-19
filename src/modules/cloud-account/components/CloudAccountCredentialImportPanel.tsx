@@ -3,6 +3,8 @@ import { Loader2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { UpstreamProxyUrlSchema } from '@/modules/config/upstream-proxy.schema';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
@@ -39,6 +41,9 @@ export function CloudAccountCredentialImportPanel({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [input, setInput] = useState('');
+  const [proxyUrl, setProxyUrl] = useState('');
+  const proxy = proxyUrl.trim();
+  const invalidProxy = Boolean(proxy) && !UpstreamProxyUrlSchema.safeParse(proxy).success;
   const [error, setError] = useState<string>();
   const [batch, setBatch] = useState<Batch>({ phase: 'idle' });
   const [fileBusy, setFileBusy] = useState(false);
@@ -57,7 +62,9 @@ export function CloudAccountCredentialImportPanel({
 
     for (const [index, row] of rows.entries()) {
       try {
-        const result = await importCloudAccountRefreshToken(row.credential);
+        const result = proxy
+          ? await importCloudAccountRefreshToken(row.credential, undefined, proxy)
+          : await importCloudAccountRefreshToken(row.credential);
         if (result.status === 'failed') {
           failed.push({ ...row, reason: result.reason });
         } else {
@@ -84,7 +91,7 @@ export function CloudAccountCredentialImportPanel({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (running || fileBusy) {
+    if (running || fileBusy || invalidProxy) {
       return;
     }
     const parsed = parseCloudAccountCredentialInput(input);
@@ -128,13 +135,32 @@ export function CloudAccountCredentialImportPanel({
             {`refresh-token-example\n\n{"refresh_token":"refresh-token-example"}`}
           </pre>
         </details>
+        <Label htmlFor="credential-import-proxy">{t('cloud.card.network-proxy')}</Label>
+        <Input
+          id="credential-import-proxy"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={t('cloud.card.proxyPlaceholder')}
+          value={proxyUrl}
+          onChange={(event) => setProxyUrl(event.target.value)}
+          disabled={running || fileBusy}
+          aria-invalid={invalidProxy}
+          aria-describedby="credential-import-proxy-help"
+        />
+        <p
+          id="credential-import-proxy-help"
+          className={invalidProxy ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}
+        >
+          {t(invalidProxy ? 'cloud.card.import-proxy-invalid' : 'cloud.card.import-proxy-help')}
+        </p>
         {error && (
           <p role="alert" className="text-destructive">
             {t(`cloud.add-flow.credentials.errors.${error}`)}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={running || fileBusy || !input.trim()}>
+          <Button type="submit" disabled={running || fileBusy || invalidProxy || !input.trim()}>
             {running && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
             {t('cloud.add-flow.credentials.import')}
           </Button>
@@ -160,7 +186,10 @@ export function CloudAccountCredentialImportPanel({
                   <li key={index}>
                     {t('cloud.add-flow.credentials.row-error', {
                       position: index + 1,
-                      error: t(`cloud.add-flow.credentials.errors.${reason}`),
+                      error:
+                        reason === 'proxy-conflict'
+                          ? t('cloud.card.import-proxy-conflict')
+                          : t(`cloud.add-flow.credentials.errors.${reason}`),
                     })}
                   </li>
                 ))}
@@ -169,7 +198,7 @@ export function CloudAccountCredentialImportPanel({
                 type="button"
                 variant="outline"
                 className="justify-self-start"
-                disabled={fileBusy}
+                disabled={fileBusy || invalidProxy}
                 onClick={() => {
                   importRows(batch.failed, batch.counts);
                 }}

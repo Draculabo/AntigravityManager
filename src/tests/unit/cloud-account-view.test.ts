@@ -7,7 +7,13 @@ import {
 import { observeSubscription } from '@/modules/cloud-account/utils/subscription-tier';
 
 describe('cloud account renderer view', () => {
-  it('does not expose an untrusted persisted appeal URL', () => {
+  it.each([
+    ['https://evil.example/appeal', false],
+    ['https://forms.gle.example.org/appeal', false],
+    ['http://forms.gle/appeal', false],
+    ['https://forms.gle/appeal', true],
+    ['https://docs.google.com/forms/appeal', true],
+  ] as const)('projects the appeal action only for trusted destinations (%s)', (url, trusted) => {
     const account: CloudAccount = {
       id: '11111111-1111-4111-8111-111111111111',
       provider: 'google',
@@ -26,13 +32,50 @@ describe('cloud account renderer view', () => {
           status: 'disabled',
           reason: 'TOS_VIOLATION',
           detected_at_ms: 1,
-          appeal_url: 'https://evil.example/appeal',
+          appeal_url: url,
         },
       },
     };
     const view = projectCloudAccountView(account);
-    expect(view.health?.service_disabled?.appeal_url).toBeUndefined();
-    expect(view.health?.service_disabled?.has_appeal_link).toBe(false);
+    expect(view.health?.service_disabled?.appeal_url).toBe(trusted ? url : undefined);
+    expect(view.health?.service_disabled?.has_appeal_link).toBe(trusted);
+  });
+  it('projects a confirmed restriction ahead of validation without discarding either signal', () => {
+    const account: CloudAccount = {
+      id: '11111111-1111-4111-8111-111111111111',
+      provider: 'google',
+      email: 'fixture@example.test',
+      token: {
+        access_token: 'fixture',
+        refresh_token: 'fixture',
+        expires_in: 3600,
+        expiry_timestamp: 1000,
+        token_type: 'Bearer',
+      },
+      created_at: 1,
+      last_used: 1,
+      status: 'expired',
+      status_reason: 'VALIDATION_REQUIRED',
+      health: {
+        service_disabled: { status: 'disabled', reason: 'TOS_VIOLATION', detected_at_ms: 1 },
+        validation: {
+          status: 'requires_action',
+          reason: 'VALIDATION_REQUIRED',
+          detected_at_ms: 1,
+          next_probe_at_ms: 1000,
+        },
+      },
+    };
+    const view = projectCloudAccountView(account);
+    expect(view.status_reason).toBe('service_disabled');
+    expect(view.health).toMatchObject({
+      service_disabled: { reason: 'TOS_VIOLATION' },
+      validation: { reason: 'VALIDATION_REQUIRED' },
+    });
+    expect(
+      projectCloudAccountView({ ...account, health: { validation: account.health?.validation } })
+        .status_reason,
+    ).toBe('validation_required');
   });
   it('does not project a generic forbidden response as a ToS disability', () => {
     const account: CloudAccount = {

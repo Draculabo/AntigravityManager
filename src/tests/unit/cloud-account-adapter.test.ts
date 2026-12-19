@@ -936,6 +936,7 @@ describe('cloud account read adapter', () => {
           refreshAccountQuota: vi.fn(async () => {
             throw error;
           }),
+          manualWarmup: vi.fn(),
           clearServiceDisabled: vi.fn(),
           syncFromIde: vi.fn(async () => {
             throw error;

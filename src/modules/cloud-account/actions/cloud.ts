@@ -3,7 +3,7 @@ import type { UpdateCloudAccountOrganizationInput } from '../cloud-account-organ
 import type { CloudAutoSwitchScope } from '../services/cloud-account-monitor.schema';
 import type { CloudAccountSwitchStatusInput } from '../services/cloud-account-switch-status.schema';
 import type { SetCloudAccountRoutingInput } from '../services/cloud-account-routing.schema';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import type { DeviceProfile } from '@/modules/identity-profile/types';
 import { isValidProxyUrl } from '@/shared/utils/url';
 import type { WeeklyWarmupConfig } from '@/modules/cloud-account/services/weekly-warmup-contract';
@@ -37,7 +37,11 @@ export function fetchAccountProjectId(input: FetchAccountProjectIdInput) {
   return ipc.client.cloud.fetchAccountProjectId(input);
 }
 
-export function openAccountValidationLink(input: { accountId: string }) {
+export function openAccountValidationLink(input: {
+  accountId: string;
+  action?: 'open' | 'copy';
+  scope?: 'client' | 'proxy';
+}) {
   return ipc.client.cloud.openAccountValidationLink(input);
 }
 
@@ -46,7 +50,7 @@ export function refreshAccountQuota(input: { accountId: string }) {
   return ipc.client.cloud.refreshAccountQuota(input);
 }
 
-export function switchCloudAccount(input: { accountId: string; appTarget?: AntigravityAppTarget }) {
+export function switchCloudAccount(input: { accountId: string; appTarget?: CloudSwitchTarget }) {
   return ipc.client.cloud.switchCloudAccount(input);
 }
 
@@ -107,8 +111,12 @@ export function cancelOAuthSession(sessionId: string) {
   return ipc.client.cloud.oauthSession.cancel({ sessionId });
 }
 
-export function importCloudAccountRefreshToken(refreshToken: string, oauthClientKey?: string) {
-  return ipc.client.cloud.credentialImport.importToken({ refreshToken, oauthClientKey });
+export function importCloudAccountRefreshToken(
+  refreshToken: string,
+  oauthClientKey?: string,
+  proxyUrl?: string,
+) {
+  return ipc.client.cloud.credentialImport.importToken({ refreshToken, oauthClientKey, proxyUrl });
 }
 
 export function listOAuthClients() {

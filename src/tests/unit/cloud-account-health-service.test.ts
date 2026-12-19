@@ -78,10 +78,24 @@ describe('clearValidationHealthAfterSuccessfulProbe', () => {
     await clearValidationHealthAfterSuccessfulProbe(account);
 
     expect(CloudAccountRepo.updateHealth).toHaveBeenCalledWith('acc-1', undefined);
-    expect(reloadNestServerAccountLeaseCache).toHaveBeenCalledOnce();
+    expect(reloadNestServerAccountLeaseCache).toHaveBeenCalledExactlyOnceWith(
+      'validation-recovery',
+    );
     expect(account.health).toBeUndefined();
   });
 
+  it('preserves a concurrent restriction while clearing a stale validation challenge', async () => {
+    const account = createAccount();
+    const disabled = { status: 'disabled' as const, reason: 'TOS_VIOLATION', detected_at_ms: 3 };
+    const block = CloudAccountHealthService.mutateHealth(account.id, (health) => ({
+      ...health,
+      service_disabled: disabled,
+    }));
+    const probe = clearValidationHealthAfterSuccessfulProbe(account);
+    await Promise.all([block, probe]);
+    expect(persistedAccount.health).toEqual({ service_disabled: disabled });
+    expect(account.health).toEqual(persistedAccount.health);
+  });
   it('manually clears only the service quarantine and its status after confirmation', async () => {
     persistedAccount.health = {
       ...persistedAccount.health,

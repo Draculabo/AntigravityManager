@@ -1,4 +1,5 @@
 import { getWeeklyQuotaResetAt } from './policies/account-lease-priority';
+import { modelAdmission } from './policies/model-routing-rules';
 import { quotaWindowWaitSeconds } from '@/modules/cloud-account/utils/quota-windows';
 import { RateLimitReason } from '../../shared/services/rate-limit-tracker.service';
 import {
@@ -334,7 +335,7 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async reloadAllAccountsOrThrow(): Promise<number> {
+  async reloadAllAccountsOrThrow(reason?: 'validation-recovery'): Promise<number> {
     let count: number;
     try {
       count = await this.tokenCache.loadAccountsOrThrow(async () => {
@@ -348,7 +349,11 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
     } finally {
       this.syncImageSchedulerAccounts();
     }
-    this.resetRateLimitsFromPersistence();
+    // A validation probe proves nothing about other in-flight model limits.
+    if (reason !== 'validation-recovery') {
+      this.resetRateLimitsFromPersistence();
+    }
+
     this.clearAllSessions();
     return count;
   }
@@ -370,6 +375,10 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return excluded;
+  }
+
+  hasSessionBinding(sessionKey: string, accountId: string): boolean {
+    return this.affinity.getSession(sessionKey.trim(), Date.now())?.accountId === accountId;
   }
 
   commitSession(token: CloudAccount): void {
@@ -606,6 +615,37 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
       )
       .filter((waitSeconds) => waitSeconds > 0);
     return waits.length > 0 ? Math.min(...waits) : undefined;
+  }
+
+  /** Never infer a capability denial from an empty pool, missing quota or cooldown alone. */
+  isModelDeniedForPool(
+    model: string,
+    effort?: string,
+    physicalTarget = false,
+    targetAccountId?: string,
+  ): boolean {
+    const target = targetAccountId?.trim();
+    const targetId = target ? this.findTargetEntry(target)?.[0] : undefined;
+    let denied = false;
+    for (const [id] of this.getLeaseCandidates(Date.now())) {
+      if (
+        (target && id !== targetId) ||
+        this.routingAdmission(id, model, effort, physicalTarget) === 'blocked'
+      ) {
+        continue;
+      }
+      const route = this.modelPolicy.resolveDynamicModelForAccount(
+        id,
+        model,
+        effort,
+        physicalTarget,
+      );
+      if (!this.modelAvailability.isCapabilityBlocked(id, route)) {
+        return false;
+      }
+      denied = true;
+    }
+    return denied;
   }
 
   /** Earliest ordinary lease retry when the current route pool is blocked by upstream 429s. */
@@ -971,6 +1011,8 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
       for (let attempt = 0; attempt < filteredAccountPool.length; attempt += 1) {
         const selectedTokenEntry = await this.selectionPolicy.selectCandidate({
           allTokens: remainingAccountPool,
+          prefersAccount: (id) =>
+            this.routingAdmission(id, model, options?.effort, physicalTarget) === 'preferred',
           resolvePriorityModel: (accountId, requestedModel) =>
             this.modelPolicy.resolveDynamicModelForAccount(
               accountId,
@@ -1158,6 +1200,25 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  private routingAdmission(
+    accountId: string,
+    model?: string,
+    effort?: string,
+    physicalTarget = false,
+  ) {
+    const rules = getServerConfig()?.model_routing_rules;
+    if (!model || !rules || (!rules.accounts.length && !rules.bindings.length)) {
+      return 'normal';
+    }
+    const resolved = this.modelPolicy.resolveDynamicModelForAccount(
+      accountId,
+      model,
+      effort,
+      physicalTarget,
+    );
+    return modelAdmission(rules, accountId, model, resolved);
+  }
+
   private selectModelCapableAccounts(
     allTokens: TokenEntry[],
     model?: string,
@@ -1172,6 +1233,9 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
     const compatible: TokenEntry[] = [];
     const unknown: TokenEntry[] = [];
     for (const entry of allTokens) {
+      if (this.routingAdmission(entry[0], model, effort, physicalTarget) === 'blocked') {
+        continue;
+      }
       const exactAvailability = this.modelPolicy.getExactModelAvailabilityForAccount(
         entry[0],
         model,
@@ -1275,6 +1339,40 @@ export class AccountLeaseService implements OnModuleInit, OnModuleDestroy {
 
   getAllCollectedModels(): Set<string> {
     return this.modelPolicy.getAllCollectedModels();
+  }
+
+  /** Read cached physical quotas only. Never resolve an email or lease an account here. */
+  getQuotaSummary(accountId?: string) {
+    const totals = new Map<string, { count: number; sum: number; reset: number | null }>();
+    for (const [id, token] of this.getLeaseCandidates(Date.now())) {
+      if ((accountId && id !== accountId) || token.oauth_health?.refresh_blocked) {
+        continue;
+      }
+      for (const [model, quota] of Object.entries(token.quota?.models ?? {})) {
+        if (
+          !/^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(model) ||
+          this.routingAdmission(id, model, undefined, true) === 'blocked'
+        ) {
+          continue;
+        }
+        if (!Number.isFinite(quota.percentage) || quota.percentage < 0 || quota.percentage > 100) {
+          continue;
+        }
+        const current = totals.get(model) ?? { count: 0, sum: 0, reset: null };
+        current.count += 1;
+        current.sum += quota.percentage;
+        const reset = Date.parse(quota.resetTime);
+        if (Number.isFinite(reset) && (current.reset === null || reset < current.reset)) {
+          current.reset = reset;
+        }
+        totals.set(model, current);
+      }
+    }
+    return Array.from(totals, ([id, value]) => ({
+      id,
+      remaining_percent: Math.round(value.sum / value.count),
+      reset_time: value.reset === null ? null : new Date(value.reset).toISOString(),
+    })).sort((a, b) => a.id.localeCompare(b.id));
   }
 
   getAllRawQuotaModels(): Set<string> {

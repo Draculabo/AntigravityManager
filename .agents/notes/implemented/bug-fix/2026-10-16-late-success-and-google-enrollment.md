@@ -34,7 +34,7 @@ retain best-effort login behavior; returned quota follows successful persistence
 - Rejecting generated output because account ownership changed would alter protocol
   behavior without improving ownership of the separate cleanup effect.
 - Adding a global completion sequence would change unchanged-context ordering,
-  which is a separate D01 decision and requires its own evidence.
+  which is a separate account lifecycle decision and requires its own evidence.
 
 ## Consequences
 

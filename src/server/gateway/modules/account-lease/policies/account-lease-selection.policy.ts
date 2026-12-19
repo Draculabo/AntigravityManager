@@ -1,3 +1,4 @@
+import type { WeeklyBoost } from '@/modules/config/types';
 import {
   accountPriorityCandidates,
   getAccountProxyPriority,
@@ -18,6 +19,7 @@ export interface AccountLeaseRateLimitReader {
 export interface AccountLeaseSelectionConfig {
   quotaAwareSchedulingEnabled: boolean;
   weeklyQuotaPriorityEnabled?: boolean;
+  weeklyBoost?: WeeklyBoost;
   parityEnabled: boolean;
   parityShadowEnabled: boolean;
   schedulingMode: AccountLeaseSelectionMode;
@@ -36,6 +38,7 @@ interface AccountLeaseSelectionLogger {
 export interface AccountLeaseSelectionRequest<T extends AccountLeaseSelectionToken> {
   allTokens: Array<AccountLeaseSelectionEntry<T>>;
   isCurrentCandidate?: (accountId: string, token: T) => boolean;
+  prefersAccount?: (accountId: string) => boolean;
   waitBudget?: AccountLeaseSelectionWait;
   signal?: AbortSignal;
   getModelQuota?: (accountId: string, token: T, model: string) => number | undefined;
@@ -253,6 +256,15 @@ export class AccountLeaseSelectionPolicy {
         .filter(([, token]) => token.proxy_enabled !== false)
         .filter(([id, token]) => this.isCurrent(request, id, token)),
     };
+    const preferred = request.allTokens.filter(
+      ([id, token]) =>
+        request.prefersAccount?.(id) &&
+        this.isEligible(request, id) &&
+        (!request.model || (request.getModelQuota?.(id, token, request.model) ?? 1) > 0),
+    );
+    if (preferred.length) {
+      request = { ...request, allTokens: preferred };
+    }
     if (request.config.accountSelectionStrategy === 'account-first') {
       return this.selectAccountFirstCandidate(request);
     }

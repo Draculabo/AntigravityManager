@@ -58,6 +58,6 @@ Synthetic native-SQLite barriers exercise reversed result order across the five
 entry points, quota/credits waits, queued writes, partial commits, late failures,
 monitor notification/warmup admission and enrollment persistence certainty.
 The initial corrected controls expose 12 failures before implementation, with two
-existing behaviors passing. Adjacent lifecycle tests and final mechanical evidence
-are recorded in the implementation report (local artifact `D01-quota-observation-order-implementation.md` in the 2026-10-11 review collection).
+existing behaviors passing.
+
 Real-account, client interoperability and packaged acceptance remain deferred.

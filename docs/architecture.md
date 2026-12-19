@@ -22,11 +22,13 @@ and do not supply credentials, provider bodies or arbitrary metadata to reportin
 
 The desktop public envelope preserves validated `loginCode`/`switchCode` and the safe diagnostic.
 Standalone management and RPC carry the coordinator's identity; consumers reject mismatched
-identities. Management response version is `2` and owner compatibility is `31`. The handshake
+identities. Management response version is `2` and owner compatibility is `33`. The handshake
 envelope format and diagnostic schema remain `1`. Compatibility `6` includes the required
 independent Thought Store disk setting and coordinated management contracts.
 An incompatible owner fails startup verification before
 account mutations, with no local owner fallback.
+
+Owner compatibility `33` adds the ACP cloud switch target to account commands, owner events, diagnostics and history. Local snapshots and desktop launch targets stay unchanged.
 
 Owner compatibility `32` requires the selected connection owner to enforce the local Antigravity
 CLI account binding. A desktop using this contract cannot attach to an older owner that may apply
@@ -420,8 +422,10 @@ for failure behavior and the limits of content-derived identity.
 
 The renderer reads and updates proxy/runtime settings through config.service, account notification
 thresholds through config.accountAlertPolicy, and window/UI preferences through config.desktop.
-The corresponding query cache keys are serviceConfig, ccountAlertPolicy and desktopPreferences.
-The private standalone RPC uses serviceConfig and ccountAlertPolicy; the selected configuration
+The corresponding query cache keys are serviceConfig, accountAlertPolicy and desktopPreferences.
+After a service settings write, the renderer cancels outstanding reads for the exact
+serviceConfig key before publishing the committed snapshot to all observing pages.
+The private standalone RPC uses serviceConfig and accountAlertPolicy; the selected configuration
 adapter delegates to the desktop service or the standalone core. The service schemas and operations
 live in src/modules/config/service-config.\*. These interface names do not change the existing
 configuration file locations or stored account alert settings.
@@ -510,7 +514,16 @@ An explicitly launched standalone Node core is also available through `pnpm run 
 
 The same private endpoint hosts a separate [core application RPC router](../src/core/rpc/router.ts) under `/rpc`. Its oRPC client uses the existing local pipe/socket and offers ping, gateway status, context-cache counters, gateway start/stop, credential-free cloud-account summaries, strict cloud-account views, manual quota refresh, proxy replacement/removal and account deletion. Application calls are accepted only while the core is running; shutdown closes admission, cancels and drains warmups, and drains the management server before stopping persistence or releasing profile ownership. Long-running account mutations have a separate bounded client and server timeout because they can call several upstream endpoints. Electron's existing MessagePort router delegates gateway status, context-cache reads, start and stop to an explicitly selected [gateway adapter](../src/modules/proxy-gateway/ipc/gateway-adapter.ts). Default desktop startup selects the desktop-embedded implementation; the standalone-core implementation calls the core RPC client and propagates transport failures without falling back to desktop-embedded state. Both runtimes use the same [gateway lifecycle service](../src/modules/proxy-gateway/services/gateway-lifecycle.service.ts) to serialize start and stop. Core management status follows completed standalone-core lifecycle mutations. The cloud-account list, manual quota refresh, IDE sync, proxy writes, deletion and OAuth-client preference follow the same pattern through a feature-owned [account adapter](../src/modules/cloud-account/ipc/cloud-account-adapter.ts). Its desktop-embedded and core RPC list paths share the [list service](../src/modules/cloud-account/services/cloud-account-list.service.ts), including active-target resolution and the legacy OAuth-client-key backfill. Default Electron startup selects the desktop-embedded account adapter; standalone-core failures do not fall back to local persistence. Legacy local-account operations also follow the selected owner described below; desktop ownership composition follows the startup mode. Configuration key generation uses the selected service adapter. The cloud-account list and account-returning mutations project an explicit [renderer view](../src/modules/cloud-account/services/cloud-account-view.ts) before crossing MessagePort; internal account services retain the full account model.
 
-The Node CLI in [src/cli](../src/cli) builds independently and offers `service status`, `service start`, `service stop`, and `account login`. It uses Commander for command parsing and a typed, version-checked client over the local management endpoint. `service start` checks profile ownership before launching a detached child, rejects a desktop owner and waits for an already starting core to become ready; `service stop` waits for endpoint disappearance after the shutdown acknowledgment. `account login` starts the core if needed, uses the core's active/default OAuth client, prints a Google authorization URL for a browser on the same machine, and polls for a safe account summary. The Node core owns a temporary loopback callback listener and performs the token exchange and local SQLite account enrollment internally. Neither command sends account credentials or API keys through the management protocol or child arguments.
+Use `service ready` to distinguish a live standalone management endpoint from a locally
+usable gateway. The private management check requires a listening gateway, a readable
+account table and an available model in the current lease cache. It makes no upstream
+request. The CLI prints a bounded state (ready, core-stopped, gateway-stopped, database-unavailable,
+catalog-unavailable or no-models). It returns 0 for ready, 3 for a negative result and 1 for a management
+failure or timeout. The management client timeout is five seconds and the read-only
+database probe allows 250 ms for lock contention. These checks cannot confirm provider
+reachability or guarantee that a subsequent request will succeed.
+
+The Node CLI in [src/cli](../src/cli) builds independently and offers `service status`, `service ready`, `service start`, `service stop`, and `account login`. It uses Commander for command parsing and a typed, version-checked client over the local management endpoint. `service start` checks profile ownership before launching a detached child, rejects a desktop owner and waits for an already starting core to become ready; `service stop` waits for endpoint disappearance after the shutdown acknowledgment. `account login` starts the core if needed, uses the core's active/default OAuth client, prints a Google authorization URL for a browser on the same machine, and polls for a safe account summary. The Node core owns a temporary loopback callback listener and performs the token exchange and local SQLite account enrollment internally. Neither command sends account credentials or API keys through the management protocol or child arguments.
 
 IPC audit captures track RPC matching, input decoding, business execution and output encoding through the standard-handler interceptor. Capture draining waits for admitted business work to finish. Response transmission has its own transport lifetime, so a desktop disconnect cannot retain a completed business operation during Core shutdown.
 
@@ -552,6 +565,13 @@ Standalone account owners publish quota, credit and successful switch hints in a
 Local-account discovery, validation, confirmation, discard and post-import status use the selected account adapter. The [coordinator](../src/modules/cloud-account/local-import/local-account-import-coordinator.service.ts) retains credential material in short-lived owner memory and returns only strict bounded summaries and an opaque UUID. Electron binds each capability to its creating adapter instance; reselection rejects old capabilities. A restarted core has no matching session. Confirmation consumes the capability before persistence and joins account-mutation drain. Shutdown clears reusable sessions, waits for admitted preview/confirmation work and then drains owner-side hydration/cache tasks. An in-flight preview cannot create a capability after admission closes or reopens. Discovery and deduplication policies remain unchanged; oversized transport summaries fail closed.
 
 Switch diagnostics follow the selected account adapter and use a strict read-only core RPC. Metrics, switch guards and device-hardening safe-mode state belong to the process performing switches, as indicated by an explicit provenance and volatile process epoch. Restart creates a new epoch without merging counters from Electron. Failed-switch messages are fixed public text; reasons and hardening stages are closed enums. Guard summaries expose at most 128 queued owners while retaining the total pending count. Diagnostic reads do not join account-mutation drain or modify hardening state. An unavailable standalone-core owner produces a stable error instead of desktop-embedded counters.
+
+The settings editor includes the original non-secret values of edited proxy fields in
+`expectedProxy`. The serialized owner compares these fields before writing. Nested settings
+compare only edited properties, while mappings, routing rules and arrays compare as whole values.
+A conflict leaves the service patch unapplied and the draft visible. Reopen settings to review
+the current values. Calls without this optional condition retain partial-update semantics.
+Audit settings continue to require their own revision.
 
 Configuration uses separate ownership contracts. The selected configuration adapter reads and serializes runtime/proxy changes in the owner, preserves the existing `gui_config.json` durable format, and applies gateway changes only in that process. Persisted changes return `applied`, `restart-required` or `partial-failure`, including affected fields and safe diagnostic references. Application failure does not roll back a successful durable write. Admitted configuration work drains during shutdown. Executable paths and arguments are owner settings; binary patch preparation reads the current owner snapshot. [Gateway settings and runtime state](modules/proxy-gateway/settings-runtime.md) defines patch, startup-choice, recovery and consumer behavior.
 
@@ -741,8 +761,10 @@ Generic UI primitives belong in `src/components/ui`; application-wide compositio
 ## Antigravity process operations
 
 On macOS, the `antigravity-runtime/credentials` module owns the Classic, Agy and pre-2.6 IDE credential
-installation sequence: root-level ID-token encoding, Keychain deletion and creation, three
-local mirrors, refresh-token-only Agy confirmation and sequential client SQLite injection.
+installation sequence: root-level ID-token encoding, native Keychain replacement, three
+local mirrors, Keychain and CLI identity confirmation for Agy, and sequential client SQLite injection.
+Mac IDE discovery accepts the named executable or the Electron binary inside the default IDE bundle.
+Mac startup allows 15 seconds for two stable process observations before the identity check.
 The Mac implementation is shared by the Electron and standalone-core owners. Its native
 fallback and mirror failures are best effort as detailed in [the security reference](security.md).
 Native identity-profile application follows credential installation and cannot make a
@@ -753,7 +775,7 @@ process adapter still captures and validates the selected installation and runni
 
 The `antigravity-runtime` module owns executable discovery, bounded process observation, context capture and operation coordination. Windows and Linux start the selected executable directly with array arguments and detached, ignored stdio; macOS opens the selected application bundle. Windows GUI launches leave `windowsHide` disabled so the application's initial window can appear. WSL selects native Linux observation for an explicitly configured Linux executable, or Windows observation for a mounted Windows executable; absent explicit configuration, existing Windows discovery remains the default. Ordinary startup does not send an OAuth URI. Process observation requires the application name or a configured executable match; mentioning Antigravity in an unrelated editor's arguments does not identify an application process.
 
-Ordinary Windows, Linux and macOS IDE 2.6 account switching synchronizes the captured desktop profile and the embedded Agent's native/file credential sources after confirmed shutdown. Runtime-owned loopback identity confirmation gates cloud-account and local-snapshot finalization after restart. Windows and Linux own pre-write native/file recovery records in private plaintext JSON. Mac IDE uses Keychain deletion and creation with best-effort credential mirrors, the shared transactional SQLite writer and restart identity gate; its native credentials do not have the Windows/Linux recovery record. Account features own account selection and success metadata. Linux version discovery reads `product.json`'s `ideVersion`, independently of the embedded VS Code package version; Mac uses `Info.plist`. See [credential destinations and recovery](modules/antigravity-runtime/security.md#target-isolation). Managed workspace launch retains its existing destination behavior and does not gain concurrent account isolation from this change.
+Ordinary Windows, Linux and macOS IDE 2.6 account switching synchronizes the captured desktop profile and the embedded Agent's native/file credential sources after confirmed shutdown. Runtime-owned loopback identity confirmation gates cloud-account and local-snapshot finalization after restart. Windows and Linux own pre-write native/file recovery records in private plaintext JSON. Mac IDE uses native Keychain replacement with best-effort credential mirrors, the shared transactional SQLite writer and restart identity gate; its native credentials do not have the Windows/Linux recovery record. Account features own account selection and success metadata. Linux version discovery reads `product.json`'s `ideVersion`, independently of the embedded VS Code package version; Mac uses `Info.plist`. See [credential destinations and recovery](modules/antigravity-runtime/security.md#target-isolation). Managed workspace launch retains its existing destination behavior and does not gain concurrent account isolation from this change.
 
 A GUI switch captures the executable, configured arguments and effective user data directory before closing the app. Executable and directory conflicts fail before closing or writing account data. A missing configured binary can recover from a running binary only in the same canonical installation directory; stopped clients and other installations retain the missing-executable failure. Windows discovery includes both LocalAppData layouts, system and explicit 64-bit roots, IDE naming variants and absolute PATH directories. Without configuration or a running instance, competing discovered installations require explicit selection. Canonical paths identify symlink aliases; a Linux CLI wrapper is equivalent only when the installation layout and product descriptor identify the same installation. Only the necessary user data directory is recovered from a running process. Injection, identity profile updates, version selection and restart receive the same explicit context without later cache or default-directory fallbacks. The `agy` target skips GUI operations.
 

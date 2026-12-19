@@ -1,9 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  type AntigravityAppTarget,
-  AntigravityAppTargetSchema,
-  resolveAntigravityAppTarget,
+  type CloudSwitchTarget,
+  CloudSwitchTargetSchema,
 } from '@/shared/platform/antigravityAppTarget';
 import { logger } from '@/shared/logging/logger';
 import { accounts, settings } from '@/shared/persistence/database/schema';
@@ -16,7 +15,7 @@ const StringSettingSchema = z.string();
 export class CloudAccountSettingsStore {
   /** Run inside the account mutation transaction so a failed cleanup cannot leave partial state. */
   static removeMissingActiveAccountReferences(transaction: DrizzleExecutor): void {
-    for (const target of AntigravityAppTargetSchema.options) {
+    for (const target of CloudSwitchTargetSchema.options) {
       const key = `${ACTIVE_ACCOUNT_SETTING_PREFIX}.${target}`;
       const row = transaction.select().from(settings).where(eq(settings.key, key)).get();
       if (!row) {
@@ -128,7 +127,7 @@ export class CloudAccountSettingsStore {
     }
   }
 
-  static setActiveForTarget(target: AntigravityAppTarget | undefined, id: string): void {
+  static setActiveForTarget(target: CloudSwitchTarget | undefined, id: string): void {
     const { raw, orm } = getCloudDb();
     try {
       this.setActiveForTargetInTransaction(orm, target, id);
@@ -139,10 +138,10 @@ export class CloudAccountSettingsStore {
 
   static setActiveForTargetInTransaction(
     transaction: DrizzleExecutor,
-    target: AntigravityAppTarget | undefined,
+    target: CloudSwitchTarget | undefined,
     id: string,
   ): void {
-    const normalizedTarget = resolveAntigravityAppTarget(target);
+    const normalizedTarget = target ?? 'classic';
     transaction
       .insert(settings)
       .values({
@@ -153,8 +152,8 @@ export class CloudAccountSettingsStore {
       .run();
   }
 
-  static getActiveAccountIdForTarget(target: AntigravityAppTarget | undefined): string {
-    const normalizedTarget = resolveAntigravityAppTarget(target);
+  static getActiveAccountIdForTarget(target: CloudSwitchTarget | undefined): string {
+    const normalizedTarget = target ?? 'classic';
     const key = `${ACTIVE_ACCOUNT_SETTING_PREFIX}.${normalizedTarget}`;
     const value = this.getSetting(key, '', StringSettingSchema);
 

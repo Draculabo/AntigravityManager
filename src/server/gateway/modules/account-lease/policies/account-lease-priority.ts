@@ -1,3 +1,4 @@
+import { weeklyBoostWindow } from '@/modules/cloud-account/utils/weekly-boost';
 import type { CloudQuotaData } from '@/modules/cloud-account/types';
 import { getQuotaGroupModelMembership } from '@/modules/cloud-account/utils/quota-group-model-membership';
 import {
@@ -16,6 +17,73 @@ function validPriority(priority: number | undefined): priority is number {
   return priority !== undefined && Number.isInteger(priority) && priority >= 1 && priority <= 100;
 }
 
+// Compound suffixes take precedence over their final effort segment.
+const MODEL_SUFFIXES = [
+  '-tiered-xhigh',
+  '-tiered-high',
+  '-tiered-medium',
+  '-tiered-low',
+  '-extra-low',
+  '-xhigh',
+  '-high',
+  '-medium',
+  '-low',
+  '-thinking',
+  '-tiered',
+  '-sonar',
+  '@default',
+];
+const IMAGE_SUFFIXES = [
+  '-preview',
+  '-1k',
+  '-2k',
+  '-4k',
+  '-8k',
+  '-16x9',
+  '-9x16',
+  '-1x1',
+  '-3x4',
+  '-4x3',
+  '-high',
+  '-medium',
+  '-extra-low',
+  '-low',
+  '-tiered',
+];
+
+function imageBaseModel(id: string): string {
+  let end = id.length;
+  while (end > 0) {
+    const suffix = IMAGE_SUFFIXES.find((value) => id.endsWith(value, end));
+    if (!suffix) {
+      break;
+    }
+    end -= suffix.length;
+  }
+  return id.slice(0, end);
+}
+
+function modelPriority(models: Record<string, number>, model: string) {
+  let id = model
+    .trim()
+    .toLowerCase()
+    .replace(/^models\//, '');
+  for (let depth = 0; depth <= 4; depth++) {
+    if (Object.hasOwn(models, id) && validPriority(models[id])) {
+      return models[id];
+    }
+    const suffix = MODEL_SUFFIXES.find((value) => id.endsWith(value));
+    if (!suffix) {
+      break;
+    }
+    id = id.slice(0, -suffix.length);
+  }
+  const image = imageBaseModel(id);
+  if (Object.hasOwn(models, image) && validPriority(models[image])) {
+    return models[image];
+  }
+}
+
 export function getAccountProxyPriority<T extends AccountLeaseSelectionToken>(
   accountId: string,
   token: T,
@@ -27,6 +95,13 @@ export function getAccountProxyPriority<T extends AccountLeaseSelectionToken>(
       .trim()
       .replace(/^models\//i, '')
       .toLowerCase();
+    if (overrides.models) {
+      const value =
+        modelPriority(overrides.models, request.model) ?? modelPriority(overrides.models, model);
+      if (value !== undefined) {
+        return value;
+      }
+    }
     const priority = model.startsWith('gemini-')
       ? overrides.gemini
       : model.startsWith('claude-')
@@ -90,6 +165,22 @@ export function weeklyQuotaPriorityCandidates<T extends AccountLeaseSelectionTok
   candidates: Array<AccountLeaseSelectionEntry<T>>,
   request: AccountLeaseSelectionRequest<T>,
 ): Array<AccountLeaseSelectionEntry<T>> {
+  const boost = request.config.weeklyBoost;
+  if (boost && request.model) {
+    const targets = new Map(boost.targets.map((target) => [target.id, target.resetAt]));
+    const route = request.model;
+    const selected = candidates.filter(([id, token]) => {
+      const reset = targets.get(id);
+      if (!reset || reset <= request.now) {
+        return false;
+      }
+      const actual = request.resolvePriorityModel?.(id, route) ?? route;
+      return weeklyBoostWindow(token.quota, boost.family, actual, request.now)?.resetAt === reset;
+    });
+    if (selected.length) {
+      return selected;
+    }
+  }
   if (
     !request.config.weeklyQuotaPriorityEnabled ||
     !request.model ||

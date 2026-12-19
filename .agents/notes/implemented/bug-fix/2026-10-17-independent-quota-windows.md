@@ -29,7 +29,7 @@ Realtime reconciliation clears only explicitly refreshed model/window scopes;
 account-wide recovery also requires coverage of previously known models. Lease
 route waiting includes current group-window constraints, and stored eligibility
 detects newly observed depleted windows before a stale completion can recover them.
-Existing D01 ownership/ordering guards, retry budgets and hard-quota policies remain.
+Existing account ownership/ordering guards, retry budgets and hard-quota policies remain.
 
 The lock store removes quota constraints independently from other outcomes. Fresh quota
 can release inferred exhaustion for matching families and, after complete coverage,
@@ -43,7 +43,7 @@ certify recovery. Group display names still scope the legacy match; this does no
 invent stable group IDs or allow a rename to transfer another group's protection.
 This implementation therefore
 keeps an explicit legacy matcher with specific Claude-family labels taking
-precedence over broad bucket hints. It does not claim final D02/D08 group identity
+precedence over broad bucket hints. It does not claim final quota group membership
 or official-cycle accounting completion.
 
 Successful summary decoding records one local `observed_at` Unix millisecond time
@@ -54,7 +54,7 @@ an unexpired recorded restriction or certify recovery. A newly reported depletio
 can still restrict a previously positive window after clock rollback; otherwise a
 local clock would incorrectly act as permission to ignore a provider restriction.
 Equal times are idempotent;
-these times do not replace D01's identity and completion-order fences, or define a TTL.
+these times do not replace account identity and completion-order fences, or define a TTL.
 An absent or malformed reset is not complete recovery evidence; the raw unknown
 field remains diagnostic rather than being converted into a valid reset.
 
@@ -126,8 +126,7 @@ for hidden windows; fully hidden families remain hidden. Restriction summaries a
 per group and do not claim to include unrelated runtime cooldowns. One cancellable
 timer per section updates time-dependent reasons without fetching quota or declaring
 recovery. UI time is explicitly supplied to pure reason helpers. Authoritative group
-IDs/model mapping, official-cycle accounting and full D02 acceptance remain open,
-with D08 joint obligations.
+IDs, model mapping, official-cycle accounting and final quota acceptance remain open.
 Subscription identity and backend refresh retention are owned by the separate
 [subscription decision](2026-10-17-subscription-identity-refresh.md).
 
@@ -138,13 +137,6 @@ rounding, unrelated group coupling and partial-refresh recovery. Focused policy 
 temporary native SQLite tests cover retained/explicitly replaced windows, rejected
 owners and unchanged source payloads. Public Google API tests substitute transport
 and check missing/out-of-range summary fractions remain unknown rather than zero.
-Executed commands, combined regressions and platform limits are recorded in the
-D02 implementation report (local artifact `D02-independent-windows-implementation.md` in the 2026-10-11 review collection).
-Observation controls, API timestamping, native SQLite round trips and current evidence
-are in the window observation report (local artifact `D02-window-observation-implementation.md` in the 2026-10-11 review collection).
-Bounded lookup, cancellation and partial-writer expiry evidence are in the
-expiry recovery report (local artifact `D02-expiry-recovery-implementation.md` in the 2026-10-11 review collection).
-Credential preparation, image scheduling, missing-owner regression and current evidence
-are in the token/image recovery report (local artifact `D02-token-image-recovery-implementation.md` in the 2026-10-11 review collection).
-Observation/restriction presentation, reset transitions and timer cleanup evidence
-are in the evidence UI report (local artifact `D02-freshness-ui-implementation.md` in the 2026-10-11 review collection).
+[Quota window tests](../../../../src/tests/unit/quota-windows.test.ts) cover the window rules. Additional checks covered observation timestamps, native SQLite round trips, bounded lookups,
+cancellation and partial-writer expiry. Credential preparation and image scheduling were
+checked with missing owners. UI checks covered restrictions, resets and timer cleanup.

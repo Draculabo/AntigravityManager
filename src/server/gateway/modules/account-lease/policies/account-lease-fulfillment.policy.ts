@@ -55,6 +55,11 @@ export class AccountLeaseFulfillmentPolicy {
         expires_in: tokenData.expires_in,
         expiry_timestamp: tokenData.expiry_timestamp,
         project_id: effectiveProjectId,
+        // A gateway fallback project cannot establish account-specific GCP billing eligibility.
+        is_gcp_tos:
+          persistedAccount.token.project_id?.trim() === effectiveProjectId
+            ? persistedAccount.token.is_gcp_tos
+            : undefined,
         oauth_client_key: tokenData.oauth_client_key,
         session_id: tokenData.session_id,
         upstream_proxy_url: tokenData.upstream_proxy_url,
@@ -67,6 +72,7 @@ export class AccountLeaseFulfillmentPolicy {
         provider: 'google',
         email: tokenData.email,
         device_profile: persistedAccount.device_profile,
+        quota: persistedAccount.quota,
         token,
         created_at: timestamp,
         last_used: timestamp,

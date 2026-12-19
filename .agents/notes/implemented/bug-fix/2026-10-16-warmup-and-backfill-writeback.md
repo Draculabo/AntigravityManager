@@ -67,5 +67,4 @@ deleted/replaced inputs, project result races, queued caller mutation, inter-acc
 waits, accepted-effect history, late quota and stale legacy backfill. Native SQLite
 tests use temporary synthetic profiles and the installed Electron ABI for whole-
 token metadata rejection and undefined-field round trips. Loopback HTTP transport
-is separate from real provider/account acceptance. See the
-D01 warmup/backfill report (local artifact `D01-warmup-backfill-implementation.md` in the 2026-10-11 review collection).
+is separate from real provider/account acceptance.

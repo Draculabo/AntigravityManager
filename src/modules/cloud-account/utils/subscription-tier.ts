@@ -18,11 +18,30 @@ interface SubscriptionInput {
 type SubscriptionTier = CloudSubscriptionObservation['tier'];
 type IdentitySource = Exclude<CloudSubscriptionObservation['source'], 'none'>;
 
+const tierRanks = new Map<string, number>([
+  ['free', 0],
+  ['plus', 1],
+  ['pro', 2],
+  ['enterprise', 2],
+  ['ultra', 3],
+]);
+
+export function subscriptionTierRank(value: string | undefined): number | undefined {
+  return tierRanks.get(value?.trim().toLowerCase() ?? '');
+}
+
 function knownTier(value: string, useName: boolean): SubscriptionTier | undefined {
   switch (value.trim().toLowerCase()) {
     case 'free':
     case 'free-tier':
       return 'free';
+    case 'plus':
+    case 'g1-plus-tier':
+      return 'plus';
+    case 'enterprise':
+    case 'standard-tier':
+    case 'gcp_ge_paygo_tier':
+      return 'enterprise';
     case 'pro':
     case 'g1-pro-tier':
       return 'pro';
@@ -31,12 +50,27 @@ function knownTier(value: string, useName: boolean): SubscriptionTier | undefine
       return 'ultra';
     case 'google ai free':
       return useName ? 'free' : undefined;
+    case 'google ai plus':
+      return useName ? 'plus' : undefined;
     case 'google ai pro':
       return useName ? 'pro' : undefined;
     case 'google ai ultra':
       return useName ? 'ultra' : undefined;
     default:
       return undefined;
+  }
+}
+
+/** Reinterpret previously unknown identities without inventing a new refresh or changing its age. */
+export function recoverSubscriptionTier(quota: CloudQuotaData): void {
+  const observation = quota.subscription?.observation;
+  if (observation?.status !== 'unrecognized' || !quota.subscription) {
+    return;
+  }
+  const tier = knownTier(observation.raw_value, observation.source.endsWith('-name'));
+  if (tier === 'plus' || tier === 'enterprise') {
+    quota.subscription.observation = { ...observation, status: 'known', tier };
+    quota.subscription_tier = tier;
   }
 }
 

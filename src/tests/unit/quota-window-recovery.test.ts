@@ -118,6 +118,7 @@ describe('bounded expired-window recovery through the lease service', () => {
       'access-b-target',
       undefined,
       expect.any(AbortSignal),
+      'test-project',
     );
   });
 
@@ -131,6 +132,7 @@ describe('bounded expired-window recovery through the lease service', () => {
         'access-a',
         undefined,
         expect.any(AbortSignal),
+        'test-project',
       );
       expect(upstream.refreshAccessToken).not.toHaveBeenCalled();
     },

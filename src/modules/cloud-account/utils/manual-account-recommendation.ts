@@ -8,8 +8,8 @@ import {
 } from '@/modules/cloud-account/utils/quota-groups';
 import { normalizeQuotaModelId } from '@/modules/cloud-account/utils/quota-group-model-membership';
 import {
-  AntigravityAppTargetSchema,
-  type AntigravityAppTarget,
+  CloudSwitchTargetSchema,
+  type CloudSwitchTarget,
 } from '@/shared/platform/antigravityAppTarget';
 
 type RecommendationFamily = 'gemini' | 'claude';
@@ -24,7 +24,7 @@ interface ManualAccountRecommendation {
   kind: 'recommended';
   family: RecommendationFamily;
   balance: RecommendationBalance;
-  targets: AntigravityAppTarget[];
+  targets: CloudSwitchTarget[];
 }
 
 interface WeeklyRecommendationLimit {
@@ -133,7 +133,7 @@ function getRecommendationQuota(
     : { source: 'model', percentage: modelPercentage };
 }
 
-function isCurrentForTarget(account: CloudAccountView, target: AntigravityAppTarget): boolean {
+function isCurrentForTarget(account: CloudAccountView, target: CloudSwitchTarget): boolean {
   switch (target) {
     case 'classic':
       return (
@@ -144,6 +144,8 @@ function isCurrentForTarget(account: CloudAccountView, target: AntigravityAppTar
       );
     case 'ide':
       return account.is_active_ide === true;
+    case 'acp':
+      return account.is_active_acp === true;
     case 'agy':
       return account.is_active_agy === true;
   }
@@ -168,7 +170,9 @@ export function getManualAccountRecommendations(
     }
 
     const tier = getAccountTierKey(account);
-    const tierScore = tier === 'pro' || tier === 'ultra' ? PAID_SCORE_BONUS : 0;
+    const tierScore = ['plus', 'pro', 'enterprise', 'ultra'].includes(tier ?? '')
+      ? PAID_SCORE_BONUS
+      : 0;
     const models = new Map(
       Object.entries(quota.models)
         .map(([id, model]) => [normalizeQuotaModelId(id), model.percentage] as const)
@@ -196,7 +200,10 @@ export function getManualAccountRecommendations(
   rankings.gemini.sort((left, right) => right.score - left.score);
   rankings.claude.sort((left, right) => right.score - left.score);
 
-  for (const target of AntigravityAppTargetSchema.options) {
+  for (const target of CloudSwitchTargetSchema.options) {
+    if (target === 'acp' && !accounts.some((account) => account.is_active_acp !== undefined)) {
+      continue;
+    }
     let [gemini, nextGemini] = rankings.gemini.filter(
       ({ account }) => !isCurrentForTarget(account, target),
     );

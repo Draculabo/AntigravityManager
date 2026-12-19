@@ -1,9 +1,13 @@
+// @vitest-environment node
+import { createServer, type Server } from 'node:http';
+import { once } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APP_CONFIG } from '@/modules/config/types';
 import {
   bootstrapNestServer,
   forgetDeletedNestServerAccount,
   getNestServerStatus,
+  gatewayReadiness,
   stopNestServer,
 } from '@/server/main';
 import { AccountLeaseService } from '@/server/gateway/modules/account-lease/account-lease.service';
@@ -130,6 +134,83 @@ describe('gateway server startup', () => {
       }
     },
   );
+
+  it('releases the old loopback listener and rechecks model readiness after changing ports', async () => {
+    const listen = async (server: Server, port = 0, host = '127.0.0.1') => {
+      server.listen(port, host);
+      await once(server, 'listening');
+      const address = server.address();
+      if (!address || typeof address === 'string') {
+        throw new Error('Expected a TCP listener');
+      }
+      return address.port;
+    };
+    const close = async (server: Server) => {
+      if (server.listening) {
+        const closed = once(server, 'close');
+        server.close();
+        server.closeAllConnections();
+        await closed;
+      }
+    };
+    const old = createServer();
+    const next = createServer();
+    let available = true;
+    const lease = {
+      getAccountCount: () => 1,
+      getAvailableAdaptiveModels: () => ['fixture'],
+      getModelDetailAvailability: () => (available ? 'available' : 'no-accounts'),
+    };
+    const create = () => {
+      const server = createServer((_request, response) => response.end('fixture'));
+      return {
+        register: vi.fn(),
+        enableCors: vi.fn(),
+        getHttpAdapter: () => ({ getInstance: () => ({ server, addHook: mockAddHook }) }),
+        getHttpServer: () => server,
+        get: () => lease,
+        listen: (port: number, host: string) => listen(server, port, host),
+        close: () => close(server),
+      };
+    };
+    mockCreate.mockImplementationOnce(create).mockImplementationOnce(create);
+    vi.spyOn(trafficAuditService, 'close').mockResolvedValue();
+    vi.spyOn(thoughtStoreService, 'close').mockResolvedValue();
+    const start = async (port: number) => {
+      const config = DEFAULT_APP_CONFIG.proxy;
+      const result = await bootstrapNestServer({
+        ...config,
+        network: { ...config.network, lan_access: false },
+        port,
+      });
+      expect(result).toMatchObject({ success: true, port, listen_address: '127.0.0.1' });
+      expect(await getNestServerStatus()).toMatchObject({ running: true, port });
+      const response = await fetch('http://127.0.0.1:' + port, {
+        signal: AbortSignal.timeout(2000),
+      });
+      expect(await response.text()).toBe('fixture');
+    };
+    try {
+      const original = await listen(old);
+      const replacement = await listen(next);
+      await close(old);
+      await start(original);
+      expect(gatewayReadiness()).toBe('ready');
+      available = false;
+      expect(gatewayReadiness()).toBe('no-models');
+      expect(await stopNestServer()).toBe(true);
+      expect(gatewayReadiness()).toBe('gateway-stopped');
+      await listen(old, original);
+      await close(next);
+      await start(replacement);
+      expect(gatewayReadiness()).toBe('no-models');
+      available = true;
+      expect(gatewayReadiness()).toBe('ready');
+    } finally {
+      await close(old);
+      await close(next);
+    }
+  });
 
   it('keeps stopped-gateway account deletion on the existing availability cleanup path', () => {
     const clear = vi
