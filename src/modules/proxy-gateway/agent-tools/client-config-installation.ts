@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, extname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import { probeVersion } from './version-probe';
 
 const execute = promisify(execFile);
 const packageManifest = z.object({ name: z.literal('openclaw'), version: z.string().max(64) });
@@ -73,19 +74,21 @@ export async function detectClientConfigInstallation(client: 'hermes' | 'opencla
     };
   }
   try {
-    const { stdout, stderr } = await execute(executable, ['--version'], {
-      encoding: 'utf8',
-      timeout: 5000,
-      maxBuffer: 64 * 1024,
-      windowsHide: true,
-      env: {
-        ...process.env,
-        PATH: [dirname(process.execPath), dirname(executable), process.env.PATH ?? ''].join(
-          delimiter,
-        ),
-      },
+    const version = await probeVersion(executable, async () => {
+      const { stdout, stderr } = await execute(executable, ['--version'], {
+        encoding: 'utf8',
+        timeout: 5000,
+        maxBuffer: 64 * 1024,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          PATH: [dirname(process.execPath), dirname(executable), process.env.PATH ?? ''].join(
+            delimiter,
+          ),
+        },
+      });
+      return `${stdout}\n${stderr}`.match(versionPattern)?.[0] ?? null;
     });
-    const version = `${stdout}\n${stderr}`.match(versionPattern)?.[0] ?? null;
     return { installed: true, version };
   } catch {
     return { installed: true, version: null };

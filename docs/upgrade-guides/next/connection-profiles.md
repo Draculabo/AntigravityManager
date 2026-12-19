@@ -66,4 +66,4 @@ The Windows live check exercises Kimi Code 2.7.0 against an isolated Core and ch
 restoration after a real tool call. Native keyring migration, cross-machine recovery and downgrade
 remain outside these checks. Follow the current [client configuration reference](../../modules/proxy-gateway/agent-tools.md)
 and [ownership decision](../../../.agents/notes/implemented/feature/2026-10-04-coding-tool-configuration.md)
-when preparing the original D21 acceptance evidence.
+when preparing the original connection profile acceptance evidence.

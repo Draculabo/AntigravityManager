@@ -160,6 +160,10 @@ sign-in stay in place.
 Both cards use the selected backend's existing Manager proxy key. The key stays in the backend
 and is written only to the client connection fields. Status and previews expose installation,
 paths, endpoint, model IDs and explicit selection options without file contents or credentials.
+CLI version checks share concurrent probes and reuse successful versions for up to one minute.
+Changing the executable path, symlink target, modification time or size triggers another check.
+Relative PATH entries are ignored. Windows batch paths containing percent expansion are skipped.
+
 Installation detection runs outside the write queue, with one version command bounded to five
 seconds and 64 KiB. A found executable can have an unknown version. Settings can be saved before
 installing either client; a saved file does not establish that a client has loaded it.
@@ -199,7 +203,10 @@ custom identities, follow ordinary mapping. Remove the header to disable the mod
 ### Shared Gemini prompt normalization
 
 Before serialization, the gateway applies identity and client-template rules to
-the system instruction. All-scoped rules also clean supported agent fingerprints
+the system instruction. In the opening 8,192 characters, an explicit Markdown
+`Identity:` field with a recognized client declaration retains its list marker,
+label and following instructions. Other fields such as `Model identity:` stay intact.
+All-scoped rules also clean supported agent fingerprints
 from tool descriptions. Prompt-only rules do not rewrite tool descriptions or
 ordinary conversation text. Signed thought parts, fenced examples, block quotes
 and explicit example regions remain protected. Empty system parts are removed
