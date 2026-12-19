@@ -80,6 +80,7 @@ import {
   isTrayReady,
 } from '@/modules/app-shell/ipc/tray/handler';
 import {
+  hideWindowToTray,
   restoreExistingWindow,
   restoreHiddenStartupWindow,
 } from '@/modules/app-shell/utils/windowActivation';
@@ -535,10 +536,7 @@ function createWindow({ startHidden }: { startHidden: boolean }) {
         return;
       }
       event.preventDefault();
-      if (mainWindow.isFullScreen()) {
-        mainWindow.setFullScreen(false);
-      }
-      mainWindow.hide();
+      hideWindowToTray(mainWindow);
       logger.info('Window close intercepted -> Minimized to tray');
       return false;
     }
