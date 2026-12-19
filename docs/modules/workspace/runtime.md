@@ -125,6 +125,10 @@ ID using an existing local debugging connection on the running App. The action
 checks the App's local window route before reporting success. The Antigravity
 IDE action opens the workspace. The CLI action resumes an eligible session by
 conversation ID in a new terminal. Shared App / IDE records offer both clients.
+CLI sessions use the local project from the summary database's `workspace_uris` first.
+If unavailable, Manager uses the live observation and then local session metadata.
+The target must still be an existing directory when opened.
+
 CLI resume uses the executable configured in Manager, with the existing
 automatic discovery used when no configured executable is available.
 On Windows, PowerShell starts AGY directly in a visible console in the session's
