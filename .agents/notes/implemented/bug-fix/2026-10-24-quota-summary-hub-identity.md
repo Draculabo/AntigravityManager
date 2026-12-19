@@ -47,7 +47,7 @@ it unless the representative warmup model belongs to that family.
   does, for the summary. The three hosts are separate deployments, host-specific
   400 responses such as sandbox location restrictions have been reported, and a failed summary
   only removes optional grouped quota, so the bounded extra requests cannot hide a failed model
-  quota lookup. The 2026-11-05 partial replacement restores the original D10 terminal policy;
+  quota lookup. The 2026-11-05 partial replacement restores the original endpoint terminal policy;
   these reports do not establish recovery permission for arbitrary permanent rejection.
 - Sending the hub identity on `fetchAvailableModels` and generation would also expose
   `gemini-4-argon-*` models. That changes proxy model routing and generation identity, which need

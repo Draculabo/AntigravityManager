@@ -1,3 +1,5 @@
+import { ClientVerification, CopyVerificationLink } from './ClientVerification';
+import { WeeklyBoostBadge } from './WeeklyBoostPanel';
 import type { CloudQuotaModelInfo } from '@/modules/cloud-account/types';
 import type { OrganizedCloudAccountView } from '../cloud-account-organization.schema';
 import { CloudAccountOrganizationLabels } from './CloudAccountOrganization';
@@ -34,6 +36,7 @@ import {
   EyeOff,
   Repeat2,
   Terminal,
+  Plug,
   TriangleAlert,
   ExternalLink,
   ChevronDown,
@@ -58,9 +61,10 @@ import { useState, useRef } from 'react';
 import { useAccountModelAvailability } from '../hooks/useAccountModelAvailability';
 import { ipc } from '@/ipc/manager';
 import { CloudAccountProxyDialog } from '@/modules/cloud-account/components/CloudAccountProxyDialog';
+import { ManualWarmupDialog } from './ManualWarmupDialog';
 import { CloudAccountProjectIdDialog } from '@/modules/cloud-account/components/CloudAccountProjectIdDialog';
 import { getCloudAccountBlockedStatusLabel } from '@/modules/cloud-account/utils/accountValidationStatus';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import { AccountTierBadge } from '@/modules/cloud-account/components/AccountTierBadge';
 import { CloudAccountClientStatus } from './CloudAccountClientStatus';
 import {
@@ -238,7 +242,7 @@ interface CloudAccountCardProps {
   isMinimalMode?: boolean;
   onRefresh: (id: string) => void;
   onDelete: (id: string) => void;
-  onSwitch: (id: string, appTarget?: AntigravityAppTarget) => void;
+  onSwitch: (id: string, appTarget?: CloudSwitchTarget) => void;
   onManageIdentity: (id: string) => void;
   onLaunchIsolatedIde?: (id: string) => Promise<void> | void;
   launchWorkspaceAction?: (accountId: string) => Promise<{ pid: number }>;
@@ -276,7 +280,7 @@ export function CloudAccountCard({
   const isLaunchingRef = useRef(false);
   const [isLaunchingWorkspace, setIsLaunchingWorkspace] = useState(false);
 
-  const handleLaunchIsolatedIde = async () => {
+  async function handleLaunchIsolatedIde() {
     if (isLaunchingRef.current || isLaunchingWorkspace || isDeleting || isSwitching) return;
     isLaunchingRef.current = true;
     setIsLaunchingWorkspace(true);
@@ -305,7 +309,7 @@ export function CloudAccountCard({
       isLaunchingRef.current = false;
       setIsLaunchingWorkspace(false);
     }
-  };
+  }
 
   const validationLink = useOpenAccountValidationLink();
   const { config, saveConfig } = useAppConfig();
@@ -317,33 +321,23 @@ export function CloudAccountCard({
   } = useProviderGrouping();
   const modelAvailability = useAccountModelAvailability(account.id);
 
-  const getQuotaTextColorClass = (percentage: number) => {
-    const quotaStatus = getQuotaStatus(percentage);
-    return QUOTA_TEXT_COLOR_CLASS_BY_STATUS[quotaStatus];
-  };
-
-  const getQuotaBarColorClass = (percentage: number) => {
-    const quotaStatus = getQuotaStatus(percentage);
-    return QUOTA_BAR_COLOR_CLASS_BY_STATUS[quotaStatus];
-  };
-
-  const formatQuotaLabel = (percentage: number) => {
+  function formatQuotaLabel(percentage: number) {
     if (percentage === 0) {
       return t('cloud.card.rateLimitedQuota');
     }
     return `${percentage}%`;
-  };
+  }
 
-  const formatResetTimeLabelText = (resetTime?: string) => {
+  function formatResetTimeLabelText(resetTime?: string) {
     return formatResetTimeLabel(resetTime, {
       prefix: t('cloud.card.resetPrefix'),
       unknown: t('cloud.card.resetUnknown'),
     });
-  };
+  }
 
-  const formatResetTimeTitleText = (resetTime?: string) => {
+  function formatResetTimeTitleText(resetTime?: string) {
     return formatResetTimeTitle(resetTime, t('cloud.card.resetTime'));
-  };
+  }
 
   const allModelEntries = Object.entries(account.quota?.models || {}) as ModelQuotaEntry[];
 
@@ -369,7 +363,7 @@ export function CloudAccountCard({
     group.buckets.some((bucket) => !isWeeklyQuotaBucket(bucket)),
   );
 
-  const renderQuotaModelGroup = (title: string, models: ModelQuotaEntry[]) => {
+  function renderQuotaModelGroup(title: string, models: ModelQuotaEntry[]) {
     if (models.length === 0) return null;
     return (
       <div key={title} className="space-y-1">
@@ -514,7 +508,7 @@ export function CloudAccountCard({
         })}
       </div>
     );
-  };
+  }
 
   const emptyQuotaState = (
     <div className="text-muted-foreground flex flex-col items-center justify-center py-4">
@@ -623,6 +617,7 @@ export function CloudAccountCard({
             {account.email}
           </CardDescription>
 
+          <WeeklyBoostBadge id={account.id} />
           <CloudAccountClientStatus
             account={account}
             className="col-start-2 row-span-2 row-start-1 m-0 self-center"
@@ -739,6 +734,15 @@ export function CloudAccountCard({
                 {validationBlockedStatusLabel}
               </span>
             )}
+            {account.client_verification && (
+              <ClientVerification
+                accountId={account.id}
+                hasLink={account.client_verification.has_link}
+              />
+            )}
+            {account.health?.validation?.has_verification_link && (
+              <CopyVerificationLink accountId={account.id} />
+            )}
             {account.health?.validation?.has_verification_link && (
               <Button
                 variant="destructive"
@@ -773,7 +777,12 @@ export function CloudAccountCard({
           <div className="relative shrink-0">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="secondary" size="xs" className="cursor-pointer has-[>svg]:px-3">
+                <Button
+                  aria-description={account.email}
+                  variant="secondary"
+                  size="xs"
+                  className="cursor-pointer has-[>svg]:px-3"
+                >
                   {isSwitching ? (
                     <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
                   ) : (
@@ -785,14 +794,14 @@ export function CloudAccountCard({
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="animate-in fade-in zoom-in-95 w-56 duration-100"
+                className="animate-in fade-in zoom-in-95 w-72 max-w-[calc(100vw-2rem)] duration-100"
               >
                 <DropdownMenuLabel className="text-muted-foreground px-2 py-1.5 text-xs tracking-wider uppercase">
-                  {t('cloud.card.switchTarget', 'Switch Environment')}
+                  {t('cloud.card.switch-target')}
                 </DropdownMenuLabel>
                 <DropdownMenuItem
                   onClick={() => onSwitch(account.id)}
-                  disabled={isSwitching || account.is_active_classic}
+                  disabled={isSwitching || isAccountDisabled || account.is_active_classic}
                   className="flex cursor-pointer items-center justify-between"
                 >
                   <span className="flex items-center gap-2">
@@ -801,13 +810,13 @@ export function CloudAccountCard({
                   </span>
                   {account.is_active_classic && (
                     <Badge className="h-4 border-none bg-green-500/20 px-1 text-xs font-semibold text-green-600 hover:bg-green-500/20">
-                      Active
+                      {t('cloud.card.active')}
                     </Badge>
                   )}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => onSwitch(account.id, 'ide')}
-                  disabled={isSwitching || account.is_active_ide}
+                  disabled={isSwitching || isAccountDisabled || account.is_active_ide}
                   className="flex cursor-pointer items-center justify-between"
                 >
                   <span className="flex items-center gap-2">
@@ -816,22 +825,37 @@ export function CloudAccountCard({
                   </span>
                   {account.is_active_ide && (
                     <Badge className="bg-success-soft text-success hover:bg-success-soft h-4 border-none px-1 text-xs font-semibold">
-                      Active
+                      {t('cloud.card.active')}
                     </Badge>
                   )}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => onSwitch(account.id, 'agy')}
-                  disabled={isSwitching}
+                  disabled={isSwitching || isAccountDisabled}
                   className="flex cursor-pointer items-center justify-between"
                 >
                   <span className="flex items-center gap-2">
                     <Terminal className="text-primary h-3.5 w-3.5" />
-                    <span>{t('account.switchToAgy', 'Switch to Antigravity CLI')}</span>
+                    <span>{t('cloud.card.switch-to-agy')}</span>
                   </span>
                   {account.is_active_agy && (
                     <Badge className="h-4 border-none bg-emerald-500/20 px-1 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/20">
-                      Active
+                      {t('cloud.card.active')}
+                    </Badge>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => onSwitch(account.id, 'acp')}
+                  disabled={isSwitching || isAccountDisabled}
+                  className="flex cursor-pointer items-center justify-between"
+                >
+                  <span className="flex items-center gap-2">
+                    <Plug className="text-primary h-3.5 w-3.5" />
+                    <span>{t('cloud.card.switch-to-acp')}</span>
+                  </span>
+                  {account.is_active_acp && (
+                    <Badge className="h-4 border-none bg-emerald-500/20 px-1 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/20">
+                      {t('cloud.card.active')}
                     </Badge>
                   )}
                 </DropdownMenuItem>
@@ -979,7 +1003,9 @@ export function CloudAccountCard({
                     className="hover:bg-muted cursor-pointer border-transparent bg-transparent hover:border-transparent"
                     onClick={handleLaunchIsolatedIde}
                     aria-label={t('account.launchIsolatedIde', 'Launch Isolated IDE')}
-                    disabled={isLaunchingWorkspace || isDeleting || isSwitching}
+                    disabled={
+                      isLaunchingWorkspace || isDeleting || isSwitching || isAccountDisabled
+                    }
                     aria-busy={isLaunchingWorkspace}
                   >
                     {isLaunchingWorkspace ? (
@@ -1014,7 +1040,14 @@ export function CloudAccountCard({
           </div>
 
           {account.provider === 'google' && (
-            <CloudAccountProjectIdDialog accountId={account.id} email={account.email} />
+            <>
+              {account.proxy_enabled !== false &&
+                !validationBlockedStatusLabel &&
+                !isAccountDisabled && (
+                  <ManualWarmupDialog accountId={account.id} email={account.email} />
+                )}
+              <CloudAccountProjectIdDialog accountId={account.id} email={account.email} />
+            </>
           )}
           <CloudAccountProxyDialog
             accountId={account.id}
@@ -1036,7 +1069,7 @@ interface CompactCloudAccountCardProps {
   isMinimalMode?: boolean;
   onRefresh: (id: string) => void;
   onDelete: (id: string) => void;
-  onSwitch: (id: string, appTarget?: AntigravityAppTarget) => void;
+  onSwitch: (id: string, appTarget?: CloudSwitchTarget) => void;
   onManageIdentity: (id: string) => void;
   onLaunchIsolatedIde?: (id: string) => Promise<void> | void;
   launchWorkspaceAction?: (accountId: string) => Promise<{ pid: number }>;
@@ -1044,7 +1077,7 @@ interface CompactCloudAccountCardProps {
   isRefreshing?: boolean;
   isDeleting?: boolean;
   isSwitching?: boolean;
-  switchingTarget?: AntigravityAppTarget;
+  switchingTarget?: CloudSwitchTarget;
   recommendations?: readonly ManualAccountRecommendationEvidence[];
 }
 
@@ -1071,7 +1104,7 @@ export function CompactCloudAccountCard({
   const isLaunchingRef = useRef(false);
   const [isLaunchingWorkspace, setIsLaunchingWorkspace] = useState(false);
 
-  const handleLaunchIsolatedIde = async () => {
+  async function handleLaunchIsolatedIde() {
     if (isLaunchingRef.current || isLaunchingWorkspace || isDeleting || isSwitching) return;
     isLaunchingRef.current = true;
     setIsLaunchingWorkspace(true);
@@ -1100,7 +1133,7 @@ export function CompactCloudAccountCard({
       isLaunchingRef.current = false;
       setIsLaunchingWorkspace(false);
     }
-  };
+  }
 
   const validationLink = useOpenAccountValidationLink();
   const { config } = useAppConfig();
@@ -1214,6 +1247,7 @@ export function CompactCloudAccountCard({
         <div className="text-muted-foreground truncate text-xs" title={account.email}>
           {account.email}
         </div>
+        <WeeklyBoostBadge id={account.id} />
         <CloudAccountClientStatus account={account} />
         <CloudAccountOrganizationLabels organization={account.organization} />
 
@@ -1222,6 +1256,15 @@ export function CompactCloudAccountCard({
             <span className="text-destructive shrink-0 font-medium">
               {validationBlockedStatusLabel}
             </span>
+          )}
+          {account.client_verification && (
+            <ClientVerification
+              accountId={account.id}
+              hasLink={account.client_verification.has_link}
+            />
+          )}
+          {account.health?.validation?.has_verification_link && (
+            <CopyVerificationLink accountId={account.id} />
           )}
           {account.health?.validation?.has_verification_link && (
             <button
@@ -1304,6 +1347,7 @@ export function CompactCloudAccountCard({
               <Button
                 variant="secondary"
                 size="sm"
+                aria-description={account.email}
                 className="h-7 cursor-pointer gap-1.5 px-2.5 text-xs font-semibold"
               >
                 {isSwitching ? (
@@ -1315,9 +1359,9 @@ export function CompactCloudAccountCard({
                 <ChevronDown className="h-3 w-3" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
               <DropdownMenuLabel className="text-muted-foreground px-2 py-1.5 text-xs tracking-wider uppercase">
-                {t('cloud.card.switchTarget', 'Switch Environment')}
+                {t('cloud.card.switch-target')}
               </DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={() => onSwitch(account.id)}
@@ -1330,7 +1374,7 @@ export function CompactCloudAccountCard({
                 </span>
                 {account.is_active_classic && (
                   <Badge className="h-4 border-none bg-green-500/20 px-1 text-xs font-semibold text-green-600 hover:bg-green-500/20">
-                    Active
+                    {t('cloud.card.active')}
                   </Badge>
                 )}
               </DropdownMenuItem>
@@ -1345,7 +1389,7 @@ export function CompactCloudAccountCard({
                 </span>
                 {account.is_active_ide && (
                   <Badge className="bg-success-soft text-success hover:bg-success-soft h-4 border-none px-1 text-xs font-semibold">
-                    Active
+                    {t('cloud.card.active')}
                   </Badge>
                 )}
               </DropdownMenuItem>
@@ -1356,18 +1400,33 @@ export function CompactCloudAccountCard({
               >
                 <span className="flex items-center gap-2">
                   <Terminal className="text-primary h-3.5 w-3.5" />
-                  <span>{t('account.switchToAgy', 'Switch to Antigravity CLI')}</span>
+                  <span>{t('cloud.card.switch-to-agy')}</span>
                 </span>
                 {account.is_active_agy && (
                   <Badge className="h-4 border-none bg-emerald-500/20 px-1 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/20">
-                    Active
+                    {t('cloud.card.active')}
+                  </Badge>
+                )}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => onSwitch(account.id, 'acp')}
+                disabled={isSwitching || isAccountDisabled}
+                className="flex cursor-pointer items-center justify-between"
+              >
+                <span className="flex items-center gap-2">
+                  <Plug className="text-primary h-3.5 w-3.5" />
+                  <span>{t('cloud.card.switch-to-acp')}</span>
+                </span>
+                {account.is_active_acp && (
+                  <Badge className="h-4 border-none bg-emerald-500/20 px-1 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/20">
+                    {t('cloud.card.active')}
                   </Badge>
                 )}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={handleLaunchIsolatedIde}
-                disabled={isLaunchingWorkspace || isDeleting || isSwitching}
+                disabled={isLaunchingWorkspace || isDeleting || isSwitching || isAccountDisabled}
                 className="flex cursor-pointer items-center justify-between"
               >
                 <span className="flex items-center gap-2">
@@ -1387,13 +1446,22 @@ export function CompactCloudAccountCard({
         </div>
 
         {account.provider === 'google' && (
-          <CloudAccountProjectIdDialog accountId={account.id} email={account.email} />
+          <>
+            {account.proxy_enabled !== false &&
+              !validationBlockedStatusLabel &&
+              !isAccountDisabled && (
+                <ManualWarmupDialog accountId={account.id} email={account.email} />
+              )}
+            <CloudAccountProjectIdDialog accountId={account.id} email={account.email} />
+          </>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="h-7 w-7 cursor-pointer rounded-full">
               <MoreVertical className="h-3.5 w-3.5" />
-              <span className="sr-only">Menu</span>
+              <span className="sr-only">
+                {t('cloud.card.actions')} {account.email}
+              </span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -1405,7 +1473,7 @@ export function CompactCloudAccountCard({
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={handleLaunchIsolatedIde}
-              disabled={isLaunchingWorkspace || isDeleting || isSwitching}
+              disabled={isLaunchingWorkspace || isDeleting || isSwitching || isAccountDisabled}
             >
               {isLaunchingWorkspace ? (
                 <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1443,4 +1511,14 @@ export function CompactCloudAccountCard({
       ) : null}
     </div>
   );
+}
+
+function getQuotaTextColorClass(percentage: number) {
+  const quotaStatus = getQuotaStatus(percentage);
+  return QUOTA_TEXT_COLOR_CLASS_BY_STATUS[quotaStatus];
+}
+
+function getQuotaBarColorClass(percentage: number) {
+  const quotaStatus = getQuotaStatus(percentage);
+  return QUOTA_BAR_COLOR_CLASS_BY_STATUS[quotaStatus];
 }

@@ -14,6 +14,7 @@ import { collectGeminiStream } from './collect-gemini-stream';
 import { getGenerationTimeoutMs } from './generation-timeout-policy';
 import { createStreamIdleTimer } from './stream-idle-timer';
 import { recoverThinkingOnlyStream, ThinkingOnlyRecovery } from './thinking-only-recovery';
+import { prepareAntigravityRequestForWire } from './gemini-request-normalizer';
 
 interface AntigravityGenerationAttempt {
   body: GeminiInternalRequest;
@@ -56,8 +57,10 @@ export class AntigravityGenerationExecutor {
     observeResponse?: (response: GeminiResponse | undefined) => void,
   ): Promise<GeminiResponse> {
     observeResponse?.(undefined);
-    const { body, accessToken, upstreamProxyUrl, headers, signal } = attempt;
-    const { options, recovery } = this.prepareRecovery(attempt);
+    const body = prepareAntigravityRequestForWire(attempt.body);
+    const normalizedAttempt = body === attempt.body ? attempt : { ...attempt, body };
+    const { accessToken, upstreamProxyUrl, headers, signal } = normalizedAttempt;
+    const { options, recovery } = this.prepareRecovery(normalizedAttempt);
     const send = (
       request: GeminiInternalRequest,
       cancellation: AbortSignal | undefined,
@@ -78,7 +81,7 @@ export class AntigravityGenerationExecutor {
           request: body,
           observeResponse,
           generate: () => send(body, signal, options),
-          start: () => this.openStream(attempt, options, recovery),
+          start: () => this.openStream(normalizedAttempt, options, recovery),
           recover: recovery
             ? () =>
                 recovery.invoke(
@@ -114,9 +117,11 @@ export class AntigravityGenerationExecutor {
   }
 
   async stream(attempt: AntigravityGenerationAttempt): Promise<NodeJS.ReadableStream> {
-    const { options, recovery } = this.prepareRecovery(attempt);
+    const body = prepareAntigravityRequestForWire(attempt.body);
+    const normalizedAttempt = body === attempt.body ? attempt : { ...attempt, body };
+    const { options, recovery } = this.prepareRecovery(normalizedAttempt);
     try {
-      return await this.openStream(attempt, options, recovery);
+      return await this.openStream(normalizedAttempt, options, recovery);
     } catch (error) {
       recovery?.close();
       throw error;

@@ -54,8 +54,8 @@ Provider work already sent is not cancelled or replayed.
 This slice does not establish durable same-value delete/recreate generations,
 conditional completion of already dispatched repository writes, caller-owned
 monitor/status writes, late generation penalties or persisted preferred-account
-configuration cleanup. Those remain D01-R12 obligations. Existing D02/D08/D18
-joint rules and final live acceptance remain separate.
+configuration cleanup. Those obligations, quota and routing policies, priority rules and
+final live acceptance remain separate.
 
 ## Verification
 
@@ -63,5 +63,4 @@ Five quota lifecycle negative controls failed before the fix. Owning tests use
 controlled promise barriers and synthetic stores for deletion ordering, committed
 partial failure/retry, stale quota outcomes, other-account isolation, strict cold
 availability cleanup and both desktop/core entry points. No real credentials or
-provider calls are used. Final counts and command evidence are recorded in the
-D01 deletion report (local artifact `D01-deletion-cleanup-implementation.md` in the 2026-10-11 review collection).
+provider calls are used.

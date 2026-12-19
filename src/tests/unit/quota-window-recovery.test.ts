@@ -105,6 +105,23 @@ afterEach(async () => {
 });
 
 describe('bounded expired-window recovery through the lease service', () => {
+  it('only refreshes the quota of the explicitly targeted account', async () => {
+    const { lease, upstream } = await fixture([
+      { ...createAccount('a-other'), quota: quota() },
+      { ...createAccount('b-target'), quota: quota() },
+    ]);
+    expect(await lease.getNextToken({ model, targetAccountId: 'not-available' })).toBeNull();
+    expect(upstream.fetchQuota).not.toHaveBeenCalled();
+
+    expect((await lease.getNextToken({ model, targetAccountId: 'b-target' }))?.id).toBe('b-target');
+    expect(upstream.fetchQuota).toHaveBeenCalledExactlyOnceWith(
+      'access-b-target',
+      undefined,
+      expect.any(AbortSignal),
+      'test-project',
+    );
+  });
+
   it.each(['balanced', 'account-first'] as const)(
     'refreshes expired protection before leasing (%s)',
     async (strategy) => {
@@ -115,6 +132,7 @@ describe('bounded expired-window recovery through the lease service', () => {
         'access-a',
         undefined,
         expect.any(AbortSignal),
+        'test-project',
       );
       expect(upstream.refreshAccessToken).not.toHaveBeenCalled();
     },

@@ -1,11 +1,18 @@
 import { HttpException } from '@nestjs/common';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProxyRetryService } from '@/server/gateway/shared/services/proxy-retry.service';
 import { UpstreamRequestError } from '@/server/gateway/common/exceptions/upstream-request.exception';
 import { proxyModelAvailabilityStore } from '@/server/gateway/shared/services/model-availability.service';
 import type { CloudAccount } from '@/modules/cloud-account/types';
 import { ProxyAccountUnavailableError } from '@/server/gateway/common/exceptions/proxy-account-unavailable.exception';
 import { UpstreamProxyConfigurationError } from '@/modules/config/upstream-proxy.schema';
+import {
+  isLocalAcceptanceStopped,
+  LOCAL_ACCEPTANCE_ACCOUNT_ID_ENV,
+  LOCAL_ACCEPTANCE_CA_CERT_PATH_ENV,
+  LOCAL_ACCEPTANCE_MODE_ENV,
+  LOCAL_ACCEPTANCE_PROXY_URL_ENV,
+} from '@/server/gateway/common/local-acceptance-guard';
 
 function createToken(id: string): CloudAccount {
   return {
@@ -26,6 +33,7 @@ function createToken(id: string): CloudAccount {
 
 function createPolicy() {
   const accountLeaseService = {
+    hasSessionBinding: vi.fn(() => false),
     isLeaseCurrent: vi.fn(() => true),
     isLeaseEligible: vi.fn(() => true),
     acceptLeaseCompletion: vi.fn(() => true),
@@ -60,6 +68,120 @@ function createPolicy() {
   };
 }
 
+describe('text generation admission', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+  function pool() {
+    const { policy, accountLeaseService } = createPolicy();
+    const accounts = [createToken('a'), createToken('b')];
+    accountLeaseService.getNextToken.mockImplementation(
+      async ({ excludeAccountIds, targetAccountId }) =>
+        accounts.find(
+          (t) =>
+            (!targetAccountId || targetAccountId === t.id) && !excludeAccountIds.includes(t.id),
+        ) ?? null,
+    );
+    const select = async (
+      model = 'flash',
+      target?: string,
+      signal?: AbortSignal,
+      sessionKey?: string,
+    ) => {
+      const state = policy.createTokenRetryState(120000);
+      state.textGeneration = true;
+      const token = await policy.selectRetryToken(
+        state,
+        model,
+        sessionKey,
+        false,
+        signal,
+        undefined,
+        target,
+      );
+      return { id: token?.id, permit: state.textPermit };
+    };
+    return { select, accountLeaseService };
+  }
+
+  it('preserves a committed session while the bound account is busy', async () => {
+    vi.stubEnv('ABV_TEXT_PER_ACCOUNT_CONCURRENCY', '1');
+    const { select, accountLeaseService } = pool();
+    const controller = new AbortController();
+    await select('flash', undefined, controller.signal);
+    accountLeaseService.hasSessionBinding.mockReturnValue(true);
+    const resume = () => select('flash', undefined, undefined, 'conversation');
+    await expect(resume()).rejects.toMatchObject({ status: 429 });
+    expect(accountLeaseService.hasSessionBinding).toHaveBeenCalledWith('conversation', 'a');
+    controller.abort();
+    expect((await resume()).id).toBe('a');
+  });
+
+  it('keeps a bound request on its account and skips busy accounts for ordinary sends', async () => {
+    vi.stubEnv('ABV_TEXT_PER_ACCOUNT_CONCURRENCY', '1');
+    const { select } = pool();
+    const first = await select();
+    expect(first.id).toBe('a');
+    await expect(select('flash', 'a')).rejects.toMatchObject({ status: 429, retryAfterSeconds: 1 });
+    const second = await select('pro');
+    expect(second.id).toBe('b');
+    await expect(select()).rejects.toMatchObject({ status: 429 });
+    first.permit?.release();
+    first.permit?.release();
+    expect((await select()).id).toBe('a');
+  });
+
+  it('rolls back unused reservations and counts retries across the sliding window', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('ABV_TEXT_PER_ACCOUNT_RPM', '3');
+    vi.stubEnv('ABV_TEXT_PER_ACCOUNT_MODEL_RPM', '2');
+    const { select } = pool();
+    (await select('flash', 'a')).permit?.release();
+    const first = await select('flash', 'a');
+    first.permit?.dispatch();
+    await vi.advanceTimersByTimeAsync(1000);
+    first.permit?.dispatch();
+    expect(() => first.permit?.dispatch()).toThrow(ProxyAccountUnavailableError);
+    first.permit?.release();
+    await expect(select('models/FLASH', 'a')).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 59,
+    });
+    const other = await select('pro', 'a');
+    other.permit?.dispatch();
+    other.permit?.release();
+    await expect(select('third', 'a')).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 59,
+    });
+    await vi.advanceTimersByTimeAsync(59000);
+    expect((await select('flash', 'a')).id).toBe('a');
+  });
+
+  it('wakes on release, cancels waiters and bounds saturation waits', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('ABV_TEXT_PER_ACCOUNT_CONCURRENCY', '1');
+    vi.stubEnv('ABV_TEXT_SATURATION_WAIT_SECONDS', '2');
+    const { select } = pool();
+    const first = await select('pro', 'a');
+    const controller = new AbortController();
+    const cancelled = expect(select('pro', 'a', controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    const waiting = select('pro', 'a');
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await cancelled;
+    first.permit?.release();
+    expect((await waiting).id).toBe('a');
+    const denied = expect(select('pro', 'a')).rejects.toMatchObject({ status: 429 });
+    await vi.advanceTimersByTimeAsync(2000);
+    await denied;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('ProxyRetryService', () => {
   it('releases a late image permit after the request has already aborted', async () => {
     const { policy, accountLeaseService } = createPolicy();
@@ -88,6 +210,30 @@ describe('ProxyRetryService', () => {
     expect(permit.release).toHaveBeenCalledOnce();
     expect(state.imagePermit).toBeNull();
     expect(state.attemptedAccountIds).toEqual(new Set());
+  });
+
+  it('stops local acceptance retries and account selection after the first upstream 429', async () => {
+    vi.stubEnv(LOCAL_ACCEPTANCE_MODE_ENV, '1');
+    vi.stubEnv(LOCAL_ACCEPTANCE_ACCOUNT_ID_ENV, '11111111-1111-4111-8111-111111111111');
+    vi.stubEnv(LOCAL_ACCEPTANCE_PROXY_URL_ENV, 'http://127.0.0.1:9091');
+    vi.stubEnv(LOCAL_ACCEPTANCE_CA_CERT_PATH_ENV, process.execPath);
+    vi.stubEnv('NODE_EXTRA_CA_CERTS', process.execPath);
+    const { policy, accountLeaseService } = createPolicy();
+    const state = policy.createTokenRetryState();
+    const failure = new UpstreamRequestError({ status: 429, message: 'controlled rate limit' });
+
+    try {
+      policy.recordFailure(state, failure);
+
+      expect(state.abortRetry).toBe(true);
+      expect(state.fatalError).toBe(failure);
+      expect(isLocalAcceptanceStopped()).toBe(true);
+      expect(accountLeaseService.markFromUpstreamError).not.toHaveBeenCalled();
+      await expect(policy.selectRetryToken(state, 'gemini-3-flash')).resolves.toBeNull();
+      expect(accountLeaseService.getNextToken).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('releases an admitted image permit immediately on abort even after transport handoff', async () => {
@@ -948,6 +1094,26 @@ describe('ProxyRetryService', () => {
     expect(entry?.reason).toBe('capacity_exhausted');
   });
 
+  it.each([true, false])(
+    'retains a specific account restriction alongside a policy denial (policy first: %s)',
+    async (policyFirst) => {
+      const { policy, accountLeaseService } = createPolicy();
+      const details = [{ reason: 'SECURITY_POLICY_VIOLATED' }, { reason: 'TOS_VIOLATION' }];
+      await policy.applyUpstreamPenalty(
+        'mixed-denial',
+        'gemini-3-flash',
+        new UpstreamRequestError({
+          message: 'Permission denied',
+          status: 403,
+          details: policyFirst ? details : details.reverse(),
+        }),
+      );
+      expect(accountLeaseService.markServiceDisabled).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ accountId: 'mixed-denial', reason: 'TOS_VIOLATION' }),
+      );
+      expect(accountLeaseService.markAsForbidden).not.toHaveBeenCalled();
+    },
+  );
   it('keeps the account in rotation for a SECURITY_POLICY_VIOLATED 403', async () => {
     const { policy, accountLeaseService } = createPolicy();
 

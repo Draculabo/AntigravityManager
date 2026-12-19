@@ -13,6 +13,40 @@ preload event boundary and does not change Zod configuration in other processes.
 
 ## Error details and report exports
 
+### Local troubleshooting packages
+
+In **Settings > About**, **Copy instructions** copies a short prompt with the absolute
+path to the installed guide. No description or report is required. The desktop checks
+the file against the bundled text before returning its path. The guide lives outside
+the app archive at `resources/diagnosis/SKILL.md` (`Contents/Resources/diagnosis/SKILL.md`
+on macOS). A local assistant can read it even if the app cannot start.
+
+The guide starts with read-only checks. When given a reviewed package, the assistant
+must respect excluded sections and use only the supplied evidence.
+
+Choose **Troubleshoot** on a reportable error or in **Settings > About**. Review the
+preview and deselect any sections you want to omit. The desktop keeps up to eight
+previews in memory for ten minutes. Creating a package uses the reviewed snapshot.
+The app does not send the report to an AI service or GitHub.
+
+Each package under `userData/diagnostics/<uuid>` contains the bundled
+[Skill](../../../src/modules/app-shell/diagnosis/SKILL.md), task instructions,
+Markdown and JSON context, reproduction guidance and redaction categories.
+Check free text for private details even after redaction. The copied instructions
+contain local paths so an assistant on this computer can find the Skill and bundled
+Node executable. Never post the instructions publicly.
+
+Reopen saved packages to copy instructions, open the directory, export a ZIP or
+delete a package. Startup and listing remove intact packages after seven days.
+Changed or unrecognized packages require manual cleanup. Exported ZIPs and repairs
+outside the package directory remain under user control.
+
+The assistant handles setup and repair. Its instructions require approval before
+publishing an upstream issue or a linked pull request from a fork. Manager does
+not enforce permissions in an external assistant.
+
+### Error details
+
 Error notifications and cloud-account load failures offer an explicit bug-report action. It copies the complete
 checked-in GitHub bug template, filling the app, OS, architecture, Electron and Node versions and
 the available error details in their template sections, then opens

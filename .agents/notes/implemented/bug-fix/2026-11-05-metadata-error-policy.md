@@ -8,7 +8,7 @@ live acceptance remain active.
 
 ## Problem
 
-The original D10 decision requires per-operation metadata error classes. The later Hub
+The original endpoint decision requires per-operation metadata error classes. The later Hub
 summary change instead advanced after every rejection except 401 and removed project
 for any 403, resetting that permission at each host. Unknown account/location denials
 could therefore trigger unrelated requests and repeated identity changes. A malformed
@@ -44,7 +44,7 @@ body-project downgrade through this policy.
 
 ## Alternatives considered
 
-- Retaining broad 4xx traversal contradicts the confirmed original D10 policy and cannot
+- Retaining broad 4xx traversal contradicts the confirmed original endpoint policy and cannot
   distinguish deployment rejection from account permission failure.
 - Matching prose such as "project" or "permission" would classify unrelated denials as
   recovery permission. Structured unknown errors are deliberately terminal.

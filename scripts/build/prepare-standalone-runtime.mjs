@@ -169,6 +169,23 @@ try {
   });
   await cp(path.join(project, 'LICENSE'), path.join(installRoot, 'LICENSE'));
   await materializeRuntime(installRoot, root);
+  if (platform === 'darwin') {
+    await run(
+      '/usr/bin/clang',
+      [
+        '-fobjc-arc',
+        '-Wno-deprecated-declarations',
+        '-framework',
+        'Security',
+        '-framework',
+        'Foundation',
+        'src/shared/security/mac-keychain-read.m',
+        '-o',
+        path.join(root, 'mac-keychain-read'),
+      ],
+      project,
+    );
+  }
   const runtimeNodeDirectory = path.join(root, 'node');
   const runtimeNode = path.join(runtimeNodeDirectory, platform === 'win32' ? 'node.exe' : 'node');
   const runtimeEnvironment = {

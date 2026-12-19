@@ -97,7 +97,7 @@ test('production Worker reconciles old captures, preserves live replacements and
     assert.equal((await audit.command('detail', { id: 'live' })).request.id, 'live');
     const db = new Database(audit.databasePath, { readonly: true });
     try {
-      assert.equal(db.pragma('user_version', { simple: true }), 7);
+      assert.equal(db.pragma('user_version', { simple: true }), 8);
       assert.deepEqual(db.pragma('foreign_key_check'), []);
     } finally {
       db.close();

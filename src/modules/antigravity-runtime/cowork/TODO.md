@@ -42,7 +42,7 @@ not product identity and cannot enable writing or process control.
 - [x] Add eligibility-gated confirmation, selected-instance process controls, and
       separate file, recovery and restart outcomes. A write attempt requires a new scan
       before another action on that target. Implemented in source; runtime acceptance is pending.
-- [ ] Expose verified capability to D13 only after package, signature and runtime evidence
+- [ ] Expose verified capability to the compaction coordinator only after package, signature and runtime evidence
       is available. Structural `current-8k` classification alone is insufficient.
 - [ ] Add and execute focused service/IPC, transaction fault, backup corruption, external
       update, lifecycle, restart-failure and platform fixture checks. Then run type checking

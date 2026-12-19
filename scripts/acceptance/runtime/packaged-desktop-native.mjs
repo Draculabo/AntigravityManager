@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -12,10 +22,15 @@ import { chromium } from 'playwright';
 import { build, loadConfigFromFile } from 'vite';
 import { loginSettings } from '../helpers/windows-login-settings.mjs';
 
-assert.equal(process.platform, 'win32', 'This acceptance owns Windows login-setting restoration');
+const mac = process.platform === 'darwin';
+const troubleshoot = process.env.AGM_VERIFY_TROUBLESHOOTING === '1';
+assert(
+  process.platform === 'win32' || (mac && troubleshoot),
+  'macOS requires explicit troubleshooting acceptance',
+);
 assert.equal(process.argv.length, 3, 'Supply the actual packaged desktop executable');
 const executable = await realpath(path.resolve(process.argv[2]));
-assert.equal(path.basename(executable), 'antigravity-manager.exe');
+assert.equal(path.basename(executable), mac ? 'antigravity-manager' : 'antigravity-manager.exe');
 const project = process.cwd();
 const temporaryParent = await realpath(os.tmpdir());
 const directory = await mkdtemp(path.join(temporaryParent, 'agm-packaged-desktop-'));
@@ -25,7 +40,13 @@ const backup = path.join(directory, 'login-settings.json');
 const children = [];
 const memory = [];
 let connection;
-const resources = path.join(path.dirname(executable), 'resources', 'standalone');
+const resources = path.join(
+  path.dirname(executable),
+  mac ? '../Resources' : 'resources',
+  'standalone',
+);
+const keychains = path.join(home, 'Library', 'Keychains');
+let linked = false;
 const loadPackaged = createRequire(path.join(resources, 'package.json'));
 const environment = {
   ...process.env,
@@ -37,6 +58,26 @@ const environment = {
 delete environment.NODE_OPTIONS;
 delete environment.NODE_PATH;
 delete environment.ELECTRON_RUN_AS_NODE;
+
+async function defaultKeychain(env) {
+  const probe = spawnSync('/usr/bin/security', ['default-keychain', '-d', 'user'], {
+    env,
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.equal(probe.status, 0, 'The signed-in macOS user needs a default keychain');
+  return realpath(probe.stdout.trim().replace(/^"|"$/g, ''));
+}
+
+async function prepareMacProfile() {
+  const expected = await defaultKeychain(process.env);
+  // Chromium can block before its first window when the temporary HOME hides the login keychain.
+  await mkdir(path.dirname(keychains));
+  await symlink(path.join(os.homedir(), 'Library', 'Keychains'), keychains);
+  linked = true;
+  assert.equal(await defaultKeychain(environment), expected, 'Unexpected isolated keychain');
+  console.log('The isolated profile resolves the signed-in user’s default keychain.');
+}
 
 function observeMemory(role, pid) {
   assert(Number.isSafeInteger(pid) && pid > 0);
@@ -114,6 +155,67 @@ async function launch() {
   return { child, browser, page };
 }
 
+async function verifyTroubleshooting(page) {
+  const dialog = page.getByRole('dialog');
+  const root = path.join(userData, 'diagnostics');
+  const guide = path.join(path.dirname(resources), 'diagnosis', 'SKILL.md');
+  assert.equal(
+    await readFile(guide, 'utf8'),
+    await readFile('src/modules/app-shell/diagnosis/SKILL.md', 'utf8'),
+  );
+  // Capture the exact handoff without overwriting the user's clipboard.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true,
+      value: async (text) => {
+        window.copiedDiagnosis = text;
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Copy instructions', exact: true }).click();
+  await page.waitForFunction(() => Boolean(window.copiedDiagnosis));
+  const instruction = await page.evaluate(() => {
+    delete navigator.clipboard.writeText;
+    const text = window.copiedDiagnosis;
+    delete window.copiedDiagnosis;
+    return text;
+  });
+  assert.equal(instruction, `Read “${guide}” and troubleshoot Antigravity Manager automatically.`);
+  assert.deepEqual(await readdir(root), []);
+  console.log('Installed Skill and direct handoff without a report passed.');
+  await page.getByRole('button', { name: 'Troubleshoot', exact: true }).click();
+  await dialog
+    .getByRole('textbox')
+    .fill('Fixture failure\nfixture@example.invalid\nCookie: synthetic=hidden');
+  await dialog.getByRole('button', { name: 'Preview', exact: true }).click();
+  const system = dialog.getByRole('checkbox', { name: 'System and versions' });
+  await system.waitFor();
+  assert.doesNotMatch(await dialog.innerText(), /example\.invalid|synthetic=hidden/);
+  await system.click();
+  await dialog.getByRole('button', { name: 'Create local package' }).click();
+  await dialog.getByRole('button', { name: 'Copy instructions' }).waitFor();
+  const [id] = await readdir(root);
+  const folder = path.join(root, id);
+  const prompt = await dialog.locator('pre').innerText();
+  assert(prompt.includes(JSON.stringify(path.join(folder, 'SKILL.md'))));
+  assert(prompt.includes(JSON.stringify(path.join(resources, 'node', mac ? 'node' : 'node.exe'))));
+  assert.equal((await readdir(folder)).length, 6);
+  const skill = await readFile(path.join(folder, 'SKILL.md'), 'utf8');
+  assert.equal(skill, await readFile('src/modules/app-shell/diagnosis/SKILL.md', 'utf8'));
+  const report = await readFile(path.join(folder, 'diagnostic-context.json'), 'utf8');
+  assert.match(report, /Fixture failure/);
+  assert.doesNotMatch(report, /example\.invalid|synthetic=hidden|"environment"/);
+  await dialog.getByRole('button', { name: 'Saved packages' }).click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await dialog.getByText('No saved packages.').waitFor();
+  assert.deepEqual(await readdir(root), []);
+  await page.keyboard.press('Escape');
+  console.log(
+    'Packaged troubleshooting preview, selection, bundled Skill, paths and deletion passed.',
+  );
+}
+
 async function closeDesktop(desktop) {
   const closed = once(desktop.child, 'exit');
   const session = await desktop.browser.newBrowserCDPSession();
@@ -150,7 +252,9 @@ function runCli(command) {
 }
 
 try {
-  await writeFile(backup, loginSettings('snapshot', backup));
+  if (!mac) {
+    await writeFile(backup, loginSettings('snapshot', backup));
+  }
   await mkdir(userData, { recursive: true });
   await mkdir(path.join(home, '.antigravity-agent'), { recursive: true });
   const loaded = await loadConfigFromFile(
@@ -188,6 +292,10 @@ try {
   });
   const fixture = await import(pathToFileURL(path.join(directory, 'fixture', 'fixture.cjs')).href);
   const preferencesPath = path.join(userData, 'desktop-preferences.json');
+  if (mac) {
+    environment.ANTIGRAVITY_DESKTOP_PREFERENCES_PATH = preferencesPath;
+    await prepareMacProfile();
+  }
   await writeFile(
     path.join(home, '.antigravity-agent', 'gui_config.json'),
     JSON.stringify(fixture.config),
@@ -201,6 +309,19 @@ try {
   );
   connection = fixture.connection(home);
   const desktopEmbedded = await launch();
+  if (troubleshoot) {
+    await verifyTroubleshooting(desktopEmbedded.page);
+  }
+  if (mac) {
+    await closeDesktop(desktopEmbedded);
+  } else {
+    await verifyWindowsLifecycle(desktopEmbedded, preferencesPath);
+  }
+} finally {
+  await cleanup();
+}
+
+async function verifyWindowsLifecycle(desktopEmbedded, preferencesPath) {
   assert.deepEqual(await connection.probe(), {
     version: 1,
     kind: 'desktop',
@@ -315,11 +436,13 @@ try {
   console.log(
     'Actual core loss while Electron is attached and subsequent standalone-core restart passed.',
   );
-} finally {
+}
+
+async function cleanup() {
   for (const child of children) {
     if (child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit');
-      child.kill();
+      child.kill(mac ? 'SIGKILL' : 'SIGTERM');
       await exited;
     }
   }
@@ -329,9 +452,14 @@ try {
       await until(async () => (await connection.probe()) === null, 15_000);
     }
   } finally {
-    loginSettings('restore', backup);
-    assert.equal(loginSettings('snapshot', backup), (await readFile(backup, 'utf8')).trim());
-    console.log('Application login settings restored.');
+    if (linked) {
+      await unlink(keychains);
+    }
+    if (!mac) {
+      loginSettings('restore', backup);
+      assert.equal(loginSettings('snapshot', backup), (await readFile(backup, 'utf8')).trim());
+      console.log('Application login settings restored.');
+    }
   }
   assert.equal(path.dirname(await realpath(directory)), temporaryParent);
   assert(path.basename(directory).startsWith('agm-packaged-desktop-'));
@@ -340,9 +468,11 @@ try {
 console.log(
   `Desktop acceptance active resource types: ${process.getActiveResourcesInfo().join(', ')}`,
 );
-await writeFile(
-  process.env.AGM_TEST_DESKTOP_MEMORY_OUTPUT ??
-    path.join(project, 'artifacts/runtime24-desktop-memory.json'),
-  `${JSON.stringify(memory, null, 2)}\n`,
-);
-console.log(`Actual desktop main/idle core memory KiB: ${JSON.stringify(memory)}`);
+if (!mac) {
+  await writeFile(
+    process.env.AGM_TEST_DESKTOP_MEMORY_OUTPUT ??
+      path.join(project, 'artifacts/runtime24-desktop-memory.json'),
+    `${JSON.stringify(memory, null, 2)}\n`,
+  );
+  console.log(`Actual desktop main/idle core memory KiB: ${JSON.stringify(memory)}`);
+}

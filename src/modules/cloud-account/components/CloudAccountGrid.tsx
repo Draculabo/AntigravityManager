@@ -7,7 +7,7 @@ import {
   GRID_LAYOUT_CLASSES,
   type GridLayout,
 } from '@/modules/cloud-account/components/CloudAccountList.constants';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import type { OrganizedCloudAccountView } from '../cloud-account-organization.schema';
 import type { QuotaWindow } from '@/modules/cloud-account/utils/quota-groups';
 import type { QuotaGroupVisibility } from '@/modules/cloud-account/utils/quota-group-visibility';
@@ -25,10 +25,10 @@ interface CloudAccountGridProps {
   refreshingAccountId?: string;
   deletingAccountId?: string;
   switchingAccountId?: string;
-  switchingTarget?: AntigravityAppTarget;
+  switchingTarget?: CloudSwitchTarget;
   onRefresh: (id: string) => void;
   onDelete: (id: string) => void;
-  onSwitch: (id: string, appTarget?: AntigravityAppTarget) => void;
+  onSwitch: (id: string, appTarget?: CloudSwitchTarget) => void;
   onManageIdentity: (id: string) => void;
   onResetTierFilter: () => void;
 }

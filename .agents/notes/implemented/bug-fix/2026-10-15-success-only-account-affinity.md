@@ -60,7 +60,6 @@ change. Controlled evidence includes pending/success/failure selection, commit-t
 TTL, same/different-account concurrent success, account-first retention, grace,
 idempotence, clear/delete/reload/disable and four protocols' unary/stream boundaries.
 Synthetic upstream adapters and in-memory account stores avoid real credentials.
-The implementation report and executed checks are recorded in
-D01 R6 evidence (local artifact `d01-r6-implementation.json` in the 2026-10-11 review collection).
+
 Live-provider and packaged-client acceptance remain deferred by the user's rollout
 contract; controlled success does not establish those results.

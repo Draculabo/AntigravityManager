@@ -54,7 +54,7 @@ it('preserves routing priorities and account data when toggling proxy participat
     const base = { accountId: 'account', proxyPriority: 30, proxyEnabled: true };
     await setCloudAccountRouting({
       ...base,
-      proxyPriorityOverrides: { gemini: 5, claude: 80 },
+      proxyPriorityOverrides: { gemini: 5, claude: 80, models: { 'models/Gemini-4-Argon': 12 } },
     });
     const saved = await CloudAccountRepo.getAccount('account');
     if (!saved) {
@@ -64,6 +64,7 @@ it('preserves routing priorities and account data when toggling proxy participat
     expect(projectCloudAccountView(saved).proxy_priority_overrides).toEqual({
       gemini: 5,
       claude: 80,
+      models: { 'gemini-4-argon': 12 },
     });
     expect(saved.proxy_priority).toBe(30);
     expect(saved.proxy_enabled).toBe(true);
@@ -82,6 +83,7 @@ it('preserves routing priorities and account data when toggling proxy participat
     expect(CloudAccountRepo.setAccountRouting(base).proxy_priority_overrides).toEqual({
       gemini: 5,
       claude: 80,
+      models: { 'gemini-4-argon': 12 },
     });
     CloudAccountRepo.setAccountRouting({ ...base, proxyPriorityOverrides: {} });
     const cleared = await CloudAccountRepo.getAccount('account');
@@ -101,3 +103,17 @@ it('requires a global priority when a routing edit includes family overrides', (
     }).success,
   ).toBe(false);
 });
+
+it.each(['gemini', 'claude', 'foo..bar', 'model/', '_hidden', 'a'.repeat(129), 'model key'])(
+  'rejects an invalid priority model key %s',
+  (key) => {
+    expect(
+      SetCloudAccountRoutingInputSchema.safeParse({
+        accountId: 'a',
+        proxyPriority: 10,
+        proxyEnabled: true,
+        proxyPriorityOverrides: { models: { [key]: 20 } },
+      }).success,
+    ).toBe(false);
+  },
+);

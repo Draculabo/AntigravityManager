@@ -30,7 +30,7 @@ export const CLOUD_ACCOUNT_SORT_OPTIONS = [
   'quota-flash',
 ] as const;
 
-export const CLOUD_ACCOUNT_SORT_I18N_KEYS: Record<AccountSortKey, string> = {
+export const CLOUD_ACCOUNT_SORT_I18N_KEYS: Record<Extract<AccountSortKey, string>, string> = {
   'recently-used': 'cloud.sort.recentlyUsed',
   'quota-overall': 'cloud.sort.quotaOverall',
   'quota-claude': 'cloud.sort.quotaClaude',

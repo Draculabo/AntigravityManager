@@ -10,6 +10,7 @@ import {
   type SessionActivityLiveObservation,
 } from '@/modules/workspace/session-activity/live-observations';
 import { registerLiveSessionActivity } from '@/modules/workspace/session-activity/live-registration';
+import { projectSessionRow } from '@/modules/workspace/session-activity/session-rows';
 import { createSessionActivityRouter } from '@/modules/workspace/session-activity/router';
 import { createSessionActivityService } from '@/modules/workspace/session-activity/service';
 import { readNativeTrafficSnapshot } from '@/modules/workspace/session-activity/native-traffic/scan-snapshot';
@@ -97,6 +98,43 @@ function observation(
 }
 
 describe('workspace session activity', () => {
+  it('resumes CLI sessions in the indexed project and falls back to live observations', () => {
+    const project = join(home, 'project');
+    const root = { storage: 'cli', dataDir: home, workspacePath: null } as const;
+    const ref = { storage: root.storage, id: finishedId };
+    const candidate = {
+      ref,
+      live: observation(finishedId, 'completed', now),
+      local: {
+        ...root,
+        id: finishedId,
+        updatedAt: now,
+        transcriptPath: join(home, 'transcript.jsonl'),
+      },
+      indexed: {
+        root,
+        id: finishedId,
+        title: null,
+        workspacePath: project,
+        updatedAt: now,
+        parent: null,
+        agent: null,
+        state: null,
+      },
+      children: [],
+    };
+    const options = { workspaces: [], now, canResume: true };
+    const row = projectSessionRow(candidate, options, null, null);
+    expect([row.workspacePath, row.openAction]).toEqual([project, 'resume-cli']);
+    const fallback = projectSessionRow(
+      { ...candidate, indexed: { ...candidate.indexed, workspacePath: null } },
+      options,
+      null,
+      null,
+    );
+    expect([fallback.workspacePath, fallback.openAction]).toEqual([home, 'resume-cli']);
+  });
+
   it('resolves context only for the requested session’s indexed children', async () => {
     const root = join(home, '.gemini', 'antigravity-cli');
     const fixture = 'src/tests/fixtures/workspace-session-activity.db';

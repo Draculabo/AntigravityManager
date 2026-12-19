@@ -364,7 +364,7 @@ const ptBR = {
     'configured-executable-missing':
       'O arquivo executável configurado do Antigravity não foi encontrado. Selecione o arquivo novamente em Configurações, na seção Locais do cliente e opções de inicialização.',
     'switched-identity-unconfirmed':
-      'As credenciais foram atualizadas, mas o Agent do IDE reiniciado não confirmou a conta selecionada. Verifique a conta no IDE antes de tentar novamente. Feche todos os clientes Antigravity antes de restaurar.',
+      'Não foi possível confirmar a conta selecionada. Confira a conta no aplicativo e conclua o login antes de tentar novamente. Feche todos os aplicativos Antigravity antes de restaurar o login anterior.',
     'update-in-progress':
       'O Antigravity está atualizando. Conclua a atualização e tente novamente.',
     'close-failed':
@@ -475,6 +475,39 @@ const ptBR = {
       description: 'A versão {{version}} foi baixada.',
       restart: 'Reiniciar',
     },
+  },
+  diagnosis: {
+    prompt: 'Leia “{{path}}” e resolva automaticamente os problemas do Antigravity Manager.',
+    paste: 'Instruções copiadas. Cole-as no seu assistente de IA.',
+    title: 'Solucionar problemas',
+    describe: 'Prepare uma pasta local para seu assistente de IA. Evite senhas e dados pessoais.',
+    review: 'Confira os detalhes e desmarque o que quiser excluir. Nada será enviado.',
+    ready:
+      'Cole as instruções no assistente de IA deste computador. Confira as permissões de acesso antes de continuar.',
+    history: 'Escolha uma pasta para continuar. As pastas ficam salvas por 7 dias.',
+    remove: 'Excluir esta pasta local? As cópias exportadas serão mantidas.',
+    description: 'O que aconteceu? (opcional)',
+    preview: 'Prévia',
+    error: 'Detalhes do problema',
+    environment: 'Sistema e versões',
+    logs: 'Registros relacionados',
+    status: 'Estado do aplicativo',
+    hidden: 'Dados ocultos:',
+    credentials: 'Dados de acesso',
+    paths: 'Caminhos de arquivos',
+    email: 'Endereços de e-mail',
+    links: 'Links',
+    create: 'Criar pasta local',
+    copy: 'Copiar instruções',
+    open: 'Abrir pasta',
+    export: 'Exportar ZIP',
+    delete: 'Excluir',
+    empty: 'Nenhuma pasta salva.',
+    new: 'Recomeçar',
+    saved: 'Pastas salvas',
+    failed: 'Falha nesta etapa. Tente novamente ou reabra a solução de problemas.',
+    copied: 'Instruções copiadas.',
+    exported: 'ZIP salvo.',
   },
   error: {
     logs: {
@@ -1107,7 +1140,24 @@ const ptBR = {
     'cancel-search': 'Cancel search',
   },
   proxy: {
-    'user-tokens': en.proxy['user-tokens'],
+    'upload-budget': {
+      bandwidth: 'Velocidade mínima de envio (Mbps)',
+      help: 'Se o envio estiver lento, reduza o valor para dar mais tempo a solicitações de 4 MiB ou mais. Se necessário, o aplicativo pode esperar mais, sem ultrapassar o tempo limite da solicitação.',
+      invalid: 'Insira uma largura de banda entre 0,1 e 1000 Mbps.',
+      'example-size': 'Tamanho do exemplo de solicitação (MiB)',
+      'example-result': 'Tempo adicional de envio estimado: {{seconds}} s',
+      'example-unavailable':
+        'Insira uma largura de banda e um tamanho válidos para ver a estimativa.',
+    },
+    'user-tokens': {
+      ...en.proxy['user-tokens'],
+      'invalid-models': 'Cada lista aceita até 16 itens de até 100 caracteres cada.',
+      'patterns-active': 'Restrições de modelo ativas',
+      'pattern-allow': 'Modelos permitidos',
+      'pattern-deny': 'Modelos bloqueados',
+      'pattern-help':
+        'Separe os nomes por vírgulas. Use * para qualquer texto e ? para um caractere. A lista de permitidos restringe a seleção. Modelos bloqueados continuam indisponíveis mesmo com outro nome.',
+    },
     workspace: {
       'port-invalid': 'Digite uma porta inteira entre 1024 e 65535.',
       'timeout-invalid': 'Digite um tempo limite entre 1 e 3600 segundos.',
@@ -1194,6 +1244,8 @@ const ptBR = {
         'A porta {{port}} já está em uso por outro processo. Feche esse processo ou altere a porta de escuta do proxy de API nas Configurações e tente novamente.',
     },
     config: {
+      'extended-first-output':
+        'Aguardar mais de 180 segundos pela primeira resposta, até o limite de tempo da geração',
       port: 'Porta de escuta',
       timeout: 'Tempo limite da requisição',
       api_key: 'Chave de API',
@@ -1268,6 +1320,9 @@ const ptBR = {
       allowlist_precedence_desc: 'An allowlisted address can bypass a matching blocklist entry.',
     },
     mapping: {
+      'auto-background': 'Tarefas em segundo plano',
+      'auto-background-description':
+        'Priorizar Flash Lite, depois Flash com raciocínio baixo ou Flash Agent.',
       'alias-rules': 'Aliases de modelos',
       'alias-rules-description':
         'Escolha um destino por nome solicitado. Aliases ocultos continuam aceitando solicitações. Destinos automáticos usam modelos elegíveis das suas contas.',
@@ -1682,6 +1737,8 @@ const ptBR = {
         unavailable: 'Nenhuma visualização segura disponível. Nenhuma alteração aplicada.',
       },
     },
+    'service-conflict':
+      'Estas configurações mudaram em outra janela. Rascunho não salvo. Reabra as configurações e confira os valores.',
     'service-unavailable':
       'As configurações não podem ser carregadas ou salvas no momento. Tente novamente. Se o problema continuar, feche e reabra o Antigravity Manager.',
     'service-retry': 'Tentar novamente',
@@ -1790,6 +1847,17 @@ const ptBR = {
         'Caminho opcional usado para encontrar dados em modo portátil e iniciar o Antigravity.',
       antigravity_executable_placeholder:
         'Exemplo: C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'ACP independente no WSL',
+      'wsl-acp-help':
+        'Inicie a distribuição do WSL e informe um usuário exclusivo para o ACP, como Ubuntu:alex. Não use root. Após trocar de conta, execute agy acp --app-data-dir antigravity-acp para abrir uma sessão. Limpe o campo e salve para voltar ao modo local sem sair do Linux.',
+      'wsl-acp-save': 'Salvar',
+      'wsl-acp-invalid': 'Digite um único usuário, como Ubuntu:alex. Não use root.',
+      'wsl-title': 'Sincronização de contas WSL',
+      'wsl-help':
+        'Informe apenas usuários Linux de confiança, como Ubuntu:alex, separados por vírgulas. Ao trocar de conta, os dados de login são copiados para as distribuições WSL em execução e os aplicativos correspondentes são fechados nelas. Requer Python 3. Limpe o campo e salve para parar a sincronização.',
+      'wsl-save': 'Salvar',
+      'wsl-invalid': 'Até 16 destinos exclusivos, como Ubuntu:alex.',
+      'wsl-error': 'Não foi possível ler ou salvar as configurações do WSL. Tente novamente.',
       antigravity_cli_executable: 'Executável da CLI do Antigravity',
       antigravity_cli_executable_desc:
         'Caminho para o executável da CLI agy. O patch de elegibilidade é restrito a este arquivo.',
@@ -2020,6 +2088,8 @@ const ptBR = {
       'Reabra {{name}}, envie uma requisição curta e procure por ela em Tráfego.',
     'tool-traffic-client-unknown':
       'Tráfego não pode filtrar as requisições desta ferramenta por cliente.',
+    'tool-connect-remaining': 'Conectar os perfis restantes',
+    'agy-managed-launcher': 'Execute manager-gateway.cjs com o Node.js para iniciar o agy.',
     'tool-traffic-audit-disabled':
       'O registro de tráfego está desativado. Ative-o nas configurações do gateway e envie uma nova requisição.',
     'save-and-preview': 'Salvar e visualizar',
@@ -2079,6 +2149,8 @@ const ptBR = {
     'config-read-failed':
       'Não foi possível ler as configurações do cliente. Verifique as permissões e tente novamente.',
     'config-key-missing': 'Defina a chave API do proxy Manager antes de sincronizar.',
+    'account-lock-required':
+      'O Antigravity CLI exige uma conta disponível e autorizada para este gateway local.',
     'config-backup-failed':
       'Não foi possível verificar ou criar o backup privado necessário. Verifique o backup e as permissões.',
     'config-unavailable':
@@ -2354,6 +2426,43 @@ const ptBR = {
     card: {
       'client-app': 'App',
       'client-ide': 'IDE',
+      'boost-title': 'Cota semanal perto da renovação',
+      'boost-description':
+        'Priorize as contas selecionadas até a cota acabar ou ser renovada. As demais continuam disponíveis.',
+      'boost-all': 'Selecionar tudo',
+      'boost-later': 'Em 2 horas',
+      'boost-mute': 'Silenciar esta série por enquanto',
+      'boost-start': 'Priorizar selecionados',
+      'routing-title': 'Acesso a modelos',
+      'routing-hint':
+        'Sem regras, a conta pode usar todos os modelos. Separe os nomes por vírgulas. Use * para qualquer texto e ? para um caractere. Exemplo: gemini-*.',
+      'routing-access': 'Regras por conta',
+      'routing-account': 'Conta',
+      'routing-missing': 'Conta ausente',
+      'routing-allow': 'Permitir apenas',
+      'routing-deny': 'Bloquear',
+      'routing-patterns': 'Nomes dos modelos',
+      'routing-remove': 'Remover regra',
+      'routing-add-access': 'Adicionar regra',
+      'routing-bindings': 'Contas por modelo',
+      'routing-policy-hint':
+        '“Usar primeiro” tenta outras contas se as selecionadas estiverem indisponíveis. “Usar apenas” limita o uso às selecionadas. Vale a regra mais específica. Em caso de empate, vale “Usar apenas”.',
+      'routing-enabled': 'Ativar vínculo',
+      'routing-pattern': 'Nome do modelo',
+      'routing-priority': 'Usar primeiro',
+      'routing-exclusive': 'Usar apenas',
+      'routing-add-binding': 'Adicionar vínculo',
+      'routing-invalid': 'Informe o nome do modelo e selecione ao menos uma conta para cada regra.',
+      'routing-save': 'Salvar regras',
+      'boost-active': 'Em prioridade',
+      'boost-stop': 'Remover prioridade',
+      'priority-model': 'ID do modelo ou série',
+      'priority-add': 'Adicionar regra',
+      'priority-remove': 'Remover regra',
+      'client-acp': 'ACP',
+      'switch-target': 'Escolher cliente',
+      'switch-to-agy': 'Alternar para o Antigravity CLI',
+      'switch-to-acp': 'Alternar para o plugin Antigravity para IDE (ACP)',
       'client-cli': 'CLI',
       'client-usage': 'Uso pelo cliente',
       'client-in-use': 'Em uso por {{client}}',
@@ -2362,6 +2471,12 @@ const ptBR = {
       use: 'Usar',
       rateLimited: 'Limite Atingido',
       accountDisabledToS: 'Desativado (ToS)',
+      'warm-now': 'Aquecer agora',
+      'warm-cost':
+        'Enviar uma solicitação por família disponível (Claude Sonnet e Gemini Flash). Isso consome cota.',
+      'warm-none': 'Nenhum modelo disponível para esta conta.',
+      'warm-result': 'Sucessos {{succeeded}} · Falhas {{failed}}',
+      'warm-error': 'Aquecimento interrompido. Confira a cota antes de tentar novamente.',
       submitAppeal: 'Enviar Recurso',
       'clear-disabled': 'Remover quarentena',
       'clear-disabled-title': 'Remover a quarentena da conta?',
@@ -2374,6 +2489,20 @@ const ptBR = {
       validationRiskControlled: 'Risco / Limite Atingido',
       validationOAuthReauthRequired: 'Fazer login no Google novamente',
       validationRequired: 'Verificação Necessária',
+      'client-verification': {
+        title: 'Verificar login no aplicativo',
+        details:
+          'O Google precisa verificar esta conta. Conclua a verificação, entre no Antigravity com esta conta e confira novamente. As configurações do proxy não mudam.',
+        copy: 'Copiar link de verificação',
+        copied: 'Link de verificação copiado',
+        help: 'Ajuda oficial de login',
+        check: 'Já verifiquei a conta. Conferir novamente',
+        checking: 'Conferindo o login…',
+        confirmed: 'Login confirmado',
+        pending:
+          'Esta conta ainda não está conectada. Confira a conta no Antigravity ou tente trocar de conta novamente.',
+        failed: 'Não foi possível conferir o login. Tente mais tarde.',
+      },
       completeValidation: 'Verificar',
       left: 'restante',
       used: 'Usado',
@@ -2408,6 +2537,11 @@ const ptBR = {
       proxyPlaceholder: 'ex.: http://127.0.0.1:7890',
       proxySaved: 'Proxy salvo',
       'network-proxy': 'Proxy de rede',
+      'import-proxy-help':
+        'Proxy HTTP(S) opcional para verificação e novas contas. Se falhar, não haverá conexão direta.',
+      'import-proxy-invalid': 'Informe um endereço de proxy HTTP ou HTTPS válido.',
+      'import-proxy-conflict':
+        'A conta salva usa outra configuração de proxy. Confira o proxy antes de tentar novamente.',
       'network-proxy-description':
         'Opcional: use um proxy de rede para esta conta. Pressione Enter ou saia do campo de endereço para salvar.',
       'proxy-replace-placeholder': 'Digite um novo endereço de proxy',
@@ -2545,7 +2679,7 @@ const ptBR = {
           'login-active': 'Um login no Google já está em andamento.',
           'login-cancelled': 'O login foi cancelado.',
           'login-timeout':
-            'O tempo limite de login expirou. Inicie novamente quando estiver pronto.',
+            'O link expirou após 10 minutos. Abra a página de login ou copie um novo link.',
           'duplicate-account': 'Esta conta Google já foi adicionada.',
           'browser-open-failed':
             'Não foi possível abrir o navegador. Verifique seu navegador padrão e tente novamente.',
@@ -2572,6 +2706,10 @@ const ptBR = {
           'Não foi possível confirmar que o Antigravity foi fechado. Salve seu trabalho, feche eventuais caixas de diálogo e feche o Antigravity antes de alternar novamente.',
         'process-control-failed':
           'Não foi possível fechar ou reiniciar o Antigravity. Tente novamente.',
+        'account-verification-required':
+          'O Google precisa verificar esta conta. Siga as instruções do Google para concluir a verificação e tente novamente ou escolha outra conta.',
+        'acp-shared-login':
+          'O ACP usa a mesma conta da CLI agy. Inicie agy_acp_server no IDE para trocar de conta separadamente.',
         'target-write-failed':
           'Não foi possível usar a conta selecionada no Antigravity. Tente novamente.',
         'switch-failed': 'Não foi possível alternar contas. Tente novamente.',
@@ -2627,7 +2765,7 @@ const ptBR = {
       },
     },
     search: {
-      email: 'Buscar por e-mail',
+      email: 'Buscar por e-mail, nome ou apelido',
       health: 'Estado da conta',
       all: 'Todos os estados',
       'enabled-normal': 'Ativas e operacionais',
@@ -2672,6 +2810,7 @@ const ptBR = {
       quotaFlash: 'Cota Flash',
     },
     organization: {
+      alias: 'Apelido local',
       'group-filter': 'Grupos',
       'tag-filter': 'Etiquetas',
       'all-groups': 'Todos os grupos',
@@ -2763,6 +2902,7 @@ const ptBR = {
   },
 
   'account-evidence': {
+    'flagship-models': 'Modelos de ponta: {{models}}',
     'subscription-unavailable':
       'Subscription refresh failed; no previously confirmed tier is available.',
     'observed-at': 'Last observed: {{time}}',

@@ -92,6 +92,10 @@ describe('error notification diagnostics', () => {
     };
     const dialog = showDetails();
     const details = within(dialog).getByLabelText('error.detailsTitle').textContent ?? '';
+    const region = within(dialog).getByLabelText('error.detailsTitle');
+    expect(region.tabIndex).toBe(0);
+    region.focus();
+    expect(document.activeElement).toBe(region);
     expect(within(dialog).getByLabelText('error.detailsTitle').getAttribute('translate')).toBe(
       'no',
     );

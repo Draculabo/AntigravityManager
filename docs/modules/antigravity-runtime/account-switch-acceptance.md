@@ -38,12 +38,13 @@ establish official-client login. `--output <file>` writes a sanitized report to 
 5. Repeat each owner on Windows and Linux. `--target classic|ide|agy` isolates failures without rerunning unrelated clients.
 6. Add `--keep-client-running` to exercise desktop switches and snapshots without the runner closing the client first. The report records `clientWasRunning` and `mainProcessPreserved` using the main process PID, creation time and executable identity. The production switch may restart the selected client; this option does not assert seamless in-process switching. Correlate these observations with `Switch trace v1` outcomes and official identity/consent results.
    Add `--cold-restart` to verify the IDE again after a confirmed stop and fresh launch, following the A-B-A matrix.
+   This final check never completes setup again, even when the switch sequence used `--complete-client-setup`.
    For an independently identified IDE 2.6 or newer installation, also pass `--require-ide-agent`.
    This requires Agent confirmation even if storage/version discovery incorrectly selects SQLite.
    On Linux, isolate HOME/XDG directories and the DBus Secret Service session as well as the client
    profile; a separate `--user-data-dir` alone does not isolate shared credentials. Keep the original
    protected recovery files and stop owned clients before any manual recovery.
-7. Only after explicit authorization to accept the official first-run terms, add `--complete-client-setup` when an isolated profile requires setup. The runner leaves interaction-data collection unchecked. It opens the official Settings account panel when the main screen does not display the account.
+7. Only after explicit authorization to accept the official first-run terms, add `--complete-client-setup` when an isolated profile requires setup. The runner leaves interaction-data collection unchecked. For the Google Antigravity terms dialog, it checks the terms, privacy and interaction-data text, clears the named collection option and activates Continue with Enter only when no checkbox is selected. It waits for the dialog to disappear before opening the official Settings account panel. A Google sign-in prompt still needs user interaction.
 
 ## Interpret results
 

@@ -20,16 +20,58 @@ export function normalizeStructuredOpenAIChoice(choice: OpenAIChoice): OpenAICho
     return choice;
   }
 
+  const payload = normalizeFencedJson(content);
+  return payload === content
+    ? choice
+    : { ...choice, message: { ...choice.message, content: payload } };
+}
+function normalizeFencedJson(content: string): string {
   const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/iu.exec(content.trim());
   if (fenced?.[1] === undefined) {
-    return choice;
+    return content;
   }
 
   const payload = fenced[1].trim();
   try {
     JSON.parse(payload);
   } catch {
-    return choice;
+    return content;
   }
-  return { ...choice, message: { ...choice.message, content: payload } };
+  return payload;
+}
+
+// Only hold a possible leading fence. Invalid, incomplete and oversized answers stay literal.
+export class StructuredJsonStream {
+  private pending = '';
+  private literal = false;
+  private checkingStart = true;
+  private bytes = 0;
+
+  push(text: string): string {
+    if (this.literal || !text) {
+      return text;
+    }
+    this.bytes += Buffer.byteLength(text);
+    if (this.checkingStart) {
+      const first = text.trimStart()[0];
+      if (first !== undefined) {
+        this.checkingStart = false;
+        if (first !== '\x60') {
+          return this.finish(false) + text;
+        }
+      }
+    }
+    if (this.bytes > 1024 * 1024) {
+      return this.finish(false) + text;
+    }
+    this.pending += text;
+    return '';
+  }
+
+  finish(success: boolean): string {
+    this.literal = true;
+    const content = this.pending;
+    this.pending = '';
+    return success ? normalizeFencedJson(content) : content;
+  }
 }

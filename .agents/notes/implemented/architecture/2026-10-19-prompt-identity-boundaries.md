@@ -121,13 +121,13 @@ This is a controlled request transformation, not evidence of a provider WAF or
 cache improvement. Empty requests that previously reached generation now fail
 with an input error. Bounded mapper transformation diagnostics, physical-send
 estimation and global-prompt snapshot now have controlled coverage. Wider diagnostic
-UI/accounting and cross-domain acceptance remain tracked D15/D16/D17 work. This decision does not
+UI/accounting and cross-domain acceptance remain tracked audit, history and error reporting work. This decision does not
 authorize arbitrary body sanitization or synthetic history repair. Affected
 clients follow the [upgrade guide](../../../../docs/upgrade-guides/next/retain-tool-call-history.md).
 
 ## Verification
 
-See D12 implementation report (local artifact `D12-prompt-identity-implementation.md` in the 2026-10-11 review collection) and the focused Claude request mapping tests.
+See the [prompt normalization checks](../../../../src/tests/unit/prompt-normalization-boundary.test.ts) and the Claude request mapping tests.
 The new boundary matrix reproduces 13 failures with 23 passing neighbors before
 the change. Controlled controller-to-service paths check all four protocols,
 ordinary text preservation, exact outgoing system text and input immutability.

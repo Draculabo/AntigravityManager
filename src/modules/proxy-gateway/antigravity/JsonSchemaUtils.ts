@@ -362,6 +362,9 @@ function cleanJsonSchemaRecursive(
   for (const field of hardRemoveFields) {
     delete map[field];
   }
+  if (policy === 'tool') {
+    delete map.patternProperties;
+  }
 
   // 6. Handle type field (Gemini requires single lowercase string)
   if (map['type']) {

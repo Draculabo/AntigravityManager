@@ -94,6 +94,28 @@ app.on('window-all-closed', () => app.quit());
   });
   assert.equal((await initializing).clientIdentityConfirmed, true);
   await page.locator('#state').evaluate((element) => {
+    element.innerHTML = `<div role="dialog">
+      Google Antigravity Terms of Service and Google Privacy Policy
+      <label><input type="checkbox" checked>Allow collection of Interactions data</label>
+      <button>Continue</button></div><button>Settings</button>`;
+    element.lastElementChild.onclick = () => {
+      element.dataset.earlySettings = 'true';
+    };
+    element.querySelector('div button').onclick = (event) => {
+      element.dataset.activation = event.detail === 0 ? 'keyboard' : 'pointer';
+      element.dataset.collection = String(element.querySelector('input').checked);
+      element.textContent = 'Ready';
+    };
+  });
+  const setup = await verifyClientIdentity(browser, 'fixture@example.com', async () => true, {
+    completeSetup: true,
+  });
+  assert.equal(setup.clientIdentityConfirmed, true);
+  assert.deepEqual(await page.locator('#state').evaluate((element) => ({ ...element.dataset })), {
+    activation: 'keyboard',
+    collection: 'false',
+  });
+  await page.locator('#state').evaluate((element) => {
     element.textContent = 'Authenticating...';
   });
   const verification = verifyClientIdentity(browser, 'fixture@example.com', async () => false);

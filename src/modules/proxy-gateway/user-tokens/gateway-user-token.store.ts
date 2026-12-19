@@ -212,9 +212,23 @@ export class GatewayUserTokenStore {
     const validated = validateSettings(settings);
     return this.database
       .transaction(() => {
+        const previous = this.readToken(id);
+        if (!previous) {
+          return null;
+        }
+        const { accountId, modelRules: previousRules } = readSettings(previous);
+        const modelRules =
+          validated.modelRules === undefined ? previousRules : validated.modelRules;
         const row = this.orm
           .update(tokens)
-          .set({ settings: JSON.stringify(validated), updated_at: now })
+          .set({
+            settings: JSON.stringify({
+              ...validated,
+              accountId,
+              modelRules: modelRules ?? undefined,
+            }),
+            updated_at: now,
+          })
           .where(eq(tokens.id, id))
           .returning()
           .get();

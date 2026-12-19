@@ -14,8 +14,7 @@ path could not use adaptive-budget recovery. The user approved extending recover
 ## Decision
 
 Keep the existing request-local recovery owner and evaluate the final failed wire
-body before regional failover, where a later 429 could otherwise hide a prior
-503. Recognize plain 503 and 529 for thinking reduction and marked 503/504
+body before regional failover, where a later 429 could otherwise hide a prior 503. Recognize plain 503 and 529 for thinking reduction and marked 503/504
 capacity failures for promotion. Each transformation gets one allowance across
 ordinary fallbacks, and the retry reuses the failed transport and live account
 lease. Tier selection applies to explicit as well as automatic requests. The
@@ -53,8 +52,6 @@ task-owned source changes restores the earlier policy without a data migration.
 
 ## Verification
 
-See the implementation and evidence (local artifact `d06-overload-status.md` in the 2026-11-07 review collection)
-for negative controls, focused checks, runtime boundaries and environment limits.
 Controlled HTTP fixtures use production ingress, protocol services and upstream
 HTTP transport with synthetic account leases and a disposable local upstream.
 The extended-tier fixture covers HTTP 400 recovery before publication of unary and

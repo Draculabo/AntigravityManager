@@ -65,6 +65,7 @@ describe('manual OAuth input copy', () => {
         />
       </I18nextProvider>,
     );
+    fireEvent.click(screen.getByText('Open Login Page'));
     await screen.findByText('Check the upstream proxy settings, then retry.');
     const details = screen.getByText('Details').closest('details')!;
     expect(details.open).toBe(false);

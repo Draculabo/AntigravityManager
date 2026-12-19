@@ -11,7 +11,7 @@ request lineage, retention controls or cross-protocol continuation.
 
 ## Decision
 
-D15 keeps versioned attempt-stage measurements in a nullable `timing_json` column,
+The traffic audit keeps versioned attempt-stage measurements in a nullable `timing_json` column,
 independently of captured HTTP headers. Schema 7 preserves schema-4, schema-5 and
 schema-6 rows after a verified snapshot. Old rows remain unknown. Measurement
 snapshots reach the once-only attempt completion, not the later debug report.
@@ -84,7 +84,7 @@ per session and 256 MiB globally; complete retained fields count toward those bu
 does not delete durable turns. L2 retains up to 2,000 sessions for 15 idle days under its own
 1,024 MiB DB/WAL/SHM write-admission budget. Oversized single records retain summary/digest form.
 Historical turns are matched against bounded recent candidates in memory and in the
-SQLite worker transaction. Targeted older-record restoration remains D16 follow-up. This avoids duplicate appends for identified recent history;
+SQLite worker transaction. Targeted older-record restoration remains a history retention follow-up. This avoids duplicate appends for identified recent history;
 a stronger thought can update its matching record. Restoration searches newer records first and
 reserves category fallback for the final model turn, preventing a recent thought from filling an
 unrelated older turn. Complete thought/signature pairs are not rewritten.

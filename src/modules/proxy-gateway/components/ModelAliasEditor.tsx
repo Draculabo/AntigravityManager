@@ -16,6 +16,7 @@ import type { ModelAliasRoute } from '@/modules/config/types';
 import { isModelAliasPublished } from '@/modules/config/model-aliases';
 
 const AUTOMATIC_TARGETS = [
+  { id: 'auto:background', label: 'auto-background', description: 'auto-background-description' },
   { id: 'auto:gemini-flash-low', label: 'auto-flash', description: 'auto-flash-description' },
   { id: 'auto:claude-opus', label: 'auto-opus', description: 'auto-opus-description' },
   {
@@ -47,14 +48,14 @@ export function ModelAliasEditor({
   const invalid =
     normalized.some((route) => !route.alias || !route.target) ||
     new Set(normalized.map((route) => route.alias)).size !== normalized.length;
-  const edit = (next: ModelAliasRoute[]) => {
+  function edit(next: ModelAliasRoute[]) {
     setDraft(next);
     setFailed(false);
     setSaved(false);
-  };
-  const update = (index: number, patch: Partial<ModelAliasRoute>) => {
+  }
+  function update(index: number, patch: Partial<ModelAliasRoute>) {
     edit(values.map((route, position) => (position === index ? { ...route, ...patch } : route)));
-  };
+  }
 
   return (
     <form

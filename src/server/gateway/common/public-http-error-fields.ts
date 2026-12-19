@@ -46,6 +46,30 @@ export function openAIHttpErrorFields(status: number, error: unknown): OpenAIErr
   return { type };
 }
 
+/** Only project complete numeric input-limit evidence after upstream recovery is exhausted. */
+export function anthropicInputLimitMessage(error: unknown): string | undefined {
+  if (!(error instanceof UpstreamRequestError) || error.status !== 400) {
+    return undefined;
+  }
+  const message = error.message.slice(0, 4096);
+  const marker = /\binput token count exceeds the maximum number of tokens allowed \(/gi;
+  for (const match of message.matchAll(marker)) {
+    const tail = message.slice(match.index + match[0].length);
+    const limit = /^(\d{1,15})\);/.exec(tail);
+    if (!limit) {
+      continue;
+    }
+    const actual = /^\s*input token count:\s*(\d{1,15})\b/i.exec(tail.slice(limit[0].length));
+    if (!actual) {
+      continue;
+    }
+    if (Number(limit[1]) === 0 || Number(actual[1]) <= Number(limit[1])) {
+      return undefined;
+    }
+    return 'prompt is too long: ' + actual[1] + ' tokens > ' + limit[1] + ' maximum';
+  }
+}
+
 /** Classify the public HTTP status after protocol-specific compatibility projection. */
 export function anthropicHttpErrorType(status: number): string {
   switch (status) {

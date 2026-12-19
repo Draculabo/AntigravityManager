@@ -1,3 +1,4 @@
+import { hasAcpProfile } from './acp-client';
 import { mergeQuotaWindows } from '../utils/quota-windows';
 import fs from 'fs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,14 +16,14 @@ import {
   isRetryableInvalidGrantRefreshError,
 } from './CloudAccountRefreshService';
 import { clearValidationHealthAfterSuccessfulProbe } from './CloudAccountHealthService';
-import { persistServiceDisabledFromQuotaFailure } from './cloud-account-quota-refresh.service';
+import { persistRestrictionFromQuotaFailure } from './cloud-account-quota-refresh.service';
 import { proxyModelAvailabilityStore } from '@/server/gateway/shared/services/model-availability.service';
 import { AutoSwitchService } from './AutoSwitchService';
 import { logger } from '@/shared/logging/logger';
 import { classifyAccountStatusFromError } from '@/modules/cloud-account/utils/account-status';
 import type { CloudAccount } from '@/modules/cloud-account/types';
-import { AntigravityAppTargetSchema } from '@/shared/platform/antigravityAppTarget';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import { CloudSwitchTargetSchema } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import { getAntigravityStoragePaths } from '@/shared/platform/paths';
 import { detectAgyCliExecutablePath } from '@/modules/antigravity-runtime/binary-patch/agyCliPathDetection';
 import { ConfigManager } from '@/modules/config/ipc/manager';
@@ -39,9 +40,7 @@ import { CloudAccountRefreshWriteback } from './cloud-account-refresh-writeback'
 import { CloudAccountRefreshContextChangedError } from './cloud-account-refresh-context';
 import { CloudAccountQuotaObservation } from './cloud-account-quota-observation';
 
-const AUTO_SWITCH_CANDIDATE_TARGETS: AntigravityAppTarget[] = [
-  ...AntigravityAppTargetSchema.options,
-];
+const AUTO_SWITCH_CANDIDATE_TARGETS: CloudSwitchTarget[] = [...CloudSwitchTargetSchema.options];
 
 /**
  * Whether the agy CLI is installed, so its credential-store switch can actually run. Unlike the
@@ -59,20 +58,25 @@ function isAgyCliInstalled(): boolean {
   }
 }
 
-function hasAutoSwitchStorage(target: AntigravityAppTarget): boolean {
+function hasAutoSwitchStorage(target: 'classic' | 'ide'): boolean {
   return getAntigravityStoragePaths(target).some((storagePath) => fs.existsSync(storagePath));
 }
 
-/**
- * A target only participates in auto-switch when its switch can actually run: the desktop targets
- * need a storage.json on disk, and agy needs its CLI binary. Resolving this per poll keeps an
- * absent install from failing the switch (desktop targets throw storage_json_not_found).
- */
-function resolveAutoSwitchTargets(): AntigravityAppTarget[] {
-  return AUTO_SWITCH_CANDIDATE_TARGETS.filter((target) =>
-    target === 'agy' ? isAgyCliInstalled() : hasAutoSwitchStorage(target),
-  );
+function canAutoSwitchTarget(target: CloudSwitchTarget): boolean {
+  switch (target) {
+    case 'acp':
+      return hasAcpProfile();
+    case 'agy':
+      return isAgyCliInstalled();
+    default:
+      return hasAutoSwitchStorage(target);
+  }
 }
+
+function resolveAutoSwitchTargets(): CloudSwitchTarget[] {
+  return AUTO_SWITCH_CANDIDATE_TARGETS.filter(canAutoSwitchTarget);
+}
+
 const BooleanSettingSchema = z.boolean();
 
 function persistMonitorFailure(
@@ -80,7 +84,7 @@ function persistMonitorFailure(
   error: unknown,
   guard: CloudAccountWriteGuard,
 ): Promise<void> {
-  return persistServiceDisabledFromQuotaFailure(account, error, guard, () =>
+  return persistRestrictionFromQuotaFailure(account, error, guard, () =>
     persistMonitorAccountStatusFromError(account.id, error, guard),
   );
 }
@@ -333,7 +337,13 @@ export class CloudMonitorService {
           const previousAICredits = current?.quota?.ai_credits;
 
           try {
-            const fetchedQuota = await GoogleAPIService.fetchQuota(accessToken, account.proxy_url);
+            const fetchedQuota = await GoogleAPIService.fetchQuota(
+              accessToken,
+              account.proxy_url,
+              undefined,
+              undefined,
+              account.token.project_id,
+            );
             await writeback.assertCurrent();
             observation.accept();
             quota = { ...fetchedQuota };
@@ -410,6 +420,9 @@ export class CloudMonitorService {
               const retriedQuota = await GoogleAPIService.fetchQuota(
                 accessToken,
                 account.proxy_url,
+                undefined,
+                undefined,
+                account.token.project_id,
               );
               await writeback.assertCurrent();
               observation.accept();
@@ -481,8 +494,11 @@ export class CloudMonitorService {
         }
       }
 
-      const isCurrent = (account: CloudAccount) =>
-        !staleAccountIds.has(account.id) && observations.get(account.id)?.isCurrent() === true;
+      function isCurrent(account: CloudAccount) {
+        return (
+          !staleAccountIds.has(account.id) && observations.get(account.id)?.isCurrent() === true
+        );
+      }
       try {
         this.effects.onQuotaUpdated(accounts.filter(isCurrent));
       } catch {

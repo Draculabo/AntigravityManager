@@ -43,6 +43,23 @@ describe('GoogleAPIService project-context fallback policy', () => {
     }
   });
 
+  it('stops endpoint failover after the first 429 when the acceptance policy is enabled', async () => {
+    const transport = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 429, text: async () => 'rate limited' })
+      .mockResolvedValueOnce(projectContext('must-not-be-requested'));
+    mockAxiosRequests(transport as unknown as MockHttpTransport);
+    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+
+    await expect(
+      GoogleAPIService.fetchProjectId('access-token', 'http://127.0.0.1:9091', undefined, {
+        stopOn429: true,
+      }),
+    ).rejects.toMatchObject({ status: 429, name: 'GoogleApiHttpError' });
+
+    expect(transport).toHaveBeenCalledOnce();
+  });
+
   it('continues Daily to Sandbox to Prod for retryable HTTP failures', async () => {
     const transport = vi
       .fn()

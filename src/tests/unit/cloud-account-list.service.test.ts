@@ -53,6 +53,64 @@ describe('cloud account list service', () => {
     account('agy', 'agy@example.com'),
   ];
 
+  it('projects the plugin independently from the three other client identities', async () => {
+    const deps = dependencies([...accounts, account('plugin', 'plugin@example.com')], {
+      acpIdentity: async () => 'plugin',
+      usesCredentialStore: () => true,
+      getActiveAccountId: (target) => target ?? 'classic',
+    });
+    const views = await createCloudAccountListService(deps).listViews();
+    expect(
+      views.map((view) => [
+        view.id,
+        view.is_active,
+        view.is_active_classic,
+        view.is_active_ide,
+        view.is_active_agy,
+        view.is_active_acp,
+      ]),
+    ).toEqual([
+      ['classic', true, true, false, false, false],
+      ['ide', true, false, true, false, false],
+      ['agy', true, false, false, true, false],
+      ['plugin', true, false, false, false, true],
+    ]);
+    expect(JSON.stringify(views)).not.toMatch(/secret-|refresh_token|access_token/);
+  });
+
+  it.each([
+    ['old@example.com', ['classic']],
+    [null, []],
+  ] as const)('uses the running CLI identity over stale mirrors (%s)', async (email, active) => {
+    const deps = dependencies(accounts, {
+      readCliIdentity: async () => email,
+      getActiveAccountId: () => 'agy',
+    });
+    const views = await createCloudAccountListService(deps).listViews();
+    expect(views.filter((view) => view.is_active_agy).map((view) => view.id)).toEqual(active);
+    expect(deps.readAgyAccountToken).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['old@example.com', ['classic']],
+    [null, []],
+  ] as const)(
+    'does not reuse a previous desktop assignment after a shared login check (%s)',
+    async (email, expected) => {
+      const deps = dependencies(accounts, {
+        readCliIdentity: async () => email,
+        sharesDesktopLogin: () => true,
+        usesCredentialStore: async () => true,
+        getActiveAccountId: () => 'agy',
+        getCurrentAccountInfo: () => ({ isAuthenticated: true, email: 'ide@example.com' }),
+      });
+      const views = await createCloudAccountListService(deps).listViews();
+      for (const key of ['is_active_classic', 'is_active_ide', 'is_active_agy'] as const) {
+        expect(views.filter((view) => view[key]).map((view) => view.id)).toEqual(expected);
+      }
+    },
+  );
+
   it('preserves Classic credential ID precedence, IDE email, and Agy ID flags', async () => {
     const deps = dependencies(accounts, {
       usesCredentialStore: (target) => target === 'classic',

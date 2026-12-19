@@ -5,6 +5,12 @@ import {
   expectTerminalDiagnostic,
   startOwner,
 } from '../support/cloud-switch-owner-fixture';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { activeAcpAccountId } from '@/modules/cloud-account/services/acp-client';
+import { hasOnlySharedAcp } from '@/modules/antigravity-runtime/reloadAcpPlugin';
+import { OAuthClientRegistryService } from '@/modules/cloud-account/services/OAuthClientRegistryService';
+import { mergeRefreshedToken } from '@/modules/cloud-account/services/cloud-account-refresh-state.service';
 import { createRouterClient } from '@orpc/server';
 import { describe, expect, it, vi } from 'vitest';
 import { cloudRouter } from '@/modules/cloud-account/ipc/router';
@@ -32,8 +38,83 @@ import * as clientLaunch from '@/modules/antigravity-runtime/launch';
 import { SwitchTraceSchema } from '@/shared/observability/switchDiagnostic';
 import { prepareClientAccountWrite } from '@/modules/antigravity-runtime/credentials/clientAccountWrite';
 import { processError } from '@/modules/antigravity-runtime/processErrors';
+import {
+  confirmMacSharedLogin,
+  hasMacSharedLogin,
+  MacAccountVerificationRequired,
+} from '@/modules/antigravity-runtime/credentials/macCliIdentity';
+
+vi.mock('@/modules/antigravity-runtime/credentials/macCliIdentity', async (original) => ({
+  ...(await original<typeof import('@/modules/antigravity-runtime/credentials/macCliIdentity')>()),
+  hasMacSharedLogin: vi.fn(() => false),
+  confirmMacSharedLogin: vi.fn(),
+}));
+
+vi.mock('@/modules/antigravity-runtime/reloadAcpPlugin', () => ({
+  hasOnlySharedAcp: vi.fn(async () => false),
+  reloadAcpPlugin: vi.fn(async () => true),
+}));
 
 describe('core-owned cloud account switching', () => {
+  it('reports Google verification before writing or finalizing the selected account', async () => {
+    const platform = process.platform;
+    vi.mocked(hasMacSharedLogin).mockReturnValueOnce(true);
+    vi.mocked(confirmMacSharedLogin).mockRejectedValueOnce(new MacAccountVerificationRequired());
+    try {
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+      await expect(
+        switchCloudAccountCore(account.id, 'agy', { interactiveMacLogin: true }),
+      ).rejects.toMatchObject({
+        switchCode: 'account-verification-required',
+      });
+      expect(credentialWrite).not.toHaveBeenCalled();
+      expect(CloudAccountRepo.finalizeSwitch).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+    }
+  });
+
+  it('reports a shared ACP login across RPC without finalizing a switch', async () => {
+    const owner = await startOwner();
+    vi.mocked(hasOnlySharedAcp).mockResolvedValueOnce(true);
+    vi.mocked(mergeRefreshedToken).mockReturnValueOnce(account.token);
+    await expect(owner.switchCloudAccount(account.id, 'acp')).rejects.toMatchObject({
+      data: { switchCode: 'acp-shared-login' },
+    });
+    expect(CloudAccountRepo.finalizeSwitch).not.toHaveBeenCalled();
+    expect(credentialWrite).not.toHaveBeenCalled();
+  });
+
+  it('switches ACP over the standalone RPC without touching desktop launch or shared credentials', async () => {
+    const owner = await startOwner();
+    const home = await fs.mkdtemp(path.join(process.cwd(), '.tmp-agm-acp-owner-'));
+    vi.stubEnv('GEMINI_HOME', home);
+    try {
+      account.token.refresh_token = 'fixture-acp';
+      vi.mocked(mergeRefreshedToken).mockReturnValueOnce(account.token);
+      vi.spyOn(OAuthClientRegistryService, 'selectAuthClient').mockReturnValue({
+        key: 'fixture',
+        label: 'fixture',
+        is_builtin: false,
+        client_id: 'fixture',
+        client_secret: 'fixture',
+      });
+      await owner.switchCloudAccount(account.id, 'acp');
+      expect(await activeAcpAccountId([account])).toBe(account.id);
+      expect(runtimeLaunch.prepareLaunchContext).not.toHaveBeenCalled();
+      expect(credentialWrite).not.toHaveBeenCalled();
+      expect(CloudAccountRepo.finalizeSwitch).toHaveBeenCalledWith(
+        account.id,
+        'acp',
+        expect.any(Function),
+      );
+      const status = await owner.accountSwitchStatus({ includeRecentSwitches: true });
+      expect(status.recentSwitches).toMatchObject([{ target: 'acp', result: 'succeeded' }]);
+    } finally {
+      vi.unstubAllEnvs();
+      await fs.rm(home, { recursive: true, force: true });
+    }
+  });
   it('returns only terminal metadata from the standalone switch status RPC', async () => {
     const owner = await startOwner();
     const successId = '11111111-1111-4111-8111-111111111112';

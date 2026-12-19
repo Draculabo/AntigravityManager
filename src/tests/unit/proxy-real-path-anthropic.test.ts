@@ -3,6 +3,7 @@ import { Observable } from 'rxjs';
 import { PassThrough } from 'stream';
 
 import { AnthropicController } from '@/server/gateway/modules/anthropic/anthropic.controller';
+import { runWithGatewayUserTokenRequest } from '@/server/gateway/guards/gateway-user-token-policy';
 import { proxyModelAvailabilityStore } from '@/server/gateway/shared/services/model-availability.service';
 import { UpstreamRequestError } from '@/server/gateway/common/exceptions/upstream-request.exception';
 import { SignatureStore } from '@/modules/proxy-gateway/antigravity/SignatureStore';
@@ -34,6 +35,7 @@ vi.mock('@/server/gateway/common/utils/request-user-agent', async (importOrigina
 
 describe('real request path, Anthropic messages surface', () => {
   afterEach(() => {
+    vi.unstubAllEnvs();
     proxyModelAvailabilityStore.clearAccount('acc-1');
     proxyModelAvailabilityStore.clearAccount('acc-2');
     SignatureStore.clear();
@@ -246,6 +248,96 @@ describe('real request path, Anthropic messages surface', () => {
       );
     },
   );
+
+  it.each([
+    {
+      controls: [
+        { role: 'system', output_config: { effort: 'medium' } },
+        { role: 'system', content: '', output_config: { effort: ' high ' } },
+        { role: 'system', content: [], output_config: { effort: '  ' } },
+      ],
+      expected: 'high',
+    },
+    {
+      controls: [
+        {
+          role: 'user',
+          content: 'system output_config.effort high',
+          output_config: { effort: 'high' },
+        },
+      ],
+      expected: 'low',
+    },
+  ])(
+    'uses the last structured system effort for selection ($expected)',
+    async ({ controls, expected }) => {
+      const upstream = createUpstream({ generate: geminiTextResponse('ok') });
+      const lease = createLease([createAccount('acc-1')]);
+      const controller = new AnthropicController(createGateway(upstream, lease).anthropicService);
+      await controller.anthropicMessages(
+        {
+          model: 'gemini-3.8-flash',
+          output_config: { effort: 'low' },
+          max_tokens: 128,
+          messages: [
+            { role: 'user', content: 'start' },
+            ...controls,
+            { role: 'user', content: 'continue' },
+          ],
+          stream: false,
+        } as never,
+        createReply() as never,
+      );
+      expect(lease.getNextToken).toHaveBeenCalledWith(
+        expect.objectContaining({ effort: expected }),
+      );
+      expect(lease.resolveDynamicModelForAccount).toHaveBeenCalledWith(
+        'acc-1',
+        'gemini-3.8-flash',
+        expected,
+        false,
+      );
+      expect(upstream.calls).toHaveLength(1);
+    },
+  );
+
+  it('blocks a denied account-specific target before sending an authorized public model', async () => {
+    const upstream = createUpstream({ generate: geminiTextResponse('unreachable') });
+    const lease = createLease([createAccount('acc-1')]);
+    lease.resolveDynamicModelForAccount.mockReturnValue('reserved-target');
+    const controller = new AnthropicController(createGateway(upstream, lease).anthropicService);
+    const reply = createReply();
+    await runWithGatewayUserTokenRequest(
+      {
+        pendingAttempts: 0,
+        policy: {
+          id: 'fixture',
+          credentialGeneration: 1,
+          name: 'Scoped',
+          description: '',
+          enabled: true,
+          expiresAt: null,
+          models: ['gemini-3.8-flash'],
+          modelRules: { allow: ['gemini-*'], deny: ['reserved-*'] },
+          allowedCidrs: [],
+          requestsPerMinute: null,
+          tokenBudget: null,
+        },
+      },
+      () =>
+        controller.anthropicMessages(
+          {
+            model: 'gemini-3.8-flash',
+            messages: [{ role: 'user', content: 'hello' }],
+            max_tokens: 32,
+          } as never,
+          reply as never,
+        ),
+    );
+    expect(reply.status).toHaveBeenCalledWith(403);
+    expect(upstream.calls).toHaveLength(0);
+    expect(lease.penalties).toEqual([]);
+  });
 
   it('rejects an unknown Anthropic effort before account selection', async () => {
     const upstream = createUpstream({ generate: geminiTextResponse('unreachable') });
@@ -638,6 +730,44 @@ describe('real request path, Anthropic messages surface', () => {
     );
   });
 
+  it('holds shared account capacity until the Anthropic stream ends', async () => {
+    vi.stubEnv('ABV_TEXT_PER_ACCOUNT_CONCURRENCY', '1');
+    const upstream = createUpstream({ generate: geminiTextResponse('ok') });
+    const source = new PassThrough();
+    upstream.streamGenerateInternal.mockResolvedValueOnce(source);
+    const lease = createLease([createAccount('acc-1')]);
+    const { anthropicService, openAIService } = createGateway(upstream, lease);
+    const chat = () =>
+      openAIService.handleChatCompletions({
+        model: 'gemini-3.7-flash',
+        messages: [{ role: 'user', content: 'hello' }],
+        stream: false,
+      });
+    const frame = geminiStreamFrame({
+      candidates: [{ content: { parts: [{ text: 'ready' }], role: 'model' } }],
+      modelVersion: 'gemini-3-flash',
+      responseId: 'stream-1',
+    });
+    source.write(Buffer.from('data: ' + JSON.stringify(frame) + '\n\n'));
+    const result = await anthropicService.handleAnthropicMessages({
+      max_tokens: 16,
+      messages: [{ content: 'hello', role: 'user' }],
+      model: 'claude-sonnet-4-6-thinking',
+      stream: true,
+    } as never);
+    const completion = collect(result as Observable<string>);
+    try {
+      await expect(chat()).rejects.toMatchObject({ status: 429 });
+      expect(upstream.calls).toHaveLength(0);
+    } finally {
+      source.end();
+      await completion;
+    }
+    await chat();
+    expect(upstream.calls).toHaveLength(1);
+    expect(lease.penalties).toEqual([]);
+  });
+
   it('never replays a signature error after the upstream stream has been returned', async () => {
     const upstream = createUpstream({ streamFrames: [] });
     const returnedStream = new PassThrough();
@@ -676,6 +806,40 @@ describe('real request path, Anthropic messages surface', () => {
     expect(chunks).toContain('Invalid thought signature.');
     expect(upstream.calls).toHaveLength(1);
     expect(lease.penalties).toEqual([]);
+  });
+
+  it.each([
+    [
+      'The input token count exceeds the maximum number of tokens allowed (1048576); input token count: 1050377.',
+      'prompt is too long: 1050377 tokens > 1048576 maximum',
+    ],
+    ['Invalid thought signature.', 'Invalid thought signature.'],
+    [
+      'The input token count exceeds the maximum number of tokens allowed (20); input token count: 10.',
+      'The input token count exceeds the maximum number of tokens allowed (20); input token count: 10.',
+    ],
+  ])('formats only confirmed upstream input overflows: %s', async (message, expected) => {
+    const upstream = createUpstream({ generate: geminiTextResponse('unreachable') });
+    const { anthropicService } = createGateway(upstream, createLease([createAccount('acc-1')]));
+    vi.spyOn(anthropicService, 'handleAnthropicMessages').mockRejectedValueOnce(
+      new UpstreamRequestError({ message, status: 400 }),
+    );
+    const controller = new AnthropicController(anthropicService);
+    const reply = createReply();
+    await controller.anthropicMessages(
+      {
+        max_tokens: 16,
+        messages: [{ content: 'hello', role: 'user' }],
+        model: 'claude-sonnet-4-6',
+        stream: false,
+      } as never,
+      reply as never,
+    );
+    expect(reply.status).toHaveBeenCalledWith(400);
+    expect(reply.body).toMatchObject({
+      type: 'error',
+      error: { type: 'invalid_request_error', message: expected },
+    });
   });
 
   it('answers an exhausted rotation in the Anthropic error envelope', async () => {

@@ -2,35 +2,15 @@ import type {
   ConnectionProfileSaveInput,
   ConnectionProfileView,
 } from '../connection-profiles/connection-profiles.schema';
-
-export const gatewayToolNames: Record<ConnectionProfileView['client'], string> = {
-  claude: 'Claude Code',
-  codex: 'Codex',
-  opencode: 'OpenCode',
-  hermes: 'Hermes',
-  openclaw: 'OpenClaw',
-  dsh: 'DSH',
-  'kimi-code': 'Kimi Code',
-  'qwen-code': 'Qwen Code',
-  'gemini-cli': 'Gemini CLI',
-  pi: 'Pi',
-};
+import { getBuiltinCodingTool } from '../connection-profiles/builtin-coding-tools';
 
 export function gatewayToolOptions(client: ConnectionProfileView['client']) {
-  const protocol =
-    client === 'claude'
-      ? 'anthropic-messages'
-      : client === 'codex'
-        ? 'openai-responses'
-        : client === 'gemini-cli'
-          ? 'gemini-native'
-          : 'openai-completions';
+  const tool = getBuiltinCodingTool(client);
   return {
     client,
-    protocol,
-    sdk: client === 'opencode' ? '@ai-sdk/openai-compatible' : null,
-    version: client === 'openclaw' ? 'v2' : null,
-    discoverModels: client === 'hermes',
-    dshProfile: client === 'dsh' ? 'web' : null,
+    ...tool.connections[0],
+    version: tool.defaultVersion ?? null,
+    discoverModels: tool.discoversModels ?? false,
+    dshProfile: tool.defaultDshProfile ?? null,
   } satisfies Partial<ConnectionProfileSaveInput>;
 }

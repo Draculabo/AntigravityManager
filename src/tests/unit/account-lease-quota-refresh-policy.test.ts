@@ -64,6 +64,19 @@ function createPolicy(tokenCache: Map<string, AccountLeaseTokenData>) {
 }
 
 describe('AccountLeaseQuotaRefreshPolicy', () => {
+  it('uses the configured project when refreshing quota', async () => {
+    const token = createToken({ project_id: 'configured-project' });
+    const { policy, upstream } = createPolicy(new Map([['acc-1', token]]));
+    vi.mocked(upstream.fetchQuota).mockResolvedValue({ models: {} });
+    await policy.refreshRealtimeQuotaAndReconcileLimit('acc-1', RateLimitReason.QuotaExhausted);
+    expect(upstream.fetchQuota).toHaveBeenCalledExactlyOnceWith(
+      'access-token',
+      undefined,
+      undefined,
+      'configured-project',
+    );
+  });
+
   it.each(['deleted', 'replaced', 'grant-changed'] as const)(
     'discards a quota result when the selected entry was %s during the probe',
     async (change) => {
@@ -190,7 +203,12 @@ describe('AccountLeaseQuotaRefreshPolicy', () => {
       ),
     ).resolves.toBe('recovered');
 
-    expect(upstream.fetchQuota).toHaveBeenCalledWith('access-token', 'http://127.0.0.1:8080');
+    expect(upstream.fetchQuota).toHaveBeenCalledWith(
+      'access-token',
+      'http://127.0.0.1:8080',
+      undefined,
+      undefined,
+    );
     expect(accountStore.updateQuota).toHaveBeenCalledWith('acc-1', quota, expect.any(Function));
     expect(tokenCache.get('acc-1')).toEqual(
       expect.objectContaining({

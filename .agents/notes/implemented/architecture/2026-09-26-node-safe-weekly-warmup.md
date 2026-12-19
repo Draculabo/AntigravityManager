@@ -26,7 +26,16 @@ to send a guessed physical model.
 
 ## Consequences
 
-Post-import once again schedules the useful warmup effect when configured, without changing the tray to an arbitrary imported account. The standalone core has a composition point for its executor, but quota refresh is still embedded and core startup does not configure warmup yet.
+Post-import once again schedules the useful warmup effect when configured, without changing the tray to an arbitrary imported account. Both the desktop and standalone Core now configure the same executor.
+
+## Explicit manual runs
+
+The account owner accepts an account ID after confirmation and selects at most one
+advertised tier per supported representative family. It shares concurrent runs per
+account, revalidates the identity and project before sending, and drains on shutdown.
+The UI waits for the batch and receives only counts. An interrupted request might
+already have consumed quota. There is no automatic retry or weekly history write.
+Removing the manual entry point requires no data conversion.
 
 ## Verification
 

@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Scope: D04 controlled slice for recorded model compatibility, not signature format recognition.
+Scope: recorded model compatibility, not signature format recognition.
 
 ## Problem
 
@@ -27,7 +27,7 @@ is required. Existing records remain readable and are not rewritten.
 
 This is source association, not format recognition or cryptographic verification.
 Imported client history still uses the routed request model context; recognition
-of incompatible signature formats at that boundary remains a separate D04 task.
+of incompatible signature formats at that boundary remains a separate signature task.
 
 ## Alternatives considered
 

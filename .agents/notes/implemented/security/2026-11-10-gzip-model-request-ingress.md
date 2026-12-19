@@ -31,7 +31,7 @@ The bounds apply to an individual request. They do not set a process-wide budget
 
 ## Verification
 
-The [HTTP ingress checks](../../../../src/tests/unit/d07-media-ingress-http.test.ts)
+The [HTTP ingress checks](../../../../src/tests/unit/media-ingress-http.test.ts)
 exercise authorized and denied requests, parsed audit data, corrupt and unsupported
 encoding, encoded and decoded limits, and ordinary uncompressed JSON. A local curl
 run exercises a compressed file over HTTP with a synthetic gateway credential.

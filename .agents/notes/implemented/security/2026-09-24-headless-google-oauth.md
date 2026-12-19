@@ -8,6 +8,12 @@ The existing Google account login uses an Electron callback and renderer deliver
 
 ## Decision
 
+A delayed manual submission may acknowledge the same completed session. It
+must not repeat an exchange or infer a login from unrelated account changes.
+Cancellation and replacement invalidate that acknowledgement. A loopback
+connection has its own request timeout so a preconnection cannot consume the
+entire login window.
+
 The Node core opens a temporary `127.0.0.1` callback listener, generates a random one-use state, and supplies its exact redirect URI to the existing Google OAuth URL and token-exchange functions. After a matching callback, the core enrolls the account through a Node-safe service and reloads the running gateway account lease cache. The management channel exposes a session ID, browser authorization URL, bounded status and safe account summary. The CLI prints the URL and polls status. Electron retains its existing browser-opening and tray behavior as a thin adapter over the same enrollment operation. Shutdown blocks new OAuth sessions before awaiting in-flight work, and the core closes the callback listener before releasing its profile lease.
 
 The desktop also preserves the prior manual authorization-code field. A user-pasted code is a bounded, one-time input to the selected account owner while a session is pending; the owner exchanges it using that session's captured client and exact redirect URI. The automatic callback and manual submission share a consumed flag, so only one path can enroll. The desktop returns a session handle to let the dialog prepare, open, copy and cancel the same attempt. This keeps the authorization URL and automatically received callback within the desktop and core owners. The owner writes the trusted URL to the system clipboard when the user requests it.
@@ -25,7 +31,7 @@ callback strings. See the [same-release guide](../../../../docs/upgrade-guides/n
 The shared IPC audit policy excludes `cloud/submitAuthCode` from payload capture in both embedded
 and selected-Core operation. Manual credentials reach the login owner without creating an audit
 request body or transferring it to a remote capture. Business completion and failure propagation
-are unchanged. The D23 regression exposed this omission in the original recorder; existing
+are unchanged. The request privacy regression exposed this omission in the original recorder; existing
 historical audit files are not rewritten by the exclusion.
 
 ## Alternatives considered
@@ -55,7 +61,6 @@ Manual completion requires an active browser login session, because the authoriz
 - Management and CLI tests cover bounded typed responses and safe output.
 - Shutdown tests reject new and in-flight login starts; cache refresh tests cover success, gateway absence and failure after persistence.
 
-The D23 evidence record (local artifact `d23-implementation.md` in the 2026-11-07 review collection)
-tracks manual input parser, retryable rejection, session, private transport and UI checks. The
+Local checks cover manual input parsing, retryable rejection, sessions, private transport and the UI. The
 enrollment boundary is substituted; these local checks do not establish real Google consent or
 token-exchange acceptance.

@@ -9,10 +9,15 @@ it('loads a legacy transport timeout without keeping generation at its old 120-s
 });
 
 it('preserves custom generation limits when a management patch omits that field', () => {
-  const current = { ...DEFAULT_APP_CONFIG.proxy, generation_timeout: 75 };
+  const current = {
+    ...DEFAULT_APP_CONFIG.proxy,
+    generation_timeout: 75,
+    allow_extended_ttft_budget: true,
+  };
   const patch = ServiceConfigUpdateSchema.parse({ proxy: { port: 8046 } });
   expect(ProxyConfigSchema.parse({ ...current, ...patch.proxy })).toMatchObject({
     port: 8046,
+    allow_extended_ttft_budget: true,
     generation_timeout: 75,
   });
   expect(ServiceConfigUpdateSchema.parse({ proxy: { generation_timeout: 90 } })).toEqual({

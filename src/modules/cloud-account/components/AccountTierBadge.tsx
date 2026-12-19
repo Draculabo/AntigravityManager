@@ -2,7 +2,7 @@ import { Badge } from '@/components/ui/badge';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 import { cn } from '@/shared/ui/utils';
 import { useTranslation } from 'react-i18next';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Sparkles } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatObservationTime } from '../utils/quota-evidence';
 import {
@@ -17,6 +17,36 @@ interface AccountTierBadgeProps {
   account: CloudAccountView;
   unknownLabel: string;
   className?: string;
+}
+
+const FLAGSHIP_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'minimal']);
+
+function flagshipName(model: string) {
+  if (model === 'gemini-pro-orchestrator') {
+    return 'Orchestrator';
+  }
+  const separator = model.lastIndexOf('-');
+  const family = FLAGSHIP_EFFORTS.has(model.slice(separator + 1))
+    ? model.slice(0, separator)
+    : model;
+  switch (family) {
+    case 'gemini-4-carbon':
+      return 'Carbon';
+    case 'gemini-4-neon':
+      return 'Neon';
+  }
+}
+
+function flagshipNames(account: CloudAccountView) {
+  const names = new Set<string>();
+  for (const key of Object.keys(account.quota?.models ?? {})) {
+    const model = key.toLowerCase().replace(/^models\//u, '');
+    const name = flagshipName(model);
+    if (name) {
+      names.add(name);
+    }
+  }
+  return [...names].sort().join(', ');
 }
 
 export function AccountTierBadge({ account, unknownLabel, className }: AccountTierBadgeProps) {
@@ -54,6 +84,9 @@ export function AccountTierBadge({ account, unknownLabel, className }: AccountTi
       : status?.source === 'allowed-free-tier'
         ? 'source-free'
         : 'source-unknown';
+  const models = tierKey === 'pro' ? flagshipNames(account) : '';
+  const flagship = models ? t('account-evidence.flagship-models', { models }) : '';
+  const description = [tierLabel, message, observedMessage, flagship].filter(Boolean).join('. ');
   const needsAttention =
     status?.refresh_status === 'failed' ||
     status?.observation_status === 'unrecognized' ||
@@ -66,7 +99,7 @@ export function AccountTierBadge({ account, unknownLabel, className }: AccountTi
           <Badge
             tabIndex={0}
             role="note"
-            aria-label={`${tierLabel}. ${message}. ${observedMessage}`}
+            aria-label={description}
             variant="outline"
             className={cn(
               'h-5 max-w-28 shrink-0 border px-1.5 text-[10px] font-semibold',
@@ -75,17 +108,19 @@ export function AccountTierBadge({ account, unknownLabel, className }: AccountTi
               needsAttention && 'border-amber-500/40',
               className,
             )}
-            title={`${tierLabel}. ${message}. ${observedMessage}`}
+            title={description}
           >
             {needsAttention ? (
               <CircleAlert aria-hidden="true" className="mr-1 h-3 w-3 shrink-0 text-amber-600" />
             ) : null}
+            {flagship ? <Sparkles aria-hidden="true" className="mr-1 size-3 shrink-0" /> : null}
             <span className="truncate">{tierLabel}</span>
           </Badge>
         </TooltipTrigger>
         <TooltipContent className="max-w-72 space-y-1 text-xs">
           <p>{message}</p>
           <p>{observedMessage}</p>
+          {flagship ? <p>{flagship}</p> : null}
           <p>{t(`account-evidence.${source}`)}</p>
           {status ? (
             <p>

@@ -74,7 +74,7 @@ export function CloudAccountOrganization({
     single?: AccountOrganizationView;
   } | null>(null);
 
-  const openEditor = () => {
+  function openEditor() {
     const ids = getSelectedVisibleAccountIds(store.getState().selectedIds, visibleAccountIds);
     if (ids.length > 0 && ids.length <= CLOUD_ACCOUNT_ORGANIZATION_BATCH_LIMIT) {
       setScope({
@@ -82,7 +82,7 @@ export function CloudAccountOrganization({
         single: ids.length === 1 ? accounts.find(({ id }) => ids[0] === id) : undefined,
       });
     }
-  };
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -178,6 +178,8 @@ function OrganizationEditor({
   const { t } = useTranslation();
   const client = useQueryClient();
   const originalGroup = single?.organization?.group ?? '';
+  const originalAlias = single?.organization?.alias ?? '';
+  const [alias, setAlias] = useState(originalAlias);
   const originalTags = single?.organization?.tags.join(', ') ?? '';
   const [group, setGroup] = useState(originalGroup);
   const [tags, setTags] = useState(originalTags);
@@ -185,12 +187,13 @@ function OrganizationEditor({
   const inFlight = useRef(false);
   const saving = state === 'saving';
 
-  const save = async (groupName: string | null) => {
+  async function save(groupName: string | null) {
     if (inFlight.current) {
       return;
     }
     const parsed = UpdateCloudAccountOrganizationInputSchema.safeParse({
       accountIds: ids,
+      ...(single && alias !== originalAlias ? { alias: alias.trim() || null } : {}),
       ...(group !== originalGroup || !single ? { group: groupName } : {}),
       ...(single && tags !== originalTags
         ? {
@@ -216,14 +219,14 @@ function OrganizationEditor({
     } finally {
       inFlight.current = false;
     }
-  };
+  }
 
-  const submit = (event: FormEvent) => {
+  function submit(event: FormEvent) {
     event.preventDefault();
     if (single || group.trim()) {
       save(group.trim() || null);
     }
-  };
+  }
 
   return (
     <Dialog
@@ -266,6 +269,14 @@ function OrganizationEditor({
           </div>
           {single && (
             <div className="grid gap-2">
+              <Label htmlFor="organization-alias">{t('cloud.organization.alias')}</Label>
+              <Input
+                id="organization-alias"
+                value={alias}
+                maxLength={CLOUD_ACCOUNT_ORGANIZATION_NAME_LIMIT}
+                disabled={saving}
+                onChange={(event) => setAlias(event.currentTarget.value)}
+              />
               <Label htmlFor="organization-tags">{t('cloud.organization.tags')}</Label>
               <Input
                 id="organization-tags"
@@ -298,7 +309,9 @@ function OrganizationEditor({
               type="submit"
               disabled={
                 saving ||
-                (single ? group === originalGroup && tags === originalTags : !group.trim())
+                (single
+                  ? group === originalGroup && tags === originalTags && alias === originalAlias
+                  : !group.trim())
               }
             >
               {t(saving ? 'cloud.organization.saving' : 'cloud.organization.save')}
@@ -318,6 +331,9 @@ export function CloudAccountOrganizationLabels({
   }
   return (
     <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      {organization.alias && (
+        <span className="text-foreground font-medium">{organization.alias}</span>
+      )}
       {organization.group && (
         <span className="inline-flex min-w-0 items-center gap-1">
           <Folder className="size-3 shrink-0" aria-hidden="true" />

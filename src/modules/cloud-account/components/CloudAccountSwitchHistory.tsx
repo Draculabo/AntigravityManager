@@ -18,6 +18,7 @@ const targetLabels = {
   classic: 'cloud.card.client-app',
   ide: 'cloud.card.client-ide',
   agy: 'cloud.card.client-cli',
+  acp: 'cloud.card.client-acp',
 } satisfies Record<CloudAccountSwitchHistoryEntry['target'], string>;
 
 interface CloudAccountSwitchHistoryProps {

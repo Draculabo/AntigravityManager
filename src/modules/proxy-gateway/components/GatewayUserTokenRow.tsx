@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { tokenModelSummary } from './GatewayUserTokenModelPicker';
 import { cn } from '@/shared/ui/utils';
 import type { GatewayUserTokenSummary } from '../user-tokens/gateway-user-token.schema';
 
@@ -140,9 +141,7 @@ export function GatewayUserTokenRow({
       </td>
       <td className="px-4 py-3.5">
         <p className="font-medium">
-          {token.models
-            ? t('proxy.user-tokens.model-count', { count: token.models.length })
-            : t('proxy.user-tokens.all-models')}
+          {tokenModelSummary(t, Boolean(token.modelRules), token.models?.length)}
         </p>
         <p className="text-muted-foreground mt-1 text-xs">
           {token.allowedCidrs.length

@@ -4,6 +4,14 @@ import { Link } from '@tanstack/react-router';
 import { Ellipsis, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { toast } from '@/components/ui/use-toast';
 import {
   Dialog,
@@ -19,7 +27,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { gatewayToolNames } from './gateway-tool-defaults';
+import {
+  codingToolGatewayUrl,
+  getBuiltinCodingTool,
+  scopedChatToolIds,
+  type BuiltinCodingToolId,
+} from '../connection-profiles/builtin-coding-tools';
 import { nativeToolConnections } from './gateway-tool-native-connection';
 import { GatewayToolSettings } from './GatewayToolSettings';
 import {
@@ -30,13 +43,15 @@ import {
 import { readClientConfigFailure } from './client-config-failure';
 import type { TrafficAuditListInput } from '../audit/traffic-audit.types';
 
-type Tool = keyof typeof gatewayToolNames;
+type Tool = BuiltinCodingToolId;
 type Action = 'connect' | 'disconnect' | 'restore' | 'revoke';
 
 const trafficClientByTool: Partial<Record<Tool, TrafficAuditListInput['client']>> = {
   claude: 'claude-code',
   codex: 'codex',
   opencode: 'opencode',
+  openclaw: 'openclaw',
+  hermes: 'hermes',
   'gemini-cli': 'gemini-cli',
 };
 const recentTrafficWindowMs = 60 * 60_000;
@@ -50,6 +65,11 @@ const dialogCopy = {
   restore: ['agent-tools.restore-title', 'agent-tools.restore-description'],
   revoke: ['agent-tools.revoke-key', 'client-config.tool-revoke-description'],
 } as const;
+
+async function completeToolConnection(baseUrl: string, write: Promise<unknown>) {
+  await write;
+  return { baseUrl, at: Date.now() };
+}
 
 export function GatewayToolRow({
   tool,
@@ -66,7 +86,8 @@ export function GatewayToolRow({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const name = gatewayToolNames[tool];
+  const { name, manualModelSelection } = getBuiltinCodingTool(tool);
+  const plannedBaseUrl = codingToolGatewayUrl(tool, baseUrl);
   const adapter = nativeToolConnections[tool];
   const profiles = useGatewayToolProfiles();
   const native = useQuery({
@@ -81,15 +102,27 @@ export function GatewayToolRow({
   const loading = profiles.isPending || (Boolean(adapter) && native.isPending);
   const [dialog, setDialog] = useState<Action | 'view' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [syncOpenCodeAccounts, setSyncOpenCodeAccounts] = useState(false);
+  const [selectedModel, setSelectedModel] = useState<string>();
+  const [excludedModels, setExcludedModels] = useState<string[]>([]);
+  const model = selectedModel && models.includes(selectedModel) ? selectedModel : models[0];
+  const canChooseModels = tool === 'droid' || tool === 'opencode';
+  const connectionModels = canChooseModels
+    ? models.filter((id) => !excludedModels.includes(id))
+    : models;
   const [failure, setFailure] = useState<string>();
   const [connectionWrite, setConnectionWrite] = useState<{ baseUrl: string; at: number }>();
   const running = useRef(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const couldDisconnect = connected && profiles.isSuccess;
+  const dshProfiles = native.data?.dshProfiles;
+  const hasUnconnectedDshProfiles = Boolean(
+    dshProfiles?.available.some((profile) => !dshProfiles.connected.includes(profile)),
+  );
   const couldConnect =
     profiles.isSuccess &&
-    !connected &&
-    Boolean(models[0]) &&
+    (!connected || hasUnconnectedDshProfiles) &&
+    Boolean(model && connectionModels.length) &&
     (hasGatewayKey || tool === 'opencode') &&
     (!adapter || (native.isSuccess && native.data?.available));
 
@@ -107,16 +140,23 @@ export function GatewayToolRow({
     try {
       switch (action) {
         case 'connect': {
-          const model = models[0];
           if (!couldConnect || !model) {
             return;
           }
-          if (adapter) {
-            await adapter.connect(baseUrl, model, models);
-          } else {
-            await connectToolProfile(tool, baseUrl, model, models, toolProfiles);
-          }
-          setConnectionWrite({ baseUrl, at: Date.now() });
+          const write = adapter
+            ? adapter.connect(plannedBaseUrl, model, connectionModels, native.data, {
+                syncOpenCodeAccounts,
+              })
+            : connectToolProfile(
+                tool,
+                baseUrl,
+                plannedBaseUrl,
+                model,
+                connectionModels,
+                toolProfiles,
+              );
+          setConnectionWrite(await completeToolConnection(baseUrl, write));
+          setSyncOpenCodeAccounts(false);
           break;
         }
         case 'disconnect':
@@ -128,8 +168,11 @@ export function GatewayToolRow({
           for (const profile of applied) {
             await applyToolProfile(profile.id, 'remove');
           }
-          if (adapter && (await adapter.status(baseUrl)).connected) {
-            await adapter.disconnect(baseUrl);
+          if (adapter) {
+            const status = await adapter.status(baseUrl);
+            if (status.connected) {
+              await adapter.disconnect(baseUrl, status);
+            }
           }
           break;
         case 'restore':
@@ -164,7 +207,13 @@ export function GatewayToolRow({
   }
 
   const hasError = profiles.isError || native.isError;
-  const trafficClient = trafficClientByTool[tool];
+  const scopedConnection =
+    plannedBaseUrl !== baseUrl &&
+    (native.data?.baseUrl === plannedBaseUrl ||
+      applied.some((profile) => profile.baseUrl === plannedBaseUrl));
+  const trafficClient = scopedConnection
+    ? scopedChatToolIds.find((id) => id === tool)
+    : trafficClientByTool[tool];
   const canRestore = profiles.isSuccess && !applied.length && native.data?.hasBackup;
   const canRevoke = profiles.isSuccess && !applied.length && native.data?.canRevoke;
   const action = connected ? 'disconnect' : 'connect';
@@ -232,6 +281,11 @@ export function GatewayToolRow({
               <DropdownMenuItem onSelect={() => setDialog('view')}>
                 {t('client-config.tool-view-settings')}
               </DropdownMenuItem>
+              {connected && couldConnect && hasUnconnectedDshProfiles && (
+                <DropdownMenuItem onSelect={() => run('connect')}>
+                  {t('client-config.tool-connect-remaining')}
+                </DropdownMenuItem>
+              )}
               {canRestore && (
                 <DropdownMenuItem onSelect={() => setDialog('restore')}>
                   {t('agent-tools.restore')}
@@ -246,6 +300,70 @@ export function GatewayToolRow({
           </DropdownMenu>
         </div>
       </div>
+      {couldConnect &&
+        !connected &&
+        !manualModelSelection &&
+        tool !== 'opencode' &&
+        models.length > 1 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <label htmlFor={`${id}-gateway-model`}>{t('client-config.default-model')}</label>
+            <Select value={model} onValueChange={setSelectedModel} disabled={busy}>
+              <SelectTrigger id={`${id}-gateway-model`} className="h-8 w-full max-w-72">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {models.map((model) => (
+                  <SelectItem key={model} value={model}>
+                    {model}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      {tool === 'opencode' && !connected && couldConnect && (
+        <div className="flex items-start gap-2 text-xs">
+          <Checkbox
+            id={`${id}-sync-accounts`}
+            aria-describedby={`${id}-sync-accounts-description`}
+            checked={syncOpenCodeAccounts}
+            disabled={busy}
+            onCheckedChange={(checked) => setSyncOpenCodeAccounts(checked === true)}
+          />
+          <div>
+            <label htmlFor={`${id}-sync-accounts`}>{t('proxy.open-code.sync-accounts')}</label>
+            <span
+              className="text-muted-foreground mt-1 block"
+              id={`${id}-sync-accounts-description`}
+            >
+              {t('proxy.open-code.sync-accounts-description')}
+            </span>
+          </div>
+        </div>
+      )}
+      {canChooseModels && !connected && models.length > 1 && (
+        <details className="text-muted-foreground text-xs">
+          <summary className="w-fit cursor-pointer">{t('proxy.open-code.select-models')}</summary>
+          <div className="mt-2 flex max-h-40 flex-col gap-2 overflow-auto">
+            {models.map((model) => (
+              <label key={model} className="flex w-fit items-center gap-2">
+                <Checkbox
+                  checked={!excludedModels.includes(model)}
+                  disabled={busy}
+                  onCheckedChange={(checked) =>
+                    setExcludedModels((previous) =>
+                      checked === true
+                        ? previous.filter((id) => id !== model)
+                        : [...previous, model],
+                    )
+                  }
+                />
+                {model}
+              </label>
+            ))}
+          </div>
+        </details>
+      )}
       {connected && !busy && !loading && !hasError && (
         <div className="flex flex-col gap-1 text-xs">
           {trafficRecordingEnabled ? (
@@ -317,12 +435,17 @@ export function GatewayToolRow({
               <DialogTitle>{t(dialogCopy[dialog][0], { name })}</DialogTitle>
               <DialogDescription>{t(dialogCopy[dialog][1], { name })}</DialogDescription>
             </DialogHeader>
+            {dialog === 'view' && tool === 'antigravity-cli' && connected && (
+              <p className="text-muted-foreground text-sm">
+                {t('client-config.agy-managed-launcher')}
+              </p>
+            )}
             {dialog === 'view' && (
               <GatewayToolSettings
                 native={native.data}
                 profiles={applied}
-                baseUrl={baseUrl}
-                model={tool === 'opencode' ? undefined : models[0]}
+                baseUrl={plannedBaseUrl}
+                model={tool === 'opencode' || manualModelSelection ? undefined : model}
                 state={loading ? 'loading' : hasError ? 'unavailable' : 'ready'}
               />
             )}

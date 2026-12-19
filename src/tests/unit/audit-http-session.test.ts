@@ -1,16 +1,20 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { Readable } from 'node:stream';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const capture = vi.hoisted(() => ({ start: vi.fn(), complete: vi.fn() }));
+const capture = vi.hoisted(() => ({ start: vi.fn(), complete: vi.fn(), finish: vi.fn() }));
 vi.mock('@/modules/proxy-gateway/audit/traffic-audit.service', () => ({
   trafficAuditService: {
     startParent: capture.start,
     completeParent: capture.complete,
     captureGeneration: () => 0,
+    beginParentSse: () => ({ write: () => true, finish: capture.finish }),
   },
 }));
 import {
   registerTrafficAuditHttpHooks,
   captureCurrentAuditSession,
+  captureHijackedHttpResponseChunk,
+  completeHijackedHttpResponse,
   bindCurrentThoughtRecoveryScope,
   runWithTrafficAuditRequestContext,
   getProxyResponseTimingContext,
@@ -27,6 +31,7 @@ let app: FastifyInstance;
 beforeEach(() => {
   capture.start.mockReset().mockReturnValue({ id: 'parent', trafficClass: 'model', startedAt: 0 });
   capture.complete.mockReset();
+  capture.finish.mockReset().mockResolvedValue(undefined);
   app = Fastify();
   registerTrafficAuditHttpHooks(app);
   app.post('/v1/chat/completions', (_request, reply) =>
@@ -35,6 +40,36 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await app.close();
+});
+it.each([
+  {
+    frame: { error: { code: 'upstream_error', message: 'Provider failed' } },
+    outcome: 'upstream_error',
+  },
+  { frame: { type: 'response.failed', response: { status: 'failed' } }, outcome: 'upstream_error' },
+  { frame: { choices: [{ delta: { content: '{"error":"quoted text"}' } }] }, outcome: 'completed' },
+])('records $outcome from SSE without changing the HTTP status', async ({ frame, outcome }) => {
+  const body = `data: ${JSON.stringify(frame)}\n\n`;
+  app.post('/v1/responses', (_request, reply) =>
+    reply.type('text/event-stream').send(Readable.from([Buffer.from(body)])),
+  );
+  app.post('/v1/messages', (request, reply) => {
+    reply.hijack();
+    reply.raw.setHeader('Content-Type', 'text/event-stream');
+    captureHijackedHttpResponseChunk(request, body);
+    completeHijackedHttpResponse(request, reply);
+    reply.raw.end(body);
+  });
+  for (const url of ['/v1/responses', '/v1/messages']) {
+    capture.complete.mockClear();
+    capture.finish.mockClear();
+    const response = await app.inject({ method: 'POST', url });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe(body);
+    await vi.waitFor(() => expect(capture.complete).toHaveBeenCalledOnce());
+    expect(capture.complete.mock.lastCall?.[1]).toMatchObject({ status: 200, outcome });
+    expect(capture.finish.mock.lastCall?.[0]).toMatchObject({ terminalStatus: outcome });
+  }
 });
 async function key(headers: Record<string, string>, payload: object = {}) {
   const response = await app.inject({
@@ -46,7 +81,7 @@ async function key(headers: Record<string, string>, payload: object = {}) {
   expect(response.json()).toEqual({ ok: true });
   return capture.start.mock.lastCall?.[0].sessionId;
 }
-it('uses the canonical D03 hint and credential scope, never the response header', async () => {
+it('uses the canonical session hint and credential scope, never the response header', async () => {
   const headers = {
     authorization: 'Bearer synthetic-tenant-one',
     'x-claude-code-session-id': 'winner',
@@ -106,7 +141,7 @@ it('keeps the full child identity in HTTP audit and signature recovery', async (
 it('keeps distinct Unicode client IDs separate rather than sanitizing them into one session', async () => {
   const first = await key({ authorization: 'Bearer synthetic-key' }, { session_id: '会话甲' });
   const second = await key({ authorization: 'Bearer synthetic-key' }, { session_id: '会话乙' });
-  // Query wins over body under D03, so both belong to the explicit query session here.
+  // The query hint takes precedence over the body, so both requests share the query session.
   expect(first).toBe(second);
   const values: string[] = [];
   for (const session_id of ['会话甲', '会话乙']) {

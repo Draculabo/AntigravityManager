@@ -118,7 +118,7 @@ describe('stream options and tool failure through production request paths', () 
     },
   );
 
-  it.each(['same frame', 'late trailer'])(
+  it.each(['same frame', 'late trailer', 'safety metadata before late usage'])(
     'emits one independent usage block for %s',
     async (location) => {
       const frames =
@@ -129,7 +129,19 @@ describe('stream options and tool failure through production request paths', () 
                 candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }],
               }),
             ]
-          : [terminal(), geminiStreamFrame({ usageMetadata })];
+          : [
+              terminal(),
+              ...(location === 'safety metadata before late usage'
+                ? [
+                    {
+                      response: {},
+                      traceId: 'synthetic-trace',
+                      metadata: { safetySignals: { introspectionVerdicts: { results: [] } } },
+                    },
+                  ]
+                : []),
+              geminiStreamFrame({ usageMetadata }),
+            ];
       const { sse } = await chat(frames, { include_usage: true });
       const events = chunks(sse);
       expect(events.slice(0, -1).every((event) => event.usage === null)).toBe(true);

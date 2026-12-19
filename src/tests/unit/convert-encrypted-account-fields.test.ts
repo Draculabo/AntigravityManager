@@ -6,6 +6,7 @@ import Database from 'better-sqlite3';
 import { z } from 'zod';
 import { convertEncryptedAccountFields } from '@/modules/cloud-account/persistence/convert-encrypted-account-fields';
 import { getCloudDb } from '@/modules/cloud-account/persistence/cloud-account-db';
+import { WorkspaceProfileRepo } from '@/modules/workspace/persistence/workspace-profile-repo';
 
 const mocks = vi.hoisted(() => ({
   directory: '',
@@ -101,7 +102,7 @@ function seed() {
   }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   mocks.directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agm-account-conversion-'));
   vi.resetAllMocks();
   mocks.initializeMasterKey.mockResolvedValue(undefined);
@@ -116,6 +117,7 @@ beforeEach(() => {
     }
     return { value: decoded };
   });
+  await WorkspaceProfileRepo.listProfiles({ dbPath: dbPath() });
   seed();
 });
 

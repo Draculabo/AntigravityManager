@@ -146,6 +146,24 @@ describe('OpenAI Chat tool-call identity', () => {
     expect(normalizeOpenAIChatToolCallIds(request)).toBe(request);
   });
 
+  it('normalizes missing separators before validating the tool result association', () => {
+    const request = createRequest([
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          { id: 'call573077', type: 'function', function: { name: 'read', arguments: '{}' } },
+        ],
+      },
+      { role: 'tool', tool_call_id: 'call_573077', content: 'file contents' },
+    ]);
+
+    const normalized = normalizeOpenAIChatToolCallIds(request);
+    expect(normalized.messages[0]?.tool_calls?.[0]?.id).toBe('call_573077');
+    expect(normalized.messages[1]?.tool_call_id).toBe('call_573077');
+    expect(request.messages[0]?.tool_calls?.[0]?.id).toBe('call573077');
+  });
+
   it('rejects ambiguous history before selecting an account or dispatching upstream', async () => {
     const accountLease = { getNextToken: vi.fn() };
     const geminiClient = { generateInternal: vi.fn(), streamGenerateInternal: vi.fn() };

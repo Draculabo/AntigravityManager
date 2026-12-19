@@ -24,6 +24,8 @@ vi.mock('@/server/gateway/common/utils/request-user-agent', () => ({
 const sdk = "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
 const code = "You are Claude Code, Anthropic's official CLI for Claude.";
 const codingAssistant = 'You are a coding assistant.';
+const antigravityIdentity =
+  'You are Antigravity, a powerful agentic AI coding assistant designed by the Google Deepmind team working on Advanced Agentic Coding.';
 const sdkInCli =
   "You are Claude Code, Anthropic's official CLI for Claude, running within the Claude Agent SDK.";
 const clientPolicy = [
@@ -49,12 +51,22 @@ describe.each(['chat', 'responses', 'messages', 'gemini'] as const)(
   '%s prompt normalization execution',
   (protocol) => {
     it.each([
-      [sdk, codingAssistant],
-      [sdkInCli, codingAssistant],
-      [code, codingAssistant],
+      [sdk, antigravityIdentity],
+      [sdkInCli, antigravityIdentity],
+      [code, antigravityIdentity],
+      [
+        'You are an interactive agent that helps users with software engineering tasks. Use the instructions below and the tools available to assist the user.',
+        null,
+      ],
+      ['You are an AI agent running in OpenCode with a dedicated tool set.', null],
+      ['You are an AI agent powered by DeepSeek Harness with Gemini.', null],
+      ['You are a coding agent powered by Google Gemini 3.', null],
+      ['This conversation is powered by gemini-4-hydrogen', 'Selected model: gemini-4-hydrogen'],
+      ['Please note: The Codex CLI is an open source project led by OpenAI.', null],
+      ['Selected by WorkBuddy orchestration', null],
       [
         'You are OpenCode, an interactive CLI agent specializing in software engineering tasks.\nKeep the deployment checks.',
-        'You are an AI Agent.\nKeep the deployment checks.',
+        `${antigravityIdentity.replace(/\.$/u, '')}, an interactive CLI agent specializing in software engineering tasks.\nKeep the deployment checks.`,
       ],
       [
         'You are a coding agent running in the Codex CLI, a terminal-based coding assistant. ' +
@@ -62,14 +74,17 @@ describe.each(['chat', 'responses', 'messages', 'gemini'] as const)(
         'You are a coding assistant. Codex CLI is an open source project led by OpenAI. ' +
           'You are expected to be precise, safe, and helpful.\nKeep the deployment checks.',
       ],
-      [sdkInCli + '\nKeep the deployment checks.', sdkInCli + '\nKeep the deployment checks.'],
+      [
+        sdkInCli + '\nKeep the deployment checks.',
+        antigravityIdentity + '\nKeep the deployment checks.',
+      ],
       [
         'You are Example, an AI assistant created by Example Labs; Keep all source paths relative.',
-        'You are an AI Agent; Keep all source paths relative.',
+        `${antigravityIdentity} Keep all source paths relative.`,
       ],
       [
         'You are Example, an AI assistant created by Example Labs； Keep all source paths relative.',
-        'You are an AI Agent； Keep all source paths relative.',
+        `${antigravityIdentity} Keep all source paths relative.`,
       ],
       [clientPolicy, null],
       [
@@ -85,7 +100,7 @@ describe.each(['chat', 'responses', 'messages', 'gemini'] as const)(
       ['    ' + clientPolicy, '    ' + clientPolicy],
       [
         'You are Example, an AI assistant created by Example Labs.\r\nKeep this.  ',
-        'You are an AI Agent.\r\nKeep this.  ',
+        `${antigravityIdentity}\r\nKeep this.  `,
       ],
       [
         `<example>\n${billing}\n${sdk}\n</example>\n${billing}\nKeep date 2026-10-31.`,

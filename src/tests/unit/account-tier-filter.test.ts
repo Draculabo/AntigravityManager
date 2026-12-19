@@ -58,11 +58,15 @@ describe('account tier filtering', () => {
       createAccount('free', { tier: 'Free' }),
       createAccount('pro-a', { tier: 'Pro' }),
       createAccount('pro-b', { tier: ' pro ' }),
+      createAccount('plus', { tier: 'plus' }),
+      createAccount('enterprise', { tier: 'enterprise' }),
       createAccount('unknown'),
     ]);
 
     expect(options).toEqual([
       { key: 'free', label: 'Free', count: 1 },
+      { key: 'plus', label: 'Plus', count: 1 },
+      { key: 'enterprise', label: 'Enterprise', count: 1 },
       { key: 'pro', label: 'Pro', count: 2 },
       { key: ACCOUNT_TIER_UNKNOWN_KEY, label: 'Unknown', count: 1 },
     ]);

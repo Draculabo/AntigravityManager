@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WindowsCredentialSnapshot } from '@/modules/antigravity-runtime/credentials/windowsCredentialStore';
 import type { ClientAccountCredentials } from '@/modules/antigravity-runtime/credentials/clientAccount';
 import { prepareClientAccountWrite } from '@/modules/antigravity-runtime/credentials/clientAccountWrite';
+import * as versions from '@/modules/antigravity-runtime/utils/antigravityVersion';
 
 const vault = vi.hoisted(() => ({
   readWindowsCredentialSnapshot: vi.fn(),
@@ -91,6 +92,62 @@ describe('Windows agy account switch recovery', () => {
     expect(fs.readFileSync(files[1], 'utf8')).toContain(selected.token.refresh_token);
     expect(JSON.parse(fs.readFileSync(files[2], 'utf8')).active).toBe(selected.email);
     expect(Buffer.from(current?.payload ?? '', 'base64').toString()).toContain(selected.email);
+  });
+
+  it('keeps both Classic files intact across an agy switch and switch back', async () => {
+    const root = path.join(home, '.gemini');
+    const hub = path.join(root, 'antigravity');
+    fs.mkdirSync(hub);
+    const classic = [
+      path.join(root, 'jetski-standalone-oauth-token'),
+      path.join(hub, 'antigravity-oauth-token'),
+    ];
+    const originals = [Buffer.from('standalone A\r\n'), Buffer.from('Hub A\n')];
+    classic.forEach((file, i) => fs.writeFileSync(file, originals[i]));
+    const other = {
+      ...selected,
+      email: 'other@example.invalid',
+      token: { ...selected.token, access_token: 'fixture-b', refresh_token: 'fixture-b-refresh' },
+    };
+    for (const account of [selected, other, selected]) {
+      await (await prepareClientAccountWrite(account, 'agy')).write();
+      expect(classic.map((file) => fs.readFileSync(file))).toEqual(originals);
+      expect(fs.readFileSync(files[0], 'utf8')).toContain(account.token.refresh_token);
+      expect(Buffer.from(current?.payload ?? '', 'base64').toString()).toContain(account.email);
+    }
+  });
+
+  it('updates the existing Classic Hub profile only after primary readback', async () => {
+    const hub = path.join(home, '.gemini', 'antigravity');
+    const fallback = path.join(hub, 'antigravity-oauth-token');
+    vi.spyOn(versions, 'getAntigravityVersion').mockResolvedValue({
+      shortVersion: '2.41.1',
+      bundleVersion: '2.41.1',
+    });
+    const writer = await prepareClientAccountWrite(selected, 'classic');
+    await writer.write();
+    expect(fs.existsSync(hub)).toBe(false);
+    fs.mkdirSync(hub);
+    fs.writeFileSync(fallback, 'previous');
+    vault.readWindowsCredential.mockResolvedValueOnce(null);
+    await expect(writer.write()).rejects.toThrow();
+    expect(fs.readFileSync(fallback, 'utf8')).toBe('previous');
+    await writer.write();
+    expect(fs.readFileSync(fallback, 'utf8')).toBe(
+      Buffer.from(current?.payload ?? '', 'base64').toString(),
+    );
+    expect(fs.existsSync(files[0])).toBe(false);
+    fs.unlinkSync(fallback);
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+      throw new Error('fixture write failure');
+    });
+    await expect(writer.write()).resolves.toBeUndefined();
+    expect(rename).toHaveBeenCalledOnce();
+    expect(fs.readdirSync(hub)).toEqual([]);
+    fs.rmdirSync(hub);
+    fs.symlinkSync(path.dirname(files[0]), hub, 'junction');
+    await writer.write();
+    expect(fs.existsSync(files[0])).toBe(false);
   });
 
   it('restores exact prior presence and bytes when the vault rejects the write', async () => {

@@ -235,6 +235,52 @@ describe('CloudMonitorService', () => {
     },
   );
 
+  const batchSize = process.env.AGM_MONITOR_STRESS === '1' ? 128 : 3;
+  it(
+    'coalesces concurrent large polls into one serial pass and one presentation update',
+    async () => {
+      // The monitor deliberately waits one real second for each account.
+      vi.useRealTimers();
+      const accounts: CloudAccount[] = Array.from({ length: batchSize }, (_, index) => ({
+        id: 'batch-' + index,
+        email: 'batch-' + index + '@example.com',
+        provider: 'google',
+        created_at: 1,
+        last_used: 1,
+        status: 'active',
+        token: {
+          access_token: 'fixture-' + index,
+          refresh_token: 'fixture-refresh-' + index,
+          expiry_timestamp: Math.floor(Date.now() / 1000) + 3600,
+          expires_in: 3600,
+          token_type: 'Bearer',
+        },
+      }));
+      seedStoredRefreshAccounts(accounts);
+      const onQuotaUpdated = vi.fn();
+      CloudMonitorService.configureEffects({ onQuotaUpdated });
+      let active = 0;
+      let peak = 0;
+      for (let index = 0; index < accounts.length; index++) {
+        vi.mocked(GoogleAPIService.fetchQuota).mockImplementationOnce(async () => {
+          active++;
+          peak = Math.max(peak, active);
+          await Promise.resolve();
+          active--;
+          return { models: {} };
+        });
+      }
+      await Promise.all(Array.from({ length: 8 }, () => CloudMonitorService.poll()));
+      expect(peak).toBe(1);
+      expect(vi.mocked(GoogleAPIService.fetchQuota).mock.calls.map((call) => call[0])).toEqual(
+        accounts.map((account) => account.token.access_token),
+      );
+      expect(CloudAccountRepo.updateQuota).toHaveBeenCalledTimes(accounts.length);
+      expect(onQuotaUpdated).toHaveBeenCalledExactlyOnceWith(accounts);
+    },
+    batchSize * 1200 + 5000,
+  );
+
   it('should poll accounts correctly', async () => {
     const mockAccounts = [
       {
@@ -257,7 +303,13 @@ describe('CloudMonitorService', () => {
     await pollPromise;
 
     expect(CloudAccountRepo.getAccounts).toHaveBeenCalled();
-    expect(GoogleAPIService.fetchQuota).toHaveBeenCalledWith('valid_token', undefined);
+    expect(GoogleAPIService.fetchQuota).toHaveBeenCalledWith(
+      'valid_token',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    );
     expect(CloudAccountRepo.updateQuota).toHaveBeenCalledWith(
       'acc1',
       expect.anything(),
@@ -529,7 +581,13 @@ describe('CloudMonitorService', () => {
       expect.any(Function),
       true,
     );
-    expect(GoogleAPIService.fetchQuota).toHaveBeenCalledWith('new_token', undefined);
+    expect(GoogleAPIService.fetchQuota).toHaveBeenCalledWith(
+      'new_token',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    );
   });
 
   it('should recover from 401 Unauthorized during quota fetch by refreshing token and retrying', async () => {
@@ -542,6 +600,7 @@ describe('CloudMonitorService', () => {
         email: 'unauthorized@example.com',
         token: {
           access_token: 'stale_token',
+          project_id: 'paygo-monitor',
           refresh_token: 'valid_refresh_token',
           expires_in: 3600,
           token_type: 'Bearer',
@@ -583,11 +642,21 @@ describe('CloudMonitorService', () => {
       expect.any(Function),
       true,
     );
-    expect(GoogleAPIService.fetchQuota).toHaveBeenNthCalledWith(1, 'stale_token', undefined);
+    expect(GoogleAPIService.fetchQuota).toHaveBeenNthCalledWith(
+      1,
+      'stale_token',
+      undefined,
+      undefined,
+      undefined,
+      'paygo-monitor',
+    );
     expect(GoogleAPIService.fetchQuota).toHaveBeenNthCalledWith(
       2,
       'refreshed_access_token',
       undefined,
+      undefined,
+      undefined,
+      'paygo-monitor',
     );
     expect(CloudAccountRepo.updateQuota).toHaveBeenCalledWith(
       'acc-401',

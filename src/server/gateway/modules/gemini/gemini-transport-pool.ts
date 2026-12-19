@@ -9,6 +9,7 @@ import {
   resolveUpstreamProxy,
   type ResolvedUpstreamProxy,
 } from '@/modules/config/upstream-proxy-agent';
+import { getLocalAcceptanceConfiguration } from '@/server/gateway/common/local-acceptance-guard';
 import { UpstreamTransportCapacityError } from '../../common/exceptions/upstream-transport-capacity.exception';
 
 export const GEMINI_TRANSPORT_LIMITS = {
@@ -145,7 +146,8 @@ export class GeminiTransportPool {
     if (this.closed) {
       throw new UpstreamTransportCapacityError();
     }
-    const resolved = resolveUpstreamProxy(url, proxy);
+    const acceptance = getLocalAcceptanceConfiguration();
+    const resolved = resolveUpstreamProxy(url, acceptance?.proxy ?? proxy);
     const key = resolved
       ? createHash('sha256')
           .update(JSON.stringify([resolved.endpoint.href, resolved.headers]))

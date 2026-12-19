@@ -12,15 +12,15 @@ release document or manual review step is required. The generated Markdown is su
 both GitHub Releases and `CHANGELOG.md`.
 
 The generator reads the exact Git range from the previous release tag to the release head.
-It groups changes by product area, uses verified merged PR titles when available, and retains
-commit descriptions for direct changes. A shared PR appears once while all of its source
-commits remain covered. Breaking changes, features, fixes and performance changes receive
+It lists each source commit under its product area. It uses the commit subject when a merged
+PR covers multiple source commits in the range, and can use a verified PR title for a single
+source commit. Breaking changes, features, fixes and performance changes receive
 priority in the highlights. The overview names the affected areas; it does not invent product
 claims or upgrade instructions. Output quality depends on descriptive commit and PR titles.
 
 GitHub APIs supply PR links, authors and counts. Only merged PRs targeting the release branch
-in this repository qualify. Direct commits link to their SHA; unmapped authors retain their
-Git name, and bots receive separate maintenance credit. Commit text and email addresses never
+in this repository qualify. Each change links to its commit and any associated PRs. Unmapped
+authors retain their Git name, and bots receive separate maintenance credit. Commit text and email addresses never
 infer PR numbers or GitHub identities. Generated version/changelog commits are excluded from
 source statistics, so semantic-release regeneration keeps the same story after preparation.
 New source commits are included automatically.
@@ -36,6 +36,9 @@ beta previews use their own previous tag and expected version. Add `--head <ref>
 exact source ref. The command refuses to overwrite existing output. `--local` permits unpushed
 commits only in a preview and marks their attribution as incomplete; publication requires
 verified GitHub metadata for every source commit.
+
+To verify release coverage, preview the actual candidate head against the previous tag. For a
+multi-commit merge, check that the Markdown lists the expected changes with their commit links.
 
 Metadata requests prefer `GH_TOKEN` over `GITHUB_TOKEN`, have a 15-second deadline and reject
 redirects. Public metadata can be read anonymously; private repositories require access.

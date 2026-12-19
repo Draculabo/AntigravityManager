@@ -47,6 +47,11 @@ Database schema, durable payload and credential-location changes require an Agen
 
 ## Proxy and external services
 
+A partial gateway network update preserves every omitted field, including LAN access,
+filter mode, list precedence and trusted proxy ranges. An empty list clears only that
+list. If a previous edit reset an unrelated rule, restore it from a trusted backup
+or re-enter it before allowing remote traffic.
+
 ### External request boundaries
 
 - Treat upstream responses and error payloads as untrusted input.
@@ -58,6 +63,34 @@ Database schema, durable payload and credential-location changes require an Agen
 ## Updates and external execution
 
 Installer, updater, shell, subprocess and binary-patching changes are high risk. Validate exact targets and arguments, preserve platform quoting rules, and avoid command construction from untrusted strings. Update sources and artifacts must retain the repository's existing integrity and signing expectations.
+
+## WSL account sync
+
+On Windows, Settings → Account → WSL account sync accepts up to 16 trusted
+`distribution:user` pairs separated by commas. Confirm new recipients in the
+native prompt. The local agent directory stores only the recipient list in
+`wsl-account-targets.json`. The default is empty. Clearing and saving stops
+future copies. It does not delete previous copies or revoke their access.
+Remove old sign-ins in the receiving clients and revoke grants if appropriate.
+
+Each successful cloud account switch, including automatic switches, can send
+reusable credentials to those Linux users in distributions listed as running.
+Only select trusted distributions and users. They require /usr/bin/python3
+(3.9+ with pidfd support for reload) and private, user-owned Linux directories.
+Vite embeds `credential_helper.py` as text at build time. WSL runs that fixed
+source with Python in isolated mode. Account data travels through standard
+input and the helper does not install a script in the distribution.
+The agy target writes only `.gemini/antigravity-cli/antigravity-oauth-token`.
+Classic and IDE write the standalone and Hub fallbacks and Google OAuth and
+account files. ACP and workspace preparation do not trigger replication.
+
+The helper uses private replacements and checks readback. On write failure
+it attempts to restore replaced files while preserving subsequent edits.
+Successful homes keep their new values. Any failed home suppresses reload
+for its distribution. Reload sends SIGTERM to matching processes of selected
+users. Restart the client if its supervisor does not restart it. A timeout
+or interruption can leave mixed state. Check the receiving clients before
+retrying. Windows remains switched. Logs report group outcomes without tokens.
 
 ## Required evidence
 

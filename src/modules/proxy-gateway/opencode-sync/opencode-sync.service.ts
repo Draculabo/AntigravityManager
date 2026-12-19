@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { access, mkdir, readFile, rename, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { parse, type ParseError } from 'jsonc-parser';
 import { sanitizeObject } from '@/shared/security/sensitiveDataMasking';
+import { hasErrorCode } from '@/shared/errors/error-guards';
 import { writeFileAtomic } from '@/shared/persistence/atomic-json-file';
 import { buildOpenCodeAccountsFile, type OpenCodeAccountLoader } from './opencode-accounts';
 import type { OpenCodeCredentialService } from './opencode-credential.service';
@@ -23,6 +26,7 @@ const JSONC_CONFIG_FILE = 'opencode.jsonc';
 const ACCOUNTS_FILE = 'antigravity-accounts.json';
 const BACKUP_SUFFIX = '.antigravity-manager.bak';
 const LEGACY_BACKUP_SUFFIX = '.antigravity.bak';
+const ACCOUNTS_ABSENT = '.antigravity-manager.absent';
 
 function isUnknownRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -77,6 +81,21 @@ function normalizeBaseUrl(baseUrl: string): string {
   return normalized.endsWith('/v1') ? normalized : `${normalized}/v1`;
 }
 
+function accountsHash(source: string): string {
+  return createHash('sha256').update(source).digest('hex');
+}
+
+function readAccountsSource(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if (hasErrorCode(error, 'ENOENT')) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 export class OpenCodeSyncService {
   private readonly configDirectory: string;
 
@@ -116,8 +135,11 @@ export class OpenCodeSyncService {
   async restore(): Promise<OpenCodeSyncResult> {
     const backupPath = await this.findBackupPath();
     const accountsBackupPath = await this.findAccountsBackupPath();
-    if (!backupPath && !accountsBackupPath) {
+    if (!backupPath && !accountsBackupPath && !(await this.hasNewAccountsExport())) {
       throw new Error('No OpenCode backup was found');
+    }
+    if (!accountsBackupPath) {
+      await this.checkNewAccountsExport();
     }
 
     let configPath = await this.resolveActiveConfigPath();
@@ -128,13 +150,15 @@ export class OpenCodeSyncService {
       await writeFileAtomic(configPath, restored);
       await unlink(backupPath);
     }
-    if (accountsBackupPath) {
-      await this.restoreAccountsBackup(accountsBackupPath);
-    }
+    await this.restoreAccounts(accountsBackupPath);
     return { configPath };
   }
 
   async clear(input: OpenCodeClearInput): Promise<OpenCodeSyncResult> {
+    const accountsBackupPath = await this.findAccountsBackupPath();
+    if (!accountsBackupPath && !input.clearLegacy) {
+      await this.checkNewAccountsExport();
+    }
     const configPath = await this.resolveActiveConfigPath();
     if (await pathExists(configPath)) {
       const source = await readFile(configPath, 'utf8');
@@ -143,15 +167,7 @@ export class OpenCodeSyncService {
       await writeFileAtomic(configPath, cleared);
     }
 
-    const accountsBackupPath = await this.findAccountsBackupPath();
-    if (accountsBackupPath) {
-      await this.restoreAccountsBackup(accountsBackupPath);
-    } else {
-      const accountsPath = this.getAccountsPath();
-      if (await pathExists(accountsPath)) {
-        await unlink(accountsPath);
-      }
-    }
+    await this.restoreAccounts(accountsBackupPath, input.clearLegacy);
     this.credentials.revoke();
     return { configPath };
   }
@@ -206,7 +222,9 @@ export class OpenCodeSyncService {
     return {
       configPath,
       exists,
-      hasBackup: Boolean(backupPath),
+      hasBackup:
+        Boolean(backupPath ?? (await this.findAccountsBackupPath())) ||
+        (await this.hasNewAccountsExport()),
       isConfigured: Boolean(currentBaseUrl) && credentialMatches,
       isSynced: currentBaseUrl === normalizeBaseUrl(expectedBaseUrl) && credentialMatches,
       currentBaseUrl,
@@ -273,19 +291,30 @@ export class OpenCodeSyncService {
   private async syncAccountsFile(): Promise<void> {
     const accountsPath = this.getAccountsPath();
     const exists = await pathExists(accountsPath);
-    if (exists) {
-      const backupPath = `${accountsPath}${BACKUP_SUFFIX}`;
-      if (!(await pathExists(backupPath))) {
-        const backupSource = await readFile(accountsPath, 'utf8');
-        await writeFileAtomic(backupPath, backupSource, { mode: 0o600 });
-      }
-    }
-
     const source = exists ? await readFile(accountsPath, 'utf8') : null;
     const accounts = await this.loadAccounts();
-    const output = buildOpenCodeAccountsFile(source, accounts);
-    await writeFileAtomic(accountsPath, `${JSON.stringify(output, null, 2)}\n`, {
+    const output = `${JSON.stringify(buildOpenCodeAccountsFile(source, accounts), null, 2)}\n`;
+    const newExport = await this.hasNewAccountsExport();
+    const backup = await this.findAccountsBackupPath();
+    const beforeCommit = () => {
+      if (readAccountsSource(accountsPath) !== source) {
+        throw new Error('The OpenCode plugin account file changed during export');
+      }
+    };
+    if (newExport || (source === null && !backup)) {
+      await writeFileAtomic(`${accountsPath}${ACCOUNTS_ABSENT}`, accountsHash(output), {
+        mode: 0o600,
+        beforeCommit,
+      });
+    } else if (source !== null && !backup) {
+      await writeFileAtomic(`${accountsPath}${BACKUP_SUFFIX}`, source, {
+        mode: 0o600,
+        beforeCommit,
+      });
+    }
+    await writeFileAtomic(accountsPath, output, {
       mode: 0o600,
+      beforeCommit,
     });
   }
 
@@ -302,12 +331,40 @@ export class OpenCodeSyncService {
     return null;
   }
 
-  private async restoreAccountsBackup(backupPath: string): Promise<void> {
-    const accountsPath = this.getAccountsPath();
-    if (await pathExists(accountsPath)) {
-      await unlink(accountsPath);
+  private hasNewAccountsExport(): Promise<boolean> {
+    return pathExists(`${this.getAccountsPath()}${ACCOUNTS_ABSENT}`);
+  }
+
+  private async checkNewAccountsExport(): Promise<void> {
+    if (!(await this.hasNewAccountsExport())) {
+      return;
     }
-    await rename(backupPath, accountsPath);
+    const accountsPath = this.getAccountsPath();
+    const expected = await readFile(`${accountsPath}${ACCOUNTS_ABSENT}`, 'utf8');
+    const source = readAccountsSource(accountsPath);
+    if (source !== null && accountsHash(source) !== expected) {
+      throw new Error('The newly exported OpenCode plugin account file has changed');
+    }
+  }
+
+  private async restoreAccounts(backupPath: string | null, clearLegacy = false): Promise<void> {
+    const accountsPath = this.getAccountsPath();
+    if (backupPath) {
+      await rename(backupPath, accountsPath);
+      return;
+    }
+    const absent = await this.hasNewAccountsExport();
+    if (absent || clearLegacy) {
+      if (await pathExists(accountsPath)) {
+        if (absent && !clearLegacy) {
+          await this.checkNewAccountsExport();
+        }
+        await unlink(accountsPath);
+      }
+      if (absent) {
+        await unlink(`${accountsPath}${ACCOUNTS_ABSENT}`);
+      }
+    }
   }
 
   private async findBackupPath(): Promise<string | null> {

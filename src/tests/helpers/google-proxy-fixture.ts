@@ -40,7 +40,10 @@ export async function createGoogleProxyFixture(source: ProxySource, status: 502 
   proxy.on('connect', (request, socket) => {
     requests += 1;
     if (
-      request.url === 'oauth2.googleapis.com:443' &&
+      request.url ===
+        (source === 'account' && requests === 2
+          ? 'www.googleapis.com:443'
+          : 'oauth2.googleapis.com:443') &&
       request.headers['proxy-authorization'] ===
         'Basic ' + Buffer.from('synthetic:private-sentinel').toString('base64')
     ) {

@@ -203,7 +203,11 @@ export function projectSessionRow(
     | null,
 ): SessionActivityRow {
   const workspacePath =
-    live?.workspacePath ?? indexed?.workspacePath ?? metadata?.workspacePath ?? null;
+    (ref.storage === 'cli'
+      ? (indexed?.workspacePath ?? live?.workspacePath)
+      : (live?.workspacePath ?? indexed?.workspacePath)) ??
+    metadata?.workspacePath ??
+    null;
   const workspace = workspaceForPath(workspacePath, workspaces);
   const status = statusAt(local, live, indexed, children, now);
   const observedContext = live?.context;

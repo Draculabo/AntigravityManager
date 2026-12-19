@@ -1,3 +1,5 @@
+import { subscriptionTierRank } from './subscription-tier';
+import type { QuotaWindow } from './quota-groups';
 import { orderBy } from 'lodash-es';
 import type { CloudAccount } from '@/modules/cloud-account/types';
 import {
@@ -16,20 +18,17 @@ export interface AccountTierOption {
 export interface FilterAndSortCloudAccountsOptions {
   selectedTierKeys: string[];
   sortKey: AccountSortKey;
+  quotaWindow?: QuotaWindow;
   modelVisibility: Record<string, boolean>;
   tierOptions?: AccountTierOption[];
 }
 
 const KNOWN_TIER_LABELS: Record<string, string> = {
   free: 'Free',
+  plus: 'Plus',
   pro: 'Pro',
+  enterprise: 'Enterprise',
   ultra: 'Ultra',
-};
-
-const KNOWN_TIER_ORDER: Record<string, number> = {
-  free: 0,
-  pro: 1,
-  ultra: 2,
 };
 
 function cleanTierValue(value: string | undefined): string | null {
@@ -64,7 +63,7 @@ function getTierOptionSortRank(option: AccountTierOption): number {
     return Number.MAX_SAFE_INTEGER;
   }
 
-  return KNOWN_TIER_ORDER[option.key] ?? 100;
+  return subscriptionTierRank(option.key) ?? 100;
 }
 
 export function buildAccountTierOptions(
@@ -113,15 +112,16 @@ function sortCloudAccounts<T extends Pick<CloudAccount, 'quota' | 'last_used'>>(
   accounts: T[],
   sortKey: AccountSortKey,
   modelVisibility: Record<string, boolean>,
+  quotaWindow?: QuotaWindow,
 ): T[] {
   if (sortKey === 'recently-used') {
     return [...accounts].sort((a, b) => (b.last_used ?? 0) - (a.last_used ?? 0));
   }
 
-  return [...accounts].sort(
-    (a, b) =>
-      getAccountSortValue(b, sortKey, modelVisibility) -
-      getAccountSortValue(a, sortKey, modelVisibility),
+  return orderBy(
+    accounts,
+    [(account) => getAccountSortValue(account, sortKey, modelVisibility, quotaWindow)],
+    ['desc'],
   );
 }
 
@@ -144,6 +144,11 @@ export function filterAndSortCloudAccounts<
 
   return [
     ...sortCloudAccounts(activeAccounts, 'recently-used', options.modelVisibility),
-    ...sortCloudAccounts(otherAccounts, options.sortKey, options.modelVisibility),
+    ...sortCloudAccounts(
+      otherAccounts,
+      options.sortKey,
+      options.modelVisibility,
+      options.quotaWindow,
+    ),
   ];
 }

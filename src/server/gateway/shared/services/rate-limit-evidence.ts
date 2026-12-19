@@ -154,7 +154,10 @@ function getGoogleErrorDetails(error: GoogleErrorEnvelope | undefined): GoogleEr
 
 function mapGoogleReasonToTrackerReason(reason: string): RateLimitReason | null {
   const normalizedReason = reason.trim().toUpperCase();
-  if (normalizedReason === 'QUOTA_EXHAUSTED') {
+  if (
+    normalizedReason === 'QUOTA_EXHAUSTED' ||
+    normalizedReason === 'INSUFFICIENT_G1_CREDITS_BALANCE'
+  ) {
     return RateLimitReason.QuotaExhausted;
   }
   if (normalizedReason === 'RATE_LIMIT_EXCEEDED') {

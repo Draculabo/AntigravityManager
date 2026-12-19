@@ -1,3 +1,4 @@
+import type { ManualWarmupResult } from '@/modules/cloud-account/services/weekly-warmup-contract';
 import type { LocalAccountOperations } from '@/modules/account/services/local-account-owner.service';
 import type { getCloudAccountSwitchStatus } from '@/modules/cloud-account/services/cloud-account-switch-status.service';
 import type { ServiceConfigOperations } from '@/modules/config/service-config.service';
@@ -34,7 +35,10 @@ import type {
 } from '@/modules/cloud-account/services/cloud-account-identity-profile.service';
 import type { CloudIdentityProfileMutationResultSchema } from '@/modules/cloud-account/services/cloud-account-identity-profile.schema';
 import type { DeviceProfile } from '@/modules/identity-profile/types';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type {
+  AntigravityAppTarget,
+  CloudSwitchTarget,
+} from '@/shared/platform/antigravityAppTarget';
 import type { listOAuthClients } from '@/modules/cloud-account/services/cloud-account-oauth-settings.service';
 import type {
   ActiveOAuthClientSchema,
@@ -127,13 +131,14 @@ export interface CoreRpcOperations {
     accountId: string,
   ): Promise<z.infer<typeof AccountValidationUrlResultSchema>>;
   accountRefreshQuota(accountId: string): Promise<z.infer<typeof CloudAccountViewSchema>>;
+  accountManualWarmup(accountId: string): Promise<ManualWarmupResult>;
   accountClearServiceDisabled(accountId: string): Promise<void>;
   accountSyncFromIde(
     appTarget?: AntigravityAppTarget,
   ): Promise<z.infer<typeof CloudAccountViewSchema> | null>;
   accountSwitch(
     accountId: string,
-    appTarget?: AntigravityAppTarget,
+    appTarget?: CloudSwitchTarget,
     diagnosticId?: string,
   ): Promise<z.infer<typeof CloudAccountSwitchResultSchema>>;
   accountProfileGet(accountId: string): ReturnType<typeof getCloudIdentityProfiles>;

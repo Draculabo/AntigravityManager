@@ -22,11 +22,29 @@ function createPersistence(initial: ProxyModelAvailability[] = []): {
 }
 
 describe('ModelAvailabilityService', () => {
-  it('reopens an image model only when a refreshed quota snapshot advertises it', () => {
-    const store = new ModelAvailabilityService();
+  it('retains a generation denial when quota still advertises the image model', () => {
+    const durable = createPersistence();
+    const store = new ModelAvailabilityService(durable.persistence);
     const model = 'gemini-3.1-flash-image';
     store.mark('acc-1', model, 'model_forbidden');
-    store.mark('acc-2', model, 'model_forbidden');
+    store.clearCapabilityFailures('acc-1', [model]);
+    expect(
+      new ModelAvailabilityService(durable.persistence).isCapabilityBlocked('acc-1', model),
+    ).toBe(true);
+    const restored = new ModelAvailabilityService(durable.persistence);
+    expect(restored.clearModelFamily('acc-1', model)).toBe(0);
+    expect(store.clearModelFamily('acc-1', 'gemini-3-flash-image')).toBe(0);
+    expect(store.clearModelFamily('acc-1', model)).toBe(1);
+    expect(
+      new ModelAvailabilityService(durable.persistence).isCapabilityBlocked('acc-1', model),
+    ).toBe(false);
+  });
+
+  it('reopens an unsupported image model only when a refreshed quota snapshot advertises it', () => {
+    const store = new ModelAvailabilityService();
+    const model = 'gemini-3.1-flash-image';
+    store.mark('acc-1', model, 'model_not_supported');
+    store.mark('acc-2', model, 'model_not_supported');
 
     store.clearCapabilityFailures('acc-1', ['gemini-3.8-flash-high']);
     expect(store.isCapabilityBlocked('acc-1', model)).toBe(true);
@@ -123,6 +141,24 @@ describe('ModelAvailabilityService', () => {
         reason: 'model_not_supported',
       }),
     ]);
+  });
+
+  it('restores and clears one model without splitting an email-shaped account key', () => {
+    const durable = createPersistence();
+    const store = new ModelAvailabilityService(durable.persistence);
+    const account = 'fixture@example.test';
+    const flash = 'gemini-3.1-flash-lite';
+    const pro = 'gemini-3.1-pro-high';
+    store.mark(account, flash, 'rate_limited');
+    store.mark(account, pro, 'quota_exhausted');
+    store.mark('fixture', flash, 'model_forbidden');
+    const restarted = new ModelAvailabilityService(durable.persistence);
+    const expected = restarted
+      .getSnapshot()
+      .filter((entry) => entry.accountId !== account || entry.modelId !== flash);
+    expect(expected).toHaveLength(2);
+    expect(restarted.clearModel(account, flash)).toBe(true);
+    expect(new ModelAvailabilityService(durable.persistence).getSnapshot()).toEqual(expected);
   });
 
   it('clears only the successful model entry', () => {

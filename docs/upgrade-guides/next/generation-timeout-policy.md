@@ -22,6 +22,10 @@ upstream send; it does not change the selected model, tools or thinking budget.
 3. Keep `proxy.request_timeout` at the intended non-generation transport limit. To suppress
    empty-thinking continuation, set `proxy.experimental.thinking_only_recovery` to false.
 
+For long-running streams, enable the first-output switch or set
+`proxy.allow_extended_ttft_budget` to true. The initial wait may then use the
+remaining generation budget. Disable it to restore the 180-second initial cap.
+
 ## Data and recovery
 
 Accounts, credentials, responses and thought records retain their formats and locations.

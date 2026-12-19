@@ -40,7 +40,7 @@ It does not replace either owner or change database formats.
 - Cancelling all shared provider work on caller cancellation would require a
   separate shared-refresh cancellation contract and could disrupt other callers.
 - Clearing all failure and quota state on cache replacement would bypass valid
-  locks; deletion cleanup has a separate D01-R12 scope.
+  locks; deletion cleanup has a separate account lifecycle scope.
 
 ## Consequences
 
@@ -54,7 +54,7 @@ provider retry policy remain unchanged. Its global health/cache effects now have
 their own [context-ownership decision](../security/2026-09-02-account-health-and-openai-media-hardening.md).
 Account-load publication now has its own
 [in-memory generation guard](2026-10-16-account-cache-load-publication.md).
-All deletion entry points and complete quota/capability cleanup remain D01-R12
+All deletion entry points and complete quota/capability cleanup remain account lifecycle
 obligations. The lease-local guard must not be reported as
 complete account lifecycle acceptance.
 
@@ -66,6 +66,6 @@ while refreshing, replacement dispatch before old settlement, stale failure
 isolation, successful coalescing and token rotation, deferred writes before and
 after account-store reads, preserved diagnostic causes, and deletion during project
 discovery. Existing refresh-service tests retain two-strike, recovery and serialized
-side-effect behavior. Evidence is recorded in the
-R12 refresh lifecycle report (local artifact `D01-refresh-lifecycle-implementation.md` in the 2026-10-11 review collection).
+side-effect behavior.
+
 No real credentials or live provider acceptance are used in this slice.

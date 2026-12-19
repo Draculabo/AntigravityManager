@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import { name, version } from '../../../package.json';
 import { DEFAULT_APP_CONFIG, type ProxyConfig } from '@/modules/config/types';
 import * as paths from '@/shared/platform/paths';
 import { getServerConfig, setServerConfig } from '@/server/server-config';
+import { createFastifyAdapter } from '@/server/main';
 import { ProxyGuard } from '@/server/gateway/guards/proxy.guard';
 import { AccountLeaseService } from '@/server/gateway/modules/account-lease/account-lease.service';
 import { OpenAIModelsController } from '@/server/gateway/modules/openai/openai-models.controller';
@@ -87,7 +88,7 @@ async function createSurface(
   });
   const app = await NestFactory.create<NestFastifyApplication>(
     ModelProbesHttpTestModule,
-    new FastifyAdapter(),
+    createFastifyAdapter(),
     { logger: false },
   );
   apps.push(app);
@@ -107,6 +108,21 @@ function notFound(model: string) {
 }
 
 describe('OpenAI service probes HTTP', () => {
+  it('serves Hermes metadata through its configured address with the existing guard', async () => {
+    const { app, accounts, generation } = await createSurface();
+    for (const route of routes) {
+      const scoped = `/agent/hermes${route}`;
+      const canonical = await app.inject({ url: route, headers });
+      const response = await app.inject({ url: scoped, headers });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual(canonical.json());
+      expect((await app.inject({ url: scoped })).statusCode).toBe(401);
+    }
+    expect((await app.inject({ url: '/agent/unknown/v1/props', headers })).statusCode).toBe(404);
+    expect(accounts.getNextToken).not.toHaveBeenCalled();
+    expect(generation).not.toHaveBeenCalled();
+  });
+
   it.each(['/props', '/v1/props'])(
     '%s publishes the default and an explicit model',
     async (route) => {

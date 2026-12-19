@@ -31,6 +31,22 @@ export {
 export { buildAntigravityCredentialPayload } from './credentials/antigravityCredentialPayload';
 export { prepareWorkspaceIdeStandaloneTokenWrite } from './credentials/ideStandaloneToken';
 export { detectAgyCliExecutablePath } from './binary-patch/agyCliPathDetection';
+export {
+  confirmMacSharedLogin,
+  MacAccountVerificationRequired,
+  hasMacSharedLogin,
+  readMacCliIdentity,
+} from './credentials/macCliIdentity';
 export { restoreWindowsIdeCredentials } from './credentials/windowsIdeRecovery';
 export { restoreLinuxIdeCredentials } from './credentials/linuxIdeRecovery';
 export { WindowsAgyCredentialWriteError } from './credentials/windowsAgyAccountWrite';
+
+export { hasOnlySharedAcp, reloadAcpPlugin } from './reloadAcpPlugin';
+
+export { syncWslAfterSwitch, readWslTargets, saveWslTargets } from './credentials/wslSync';
+export {
+  readWslAcpTarget,
+  saveWslAcpTarget,
+  matchWslAcp,
+  switchWslAcp,
+} from './credentials/wslAcp';

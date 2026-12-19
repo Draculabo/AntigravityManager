@@ -21,6 +21,7 @@ interface PreparedAttempt {
   sessionId: string;
   authorizationUrl: string | null;
   result: Promise<CloudAccountView>;
+  state: 'pending' | 'succeeded' | 'failed' | 'cancelled';
 }
 
 export class PreparedDesktopOAuth implements PreparedDesktopOAuthOperations {
@@ -38,15 +39,28 @@ export class PreparedDesktopOAuth implements PreparedDesktopOAuthOperations {
   ) {}
 
   prepare(oauthClientKey?: string): Promise<DesktopOAuthSessionInput> {
+    if (this.attempt && this.attempt.state !== 'pending') {
+      this.attempt.state = 'cancelled';
+    }
     const ready = Promise.withResolvers<DesktopOAuthSessionInput>();
     const result = Promise.resolve().then(() =>
       this.begin(oauthClientKey, (session) => {
-        const attempt: PreparedAttempt = { ...session, result };
+        const attempt: PreparedAttempt = { ...session, result, state: 'pending' };
         this.attempt = attempt;
-        const forgetLink = () => {
-          attempt.authorizationUrl = null;
-        };
-        result.then(forgetLink, forgetLink);
+        result.then(
+          () => {
+            attempt.authorizationUrl = null;
+            if (attempt.state === 'pending') {
+              attempt.state = 'succeeded';
+            }
+          },
+          () => {
+            attempt.authorizationUrl = null;
+            if (attempt.state === 'pending') {
+              attempt.state = 'failed';
+            }
+          },
+        );
         ready.resolve({ sessionId: session.sessionId });
       }),
     );
@@ -77,16 +91,29 @@ export class PreparedDesktopOAuth implements PreparedDesktopOAuthOperations {
   }
 
   async submit(sessionId: string, code: string): Promise<void> {
+    const attempt = this.find(sessionId);
+    if (attempt?.state === 'succeeded') {
+      return;
+    }
     this.activeUrl(sessionId);
     await this.submitCode(sessionId, code);
+    if (this.find(sessionId) !== attempt || attempt?.state === 'cancelled') {
+      throw new DesktopOAuthLoginError('login-cancelled');
+    }
   }
 
   async cancel(sessionId: string): Promise<void> {
     const attempt = this.find(sessionId);
-    if (!attempt?.authorizationUrl) {
+    if (!attempt) {
+      return;
+    }
+    if (!attempt.authorizationUrl) {
+      attempt.state = 'cancelled';
       return;
     }
     await this.cancelSession(sessionId);
+    attempt.state = 'cancelled';
+    attempt.authorizationUrl = null;
     await attempt.result.catch(() => undefined);
   }
 

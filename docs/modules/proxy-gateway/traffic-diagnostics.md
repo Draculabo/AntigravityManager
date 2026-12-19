@@ -2,7 +2,9 @@
 
 Traffic Monitor's request detail shows each recorded physical upstream attempt.
 Selecting an attempt selects its own captured bodies. A missing upstream body is
-not replaced by the incoming request body.
+not replaced by the incoming request body. Content attempts capture the same wire
+representation used for serialization before audit redaction and size limits. For
+example, Gemini 4 sends XHIGH as the integer 100. Retry planning retains XHIGH.
 
 ## Attempt stages
 
@@ -62,3 +64,11 @@ schema-4, schema-5 and schema-6 data is migrated after a verified backup; histor
 rows have unknown timing. Desktop and Core require owner compatibility 11 for the
 new export operation. Upgrade both together. See the
 [upgrade and recovery guide](../../upgrade-guides/next/physical-attempt-usage.md).
+
+## Model family usage
+
+The model ranking groups visible variants by quota family within each traffic source.
+Expand the family to inspect individual model costs or open a specific model's requests.
+Totals add observed tokens and attempts. One request can cross variants, so the family
+request cell stays blank. An estimated cost is shown only when all displayed attempts
+have pricing. The context view keeps each model's own window and peak input.

@@ -122,7 +122,6 @@ export function toOpenAIResponsesResponse(
     }
   }
 
-  const usage = toOpenAIResponsesUsage(response.usage);
   return {
     created_at: response.created,
     error: null,
@@ -133,16 +132,6 @@ export function toOpenAIResponsesResponse(
     output,
     status,
     type: 'response' as const,
-    usage: {
-      ...usage,
-      input_tokens_details: {
-        ...usage.input_tokens_details,
-        cached_tokens: usage.input_tokens_details?.cached_tokens ?? 0,
-      },
-      output_tokens_details: {
-        ...usage.output_tokens_details,
-        reasoning_tokens: usage.output_tokens_details?.reasoning_tokens ?? 0,
-      },
-    },
+    usage: toOpenAIResponsesUsage(response.usage),
   };
 }

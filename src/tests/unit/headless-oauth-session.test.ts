@@ -1,6 +1,8 @@
 import { loginDiagnostic } from '../fixtures/oauth-diagnostic';
 import { GoogleLoginOperation } from '@/modules/cloud-account/services/google-login-operation';
 import http from 'node:http';
+import net from 'node:net';
+import { once } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GoogleAPIService } from '@/modules/cloud-account/services/GoogleAPIService';
 import { HeadlessOAuthSessionService } from '@/modules/cloud-account/services/headless-oauth-session.service';
@@ -57,6 +59,72 @@ function createService(timeoutMs?: number) {
 }
 
 describe('headless OAuth session', () => {
+  it('accepts a pending login for ten minutes and expires it at the deadline', async () => {
+    const { service, enroll } = createService();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { sessionId } = await service.start();
+      await vi.advanceTimersByTimeAsync(599999);
+      expect(service.status(sessionId)).toEqual({ state: 'pending' });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(service.status(sessionId)).toMatchObject({
+        state: 'failed',
+        loginCode: 'login-timeout',
+      });
+      expect(enroll).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('ignores preconnections, favicon requests and unverified errors until a valid callback', async () => {
+    const { service, enroll } = createService();
+    const started = await service.start();
+    const authorization = new URL(started.authorizationUrl);
+    const callback = new URL(authorization.searchParams.get('redirect_uri') ?? '');
+    const state = authorization.searchParams.get('state');
+    const socket = net.connect({ host: callback.hostname, port: Number(callback.port) });
+    try {
+      await once(socket, 'connect');
+      expect((await request(new URL('/favicon.ico', callback).toString())).status).toBe(404);
+      expect((await request(`${callback}?error=access_denied&state=wrong`)).status).toBe(400);
+      expect(service.status(started.sessionId)).toEqual({ state: 'pending' });
+      expect(enroll).not.toHaveBeenCalled();
+      expect((await request(`${callback}?code=valid-code&state=${state}`)).status).toBe(200);
+      await vi.waitFor(() => expect(service.status(started.sessionId)?.state).toBe('succeeded'));
+      expect(enroll).toHaveBeenCalledOnce();
+    } finally {
+      socket.destroy();
+    }
+  });
+
+  it('releases a preconnected listener at the session deadline and permits another login', async () => {
+    const { service, enroll } = createService(500);
+    const started = await service.start();
+    const callback = new URL(
+      new URL(started.authorizationUrl).searchParams.get('redirect_uri') ?? '',
+    );
+    const socket = net.connect({ host: callback.hostname, port: Number(callback.port) });
+    try {
+      await once(socket, 'connect');
+      socket.resume();
+      const closed = once(socket, 'close');
+      await vi.waitFor(() =>
+        expect(service.status(started.sessionId)).toMatchObject({
+          state: 'failed',
+          loginCode: 'login-timeout',
+        }),
+      );
+      await closed;
+      await expect(request(callback.toString())).rejects.toThrow();
+      const next = await service.start();
+      expect(next.sessionId).not.toBe(started.sessionId);
+      expect(service.status(next.sessionId)).toEqual({ state: 'pending' });
+      expect(enroll).not.toHaveBeenCalled();
+    } finally {
+      socket.destroy();
+    }
+  });
+
   it('validates manual callback state before consumption and retains the session exchange context', async () => {
     const { service, enroll, reload } = createService();
     const started = await service.start('manual-client');

@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { lastValueFrom, Observable, toArray } from 'rxjs';
 
 import {
+  decodeInternalGeminiPayload,
   decodeInternalSseData,
   describeInternalSseError,
   MAX_SSE_EVENT_BYTES,
@@ -79,6 +80,25 @@ describe('decodeInternalSseData', () => {
     expect(decodeInternalSseData('[DONE]')).toEqual({ kind: 'ignored' });
     expect(decodeInternalSseData('')).toEqual({ kind: 'ignored' });
     expect(decodeInternalSseData('   ')).toEqual({ kind: 'ignored' });
+  });
+
+  it('recognizes the wrapped safety metadata event only on streams', () => {
+    const event = {
+      response: {},
+      traceId: 'synthetic-trace',
+      metadata: { safetySignals: { introspectionVerdicts: { results: [] } } },
+    };
+    expect(decodeInternalSseData(JSON.stringify(event))).toEqual({ kind: 'ignored' });
+    expect(decodeInternalGeminiPayload(event)).toEqual({ kind: 'invalid' });
+    expect(decodeInternalGeminiPayload({ ...event, metadata: {} }, 'sse')).toEqual({
+      kind: 'invalid',
+    });
+    expect(
+      decodeInternalGeminiPayload({ ...event, error: { code: 503, message: 'busy' } }, 'sse'),
+    ).toEqual({
+      kind: 'error',
+      error: { code: 503, message: 'busy', source: 'bare' },
+    });
   });
 
   it('classifies malformed and non-object payloads as invalid without throwing', () => {

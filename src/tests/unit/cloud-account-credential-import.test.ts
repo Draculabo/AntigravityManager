@@ -146,6 +146,55 @@ describe('Google refresh-token import', () => {
     );
   });
 
+  it('stops at a rejected proxy without retrying directly or changing an account', async () => {
+    const proxyUrl = 'http://127.0.0.1:18082';
+    vi.mocked(GoogleAPIService.refreshAccessToken).mockRejectedValue(new Error('CONNECT rejected'));
+    const rpc = createRouterClient(
+      createCloudAccountCredentialImportRouter(importCloudAccountRefreshToken),
+    );
+    expect(await rpc.importToken({ refreshToken: first, proxyUrl })).toEqual({
+      status: 'failed',
+      reason: 'verification-failed',
+    });
+    expect(GoogleAPIService.refreshAccessToken).toHaveBeenCalledExactlyOnceWith(
+      first,
+      proxyUrl,
+      undefined,
+    );
+    expect(GoogleAPIService.getUserInfo).not.toHaveBeenCalled();
+    expect(CloudAccountRepo.getAccounts).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unsupported proxy before invoking the owner', async () => {
+    const owner = vi.fn(importCloudAccountRefreshToken);
+    const rpc = createRouterClient(createCloudAccountCredentialImportRouter(owner));
+    await expect(
+      rpc.importToken({ refreshToken: first, proxyUrl: 'socks5://localhost:1080' }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(owner).not.toHaveBeenCalled();
+  });
+
+  it('preserves existing bindings when an import specifies another route', async () => {
+    vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
+      {
+        ...savedAccount('verified-subject'),
+        proxy_url: 'https://127.0.0.1:18081',
+      },
+    ]);
+    const update = vi.spyOn(CloudAccountRepo, 'compareAndUpdateToken');
+    expect(
+      await importCloudAccountRefreshToken({
+        refreshToken: second,
+        proxyUrl: 'https://127.0.0.1:18082',
+      }),
+    ).toEqual({
+      status: 'failed',
+      reason: 'proxy-conflict',
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(quotaRefresh.refreshAccountQuotaCore).not.toHaveBeenCalled();
+  });
+
   it('skips the exact credential without touching the saved account', async () => {
     vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([savedAccount('verified-subject')]);
     const update = vi.spyOn(CloudAccountRepo, 'compareAndUpdateToken');

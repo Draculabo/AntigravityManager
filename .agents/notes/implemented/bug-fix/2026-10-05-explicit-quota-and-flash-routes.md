@@ -111,10 +111,10 @@ Acceptance artifacts retain those initial failures and per-build evidence. Indep
 Linux workstation behavior, provider billing and successful Claude-model completion after
 quota recovery remain unverified.
 
-D01 R7/R10 controlled checks add classification, invalid hints, non-future reset timestamps,
+Controlled recovery checks add classification, invalid hints, non-future reset timestamps,
 same/other-model success and overlapping hard/temporary constraints. The initial contract probe
 fails 12 of 19 cases; three additional overlap/persistence probes also fail before their fixes.
-The D01 recovery evidence (local artifact `d01-r7-r10-implementation.json` in the 2026-10-11 review collection)
+The rate-limit recovery evidence
 records final commands, results and the unchanged Git index. These checks use synthetic errors,
 in-memory persistence and a controlled clock. They do not repeat or extend the historical live
-acceptance above; D02 independent-window reconciliation and final real acceptance remain pending.
+acceptance above; Independent quota window reconciliation and final real acceptance remain pending.

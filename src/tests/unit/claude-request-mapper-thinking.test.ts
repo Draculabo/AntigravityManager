@@ -66,7 +66,7 @@ describe('ClaudeRequestMapper thinking support', () => {
         functionResponse: {
           id: 'read-1',
           name: 'read_fixture',
-          response: { result: 'fixture content' },
+          response: { output: 'fixture content' },
         },
       },
     ]);

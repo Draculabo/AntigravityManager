@@ -24,5 +24,5 @@ The feature is off by default. Enabling it adds configured text to supported sys
 
 ## Verification
 
-Focused tests cover backward-compatible defaults and save-time synchronization before gateway startup. The D12 follow-up checks OpenAI/Anthropic/native Gemini placement, repeated and quoted caller text, configured whitespace, deterministic insertion and unchanged inputs. The D12 evidence (local artifact `d12-generation-history-evidence.json` in the 2026-10-11 review collection) separates controlled checks from unverified provider/cache effects.
-The send-diagnostics follow-up (local artifact `d12-send-diagnostics-evidence.json` in the 2026-10-11 review collection) checks four-protocol unary/stream snapshots with configuration changes during account selection, including an initially disabled setting.
+Focused tests cover backward-compatible defaults and save-time synchronization before gateway startup. The prompt compatibility follow-up checks OpenAI/Anthropic/native Gemini placement, repeated and quoted caller text, configured whitespace, deterministic insertion and unchanged inputs. These checks do not establish provider or cache behavior.
+The send-diagnostics follow-up checks four-protocol unary/stream snapshots with configuration changes during account selection, including an initially disabled setting.

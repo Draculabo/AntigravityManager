@@ -181,6 +181,32 @@ describe('AccountLeaseService parity scheduling replay', () => {
     expect((await service.getNextToken({ model: 'gemini-3-flash' }))?.id).toBe('acc-2');
   });
 
+  it('retains a healthy session when a much higher quota account becomes available', async () => {
+    setServerConfig(
+      createProxyConfig({
+        parity_enabled: true,
+        parity_kill_switch: false,
+        scheduling_mode: 'balance',
+        preferred_account_id: '',
+      }),
+    );
+    const model = 'gemini-3-flash-agent';
+    const first = leaseAccount('acc-1');
+    first.quota = { models: { [model]: { percentage: 12, resetTime: '' } } };
+    const second = leaseAccount('acc-2');
+    second.quota = { models: { [model]: { percentage: 100, resetTime: '' } } };
+    const request = { model, sessionKey: 'cowork:active-tool' };
+    await seedAccounts([first]);
+    const selected = await service.getNextToken(request);
+    if (!selected) {
+      throw new Error('Expected initial lease');
+    }
+    expect(selected.id).toBe(first.id);
+    service.commitSession(selected);
+    expect(service.hasSessionBinding(request.sessionKey, first.id)).toBe(true);
+    await seedAccounts([first, second]);
+    expect((await service.getNextToken(request))?.id).toBe(first.id);
+  });
   it('rotates sticky account when limited in balance mode', async () => {
     setServerConfig(
       createProxyConfig({

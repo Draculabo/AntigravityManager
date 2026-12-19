@@ -54,6 +54,11 @@ Module._resolveFilename = function (request, ...args) {
   );
 };
 Module._load = function (request, ...args) {
+  // Match Vite's raw source imports in this CommonJS-only fixture.
+  if (request.endsWith('.sql?raw') || request.endsWith('.py?raw')) {
+    const file = originalResolve.call(this, request.slice(0, -4), ...args);
+    return fs.readFileSync(file, 'utf8');
+  }
   if (nativeWindows && request === './windowsCredentialStore') {
     const store = originalLoad.call(this, request, ...args);
     return {
@@ -89,7 +94,9 @@ Module._load = function (request, ...args) {
   if (
     nativeWindows &&
     request === 'node:os' &&
-    /[\\/](agyCliTokenStore|googleOAuthCredentialStore)\.ts$/.test(args[0]?.filename)
+    /[\\/](agyCliTokenStore|googleOAuthCredentialStore|clientAccountWrite)\.ts$/.test(
+      args[0]?.filename,
+    )
   ) {
     return { ...os, homedir: () => root };
   }
@@ -282,7 +289,10 @@ try {
         assert.equal(payload.id_token_email, selected.email);
         assert.equal(payload.id_token, selected.token.id_token);
         assert.equal(payload.token.expires_in, 3599);
-        assert.deepEqual(await readAntigravityCredentialStoreToken(), expected);
+        assert.deepEqual(await readAntigravityCredentialStoreToken(), {
+          ...expected,
+          accountEmail: selected.email,
+        });
       }
       const hostCredential = await readAntigravityCredentialStoreToken();
       const {
@@ -326,11 +336,27 @@ try {
       await (await prepareClientAccountWrite(a, 'ide', { userDataDir: profileB })).write();
       assert.equal(profileAToken().refreshToken, a.token.refresh_token);
       assert.deepEqual(await readAntigravityCredentialStoreToken(), hostCredential);
+      const hub = path.join(agyGeminiDirectory, 'antigravity');
+      const fallback = path.join(hub, 'antigravity-oauth-token');
+      fs.mkdirSync(hub, { recursive: true });
+      for (const selected of [a, b, a]) {
+        const writer = await prepareClientAccountWrite(selected, 'classic', {
+          userDataDir: path.join(root, 'classic'),
+          executablePath: path.join(root, 'classic', 'Antigravity.exe'),
+        });
+        assert.equal(writer.storage, 'credential-store');
+        await writer.write();
+        const bytes = fs.readFileSync(fallback, 'utf8');
+        assert.equal(bytes, await readWindowsCredential(credentialTarget));
+        assert.equal(JSON.parse(bytes).token.refresh_token, selected.token.refresh_token);
+      }
+      const classicBeforeAgy = fs.readFileSync(fallback);
       for (const selected of [b, a, b]) {
         const writer = await prepareClientAccountWrite(selected, 'agy');
         assert.equal(writer.storage, 'credential-store');
         await writer.write();
         const cliToken = JSON.parse(fs.readFileSync(agyFiles[0], 'utf8')).token;
+        assert.deepEqual(fs.readFileSync(fallback), classicBeforeAgy);
         assert.equal(cliToken.access_token, selected.token.access_token);
         assert.equal(cliToken.refresh_token, selected.token.refresh_token);
         const oauth = JSON.parse(fs.readFileSync(agyFiles[1], 'utf8'));
@@ -341,6 +367,7 @@ try {
         assert.equal(nativePayload.id_token_email, selected.email);
         assert.equal(nativePayload.id_token, selected.token.id_token);
         assert.deepEqual(await readClientAccountToken('agy'), {
+          accountEmail: selected.email,
           accessToken: selected.token.access_token,
           refreshToken: selected.token.refresh_token,
           expiryTimestamp: selected.token.expiry_timestamp,
@@ -387,6 +414,7 @@ try {
             ? [
                 'native Windows exact-target A-B-A, independent enumeration and nondestructive reads',
                 'Windows IDE identity envelope round-trips through the native store',
+                'Classic Hub fallback matches native A-B-A and survives agy B-A-B',
                 'Agy CLI switches update the Windows credential and preserve file mirrors',
                 'Agy CLI readback failure restores exact native and file snapshots',
                 'IDE profile writes preserve peer SQLite and host credentials',

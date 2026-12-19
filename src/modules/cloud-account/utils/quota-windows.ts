@@ -32,7 +32,7 @@ function matchesGroup(group: CloudQuotaGroup, model: string): boolean {
   }
   const label = `${group.display_name} ${group.description ?? ''}`.toLowerCase();
   // The existing summary has no model membership IDs. Keep this explicit legacy
-  // matcher separate from D08's future authoritative group/model identity mapping.
+  // matcher separate from authoritative group and model membership.
   if (label.includes(target)) {
     return true;
   }
@@ -108,6 +108,44 @@ function isCurrentWindowObservation(
   );
 }
 
+function shouldRetainWindow(
+  bucket: CloudQuotaBucket,
+  incoming: CloudQuotaGroup | undefined,
+  now: number,
+): boolean {
+  const reset = Date.parse(bucket.reset_time);
+  // Keep expired depletion as a probe requirement, without inventing its next cycle.
+  if (!Number.isFinite(reset) || reset > now || isExhaustedQuotaWindow(bucket)) {
+    return true;
+  }
+  const observed = bucket.observed_at;
+  if (observed === undefined || !incoming) {
+    return false;
+  }
+  for (const candidate of incoming.buckets) {
+    if (!isSameQuotaWindow(candidate, bucket) || candidate.observed_at === undefined) {
+      continue;
+    }
+    if (Date.parse(candidate.reset_time) <= now && candidate.observed_at < observed) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function supersedesWindow(
+  previous: CloudQuotaBucket,
+  candidate: CloudQuotaBucket,
+  now: number,
+): boolean {
+  if (!isSameQuotaWindow(candidate, previous)) {
+    return false;
+  }
+  // A local clock rollback must not hide a newly reported hard restriction.
+  const newlyExhausted = isExhaustedQuotaWindow(candidate) && !isExhaustedQuotaWindow(previous);
+  return isCurrentWindowObservation(previous, candidate, now) || newlyExhausted;
+}
+
 /** Missing summary fields are not observations of recovery. Existing payload shape is retained. */
 export function mergeQuotaWindows(
   previous: CloudQuotaData | undefined,
@@ -120,12 +158,8 @@ export function mergeQuotaWindows(
   }
   const groups = structuredClone(next.quota_groups ?? []);
   for (const oldGroup of previous.quota_groups) {
-    const retained = oldGroup.buckets.filter((bucket) => {
-      const reset = Date.parse(bucket.reset_time);
-      // Keep expired depletion as a probe requirement, without inventing its next cycle.
-      return !Number.isFinite(reset) || reset > now || isExhaustedQuotaWindow(bucket);
-    });
     const matching = groups.find((group) => group.display_name === oldGroup.display_name);
+    const retained = oldGroup.buckets.filter((bucket) => shouldRetainWindow(bucket, matching, now));
     if (!matching) {
       if (retained.length) {
         groups.push({ ...oldGroup, buckets: structuredClone(retained) });
@@ -133,15 +167,7 @@ export function mergeQuotaWindows(
       continue;
     }
     for (const bucket of retained) {
-      if (
-        !matching.buckets.some(
-          (candidate) =>
-            isSameQuotaWindow(candidate, bucket) &&
-            (isCurrentWindowObservation(bucket, candidate, now) ||
-              // A local clock rollback must not hide a newly reported hard restriction.
-              (isExhaustedQuotaWindow(candidate) && !isExhaustedQuotaWindow(bucket))),
-        )
-      ) {
+      if (!matching.buckets.some((candidate) => supersedesWindow(bucket, candidate, now))) {
         matching.buckets = matching.buckets.filter(
           (candidate) => bucketKey(candidate) !== bucketKey(bucket),
         );

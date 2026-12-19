@@ -402,11 +402,13 @@ describe('Adversarial Stress Testing: Process Observation, Concurrency & Targete
       ]);
 
       const startPromise = startFromContext(contextMac);
+      await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledTimes(1));
       for (let i = 0; i < 6; i++) {
         await vi.advanceTimersByTimeAsync(250);
       }
       const result = await startPromise;
 
+      expect(fs.statSync(path.join(profileDirA, 'logs')).isDirectory()).toBe(true);
       expect(result).toEqual({ pid: spawnedPid });
     });
 
@@ -425,6 +427,7 @@ describe('Adversarial Stress Testing: Process Observation, Concurrency & Targete
       ]);
 
       const startPromise = startFromContext(contextLinux);
+      await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledTimes(1));
       for (let i = 0; i < 6; i++) {
         await vi.advanceTimersByTimeAsync(250);
       }
@@ -470,6 +473,7 @@ describe('Adversarial Stress Testing: Process Observation, Concurrency & Targete
       });
 
       const startPromise = startFromContext(contextA);
+      await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledTimes(1));
 
       // Advance by 400ms: Profile B has been active the entire time, but Profile A is not yet observed
       virtualTime += 400;
@@ -505,14 +509,12 @@ describe('Adversarial Stress Testing: Process Observation, Concurrency & Targete
       ]);
 
       const startPromise = startFromContext(contextA);
+      await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledTimes(1));
       const rejection = expect(startPromise).rejects.toMatchObject({
         messageKey: 'process-runtime.startup-unconfirmed',
       });
 
-      for (let i = 0; i < 25; i++) {
-        await vi.advanceTimersByTimeAsync(300);
-      }
-
+      await vi.runAllTimersAsync();
       await rejection;
     });
 
@@ -534,14 +536,12 @@ describe('Adversarial Stress Testing: Process Observation, Concurrency & Targete
       ]);
 
       const startPromise = startFromContext(contextWorkspace);
+      await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledTimes(1));
       const rejection = expect(startPromise).rejects.toMatchObject({
         messageKey: 'process-runtime.startup-unconfirmed',
       });
 
-      for (let i = 0; i < 25; i++) {
-        await vi.advanceTimersByTimeAsync(300);
-      }
-
+      await vi.runAllTimersAsync();
       await rejection;
     });
 

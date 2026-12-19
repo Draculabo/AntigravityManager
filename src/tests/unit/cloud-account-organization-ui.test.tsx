@@ -42,7 +42,12 @@ function Setting({ ids }: { ids: string[] }) {
 it.each([
   {
     ids: ['one', 'hidden'],
-    expected: { accountIds: ['one'], group: 'Backup', tags: ['Primary', 'Priority'] },
+    expected: {
+      accountIds: ['one'],
+      alias: 'Work desk',
+      group: 'Backup',
+      tags: ['Primary', 'Priority'],
+    },
   },
   { ids: ['one', 'two', 'hidden'], expected: { accountIds: ['one', 'two'], group: 'Backup' } },
 ])(
@@ -59,22 +64,34 @@ it.each([
     );
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Select fixtures' }));
-      fireEvent.click(screen.getByRole('button', { name: 'cloud.organization.edit' }));
+      const trigger = screen.getByRole('button', { name: 'cloud.organization.edit' });
+      trigger.focus();
+      fireEvent.click(trigger);
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+      expect(write).not.toHaveBeenCalled();
+      fireEvent.click(trigger);
       fireEvent.change(screen.getByLabelText('cloud.organization.group'), {
         target: { value: 'Backup' },
       });
       const tags = screen.queryByLabelText('cloud.organization.tags');
       if ('tags' in expected) {
+        fireEvent.change(screen.getByLabelText('cloud.organization.alias'), {
+          target: { value: 'Work desk' },
+        });
         expect(tags).not.toBeNull();
         if (tags) {
           fireEvent.change(tags, { target: { value: 'Primary, Priority' } });
         }
       } else {
         expect(tags).toBeNull();
+        expect(screen.queryByLabelText('cloud.organization.alias')).toBeNull();
       }
       fireEvent.click(screen.getByRole('button', { name: 'cloud.organization.save' }));
       await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith(expected));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
     } finally {
       view.unmount();
       client.clear();

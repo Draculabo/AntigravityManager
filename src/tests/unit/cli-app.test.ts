@@ -24,6 +24,19 @@ function harness() {
 }
 
 describe('Node CLI', () => {
+  it.each(['ready', 'gateway-stopped', 'no-models', 'database-unavailable'] as const)(
+    'reports readiness %s without launching Core',
+    async (ready) => {
+      const test = harness();
+      const management = { ready: async () => ready, startOAuth: vi.fn(), oauthStatus: vi.fn() };
+      expect(await runCli(['service', 'ready'], test.launcher, test.output, management)).toBe(
+        ready === 'ready' ? 0 : 3,
+      );
+      expect(test.stdout).toEqual([ready + '\n']);
+      expect(test.launcher.start).not.toHaveBeenCalled();
+    },
+  );
+
   it('explains how to start Core when the embedded desktop backend owns the data', async () => {
     const test = harness();
     const launchCore = vi.fn();

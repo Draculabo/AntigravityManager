@@ -1,4 +1,5 @@
 import { performance } from 'node:perf_hooks';
+import { assertGatewayUserTokenTarget } from '../guards/gateway-user-token-policy';
 import type { CloudAccount } from '@/modules/cloud-account/types';
 import { InvalidToolResultAssociationError } from '@/modules/proxy-gateway/antigravity/ClaudeToolResultAssociation';
 import { UnsupportedGeminiFinishReasonError } from '@/modules/proxy-gateway/antigravity/GeminiFinishReason';
@@ -12,11 +13,20 @@ import type {
   ProxyTokenRetryState,
 } from '../shared/services/proxy-retry.service';
 import { isGeminiImageModel } from '../shared/services/rate-limit-tracker.service';
+import { isLocalAcceptanceStopped } from './local-acceptance-guard';
+import {
+  classifyUpstreamRateLimit,
+  hasExplicitQuotaExhaustedSignal,
+  parseRetryDelay,
+} from '../shared/services/rate-limit-evidence';
+import { RateLimitReason } from '../shared/services/rate-limit-types';
 import { AggregationAdmissionError } from './aggregation-admission';
 import { selectAuditedRetryAccount, type RetryAccountSelection } from './audited-retry-account';
 import { CoworkCompactionControl } from './cowork-compaction-control';
 import { GenerationDeadlineExceededError } from './exceptions/generation-deadline.exception';
+import { ProxyAccountUnavailableError } from './exceptions/proxy-account-unavailable.exception';
 import { UpstreamEndpointConfigurationError } from './exceptions/upstream-endpoint-configuration.exception';
+import { UpstreamRequestError } from './exceptions/upstream-request.exception';
 import { generationDeadlineAt } from './generation-deadline';
 import { InvalidGenerationHistoryError } from './generation-history';
 import { admitGenerationProjectRecovery } from './generation-project-recovery';
@@ -37,6 +47,8 @@ interface GenerationAccountPlan extends Omit<RetryAccountSelection, 'imageReques
   label: string;
   unavailableMessage?: string;
   exhaustedMessage?: string;
+  maxClientAttempts?: number;
+  skipInitialUnhintedRateLimitPenalty?: boolean;
   retry:
     | { kind: 'anthropic'; allowImageGrace: boolean }
     | {
@@ -55,18 +67,35 @@ type LeaseAccess = Pick<
   | 'resolveDynamicModelForAccount'
 >;
 
+function isInvalidGenerationHistory(error: unknown): boolean {
+  return (
+    error instanceof InvalidGenerationHistoryError ||
+    error instanceof UpstreamThoughtSignatureConflictError ||
+    error instanceof InvalidThoughtSignatureModelError ||
+    error instanceof InvalidToolResultAssociationError
+  );
+}
+
+function isGenerationUnavailable(error: unknown): boolean {
+  return (
+    error instanceof UpstreamEndpointConfigurationError ||
+    error instanceof GenerationDeadlineExceededError ||
+    error instanceof ProxyAccountUnavailableError
+  );
+}
+
 /** These failures must keep their identity across protocol-level fallbacks. */
 export function throwIfTerminalGenerationFailure(error: unknown): void {
   if (
     isUpstreamSessionRecoveryFailure(error) ||
     error instanceof UnsupportedGeminiFinishReasonError ||
-    isTerminalGenerationFailure(error) ||
-    error instanceof InvalidGenerationHistoryError ||
-    error instanceof UpstreamThoughtSignatureConflictError ||
-    error instanceof InvalidThoughtSignatureModelError ||
-    error instanceof InvalidToolResultAssociationError ||
-    error instanceof UpstreamEndpointConfigurationError ||
-    error instanceof GenerationDeadlineExceededError ||
+    isTerminalGenerationFailure(error)
+  ) {
+    throw error;
+  }
+  if (
+    isInvalidGenerationHistory(error) ||
+    isGenerationUnavailable(error) ||
     error instanceof CoworkCompactionControl
   ) {
     throw error;
@@ -93,6 +122,7 @@ export class GenerationAccountExecution {
       plan.effort,
       plan.physicalTarget,
     );
+    this.state.textGeneration = true;
     this.imageRequest = plan.retry.kind === 'scheduled' && plan.retry.imageRequest;
   }
 
@@ -100,10 +130,11 @@ export class GenerationAccountExecution {
     const { model, label, signal, effort, targetAccountId, retry } = this.plan;
     try {
       throwIfRequestAborted(signal);
-      const maxAttempts = await awaitRequestOperation(
+      const accountLimit = await awaitRequestOperation(
         this.retryPolicy.getMaxRetryAttempts(model, this.imageRequest, this.state, effort),
         signal,
       );
+      const maxAttempts = Math.min(accountLimit, this.plan.maxClientAttempts ?? accountLimit);
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (this.imageRequest) {
           await this.retryPolicy.waitBeforeRetry(
@@ -143,6 +174,7 @@ export class GenerationAccountExecution {
         }
       }
     } finally {
+      this.releaseTextPermit();
       this.releaseImagePermit();
     }
   }
@@ -156,7 +188,14 @@ export class GenerationAccountExecution {
 
   modelFor(token: CloudAccount): string {
     const { model, effort, physicalTarget } = this.plan;
-    return this.leases.resolveDynamicModelForAccount(token.id, model, effort, physicalTarget);
+    const resolved = this.leases.resolveDynamicModelForAccount(
+      token.id,
+      model,
+      effort,
+      physicalTarget,
+    );
+    assertGatewayUserTokenTarget(resolved);
+    return resolved;
   }
 
   upstreamOptions(token: CloudAccount): InternalGenerationOptions {
@@ -166,6 +205,7 @@ export class GenerationAccountExecution {
     this.recoveryBudget.thinkingOnlyEnabled ??=
       getServerConfig()?.experimental?.thinking_only_recovery ?? true;
     return {
+      admitTextSend: this.state.textPermit?.dispatch,
       recoveryAccountId: token.id,
       recoveryBudget: this.recoveryBudget,
       upstreamSession: createUpstreamSessionIdentity(token.id, storeKey),
@@ -190,7 +230,36 @@ export class GenerationAccountExecution {
     return true;
   }
 
-  takeImagePermit() {
+  private releaseTextPermit() {
+    this.state.textPermit?.release();
+    this.state.textPermit = undefined;
+  }
+  holdTextStream(stream: NodeJS.ReadableStream) {
+    const permit = this.state.textPermit;
+    if (!permit) {
+      return;
+    }
+    this.state.textPermit = undefined;
+    if (!stream.readable) {
+      permit.release();
+      return;
+    }
+    const finish = () => {
+      for (const event of ['close', 'end', 'error']) {
+        stream.removeListener(event, finish);
+      }
+      permit.release();
+    };
+    for (const event of ['close', 'end', 'error']) {
+      stream.once(event, finish);
+    }
+  }
+  takeStreamPermit() {
+    if (this.state.textPermit) {
+      const permit = this.state.textPermit;
+      this.state.textPermit = undefined;
+      return permit;
+    }
     return this.retryPolicy.takeImagePermit(this.state);
   }
 
@@ -199,12 +268,25 @@ export class GenerationAccountExecution {
   }
 
   async fail(token: CloudAccount, model: string, error: unknown): Promise<void> {
+    this.releaseTextPermit();
     if (
       error instanceof AggregationAdmissionError ||
+      error instanceof ProxyAccountUnavailableError ||
       (error instanceof DOMException && error.name === 'AbortError')
     ) {
       throw error;
     }
+    const skipPenalty =
+      this.lastError === null &&
+      this.plan.skipInitialUnhintedRateLimitPenalty &&
+      error instanceof UpstreamRequestError &&
+      error.status === 429 &&
+      !error.details?.length &&
+      error.headers?.retryAfter === undefined &&
+      parseRetryDelay(error.body ?? error.message) === null &&
+      !hasExplicitQuotaExhaustedSignal(error.body ?? error.message) &&
+      classifyUpstreamRateLimit(429, error.body ?? error.message) ===
+        RateLimitReason.RateLimitExceeded;
     this.lastError = error;
     this.retryPolicy.recordFailure(this.state, error);
     const { label, signal, effort, retry, targetAccountId } = this.plan;
@@ -218,7 +300,9 @@ export class GenerationAccountExecution {
       );
     if (this.state.abortRetry) {
       this.releaseImagePermit();
-      await penalize();
+      if (!skipPenalty && !isLocalAcceptanceStopped()) {
+        await penalize();
+      }
       return;
     }
     if (retry.kind === 'scheduled' && retry.imageRequest) {
@@ -238,7 +322,7 @@ export class GenerationAccountExecution {
     const penaltyBeforeGrace =
       retry.kind === 'scheduled' &&
       this.retryPolicy.shouldRecordImagePenaltyBeforeGrace(model, error);
-    if (penaltyBeforeGrace) {
+    if (penaltyBeforeGrace && !skipPenalty) {
       await penalize();
     }
     const imageModel = isGeminiImageModel(this.plan.model);
@@ -256,7 +340,7 @@ export class GenerationAccountExecution {
       this.repeatAttempt = retry.kind === 'scheduled' || !imageModel;
       return;
     }
-    if (!penaltyBeforeGrace) {
+    if (!penaltyBeforeGrace && !skipPenalty) {
       await penalize();
     }
     if (targetAccountId) {

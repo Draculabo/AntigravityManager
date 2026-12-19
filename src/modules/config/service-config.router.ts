@@ -2,7 +2,7 @@ import { os, ORPCError } from '@orpc/server';
 import { z } from 'zod';
 import {
   ServiceConfigSnapshotSchema,
-  AuditConfigConflictError,
+  ServiceConfigConflictError,
   InvalidGatewayThinkingBudgetError,
   readServiceConfigErrorCode,
   ServiceConfigUpdateSchema,
@@ -32,11 +32,11 @@ async function safe<T>(work: () => Promise<T>): Promise<T> {
     return await work();
   } catch (error) {
     if (
-      error instanceof AuditConfigConflictError ||
+      error instanceof ServiceConfigConflictError ||
       readServiceConfigErrorCode(error) === 'conflict'
     ) {
       throw new ORPCError('CONFLICT', {
-        message: 'Audit settings changed. Refresh before retrying.',
+        message: 'Service settings changed. Refresh before retrying.',
         data: { configCode: 'conflict' },
       });
     }

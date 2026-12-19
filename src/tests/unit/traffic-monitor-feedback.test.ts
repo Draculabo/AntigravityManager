@@ -292,7 +292,7 @@ it('opens Overview grouped by actual model and keeps the other groups selectable
     'protocols',
   ]);
   expect(screen.getByText('synthetic-model')).toBeTruthy();
-  const apiCost = screen.getByText('traffic.usage-api-cost').parentElement;
+  const apiCost = screen.getByText('traffic.usage-api-cost', { selector: 'dt' }).parentElement;
   expect(apiCost?.textContent).toContain('$0.001');
   expect(apiCost?.textContent).toContain('traffic.usage-estimate-coverage');
   expect(mocks.overview).toHaveBeenLastCalledWith(

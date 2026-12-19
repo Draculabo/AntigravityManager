@@ -1,4 +1,4 @@
-import { eq, inArray, like } from 'drizzle-orm';
+import { eq, inArray, like, or } from 'drizzle-orm';
 import { accounts, settings } from '@/shared/persistence/database/schema';
 import {
   CloudAccountOrganizationSchema,
@@ -9,6 +9,8 @@ import {
 import { getCloudDb, type DrizzleExecutor } from './cloud-account-db';
 
 const PREFIX = 'cloud-account-organization:v1:';
+// Older readers strictly validate group/tag JSON. Keep aliases outside that payload.
+const ALIAS_PREFIX = 'cloud-account-alias:v1:';
 
 function readOrganization(value: string): CloudAccountOrganization | undefined {
   if (value.length > 4096) {
@@ -29,13 +31,26 @@ export function listCloudAccountOrganization(): Map<string, CloudAccountOrganiza
     const rows = orm
       .select()
       .from(settings)
-      .where(like(settings.key, `${PREFIX}%`))
+      .where(or(like(settings.key, `${PREFIX}%`), like(settings.key, `${ALIAS_PREFIX}%`)))
       .orderBy(settings.key)
       .all();
     for (const row of rows) {
+      if (!row.key.startsWith(PREFIX)) {
+        continue;
+      }
       const organization = readOrganization(row.value);
       if (organization) {
         metadata.set(row.key.slice(PREFIX.length), organization);
+      }
+    }
+    for (const row of rows) {
+      if (!row.key.startsWith(ALIAS_PREFIX)) {
+        continue;
+      }
+      const alias = CloudAccountOrganizationSchema.shape.alias.safeParse(row.value);
+      if (alias.success && alias.data) {
+        const id = row.key.slice(ALIAS_PREFIX.length);
+        metadata.set(id, { ...(metadata.get(id) ?? { group: null, tags: [] }), alias: alias.data });
       }
     }
     return metadata;
@@ -47,7 +62,7 @@ export function listCloudAccountOrganization(): Map<string, CloudAccountOrganiza
 export function removeCloudAccountOrganization(transaction: DrizzleExecutor, id: string): void {
   transaction
     .delete(settings)
-    .where(eq(settings.key, `${PREFIX}${id}`))
+    .where(inArray(settings.key, [`${PREFIX}${id}`, ALIAS_PREFIX + id]))
     .run();
 }
 
@@ -71,10 +86,25 @@ export function updateCloudAccountOrganization(input: UpdateCloudAccountOrganiza
         for (const target of targets) {
           const key = `${PREFIX}${target.id}`;
           const previous = previousByKey.get(key);
+          if (input.alias !== undefined) {
+            const aliasKey = ALIAS_PREFIX + target.id;
+            if (input.alias === null) {
+              transaction.delete(settings).where(eq(settings.key, aliasKey)).run();
+            } else {
+              transaction
+                .insert(settings)
+                .values({ key: aliasKey, value: input.alias })
+                .onConflictDoUpdate({ target: settings.key, set: { value: input.alias } })
+                .run();
+            }
+          }
+          if (input.group === undefined && input.tags === undefined) {
+            continue;
+          }
           const group = input.group === undefined ? (previous?.group ?? null) : input.group;
           const tags = input.tags ?? previous?.tags ?? [];
           if (group === null && tags.length === 0) {
-            removeCloudAccountOrganization(transaction, target.id);
+            transaction.delete(settings).where(eq(settings.key, key)).run();
             continue;
           }
           const value = JSON.stringify({ group, tags });

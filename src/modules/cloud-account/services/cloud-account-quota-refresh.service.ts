@@ -1,3 +1,4 @@
+import { QuotaRestrictionError } from './quota-restriction';
 import { mergeQuotaWindows } from '../utils/quota-windows';
 import {
   CloudAccountRepo,
@@ -57,7 +58,7 @@ function recoverCachedQuotaOnRateLimit(
 }
 
 /** Fail closed in the lease cache while recording a provider's confirmed service quarantine. */
-export async function persistServiceDisabledFromQuotaFailure(
+export async function persistRestrictionFromQuotaFailure(
   account: CloudAccount,
   error: unknown,
   guard: CloudAccountWriteGuard,
@@ -65,6 +66,26 @@ export async function persistServiceDisabledFromQuotaFailure(
 ): Promise<void> {
   const message = error instanceof Error ? error.message : String(error);
   const classification = classifyForbiddenUpstreamError({ body: message, message });
+  if (error instanceof QuotaRestrictionError && error.reason === 'VALIDATION_REQUIRED') {
+    guard(await CloudAccountRepo.getAccount(account.id));
+    const now = Date.now();
+    account.health = await CloudAccountHealthService.mutateHealth(
+      account.id,
+      (health) => ({
+        ...health,
+        validation: {
+          status: 'requires_action',
+          reason: 'VALIDATION_REQUIRED',
+          detected_at_ms: now,
+          next_probe_at_ms: now + 10 * 60 * 1000,
+          verification_url: error.verificationUrl,
+        },
+      }),
+      { assertAccount: guard },
+    );
+    await evictAccountFromActiveLeaseCache(account.id, captureRefreshContext(account).leaseContext);
+    return;
+  }
   if (classification.kind !== 'service_disabled') {
     await persistStatus();
     return;
@@ -171,6 +192,9 @@ async function refreshAccountQuotaCoreOwned(
       const quota = await GoogleAPIService.fetchQuota(
         account.token.access_token,
         account.proxy_url,
+        undefined,
+        undefined,
+        account.token.project_id,
       );
       await writeback.assertCurrent();
       observation.accept();
@@ -226,6 +250,9 @@ async function refreshAccountQuotaCoreOwned(
           const quota = await GoogleAPIService.fetchQuota(
             account.token.access_token,
             account.proxy_url,
+            undefined,
+            undefined,
+            account.token.project_id,
           );
           await writeback.assertCurrent();
           observation.accept();
@@ -274,6 +301,13 @@ async function refreshAccountQuotaCoreOwned(
             `Failed to force refresh token or retry quota for ${account.email}`,
             refreshError,
           );
+          if (refreshError instanceof QuotaRestrictionError) {
+            const guard = writeback.guardFor(refreshError);
+            await persistRestrictionFromQuotaFailure(account, refreshError, guard, () =>
+              markAccountStatusFromError(account, refreshError, guard),
+            );
+            return account;
+          }
           const cachedQuota = recoverCachedQuotaOnRateLimit(account, refreshError);
           if (cachedQuota) {
             logger.warn(
@@ -297,7 +331,7 @@ async function refreshAccountQuotaCoreOwned(
         await writeback.assertCurrent(error);
         observation.accept(error);
         const guard = writeback.guardFor(error);
-        await persistServiceDisabledFromQuotaFailure(account, error, guard, () =>
+        await persistRestrictionFromQuotaFailure(account, error, guard, () =>
           markAccountStatusFromError(account, error, guard),
         );
         return account;

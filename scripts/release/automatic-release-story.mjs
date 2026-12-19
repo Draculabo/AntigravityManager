@@ -55,38 +55,35 @@ export function createAutomaticStory(version, data) {
   if (!data.commits.length) {
     throw new Error('Release notes require at least one source change.');
   }
-  const groups = new Map();
+  const commitsPerPull = new Map();
   for (const commit of data.commits) {
-    const key = commit.pullNumbers.length
-      ? commit.pullNumbers
-          .map((number) => `pr:${number}`)
-          .sort()
-          .join(',')
-      : `commit:${commit.hash}`;
-    const existing = groups.get(key);
-    if (existing) {
-      existing.references.push(`commit:${commit.hash}`);
-      continue;
+    for (const number of commit.pullNumbers) {
+      commitsPerPull.set(number, (commitsPerPull.get(number) ?? 0) + 1);
     }
-    const pull = data.pullRequests.find((entry) => entry.number === commit.pullNumbers[0]);
+  }
+  const entries = data.commits.map((commit) => {
+    const hasSharedPull = commit.pullNumbers.some((number) => commitsPerPull.get(number) > 1);
+    const pull = hasSharedPull
+      ? undefined
+      : data.pullRequests.find((entry) => entry.number === commit.pullNumbers[0]);
     const parsed = change(pull?.title || commit.subject);
     const source = change(commit.subject);
     const type = labels[parsed.type] ? parsed.type : source.type;
-    groups.set(key, {
+    return {
       type,
       area: areaFor(commit.subject, source.scope),
       title: parsed.breaking || source.breaking ? 'Breaking change' : labels[type] || 'Change',
       text: parsed.description,
       references: [`commit:${commit.hash}`],
-    });
-  }
+    };
+  });
   const sections = new Map();
-  for (const entry of groups.values()) {
+  for (const entry of entries) {
     const items = sections.get(entry.area) || [];
     items.push({ title: entry.title, text: entry.text, references: entry.references });
     sections.set(entry.area, items);
   }
-  const ranked = [...groups.values()].sort((a, b) => priority(a) - priority(b));
+  const ranked = entries.sort((a, b) => priority(a) - priority(b));
   return DocumentSchema.parse({
     schemaVersion: 1,
     version,

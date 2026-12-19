@@ -69,6 +69,25 @@ describe('weekly warmup actual HTTP transport', () => {
     expect(packets).toEqual([]);
   });
 
+  it.each([['placeholder'], ['gemini-3.1-flash-lite-preview'], ['gemini-2.0-flash']])(
+    'never sends an unrelated or retired catalog entry %s',
+    async (model) => {
+      await expect(
+        new ProxyGatewayWeeklyWarmupExecutor().warmup({ ...request, availableModels: [model] }),
+      ).rejects.toThrow('no advertised model');
+      expect(packets).toEqual([]);
+    },
+  );
+  it('uses the advertised physical candidate even after unusable catalog entries', async () => {
+    await new ProxyGatewayWeeklyWarmupExecutor().warmup({
+      ...request,
+      availableModels: ['placeholder', 'gemini-2.0-flash', 'gemini-3-flash-agent'],
+    });
+    expect(packets.map((packet) => packet.body)).toEqual([
+      expect.objectContaining({ model: 'gemini-3-flash-agent' }),
+    ]);
+  });
+
   it('sends the complete Flash request through the streaming internal endpoint', async () => {
     await new ProxyGatewayWeeklyWarmupExecutor().warmup(request);
     expect(packets).toEqual([

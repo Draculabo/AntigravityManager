@@ -38,6 +38,7 @@ import type { QuotaGroupVisibility } from '@/modules/cloud-account/utils/quota-g
 import { QuotaGroupVisibilityMenu } from './QuotaGroupVisibilityMenu';
 
 interface CloudAccountToolbarProps {
+  routingControl?: React.ReactNode;
   visibleAccountIds: string[];
   autoSwitchEnabled: boolean | undefined;
   isSettingsLoading: boolean;
@@ -48,6 +49,7 @@ interface CloudAccountToolbarProps {
   hasActiveTierFilter: boolean;
   tierFilterButtonLabel: string;
   currentSort: AccountSortKey;
+  sortModels?: readonly string[];
   gridLayout: GridLayout;
   quotaWindow: QuotaWindow;
   quotaGroupVisibility: QuotaGroupVisibility;
@@ -65,6 +67,7 @@ interface CloudAccountToolbarProps {
 }
 
 export function CloudAccountToolbar({
+  routingControl,
   visibleAccountIds,
   autoSwitchEnabled,
   isSettingsLoading,
@@ -75,6 +78,7 @@ export function CloudAccountToolbar({
   hasActiveTierFilter,
   tierFilterButtonLabel,
   currentSort,
+  sortModels = [],
   gridLayout,
   quotaWindow,
   quotaGroupVisibility,
@@ -130,6 +134,7 @@ export function CloudAccountToolbar({
           </Button>
 
           <div className="ml-auto flex flex-wrap items-center gap-2 [@media(max-width:760px)]:ml-0 [@media(max-width:760px)]:w-full">
+            {routingControl}
             <CloudAccountTransferMenu visibleAccountIds={visibleAccountIds} />
             <CloudAccountLoginDialog />
           </div>
@@ -160,13 +165,26 @@ export function CloudAccountToolbar({
                 variant="ghost"
                 size="icon-xs"
                 className="cursor-default"
-                aria-label={t(CLOUD_ACCOUNT_SORT_I18N_KEYS[currentSort])}
-                title={t(CLOUD_ACCOUNT_SORT_I18N_KEYS[currentSort])}
+                aria-label={
+                  typeof currentSort === 'string'
+                    ? t(CLOUD_ACCOUNT_SORT_I18N_KEYS[currentSort])
+                    : currentSort.model
+                }
+                title={
+                  typeof currentSort === 'string'
+                    ? t(CLOUD_ACCOUNT_SORT_I18N_KEYS[currentSort])
+                    : currentSort.model
+                }
               >
                 <SortAsc className="h-3.5 w-3.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56" side="bottom" sideOffset={8}>
+            <DropdownMenuContent
+              align="start"
+              className="max-h-80 w-72 overflow-y-auto"
+              side="bottom"
+              sideOffset={8}
+            >
               {CLOUD_ACCOUNT_SORT_OPTIONS.map((option) => (
                 <DropdownMenuItem
                   key={option}
@@ -178,6 +196,18 @@ export function CloudAccountToolbar({
                   {currentSort === option && <Check className="mr-2 h-4 w-4" />}
                   <span className={currentSort === option ? '' : 'ml-6'}>
                     {t(CLOUD_ACCOUNT_SORT_I18N_KEYS[option])}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+              {sortModels.map((model) => (
+                <DropdownMenuItem key={model} onSelect={() => onSortChange({ model })}>
+                  {typeof currentSort !== 'string' && currentSort.model === model ? (
+                    <Check className="mr-2 size-4" />
+                  ) : (
+                    <span className="w-4" />
+                  )}
+                  <span className="truncate" title={model}>
+                    {model}
                   </span>
                 </DropdownMenuItem>
               ))}

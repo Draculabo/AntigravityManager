@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { CloudAccountIdSchema } from './cloud-account-mutation.schema';
-import { AntigravityAppTargetSchema } from '@/shared/platform/antigravityAppTarget';
+import { CloudSwitchTargetSchema } from '@/shared/platform/antigravityAppTarget';
 import { CloudSwitchDiagnosticSchema } from './operation-diagnostic.schema';
 
 export const CloudAccountSwitchInputSchema = z.strictObject({
   accountId: CloudAccountIdSchema,
-  appTarget: AntigravityAppTargetSchema.optional(),
+  appTarget: CloudSwitchTargetSchema.optional(),
 });
 
 export const CloudAccountSwitchResultSchema = z.strictObject({ success: z.literal(true) });
@@ -19,6 +19,8 @@ export const CloudAccountSwitchErrorCodeSchema = z.enum([
   'identity-profile-required',
   'process-close-failed',
   'process-control-failed',
+  'acp-shared-login',
+  'account-verification-required',
   'target-write-failed',
   'switch-failed',
 ]);

@@ -6,6 +6,10 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrafficAuditRepository } from '@/modules/proxy-gateway/audit/traffic-audit.repository';
+import {
+  TrafficAuditListInputSchema,
+  TrafficAuditListResultSchema,
+} from '@/modules/proxy-gateway/audit/traffic-audit.types';
 import { requestLogs, upstreamAttempts } from '@/modules/proxy-gateway/audit/traffic-audit.schema';
 import {
   UsageActivityDaysSchema,
@@ -132,6 +136,97 @@ function read(input = range) {
     payload: { range: input, asOf, ...identity },
   });
 }
+
+it('counts a token request once across retries and excludes the previous local day', () => {
+  const midnight = new Date(2026, 10, 19).getTime();
+  const db = drizzle(raw);
+  const tokenId = '00000000-0000-4000-8000-000000000001';
+  const attempt = { accountId: range.accountId, model: range.modelIds[0] };
+  const yesterday = insert({ timestamp: midnight - 1, completedAt: midnight - 1 });
+  const today = insert({
+    timestamp: midnight,
+    completedAt: midnight + 3,
+    attempts: [attempt, attempt, attempt],
+  });
+  for (const id of [yesterday, today]) {
+    db.update(requestLogs).set({ tokenId }).where(eq(requestLogs.id, id)).run();
+  }
+  for (const index of [0, 1]) {
+    db.update(upstreamAttempts)
+      .set({ outcome: 'upstream_error', completedAt: midnight + index + 1 })
+      .where(eq(upstreamAttempts.id, today + '-' + index))
+      .run();
+  }
+  insert({ timestamp: midnight + 1, completedAt: midnight + 2 });
+  const window = { from: midnight, to: midnight + 10 };
+  const list = TrafficAuditListResultSchema.parse(
+    repository.execute({
+      operation: 'list',
+      payload: TrafficAuditListInputSchema.parse({ ...window, tokenId, trafficClass: 'model' }),
+    }),
+  );
+  expect(list.total).toBe(1);
+  expect(list.items.map((item) => item.id)).toEqual([today]);
+  const overview = UsageOverviewResultSchema.parse(
+    repository.execute({ operation: 'usageOverview', payload: { ...window, asOf: window.to } }),
+  );
+  expect(overview.totals).toMatchObject({ requests: 2, attempts: 4 });
+});
+
+it.each([
+  [0, 0],
+  [12, 17],
+])('reconciles requests, buckets, accounts and models at %i:%i', (hours, minutes) => {
+  const cutoff = new Date(2026, 10, 19, hours, minutes).getTime();
+  const hour = 3600000;
+  const start = cutoff - 2 * hour;
+  const stamp = (timestamp: number, input: number, accountId: string, model: string) =>
+    insert({ timestamp, completedAt: timestamp, input, output: 2, cached: 0, accountId, model });
+  stamp(start - 1, 1000, 'a', 'flash');
+  const first = stamp(start, 11, 'a', 'flash');
+  const second = stamp(start + hour, 21, 'b', 'pro');
+  const last = stamp(cutoff, 31, 'a', 'pro');
+  stamp(cutoff + 1, 2000, 'b', 'flash');
+  const overview = UsageOverviewResultSchema.parse(
+    repository.execute({
+      operation: 'usageOverview',
+      payload: { from: start, to: cutoff + hour, asOf: cutoff },
+    }),
+  );
+  const list = TrafficAuditListResultSchema.parse(
+    repository.execute({
+      operation: 'list',
+      payload: TrafficAuditListInputSchema.parse({
+        from: overview.from,
+        to: overview.to,
+        trafficClass: 'model',
+      }),
+    }),
+  );
+  expect(list.items.map((item) => item.id)).toEqual([last, second, first]);
+  expect(overview.totals).toMatchObject({
+    requests: 3,
+    attempts: 3,
+    inputTokens: 63,
+    outputTokens: 6,
+  });
+  expect(overview.buckets.map((b) => [b.timestamp, b.inputTokens])).toEqual([
+    [start, 11],
+    [start + hour, 21],
+    [cutoff, 31],
+  ]);
+  expect(overview.accounts.rows.map((r) => [r.key, r.inputTokens])).toEqual([
+    ['a', 42],
+    ['b', 21],
+  ]);
+  expect(overview.models.rows.map((r) => [r.key, r.inputTokens])).toEqual([
+    ['pro', 52],
+    ['flash', 11],
+  ]);
+  expect(list.items.reduce((sum, item) => sum + (item.inputTokens ?? 0), 0)).toBe(
+    overview.totals.inputTokens,
+  );
+});
 
 it('projects the saved session by actual attempt and preserves unknown counts and the cutoff', () => {
   const db = drizzle(raw);
@@ -272,6 +367,26 @@ it('labels saved session groups only when the retained requests identify one cli
     { key: mixed, client: null, requests: 2 },
     { key: known, client: 'codex', requests: 2 },
     { key: unknown, client: null, requests: 1 },
+  ]);
+});
+
+it('groups and filters a tool-scoped request by its gateway address', () => {
+  const db = drizzle(raw);
+  const id = insert();
+  db.update(requestLogs)
+    .set({
+      url: '/agent/openclaw/v1/chat/completions',
+      requestHeaders: JSON.stringify({ 'user-agent': 'unrecognized-agent/1.0' }),
+    })
+    .where(eq(requestLogs.id, id))
+    .run();
+  insert();
+  const report = repository.execute({
+    operation: 'usageOverview',
+    payload: { from, to, asOf, client: 'openclaw', includeAnalytics: true },
+  });
+  expect(UsageOverviewResultSchema.parse(report).analytics?.clients.rows).toMatchObject([
+    { key: 'openclaw', requests: 1 },
   ]);
 });
 

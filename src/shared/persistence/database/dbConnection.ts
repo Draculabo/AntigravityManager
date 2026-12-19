@@ -28,7 +28,12 @@ export function openDrizzleConnection(
   config: DbConfigOptions = {},
 ): DrizzleConnection {
   const raw = new Database(dbPath, options);
-  configureDatabase(raw, config);
-  const orm = drizzle(raw, { schema });
-  return { raw, orm };
+  try {
+    configureDatabase(raw, config);
+    const orm = drizzle(raw, { schema });
+    return { raw, orm };
+  } catch (error) {
+    raw.close();
+    throw error;
+  }
 }

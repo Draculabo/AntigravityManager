@@ -1,3 +1,4 @@
+import { ManualWarmupResultSchema } from '@/modules/cloud-account/services/weekly-warmup-contract';
 import {
   CloudAccountSwitchStatusInputSchema,
   CloudAccountSwitchStatusSchema,
@@ -124,11 +125,29 @@ export const cloudRouter = os.router({
     }),
 
   openAccountValidationLink: os
-    .input(z.strictObject({ accountId: CloudAccountIdSchema }))
+    .input(
+      z.strictObject({
+        accountId: CloudAccountIdSchema,
+        action: z.enum(['open', 'copy']).optional(),
+        scope: z.enum(['client', 'proxy']).optional(),
+      }),
+    )
     .output(z.void())
     .handler(async ({ input }) => {
       try {
-        await getCloudAccountAdapter().openValidationLink(input.accountId);
+        if (input.scope === 'client') {
+          const { clientVerificationLink } = await import('../services/client-verification');
+          const { openTrustedAccountValidationUrl } =
+            await import('./account-validation-link-desktop');
+          await openTrustedAccountValidationUrl(
+            clientVerificationLink(input.accountId) ?? '',
+            input.action,
+          );
+        } else if (input.action === 'copy') {
+          await getCloudAccountAdapter().openValidationLink(input.accountId, 'copy');
+        } else {
+          await getCloudAccountAdapter().openValidationLink(input.accountId);
+        }
       } catch (error) {
         throw toAccountValidationLinkORPCError(error);
       }
@@ -141,6 +160,10 @@ export const cloudRouter = os.router({
       return getCloudAccountAdapter().refreshQuota(input.accountId);
     }),
 
+  manualWarmup: os
+    .input(z.strictObject({ accountId: CloudAccountIdSchema }))
+    .output(ManualWarmupResultSchema)
+    .handler(({ input }) => getCloudAccountAdapter().manualWarmup(input.accountId)),
   clearServiceDisabled: os
     .input(z.strictObject({ accountId: CloudAccountIdSchema }))
     .output(z.void())

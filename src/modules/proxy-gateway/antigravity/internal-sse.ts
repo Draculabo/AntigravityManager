@@ -1,4 +1,5 @@
 import { isObjectLike } from 'lodash-es';
+import { z } from 'zod';
 import type { GeminiResponse } from './types';
 import {
   findUnsupportedGeminiFinishReason,
@@ -28,6 +29,14 @@ type ParsedInternalSsePayload = GeminiResponse & {
   response?: unknown;
   error?: unknown;
 };
+
+const internalSafetyMetadataFrame = z.strictObject({
+  response: z.strictObject({}),
+  traceId: z.string().min(1),
+  metadata: z.strictObject({
+    safetySignals: z.looseObject({ introspectionVerdicts: z.looseObject({}) }),
+  }),
+});
 
 // A complete ASCII payload can occupy twice its wire size as a retained string.
 // Keep large media events within the existing 128 MiB decoded-input budget.
@@ -164,11 +173,14 @@ export function decodeInternalSseData(rawData: string): InternalSseDecodeResult 
     return { kind: 'invalid' };
   }
 
-  return decodeInternalGeminiPayload(parsed);
+  return decodeInternalGeminiPayload(parsed, 'sse');
 }
 
 /** Unary and SSE boundaries share error precedence and structural validation. */
-export function decodeInternalGeminiPayload(parsed: unknown): InternalSseDecodeResult {
+export function decodeInternalGeminiPayload(
+  parsed: unknown,
+  transport: 'unary' | 'sse' = 'unary',
+): InternalSseDecodeResult {
   if (!isObjectLike(parsed) || Array.isArray(parsed)) {
     return { kind: 'invalid' };
   }
@@ -249,6 +261,9 @@ export function decodeInternalGeminiPayload(parsed: unknown): InternalSseDecodeR
   const wrapped = isObjectLike(envelope) && !Array.isArray(envelope) && !('candidates' in payload);
   const response = wrapped ? (envelope as GeminiResponse) : payload;
   if (!isGeminiGenerationShape(response)) {
+    if (transport === 'sse' && internalSafetyMetadataFrame.safeParse(parsed).success) {
+      return { kind: 'ignored' };
+    }
     return { kind: 'invalid' };
   }
   const unsupportedReason = findUnsupportedGeminiFinishReason(response);

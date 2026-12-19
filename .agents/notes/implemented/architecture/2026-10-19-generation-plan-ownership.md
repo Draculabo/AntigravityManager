@@ -45,8 +45,8 @@ raising output above the selected account's capability.
 
 ## Verification
 
-See D09 implementation report (local artifact `D09-thinking-budget-implementation.md` in the 2026-10-11 review collection) and the focused generation-plan and constraint tests.
+See the [thinking budget HTTP tests](../../../../src/tests/unit/thinking-http.integration.test.ts) and the focused generation-plan and constraint tests.
 
 The incremental checks exercise four ingress protocols and their outbound requests,
 provider metadata parsing, settings validation and retry, and account-specific
-transport selection. See the incremental task record (local artifact `scope-decisions.md` in the 2026-11-07 review collection).
+transport selection.

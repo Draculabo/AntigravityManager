@@ -1,7 +1,20 @@
 import { parse, stringify, TomlDate, type TomlTable, type TomlValue } from 'smol-toml';
+import { getDeclaredContextWindow } from '../antigravity/ModelSpecs';
 import { AgentToolError } from './agent-tools.schema';
 
 const providerId = 'antigravity_manager';
+const contextFields = ['model_context_window', 'model_auto_compact_token_limit'] as const;
+
+function ownedContext(root: TomlTable, original: TomlTable, field: (typeof contextFields)[number]) {
+  const model = root.model;
+  const context = typeof model === 'string' ? getDeclaredContextWindow(model) : undefined;
+  return (
+    root.model_provider === providerId &&
+    original[field] === undefined &&
+    context !== undefined &&
+    root[field] === context
+  );
+}
 function table(value: TomlValue | undefined): TomlTable {
   if (value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof TomlDate)) {
     return value;
@@ -39,8 +52,19 @@ export function configureCodex(
   baseUrl: string,
   model: string,
   key: string,
+  backup?: { original: string | null },
 ): string {
   const root = readCodexSettings(source);
+  const original = backup ? readCodexSettings(backup.original ?? '') : root;
+  const context = getDeclaredContextWindow(model);
+  for (const field of contextFields) {
+    if (ownedContext(root, original, field)) {
+      delete root[field];
+    }
+    if (root[field] === undefined && context !== undefined) {
+      root[field] = context;
+    }
+  }
   const providers = root.model_providers ? table(root.model_providers) : {};
   providers[providerId] = {
     name: 'Antigravity Manager',
@@ -60,6 +84,11 @@ export function configureCodex(
 export function removeCodexConnection(source: string, original: string | null): string {
   const root = readCodexSettings(source);
   const previous = readCodexSettings(original ?? '');
+  for (const field of contextFields) {
+    if (ownedContext(root, previous, field)) {
+      delete root[field];
+    }
+  }
   for (const name of ['model', 'model_provider', 'review_model']) {
     if (previous[name] === undefined) {
       delete root[name];

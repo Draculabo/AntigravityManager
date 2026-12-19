@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CloudAccountIdSchema } from './cloud-account-mutation.schema';
-import { AntigravityAppTargetSchema } from '@/shared/platform/antigravityAppTarget';
+import { CloudSwitchTargetSchema } from '@/shared/platform/antigravityAppTarget';
 
 export const OwnerNotificationLanguageSchema = z.enum([
   'en',
@@ -34,7 +34,7 @@ export const AccountOwnerEventDraftSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('account-switched'),
     accountId: EventAccountIdSchema,
-    target: AntigravityAppTargetSchema,
+    target: CloudSwitchTargetSchema,
     reason: z.enum(['manual', 'auto']),
   }),
 ]);

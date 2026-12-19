@@ -36,23 +36,48 @@ Legacy local-account transport contains bounded account/identity metadata and cl
 
 ## macOS credential and SQLite chain
 
-On macOS, official-client credential reads and writes invoke `security` through PATH with
-the `gemini` service and `antigravity` account. Installation attempts deletion first, then
-creation with the complete `go-keyring-base64:` value after `-w` and `-A` last. The encoded
-payload contains a nested token and optional root-level ID token. There is no update-in-place,
-existence probe or subprocess deadline. The value is briefly visible to processes permitted
-to inspect command arguments. Command failures discard the original subprocess error and
-sanitize native stderr; credential values are never logged. `-A` permits application access
-without a per-application access list. Deletion followed by failed creation can remove the
-previous item; this installation path is an explicit exception to migration preservation below.
+On macOS, Classic, IDE and Agy share the `gemini` / `antigravity` Keychain item.
+Background reads run through a packaged macOS helper with a five-second deadline. It
+checks the default keychain lock state and queries without UI. The system tool is used
+only if access rules permit a prompt-free read. Each item shares concurrent lookups and
+caches successful and missing results for 60 seconds. A denial or timeout stops retries
+until invalidation or a fresh verification. Agy switch verification ignores cached results.
+For local macOS development, run `pnpm run prepare:standalone` to build the helper.
+
+Manager reads the previous value into process memory and checks it again before deletion.
+It sends short encoded credentials to the system security tool on stdin with a five-second
+timeout and uses the native adapter for oversized values or failed creation when still absent.
+The system tool creates an item allowing access by other applications. Native creation can
+have different access permissions. The payload includes a nested token and optional root ID token.
+
+Manager verifies the new value before writing mirrors. Failed replacement attempts restore
+and verify the previous value unless another login is detected. An unconfirmed recovery
+requires checking the official client and signing in again if needed. Recovery covers the
+credential value only. It cannot restore access rules, survive a process crash, or undo
+earlier IDE database changes. The backup never enters diagnostics or a separate file.
 
 Classic and Agy creation mirrors the CLI token, flat OAuth token and active Google account files
 under `.gemini`. Writes are direct; POSIX permission changes to `0600` are best effort.
 CLI mirror failure is nonfatal, OAuth mirror failure stops the remaining mirror writes, and
-the account file replaces its old-account list with an empty list. Classic installation has
-no readback gate. Agy verifies only the system item's refresh token, with no file fallback
-for confirmation. Ordinary reads can fall back to CLI then OAuth files on a failed Keychain
-lookup; malformed successful output and process execution errors do not fall back.
+the account file replaces its old-account list with an empty list. Classic verifies replacement before mirroring. Agy verifies the system item's refresh token without file fallback and
+requires the selected email from `~/.local/bin/agy login --status`. The Mac CLI badge uses
+the same status command. Missing, ambiguous or unsupported status leaves the badge unset.
+The probe runs asynchronously with an eight-second limit. It never executes imported
+paths or searches PATH. A failed check does not undo earlier writes.
+
+On a Mac with the shared session marker and standard CLI, choosing an account in
+Manager checks the current official login without starting browser sign-in or logout.
+A missing or different identity stops the switch before writing client state. Sign in
+to the selected account in the official client before retrying. A saved Manager
+account alone does not confirm the identity of a running client.
+Classic checks the shared login again before finalization. IDE retains its separate
+running-client check. Account badges for shared credential-store clients show the
+shared login, which can differ from a running process until that process restarts.
+
+Ordinary reads can fall back to CLI then OAuth files on a failed Keychain
+lookup. Writes invalidate cached results. Installation verification reads the system
+item directly. Malformed successful
+output and process execution errors do not fall back.
 
 Classic, Agy and pre-2.6 Mac IDE SQLite injection uses the shared `ItemTable` Drizzle schema, a best-effort
 `.backup` copy and sequential upserts and deletions,
@@ -65,7 +90,13 @@ of the Manager's success notification. See the
 
 ## Target isolation
 
-Classic credential-store switches update the host system credential and, on Linux, the required Classic cache. Ordinary Windows and Linux IDE switches on version 2.6 or newer synchronize the captured profile's SQLite UnifiedStateSync desktop identity, the operating system's `gemini` / `antigravity` credentials and `~/.gemini/jetski-standalone-oauth-token`. The desktop and embedded Agent have separate authentication readers; profile SQLite alone does not establish Agent identity. Unknown IDE versions, older IDEs and macOS retain their existing destination.
+Classic credential-store switches update the host system credential and, on Linux, the required Classic cache. After successful primary readback on Windows and Linux, a Classic account switch also updates the plaintext fallback `~/.gemini/antigravity/antigravity-oauth-token` if the Hub directory exists. Treat this file as private account data. Linked profile directories and linked fallback files are skipped. A failed fallback update logs a warning and can leave Hub displaying the prior account. Correct profile access and repeat the switch.
+
+Ordinary Windows and Linux IDE switches on version 2.6 or newer synchronize the captured profile's SQLite UnifiedStateSync desktop identity, the operating system's `gemini` / `antigravity` credentials and `~/.gemini/jetski-standalone-oauth-token`. The desktop and embedded Agent have separate authentication readers; profile SQLite alone does not establish Agent identity. Unknown IDE versions, older IDEs and macOS retain their existing destination.
+
+The transactional SQLite account writer invalidates the previous `authStateWithContextSentinelKey`
+when replacing OAuth data. Other topic entries survive. The official client must rebuild its
+session context. Verify the selected identity after restart before relying on the switch.
 
 The runtime closes the captured IDE tree before required writes, verifies each destination and restarts the same installation/profile. It then checks the official Agent's `GetAuthStatus` and `GetUserStatus` through a loopback hub belonging to the newly launched main process. Every observed hub must report valid authentication and the selected email. Observation has a single deadline of 120 seconds on Windows and 30 seconds on Linux and macOS. Windows IDE can finish desktop sign-in before the Agent hub starts. Missing hubs, changed process identities, unsupported responses, and mismatches cannot finalize the Manager account. The hub's CSRF value comes from its `--csrf_token` argument or, for CLI 1.5.2 and later, which receive it through the environment, from `~/.gemini/antigravity/daemon/hub_<port>.json` only when that file names the same hub PID and port. The runtime accepts discovery files of at most 4096 bytes and stops waiting for the read at the same observation deadline. Replacement of the launched main process fails the check without waiting for the deadline. No generation request is made during this check. Responses and CSRF values remain inside the runtime.
 
@@ -94,15 +125,14 @@ the official client.
 The IDE adapter synchronizes desktop SQLite, the `gemini`/`antigravity` Keychain item and
 `.gemini/jetski-standalone-oauth-token`.
 The Keychain value uses `go-keyring-base64:`, a nested token with `expires_in: 3599`, root-level
-`auth_method`, `id_token_email` and optional `id_token`. The existing `security` delete/create,
-`-w` and `-A` transport is reused. No update-in-place, hexadecimal argument transport or new
-Mac Keychain recovery mechanism is introduced.
+`auth_method`, `id_token_email` and optional `id_token`. The native adapter reads and writes
+the item directly, with bounded reads and a short denial cooldown for passive fallback.
 
 The standalone file contains the same JSON payload. `oauth_creds.json` and `google_accounts.json`
 use the OAuth cache format, including an empty `old` account list. The dedicated
 `antigravity-cli/antigravity-oauth-token` session is left untouched by an IDE switch. Standalone
 replacement uses the existing private atomic writer; Google mirrors retain direct writes and
-best-effort `0600` permissions. Keychain and file-mirror failures warn and continue.
+best-effort `0600` permissions. Backup failures, restored logins and uncertain recovery stop file synchronization. Other mirror failures warn and continue.
 
 The shared SQLite writer provides a WAL-aware `.account-switch.backup` and transactional injection.
 An injection failure stops later writes. After one full restart, the freshly launched IDE's own
@@ -116,9 +146,8 @@ lookup, the search order is CLI token, standalone token, then flat OAuth. A sepa
 session can therefore take precedence over the IDE standalone cache during fallback; the normal
 successful Keychain lookup remains primary. Classic/Agy retain their refresh-token-only reader.
 
-Native and file changes can partially succeed and are not automatically rolled back. The Mac
-transport can remove the old item before a failed creation; the SQLite backup does not restore
-Keychain access policy or credential files. Official-client sign-in is the recovery path when
+Native and file changes can partially succeed and are not automatically rolled back. The SQLite
+backup does not restore Keychain access policy or credential files. Official-client sign-in is the recovery path when
 native credentials are lost. Windows/Linux native recovery APIs do not apply to Mac.
 
 ## Windows Classic credential storage
@@ -277,3 +306,18 @@ The result keeps file effect, recovery and restart separate. A lost reply requir
 inspection before retrying with a fresh preview.
 
 See the module's [remaining package and platform work](../../../src/modules/antigravity-runtime/cowork/TODO.md).
+
+## Antigravity IDE plugin (ACP)
+
+Cloud switching writes private files in the antigravity-acp directory under GEMINI_HOME (default ~/.gemini). On macOS the default home also uses the gemini / antigravity-acp keychain entry. Treat this directory and its backups as credentials. The owner preserves unrelated settings and only reuses a project for the same identity. It verifies writes before recording the selected target. Failed writes or database finalization trigger reverse-order restoration, leaving externally changed values alone. If restoration cannot be verified, inspect the plugin login before retrying. The desktop identity and global fallback stay unchanged.
+
+Passive ACP detection checks the profile file first. Only a default macOS profile
+directory without that file can trigger an asynchronous keychain lookup. Concurrent
+readers share the operation. ACP and desktop reads have separate caches. Automatic switching compares the fresh keychain identity and any
+existing file before replacing either. Custom Gemini homes never use this entry.
+
+### Optional WSL ACP profile
+
+The Windows profile setting `wsl-acp-target.json` in the Manager agent directory holds one distribution and user or `null`. A new target requires native consent. The Linux user, distribution administrators and anyone with access to its backups can reuse the Google login. Only configure a trusted distribution and dedicated non-root account. The helper writes only `~/.gemini/antigravity-acp/antigravity-oauth-token` for this operation. The login travels over stdin. Treat the refresh digest used for identity matching as sensitive too.
+
+The helper holds a directory lock during verification and waits for Core to confirm account state. On rejection or disconnect it restores a prior value only while the file still matches the attempted write. An interrupted acknowledgment or simultaneous external change can leave the profile and history inconsistent. Verify the selected identity before retrying. Clearing the target preserves Linux files.

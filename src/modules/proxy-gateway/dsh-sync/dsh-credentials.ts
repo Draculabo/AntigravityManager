@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lstat, open, readdir, unlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
 import { ConfigManager } from '@/modules/config/ipc/manager';
@@ -105,53 +105,112 @@ async function referencedElsewhere(home: string, patchPath: string, ref: string)
     return true;
   }
 }
-async function assertNativeStore(home: string, patchPath: string) {
-  const declarations = z.array(
-    z
-      .object({
-        id: z.string().optional(),
-        name: z.string().optional(),
-        config: z
-          .object({ path: z.string().optional(), dshHome: z.string().optional() })
-          .passthrough()
-          .optional(),
-      })
-      .passthrough(),
-  );
-  let confirmed = false;
-  for (const filename of [patchPath, join(home, 'cordis.patch.yml')]) {
-    const source = await readDshCredentialSource(filename);
-    if (source === null) {
+const nativePlugin = '@deepseek-ai/dsh-credentials-local';
+const baseBundle = '@deepseek-ai/dsh-base';
+const manifestSchema = z.object({
+  name: z.string(),
+  private: z.literal(true),
+  dsh: z.object({ profile: z.object({ bundles: z.array(z.string()) }) }),
+});
+const patchRecord = z.record(z.string(), z.unknown());
+
+function declaresNativeStore(source: string, home: string): boolean {
+  const document = parseDocument(source, { stringKeys: true });
+  if (document.errors.length || document.warnings.length) {
+    throw new DshOwnerError('invalid-config');
+  }
+  let value: unknown;
+  try {
+    value = document.toJS({ maxAliasCount: 0 });
+  } catch (error) {
+    throw new DshOwnerError('invalid-config', error);
+  }
+  if (value === null) {
+    return false;
+  }
+  if (!Array.isArray(value)) {
+    throw new DshOwnerError('invalid-config');
+  }
+  let declared = 0;
+  const pending: unknown[] = [...value];
+  while (pending.length > 0) {
+    const entry = patchRecord.safeParse(pending.pop());
+    if (!entry.success) {
       continue;
     }
-    const document = parseDocument(source, { stringKeys: true });
-    if (document.toJS() === null && !document.errors.length && !document.warnings.length) {
-      continue;
-    }
-    const parsed = declarations.safeParse(document.toJS());
-    if (document.errors.length || document.warnings.length || !parsed.success) {
-      throw new DshOwnerError('invalid-config');
-    }
-    const matches = parsed.data.filter(
-      (entry) =>
-        entry.id === 'credentials-local' || entry.name === '@deepseek-ai/dsh-credentials-local',
-    );
-    if (matches.length > 1) {
-      throw new DshOwnerError('invalid-config');
-    }
-    for (const entry of matches) {
+    const { id, name, disabled, config, insert, patch, plugins } = entry.data;
+    const nativeId = id === 'credentials' || id === 'credentials-local';
+    if (nativeId || name === nativePlugin) {
+      const settings = patchRecord.safeParse(config ?? {});
       if (
-        entry.config?.path !== undefined ||
-        (entry.config?.dshHome !== undefined && resolve(entry.config.dshHome) !== resolve(home))
+        disabled === true ||
+        (name !== undefined && name !== nativePlugin) ||
+        !settings.success ||
+        settings.data.path !== undefined ||
+        (settings.data.dshHome !== undefined &&
+          (typeof settings.data.dshHome !== 'string' ||
+            resolve(settings.data.dshHome) !== resolve(home)))
       ) {
         throw new DshOwnerError('invalid-config');
       }
-      confirmed = true;
+      if (name === nativePlugin || id === 'credentials-local') {
+        declared += 1;
+      }
+    }
+    const settings = patchRecord.safeParse(config);
+    for (const nested of [insert, patch, plugins, settings.data?.plugins]) {
+      if (Array.isArray(nested)) {
+        for (const item of nested) {
+          pending.push(item);
+        }
+      } else if (nested !== undefined) {
+        pending.push(nested);
+      }
     }
   }
-  if (!confirmed) {
+  if (declared > 1) {
     throw new DshOwnerError('invalid-config');
   }
+  return declared === 1;
+}
+
+async function assertNativeStore(home: string, patchPath: string) {
+  const rootPatch = join(home, 'cordis.patch.yml');
+  const manifestPath = join(dirname(patchPath), 'package.json');
+  const rootSource = await readDshCredentialSource(rootPatch);
+  const localSource = await readDshCredentialSource(patchPath);
+  let confirmed = false;
+  for (const source of [localSource, rootSource]) {
+    if (source === null) {
+      continue;
+    }
+    confirmed = declaresNativeStore(source, home) || confirmed;
+  }
+  if (confirmed) {
+    return [{ filename: rootPatch, source: rootSource }];
+  }
+  // Packaged profiles inherit the standard store from dsh-base before applying user patches.
+  const profile = basename(dirname(patchPath));
+  const manifestSource = await readDshCredentialSource(manifestPath);
+  if (!['desktop', 'web', 'headless'].includes(profile) || manifestSource === null) {
+    throw new DshOwnerError('invalid-config');
+  }
+  try {
+    const raw: unknown = JSON.parse(manifestSource);
+    const manifest = manifestSchema.parse(raw);
+    if (
+      manifest.name !== `dsh-profile-${profile}` ||
+      !manifest.dsh.profile.bundles.includes(baseBundle)
+    ) {
+      throw new DshOwnerError('invalid-config');
+    }
+  } catch (error) {
+    throw error instanceof DshOwnerError ? error : new DshOwnerError('invalid-config', error);
+  }
+  return [
+    { filename: rootPatch, source: rootSource },
+    { filename: manifestPath, source: manifestSource },
+  ];
 }
 export async function readDshCredentialReference(
   home: string,
@@ -201,9 +260,10 @@ export async function planDshCredentials(input: {
       changed: false,
       action: 'preserve' as const,
       reference: input.credentialRef,
+      evidence: [],
     };
   }
-  await assertNativeStore(input.home, input.patchPath);
+  const evidence = await assertNativeStore(input.home, input.patchPath);
   const source = await readDshCredentialSource(filename);
   const document = parseDocument(source ?? '{}', { stringKeys: true });
   if (document.errors.length || document.warnings.length) {
@@ -238,6 +298,7 @@ export async function planDshCredentials(input: {
         changed: false,
         action: 'retain' as const,
         reference: input.credentialRef ?? previous?.reference ?? null,
+        evidence,
       };
     }
     document.set('version', 1);
@@ -250,6 +311,7 @@ export async function planDshCredentials(input: {
       changed: true,
       action: 'remove' as const,
       reference: input.credentialRef ?? previous.reference,
+      evidence,
     };
   }
   const ref = dshManagerReference(input.credentialNamespace ?? input.profile);
@@ -274,6 +336,7 @@ export async function planDshCredentials(input: {
     changed: current !== key,
     action: 'store' as const,
     reference: ref,
+    evidence,
   };
 }
 export async function withDshCredentialLock<T>(

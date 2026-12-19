@@ -1,3 +1,4 @@
+import { isStructuredOpenAIResponseFormat, StructuredJsonStream } from './openai-structured-output';
 import {
   GenerationAccountExecution,
   throwIfTerminalGenerationFailure,
@@ -7,6 +8,7 @@ import { getGenerationTimeoutMs } from '../../common/generation-timeout-policy';
 import { MediaWindowLimitError } from '../../common/media-send-window';
 import { classifyMissingImage, type ImageOutputFailure } from './media/image-output-failure';
 import type { CloudAccount } from '@/modules/cloud-account/types';
+import type { BuiltinCodingToolId } from '@/modules/proxy-gateway/connection-profiles/builtin-coding-tools';
 import { runGenerationWithDeadline } from '../../common/generation-deadline';
 import { isUpstreamStreamInterruption } from '../../common/stream-interruption';
 import { assertOpenAIGenerationHistory } from '../../common/generation-history';
@@ -17,6 +19,7 @@ import { UpstreamGenerationError } from '../../../../modules/proxy-gateway/antig
 import { upstreamGenerationFailure } from '../../common/upstream-generation-failure';
 import { openAIHttpErrorFields } from '../../common/public-http-error-fields';
 import { resolveUpstreamErrorHttpStatus } from '../../common/upstream-error-http-status';
+import { alignOpenClawGenerationRequest } from '../../compatibility/openclaw-generation-request';
 import { hashSessionAnchor } from '../../common/session-anchor-hash';
 import { ResponseToolCallIdentity } from '../../../../modules/proxy-gateway/antigravity/ResponseToolCallIdentity';
 import { IncrementalSseLines } from '../../common/incremental-sse-lines';
@@ -76,6 +79,7 @@ import {
   OpenAIUsage,
 } from '@/server/gateway/common/interfaces/request-interfaces';
 import { resolveRequestUserAgent } from '@/server/gateway/common/utils/request-user-agent';
+import { openCodeMaxAttempts } from '../../compatibility/client-compatibility';
 import {
   applyOpenAIModelVariant,
   resolveOpenAIRoutingEffort,
@@ -127,6 +131,18 @@ export interface OpenAIResponsesExecutionContext {
   routingSessionId: string;
 }
 
+function newChoiceState(identity: ResponseToolCallIdentity, structuredOutput: boolean) {
+  return {
+    json: structuredOutput ? new StructuredJsonStream() : undefined,
+    output: new GenerationOutputState(),
+    identity,
+    toolCallIndex: 0,
+    emittedToolCalls: new Set<string>(),
+    hasEmittedContent: false,
+    finished: false,
+  };
+}
+
 @Injectable()
 export class OpenAIService extends BaseProxyService {
   constructor(
@@ -152,7 +168,7 @@ export class OpenAIService extends BaseProxyService {
     signal?: AbortSignal,
     responsesContext?: OpenAIResponsesExecutionContext,
     schemaPreparation?: PreparedOpenAISchemas,
-    requestContext?: SignatureScopeContext,
+    requestContext?: SignatureScopeContext & { codingTool?: BuiltinCodingToolId },
     observeImageOutput?: (failure: ImageOutputFailure | undefined) => void,
   ): Promise<OpenAIChatResponse | Observable<string>> {
     return runGenerationWithDeadline(
@@ -179,7 +195,7 @@ export class OpenAIService extends BaseProxyService {
     signal: AbortSignal,
     responsesContext?: OpenAIResponsesExecutionContext,
     schemaPreparation?: PreparedOpenAISchemas,
-    requestContext?: SignatureScopeContext,
+    requestContext?: SignatureScopeContext & { codingTool?: BuiltinCodingToolId },
     observeImageOutput?: (failure: ImageOutputFailure | undefined) => void,
   ): Promise<OpenAIChatResponse | Observable<string>> {
     throwIfRequestAborted(signal);
@@ -285,6 +301,9 @@ export class OpenAIService extends BaseProxyService {
         signal,
         effort,
         label: 'OpenAI-compatible',
+        maxClientAttempts: openCodeMaxAttempts(requestContext?.headers['user-agent']),
+        skipInitialUnhintedRateLimitPenalty:
+          requestContext?.codingTool === 'openclaw' && !isImageRequest,
         targetAccountId,
         retry: {
           kind: 'scheduled',
@@ -321,7 +340,10 @@ export class OpenAIService extends BaseProxyService {
           resolvedModel: accountTargetModel,
           ...preparedSchemaState(schemaBatch),
           omitToolsWithResponseSchema: schemaProtocol === 'responses',
+          explicitToolChoiceOnly: requestContext?.codingTool === 'hermes',
           globalSystemPrompt,
+          onlineSearch: routeResolution.onlineSearch,
+          injectOpenAiInitialTurnPrimer: true,
           mediaWindow: getServerConfig()?.image_scheduler,
           mediaWindowProtectLatestUserTurn: responsesContext?.mediaWindowProtectLatestUserTurn,
           imageRequest: {
@@ -332,10 +354,13 @@ export class OpenAIService extends BaseProxyService {
           signatureTargetFamily: effectiveVariantRequest.variant?.canonicalModel ?? null,
           signatureTargetFamilyModel: accountTargetModel,
         });
+        if (requestContext?.codingTool === 'openclaw') {
+          alignOpenClawGenerationRequest(geminiBody.request, accountRequest.tool_choice);
+        }
         this.applyInternalGenerationConstraints(
           geminiBody,
           geminiBody.model,
-          token.id,
+          token,
           effectiveVariantRequest.variant ?? undefined,
           enforceAuthoritativeThinkingBudget,
         );
@@ -363,12 +388,13 @@ export class OpenAIService extends BaseProxyService {
               effectiveVariantRequest.variant?.canonicalModel ?? null,
               accountTargetModel,
               token,
-              accountExecution.takeImagePermit(),
+              accountExecution.takeStreamPermit(),
               responsesContext?.responseId,
               routedRequest.tools,
               includeUsage,
               toolCallIdentity,
               multipleCandidates,
+              isStructuredOpenAIResponseFormat(request.response_format),
             );
           } catch (streamError) {
             if (this.retryPolicy.isFatalCircuitBreakError(streamError)) {
@@ -504,7 +530,10 @@ export class OpenAIService extends BaseProxyService {
               resolvedModel: accountTargetModel,
               ...preparedSchemaState(schemaBatch),
               omitToolsWithResponseSchema: schemaProtocol === 'responses',
+              explicitToolChoiceOnly: requestContext?.codingTool === 'hermes',
               globalSystemPrompt,
+              onlineSearch: routeResolution.onlineSearch,
+              injectOpenAiInitialTurnPrimer: true,
               mediaWindow: getServerConfig()?.image_scheduler,
               mediaWindowProtectLatestUserTurn: responsesContext?.mediaWindowProtectLatestUserTurn,
               imageRequest: {
@@ -515,10 +544,13 @@ export class OpenAIService extends BaseProxyService {
               signatureTargetFamily: effectiveVariantRequest.variant?.canonicalModel ?? null,
               signatureTargetFamilyModel: accountTargetModel,
             });
+            if (requestContext?.codingTool === 'openclaw') {
+              alignOpenClawGenerationRequest(fallbackBody.request, accountRequest.tool_choice);
+            }
             this.applyInternalGenerationConstraints(
               fallbackBody,
               fallbackBody.model,
-              token.id,
+              token,
               effectiveVariantRequest.variant ?? undefined,
               enforceAuthoritativeThinkingBudget,
             );
@@ -546,12 +578,13 @@ export class OpenAIService extends BaseProxyService {
                 effectiveVariantRequest.variant?.canonicalModel ?? null,
                 accountTargetModel,
                 token,
-                accountExecution.takeImagePermit(),
+                accountExecution.takeStreamPermit(),
                 responsesContext?.responseId,
                 routedRequest.tools,
                 includeUsage,
                 toolCallIdentity,
                 multipleCandidates,
+                isStructuredOpenAIResponseFormat(request.response_format),
               );
             }
 
@@ -623,6 +656,7 @@ export class OpenAIService extends BaseProxyService {
     includeUsage = false,
     toolCallIdentity?: ResponseToolCallIdentity,
     multipleCandidates = false,
+    structuredOutput = false,
   ): Observable<string> {
     if (outputProtocol === 'responses') {
       return this.processResponsesStreamResponse(
@@ -639,6 +673,7 @@ export class OpenAIService extends BaseProxyService {
         clientTools,
         toolCallIdentity,
         multipleCandidates,
+        structuredOutput,
       );
     }
     return this.processStreamResponse(
@@ -656,6 +691,7 @@ export class OpenAIService extends BaseProxyService {
       toolCallIdentity,
       outputProtocol === 'text-completions',
       outputProtocol === 'chat-completions' && multipleCandidates,
+      structuredOutput,
     );
   }
 
@@ -673,6 +709,7 @@ export class OpenAIService extends BaseProxyService {
     clientTools?: OpenAIChatRequest['tools'],
     toolCallIdentity?: ResponseToolCallIdentity,
     primaryCandidateOnly = false,
+    structuredOutput = false,
   ): Observable<string> {
     return createResponsesStream(
       upstreamStream,
@@ -680,6 +717,7 @@ export class OpenAIService extends BaseProxyService {
         toolCallIdentity,
         clientTools,
         model,
+        structuredOutput,
         responseId: responseId ?? `resp_${uuidv4()}`,
         signatureMessageCount,
         signatureSessionKey,
@@ -723,6 +761,7 @@ export class OpenAIService extends BaseProxyService {
     ),
     primaryCandidateOnly = false,
     multipleChatCandidates = false,
+    structuredOutput = false,
   ): Observable<string> {
     const observable = new FlowControlledSseStream(upstreamStream, (subscriber) => {
       const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -743,15 +782,7 @@ export class OpenAIService extends BaseProxyService {
       let sawImageData = false;
       let streamFailed = false;
       let lastUsage: OpenAIUsage | undefined;
-      const newChoiceState = (identity: ResponseToolCallIdentity) => ({
-        output: new GenerationOutputState(),
-        identity,
-        toolCallIndex: 0,
-        emittedToolCalls: new Set<string>(),
-        hasEmittedContent: false,
-        finished: false,
-      });
-      const primary = newChoiceState(toolCallIdentity);
+      const primary = newChoiceState(toolCallIdentity, structuredOutput);
       const choices = new Map<number, typeof primary>();
       const getChoice = (index: number): typeof primary => {
         let choice = choices.get(index);
@@ -763,6 +794,7 @@ export class OpenAIService extends BaseProxyService {
                   new ResponseToolCallIdentity(() =>
                     hashSessionAnchor([model, signatureSessionKey, signatureMessageCount, index]),
                   ),
+                  structuredOutput,
                 );
           choices.set(index, choice);
         }
@@ -781,6 +813,19 @@ export class OpenAIService extends BaseProxyService {
         );
       };
 
+      const emitContent = (index: number, content: string | undefined) => {
+        if (!content) {
+          return;
+        }
+        pushChunk({
+          id: streamId,
+          object: 'chat.completion.chunk',
+          created,
+          model,
+          choices: [{ index, delta: { content }, finish_reason: null }],
+        });
+        getChoice(index).hasEmittedContent = true;
+      };
       const complete = (): void => {
         if (hasSentDone || terminated) {
           return;
@@ -809,6 +854,9 @@ export class OpenAIService extends BaseProxyService {
         if (terminated) {
           return;
         }
+        for (const [index, choice] of choices) {
+          emitContent(index, choice.json?.finish(false));
+        }
         terminated = true;
         streamFailed = true;
         idleTimer.clear();
@@ -821,6 +869,9 @@ export class OpenAIService extends BaseProxyService {
       };
 
       const finishInterrupted = (): boolean => {
+        if (!terminated) {
+          emitContent(0, primary.json?.finish(false));
+        }
         if (
           terminated ||
           requiresCleanImageEnd ||
@@ -1025,6 +1076,7 @@ export class OpenAIService extends BaseProxyService {
                         toolName: functionCall.name,
                       });
                     }
+                    emitContent(candidateIndex, choice.json?.finish(false));
                     const toolCallChunk = {
                       id: streamId,
                       object: 'chat.completion.chunk',
@@ -1083,23 +1135,15 @@ export class OpenAIService extends BaseProxyService {
                   responseContent += `${responseContent || choice.hasEmittedContent ? '\n\n' : ''}${MALFORMED_FUNCTION_CALL_RECOVERY_TEXT}`;
                 }
 
-                if (responseContent) {
-                  const contentChunk = {
-                    id: streamId,
-                    object: 'chat.completion.chunk',
-                    created,
-                    model,
-                    choices: [
-                      {
-                        index: candidateIndex,
-                        delta: { content: responseContent },
-                        finish_reason: null,
-                      },
-                    ],
-                  };
-                  pushChunk(contentChunk);
-                  choice.hasEmittedContent = true;
+                if (choice.json) {
+                  responseContent = choice.json.push(responseContent);
+                  if (finishReason !== undefined || choice.toolCallIndex > 0) {
+                    responseContent += choice.json.finish(
+                      finishReason === 'STOP' && choice.toolCallIndex === 0,
+                    );
+                  }
                 }
+                emitContent(candidateIndex, responseContent);
 
                 if (finishReason !== undefined) {
                   const failure = choice.output.failure();

@@ -171,6 +171,7 @@ const fr = {
   'error-diagnostics': en['error-diagnostics'],
   'workspace-profile': en['workspace-profile'],
   'account-evidence': {
+    'flagship-models': 'Modèles phares : {{models}}',
     'subscription-unavailable':
       'Actualisation de l’abonnement échouée ; aucun niveau précédemment confirmé n’est disponible.',
     'observed-at': 'Dernière observation : {{time}}',
@@ -274,7 +275,7 @@ const fr = {
     'configured-executable-missing':
       'Le fichier exécutable Antigravity configuré est introuvable. Sélectionnez de nouveau le fichier dans les paramètres, sous Emplacement et lancement des clients.',
     'switched-identity-unconfirmed':
-      'Les identifiants ont été mis à jour, mais l’Agent IDE redémarré n’a pas confirmé le compte choisi. Vérifiez le compte dans l’IDE avant de réessayer. Fermez tous les clients Antigravity avant une restauration.',
+      'Impossible de confirmer le compte choisi. Vérifiez le compte dans l’application et terminez la connexion avant de réessayer. Fermez toutes les applications Antigravity avant de rétablir la session précédente.',
     'update-in-progress':
       'Antigravity est en cours de mise à jour. Terminez la mise à jour, puis réessayez.',
     'close-failed':
@@ -386,6 +387,40 @@ const fr = {
       description: 'La version {{version}} a ete telechargee.',
       restart: 'Redemarrer',
     },
+  },
+  diagnosis: {
+    prompt: 'Lis « {{path}} » et dépanne automatiquement Antigravity Manager.',
+    paste: 'Instructions copiées. Collez-les dans votre assistant IA.',
+    title: 'Dépannage',
+    describe:
+      'Préparez un dossier local pour votre assistant IA. Évitez les mots de passe et les données privées.',
+    review: 'Vérifiez le contenu et décochez les éléments à exclure. Aucun envoi automatique.',
+    ready:
+      'Collez ces instructions dans votre assistant IA sur cet ordinateur et vérifiez ses droits d’accès.',
+    history: 'Choisissez un dossier pour reprendre. Conservation locale de 7 jours.',
+    remove: 'Supprimer ce dossier local ? Les copies exportées seront conservées.',
+    description: 'Que s’est-il passé ? (facultatif)',
+    preview: 'Aperçu',
+    error: 'Détails du problème',
+    environment: 'Système et versions',
+    logs: 'Journaux associés',
+    status: 'État de l’application',
+    hidden: 'Données masquées :',
+    credentials: 'Identifiants',
+    paths: 'Chemins de fichiers',
+    email: 'Adresses e-mail',
+    links: 'Liens',
+    create: 'Créer le dossier local',
+    copy: 'Copier les instructions',
+    open: 'Ouvrir le dossier',
+    export: 'Exporter en ZIP',
+    delete: 'Supprimer',
+    empty: 'Aucun dossier enregistré.',
+    new: 'Recommencer',
+    saved: 'Dossiers enregistrés',
+    failed: 'Échec de l’opération. Réessayez ou rouvrez le dépannage.',
+    copied: 'Instructions copiées.',
+    exported: 'ZIP enregistré.',
   },
   error: {
     logs: en.error.logs,
@@ -952,6 +987,8 @@ const fr = {
         unavailable: 'Aucune prévisualisation sûre disponible. Aucun changement appliqué.',
       },
     },
+    'service-conflict':
+      'Ces paramètres ont changé ailleurs. Brouillon non enregistré. Rouvrez les paramètres et vérifiez les valeurs.',
     'service-unavailable':
       'Impossible d’ouvrir ou d’enregistrer les paramètres pour le moment. Réessayez. Si le problème persiste, fermez puis rouvrez Antigravity Manager.',
     'service-retry': 'Réessayer',
@@ -1078,6 +1115,18 @@ const fr = {
         'Chemin facultatif utilise pour trouver les donnees du mode portable et lancer Antigravity.',
       antigravity_executable_placeholder:
         'Exemple : C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'ACP isolé dans WSL',
+      'wsl-acp-help':
+        'Démarrez votre distribution WSL et indiquez un utilisateur dédié autre que root, par exemple Ubuntu:alex. Après le changement de compte, lancez agy acp --app-data-dir antigravity-acp pour ouvrir une session. Effacez le champ et enregistrez pour revenir au mode local sans déconnecter Linux.',
+      'wsl-acp-save': 'Enregistrer',
+      'wsl-acp-invalid':
+        'Indiquez un seul utilisateur, par exemple Ubuntu:alex. Le compte root est exclu.',
+      'wsl-title': 'Synchronisation WSL',
+      'wsl-help':
+        'Indiquez uniquement des utilisateurs Linux de confiance, par exemple Ubuntu:alex. Séparez-les par des virgules. Chaque changement de compte copie les informations de connexion dans les distributions WSL ouvertes et y ferme les applications concernées. Python 3 est requis. Videz le champ et enregistrez pour arrêter la synchronisation.',
+      'wsl-save': 'Enregistrer',
+      'wsl-invalid': '16 cibles uniques maximum, par exemple Ubuntu:alex.',
+      'wsl-error': 'Impossible de lire ou d’enregistrer les paramètres WSL. Réessayez.',
       antigravity_cli_executable: 'Exécutable Antigravity CLI',
       antigravity_cli_executable_desc:
         'Chemin vers le CLI agy. Le correctif d’éligibilité est limité à ce fichier.',
@@ -1295,6 +1344,8 @@ const fr = {
       'Rouvrez {{name}}, envoyez une requête courte, puis recherchez-la dans Trafic.',
     'tool-traffic-client-unknown':
       'Trafic ne peut pas filtrer les requêtes de cet outil par client.',
+    'tool-connect-remaining': 'Connecter les profils restants',
+    'agy-managed-launcher': 'Exécutez manager-gateway.cjs avec Node.js pour lancer agy.',
     'tool-traffic-audit-disabled':
       'La journalisation du trafic est désactivée. Activez-la dans les paramètres de la passerelle, puis envoyez une nouvelle requête.',
     'save-and-preview': 'Enregistrer et prévisualiser',
@@ -1354,6 +1405,8 @@ const fr = {
     'config-read-failed':
       'Impossible de lire les réglages du client. Vérifiez les permissions et réessayez.',
     'config-key-missing': 'Définissez la clé API du proxy Manager avant la synchronisation.',
+    'account-lock-required':
+      'Antigravity CLI exige un compte disponible et autorisé pour cette passerelle locale.',
     'config-backup-failed':
       'Impossible de vérifier ou de créer la sauvegarde privée requise. Vérifiez les permissions.',
     'config-unavailable':
@@ -1602,6 +1655,44 @@ const fr = {
     card: {
       'client-app': 'App',
       'client-ide': 'IDE',
+      'boost-title': 'Quota hebdomadaire bientôt réinitialisé',
+      'boost-description':
+        'Utiliser en priorité les comptes choisis avant épuisement ou réinitialisation. Les autres restent disponibles.',
+      'boost-all': 'Tout sélectionner',
+      'boost-later': 'Dans 2 h',
+      'boost-mute': 'Ne plus me le rappeler pour le moment',
+      'boost-start': 'Prioriser ces comptes',
+      'routing-title': 'Accès aux modèles',
+      'routing-hint':
+        'Sans règle, le compte peut utiliser tous les modèles. Séparez les noms par des virgules. * remplace une suite de caractères et ? un seul caractère. Exemple : gemini-*.',
+      'routing-access': 'Règles par compte',
+      'routing-account': 'Compte',
+      'routing-missing': 'Compte introuvable',
+      'routing-allow': 'Autoriser uniquement',
+      'routing-deny': 'Interdire',
+      'routing-patterns': 'Noms des modèles',
+      'routing-remove': 'Supprimer la règle',
+      'routing-add-access': 'Ajouter une règle',
+      'routing-bindings': 'Comptes par modèle',
+      'routing-policy-hint':
+        'Si les comptes prioritaires sont indisponibles, d’autres comptes peuvent être utilisés. « Uniquement » limite le choix aux comptes sélectionnés. La règle la plus précise s’applique. À égalité, « Uniquement » l’emporte.',
+      'routing-enabled': 'Activer',
+      'routing-pattern': 'Nom du modèle',
+      'routing-priority': 'En priorité',
+      'routing-exclusive': 'Uniquement',
+      'routing-add-binding': 'Ajouter une affectation',
+      'routing-invalid':
+        'Indiquez un nom de modèle et sélectionnez au moins un compte pour chaque règle.',
+      'routing-save': 'Enregistrer les règles',
+      'boost-active': 'Prioritaire',
+      'boost-stop': 'Retirer la priorité',
+      'priority-model': 'ID de modèle ou de série',
+      'priority-add': 'Ajouter une règle',
+      'priority-remove': 'Supprimer la règle',
+      'client-acp': 'ACP',
+      'switch-target': 'Choisir un client',
+      'switch-to-agy': 'Basculer vers Antigravity CLI',
+      'switch-to-acp': 'Basculer vers le plugin Antigravity pour IDE (ACP)',
       'client-cli': 'CLI',
       'client-usage': 'Utilisation par les clients',
       'client-in-use': 'Utilisé par {{client}}',
@@ -1610,6 +1701,12 @@ const fr = {
       use: 'Utiliser',
       rateLimited: 'Limite par le debit',
       accountDisabledToS: 'Désactivé (ToS)',
+      'warm-now': 'Préchauffer maintenant',
+      'warm-cost':
+        'Envoyer une requête par famille disponible (Claude Sonnet et Gemini Flash). Cette action consomme du quota.',
+      'warm-none': 'Aucun modèle admissible pour ce compte.',
+      'warm-result': 'Réussites {{succeeded}} · Échecs {{failed}}',
+      'warm-error': 'Préchauffage interrompu. Vérifiez le quota avant de réessayer.',
       submitAppeal: 'Faire appel',
       'clear-disabled': 'Lever la quarantaine',
       'clear-disabled-title': 'Lever la quarantaine du compte ?',
@@ -1622,6 +1719,20 @@ const fr = {
       validationRiskControlled: 'Risque / limite par le debit',
       validationOAuthReauthRequired: 'Reconnectez-vous à Google',
       validationRequired: 'Verification requise',
+      'client-verification': {
+        title: 'Connexion à vérifier',
+        details:
+          'Google demande de vérifier ce compte. Après vérification, connectez-vous à Antigravity avec ce compte, puis relancez le contrôle. Les réglages du proxy restent inchangés.',
+        copy: 'Copier le lien de vérification',
+        copied: 'Lien de vérification copié',
+        help: 'Aide officielle à la connexion',
+        check: 'Compte vérifié, contrôler à nouveau',
+        checking: 'Contrôle en cours…',
+        confirmed: 'Connexion confirmée',
+        pending:
+          'Ce compte n’est pas connecté. Vérifiez le compte dans Antigravity ou réessayez de changer de compte.',
+        failed: 'Contrôle impossible. Réessayez plus tard.',
+      },
       completeValidation: 'Verifier',
       left: 'restant',
       used: 'Utilise',
@@ -1677,6 +1788,11 @@ const fr = {
       proxyPlaceholder: 'ex. http://127.0.0.1:7890',
       proxySaved: 'Proxy enregistre',
       'network-proxy': 'Proxy réseau',
+      'import-proxy-help':
+        'Proxy HTTP(S) facultatif pour la vérification et les nouveaux comptes. En cas d’échec, aucune connexion directe ne sera tentée.',
+      'import-proxy-invalid': 'Saisissez une adresse de proxy HTTP ou HTTPS valide.',
+      'import-proxy-conflict':
+        'Ce compte utilise un autre proxy. Vérifiez ses paramètres avant de réessayer.',
       'network-proxy-description':
         'Facultatif : utilisez un proxy réseau pour ce compte. Appuyez sur Entrée ou quittez le champ pour enregistrer.',
       'proxy-replace-placeholder': 'Saisir une nouvelle adresse proxy',
@@ -1790,7 +1906,8 @@ const fr = {
           'authorization-denied': 'Autorisation Google refusee. Reessayez.',
           'login-active': 'Une connexion Google est deja en cours.',
           'login-cancelled': 'Connexion annulee.',
-          'login-timeout': 'La connexion a expire. Recommencez.',
+          'login-timeout':
+            'Le lien a expiré après 10 minutes. Ouvrez la page de connexion ou copiez un nouveau lien.',
           'duplicate-account': 'Ce compte Google a deja ete ajoute.',
           'browser-open-failed':
             'Impossible d ouvrir le navigateur. Verifiez le navigateur par defaut.',
@@ -1813,6 +1930,10 @@ const fr = {
         'process-close-failed':
           'Impossible de confirmer la fermeture d’Antigravity. Enregistrez votre travail, répondez aux fenêtres de confirmation et fermez Antigravity avant de changer de compte.',
         'process-control-failed': 'Impossible de fermer ou de redémarrer Antigravity. Réessayez.',
+        'account-verification-required':
+          'Google doit vérifier ce compte. Suivez les instructions de Google, puis réessayez ou choisissez un autre compte.',
+        'acp-shared-login':
+          'ACP utilise le compte de la CLI agy. Lancez agy_acp_server dans votre IDE pour changer de compte séparément.',
         'target-write-failed':
           'Impossible d’utiliser le compte choisi dans Antigravity. Réessayez.',
         'switch-failed': 'Impossible de changer de compte. Réessayez.',
@@ -1868,7 +1989,7 @@ const fr = {
       },
     },
     search: {
-      email: 'Rechercher par e-mail',
+      email: 'Rechercher par e-mail, nom ou alias',
       health: 'État du compte',
       all: 'Tous les états',
       'enabled-normal': 'Actifs et opérationnels',
@@ -1913,6 +2034,7 @@ const fr = {
       quotaFlash: 'Quota Flash',
     },
     organization: {
+      alias: 'Alias local',
       'group-filter': 'Groupes',
       'tag-filter': 'Étiquettes',
       'all-groups': 'Tous les groupes',
@@ -2006,7 +2128,24 @@ const fr = {
     },
   },
   proxy: {
-    'user-tokens': en.proxy['user-tokens'],
+    'upload-budget': {
+      bandwidth: 'Vitesse minimale d’envoi (Mbit/s)',
+      help: 'Si l’envoi est lent, baissez cette valeur pour laisser plus de temps aux requêtes de 4 Mio ou plus. L’application peut attendre davantage si nécessaire, sans dépasser le délai total de la requête.',
+      invalid: 'Saisissez un débit entre 0,1 et 1000 Mbit/s.',
+      'example-size': 'Taille de la requête d’exemple (Mio)',
+      'example-result': 'Temps d’envoi supplémentaire estimé : {{seconds}} s',
+      'example-unavailable': 'Saisissez un débit et une taille valides pour afficher l’estimation.',
+    },
+    'user-tokens': {
+      ...en.proxy['user-tokens'],
+      'invalid-models':
+        'Chaque liste accepte 16 entrées maximum, chacune de 100 caractères au plus.',
+      'patterns-active': 'Restrictions activées',
+      'pattern-allow': 'Modèles autorisés',
+      'pattern-deny': 'Modèles bloqués',
+      'pattern-help':
+        'Séparez les noms par des virgules. * remplace une suite de caractères et ? un seul caractère. La liste des modèles autorisés réduit votre sélection. Les modèles bloqués restent interdits, même sous un autre nom.',
+    },
     workspace: {
       'port-invalid': 'Utilisez un numéro de port entier entre 1024 et 65535.',
       'timeout-invalid': 'Saisissez un délai entre 1 et 3600 secondes.',
@@ -2087,6 +2226,8 @@ const fr = {
         'Le port {{port}} est deja utilise par un autre processus. Fermez ce processus, ou modifiez le port d ecoute du proxy API dans les parametres puis reessayez.',
     },
     config: {
+      'extended-first-output':
+        'Attendre la première réponse au-delà de 180 secondes, jusqu’à la fin du délai de génération',
       port: 'Port d ecoute',
       timeout: 'Delai de requete',
       api_key: 'Cle API',
@@ -2159,6 +2300,9 @@ const fr = {
       hide_key: 'Masquer',
     },
     mapping: {
+      'auto-background': 'Tâches en arrière-plan',
+      'auto-background-description':
+        'Privilégier Flash Lite, puis Flash à faible réflexion ou Flash Agent.',
       'alias-rules': 'Alias de modèles',
       'alias-rules-description':
         'Choisissez une cible par nom demandé. Les alias masqués acceptent les requêtes. Les cibles automatiques utilisent les modèles admissibles de vos comptes.',

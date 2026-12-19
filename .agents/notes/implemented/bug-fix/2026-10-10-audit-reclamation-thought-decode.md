@@ -43,8 +43,7 @@ authenticated metadata route and selected-owner page support bounded traversal.
 Mutation receipts count durable sessions and records in the committing transaction;
 end reports retained records rather than pretending it deletes history. Existing
 HTTP fields preserve their units. Desktop confirmation/cancellation, failed-read
-retry and uncertain-mutation feedback consume those owned results. See the
-management evidence (local artifact `d16-management-evidence.json` in the 2026-10-11 review collection).
+retry and uncertain-mutation feedback consume those owned results.
 
 Thought capture now uses request-owned revocable leases. A session string alone lets
 an old unary/stream response recreate history after deletion; permanent per-session
@@ -55,11 +54,11 @@ before durable mutation, preserving the existing Worker and unrelated admission.
 A timeout does not claim deletion or replay the command. Active-key snapshots protect
 maintenance candidates; incomplete snapshots defer the pass. Late content-read replies
 cannot mint capabilities after invalidation. The
-capture evidence (local artifact `d16-capture-lifetime-evidence.json` in the 2026-10-11 review collection)
+capture evidence
 separates service simulations from actual queue/SQLite reopen checks and remaining
 joint signature/Responses lifecycle work.
 
-D16 separates L1 turn/byte eviction from durable age/session/disk retention. A shared
+The retention policy separates L1 turn/byte eviction from durable age/session/disk retention. A shared
 SQLite admission primitive is justified by the audit and Thought Store consumers;
 feature-specific eviction and failure identities stay with each owner. Maintenance
 deletes bounded record groups rather than cascading a newly enlarged whole session,
@@ -67,20 +66,19 @@ and latches ineffective pressure deletion in the live Worker. A stricter OS quot
 or full VACUUM conversion of an old database was not introduced.
 
 The explicit 2026-10-18 schema-0/1 replacement decision still wins over the original
-D16 preservation proposal. The earlier experiment preserving schema 0/1 was withdrawn.
+history preservation proposal. The earlier experiment preserving schema 0/1 was withdrawn.
 The subsequent schema-3 round upgrade preserves schema-2 per-part entities while
 retaining that old-cache replacement decision. It adds physical operation identity,
 complete causal-prefix candidates, original completion and bounded tool references.
 Distinct physical invocations never merge solely because their replies match; failed
 streams do not publish complete recovery records. History enrichment cannot renew
 completion/TTL. Schema-2 migration rollback and offline private-copy restoration are
-executed separately from unchanged schema-0/1 replacement rollback. See
-round evidence (local artifact `d16-round-recovery-evidence.json` in the 2026-10-11 review collection).
+executed separately from unchanged schema-0/1 replacement rollback.
+
 The public Thought Store configuration now requires its
 independent disk field, so owner compatibility becomes 6. Desktop and core upgrade
 together; a mismatched owner is refused before attachment, without fallback or
-stopping the unrelated existing owner. See the
-retention evidence (local artifact `d16-retention-window-evidence.json` in the 2026-10-11 review collection).
+stopping the unrelated existing owner.
 
 Thought reads preflight stored sizes before loading blobs, then bound raw/gzip
 decode and complete structured Worker replies. A dedicated read owner replaces
@@ -91,7 +89,7 @@ the actual chunked content contract preserves control characters without expansi
 Transient hydration failure stays unloaded, with a one-second monotonic cooldown
 for a later independent request. Retaining loaded-empty forever masks recovery;
 retrying the failed model/tool operation would cross the recovery owner's boundary.
-The D16 read evidence (local artifact `d16-read-recovery-evidence.json` in the 2026-10-11 review collection)
+Read recovery coverage
 keeps code, native negative controls and remaining L1/L2 obligations distinct.
 
 Audit hot configuration is guarded by a non-secret content revision checked inside
@@ -101,15 +99,14 @@ database or JSON-format migration. Queue-budget changes update the existing acto
 admission limits after its configure reply: accepted work drains unchanged. Closing
 and replacing that actor on a budget change allowed a second actor to open while
 the first drained, so that replacement path is removed rather than wrapped with
-another queue or compatibility mechanism. See the
-configuration evidence (local artifact `d15-config-application-evidence.json` in the 2026-10-11 review collection).
+another queue or compatibility mechanism.
 
 Make `writing` the required state for chunk admission and both completion paths. Retention
 and completed states remain terminal, including duplicate SSE completion. Keep each check
 in the synchronous repository/SQLite boundary that owns mutation.
 
 Shared audit capacity uses globally oldest completed whole-parent requests rather than
-traffic-class priority or body-only expiration. The confirmed D15 capacity decision
+traffic-class priority or body-only expiration. The confirmed storage capacity decision
 retires audit age deletion: new/missing limits are 1024 MiB and 100,000 parents,
 preserving explicit user capacities. Disk pressure targets 70%; row pressure stops
 at its parent cap. Separate admin/drop windows bound non-parent resources without
@@ -179,8 +176,8 @@ It does not reinterpret raw client or provider session claims. Old strict select
 owners reject the optional new field rather than silently broadening the query.
 No new durable representation or authorization policy is introduced.
 
-Subsequent D15 reconciliation finds that equality alone cannot isolate old HTTP
-captures holding raw session hints. New capture reuses D03 canonical hint/credential
+Subsequent audit reconciliation finds that equality alone cannot isolate old HTTP
+captures holding raw session hints. New capture reuses canonical session hint/credential
 scope and protocol-published affinity/store keys, including verified Responses
 restoration. Old records stay unchanged: redacted headers cannot prove a safe
 backfill. No database migration or routing/Thought Store decision changes.
@@ -197,7 +194,7 @@ estimates remain unknown. Versioned timing omits unmeasured stages; old zero is 
 evidence of a measured zero. These changes expose uncertainty rather than inventing
 provider measurements.
 
-The usage/session evidence (local artifact `d15-usage-session-evidence.json` in the 2026-10-11 review collection)
+The usage/session evidence
 records pre-fix timing/identity failures, controlled protocol preservation, native
 session-snapshot admission, selected-core atomic export and a failing source
 mutation with exact restoration. It separates safe fixture evidence from unavailable
@@ -292,7 +289,7 @@ round trips, and corrupt-record preservation. Service tests verify diagnostic hy
 Actual bounded-queue pressure against a SQLite write lock checks both command and byte budgets,
 immediate rejection and persistence of every accepted command after drain.
 
-The D15 admission evidence (local artifact `d15-storage-admission-evidence.json` in the 2026-10-11 review collection)
+The storage admission evidence
 adds ABI-matched Electron SQLite checks for refusal, retained prefix/reopen, pinned
 readers, read-only connections, SSE replacement fallback and a rebuilt real worker.
 Service regressions retain disk reasons and settled failures, and stop chunks after
@@ -311,19 +308,19 @@ The running desktop is not restarted, and live-provider, packaging and other pla
 not validated by this batch. No changes are committed.
 
 The original counts above describe the 2026-10-10 baseline, not the capacity-window
-selection. The D15 window evidence (local artifact `d15-capacity-window-evidence.json` in the 2026-10-11 review collection)
+selection. The capacity window evidence
 records configuration migration/restore/failure, response admission ordering and
 rebuilt ABI-matched production Worker checks. Those replace the obsolete age/class
 expectations with global deletion, whole-parent shared-body cascades, separate limits,
 active completion protection, 70% reclamation, reader/no-progress stopping and reopen.
 No actual older application downgrade or real user profile is used.
-The restart/storage evidence (local artifact `d15-restart-storage-evidence.json` in the 2026-10-11 review collection)
+The restart/storage evidence
 adds transactional recovery rollback, same-process preservation, read-only outcome
 projection, retained body prefix, global capacity eligibility and bounded archive
 inventory checks. Rebuilt production Worker scenarios and deliberately broken
 compiled copies distinguish real persistence/accounting evidence from UI mocks.
 
-The probe/clear/export evidence (local artifact `d15-probe-clear-evidence.json` in the 2026-10-11 review collection)
+The probe/clear/export evidence
 adds real Fastify hook checks for recognized probe suppression and preserved failed,
 aborted and business GET capture. Service tests exercise the clear admission barrier
 and deferred request generation; rebuilt Worker fixtures reject old queued parents
@@ -333,7 +330,7 @@ source and compiled fixtures fail their regression checks, and original source i
 restored. These isolated checks do not establish installed UI, real-profile deletion
 or live-provider acceptance.
 
-The monitor interaction evidence (local artifact `d15-monitor-interactions-evidence.json` in the 2026-10-11 review collection)
+The monitor interaction evidence
 adds pre-fix failures and repaired component checks for clear cancellation/count,
 column listener cleanup and storage denial. Selected-owner transport retains the full
 saved-session key; a rebuilt production Worker verifies exact tenant-prefix matching,

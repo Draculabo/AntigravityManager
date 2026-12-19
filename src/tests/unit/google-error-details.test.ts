@@ -30,6 +30,30 @@ const VALIDATION_PAYLOAD = {
 };
 
 describe('google error details', () => {
+  it('prefers an explicit service denial over a validation challenge without promoting generic text', () => {
+    const details = extractGoogleErrorDetails(VALIDATION_PAYLOAD);
+    expect(classifyForbiddenUpstreamError({ details, message: 'TOS_VIOLATION' })).toMatchObject({
+      kind: 'service_disabled',
+      reason: 'TOS_VIOLATION',
+    });
+    expect(
+      classifyForbiddenUpstreamError({ details, body: '{"reason":"ORG_RESTRICTION_VIOLATION"}' }),
+    ).toMatchObject({
+      kind: 'service_disabled',
+      reason: 'ORG_RESTRICTION_VIOLATION',
+    });
+    expect(classifyForbiddenUpstreamError({ details, message: 'Permission denied' })).toMatchObject(
+      {
+        kind: 'validation_required',
+      },
+    );
+    expect(
+      classifyForbiddenUpstreamError({ details, body: '{"description":"See TOS_VIOLATION help"}' }),
+    ).toMatchObject({
+      kind: 'validation_required',
+    });
+  });
+
   it('reads the structured details out of an upstream payload', () => {
     const details = extractGoogleErrorDetails(VALIDATION_PAYLOAD);
 

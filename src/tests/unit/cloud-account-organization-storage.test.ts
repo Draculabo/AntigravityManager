@@ -80,6 +80,17 @@ describe.each(['desktop-embedded', 'standalone-core'] as const)('%s organization
       ['two', { group: 'Work', tags: [] }],
     ];
     expect([...listCloudAccountOrganization()]).toEqual(expected);
+    await client.updateOrganization({ accountIds: ['one'], alias: '  Demo  ' });
+    expect(listCloudAccountOrganization().get('one')).toEqual({
+      alias: 'Demo',
+      group: 'Work',
+      tags: ['Primary'],
+    });
+    await expect(
+      client.updateOrganization({ accountIds: ['one', 'two'], alias: 'Batch' }),
+    ).rejects.toThrow();
+    await client.updateOrganization({ accountIds: ['one'], alias: null });
+    expect([...listCloudAccountOrganization()]).toEqual(expected);
     await expect(
       client.updateOrganization({ accountIds: ['one', 'missing'], group: null }),
     ).rejects.toThrow();
@@ -87,6 +98,12 @@ describe.each(['desktop-embedded', 'standalone-core'] as const)('%s organization
       client.updateOrganization({ accountIds: ['one'], tags: ['tag', 'TAG'] }),
     ).rejects.toThrow();
     expect([...listCloudAccountOrganization()]).toEqual(expected);
+    await client.updateOrganization({ accountIds: ['one'], alias: 'Local', tags: [], group: null });
+    expect(listCloudAccountOrganization().get('one')).toEqual({
+      alias: 'Local',
+      group: null,
+      tags: [],
+    });
     await CloudAccountRepo.removeAccount('one');
     expect([...listCloudAccountOrganization()]).toEqual(expected.slice(1));
     await client.updateOrganization({ accountIds: ['two'], group: null });

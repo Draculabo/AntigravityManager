@@ -14,8 +14,12 @@ export function configureCoreOwnerPresentation(): void {
     },
   });
   AutoSwitchService.configureEffects({
-    switchAccount: (accountId, target, trigger) =>
-      switchCloudAccountCore(accountId, target, { presentationReason: 'auto', trigger }),
+    switchAccount: (accountId, target, trigger, expectedAcpRefresh) =>
+      switchCloudAccountCore(accountId, target, {
+        presentationReason: 'auto',
+        trigger,
+        expectedAcpRefresh,
+      }),
     onSwitched: () => {},
   });
 }

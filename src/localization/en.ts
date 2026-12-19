@@ -265,6 +265,7 @@ const en = {
     'no-results': 'No workspaces match “{{query}}”.',
   },
   'account-evidence': {
+    'flagship-models': 'Flagship models: {{models}}',
     'subscription-unavailable':
       'Subscription refresh failed; no previously confirmed tier is available.',
     'observed-at': 'Last observed: {{time}}',
@@ -377,7 +378,7 @@ const en = {
     'configured-executable-missing':
       'The configured Antigravity executable file could not be found. Select the file again in Settings under Client locations and launch options.',
     'switched-identity-unconfirmed':
-      'Credentials were updated, but the restarted IDE Agent has not confirmed the selected account. Check the IDE account before retrying. Recovery requires closing all Antigravity clients.',
+      'We could not confirm the selected account. Check the account in the app and finish signing in before retrying. Close all Antigravity clients before restoring a previous login.',
     'update-in-progress': 'Antigravity is updating. Finish the update, then try again.',
     'close-failed':
       'Could not close Antigravity. Save your chats and files, close the app manually, and retry.',
@@ -486,6 +487,40 @@ const en = {
       description: 'Version {{version}} has been downloaded.',
       restart: 'Restart',
     },
+  },
+  diagnosis: {
+    prompt: 'Read “{{path}}” and troubleshoot Antigravity Manager automatically.',
+    paste: 'Instructions copied. Paste them into your AI assistant.',
+    title: 'Troubleshoot',
+    describe:
+      'Prepare a local package for your AI assistant. Leave out passwords and private information.',
+    review: 'Review the details and uncheck anything you want to leave out. Nothing is uploaded.',
+    ready:
+      'Paste these instructions into your AI assistant on this computer. Check what it can access before continuing.',
+    history: 'Choose a package to continue. Local packages are kept for 7 days.',
+    remove: 'Delete this local package? Copies you exported will remain.',
+    description: 'What happened? (optional)',
+    preview: 'Preview',
+    error: 'Problem details',
+    environment: 'System and versions',
+    logs: 'Related logs',
+    status: 'App status',
+    hidden: 'Hidden for privacy:',
+    credentials: 'Sign-in details',
+    paths: 'File paths',
+    email: 'Email addresses',
+    links: 'Links',
+    create: 'Create local package',
+    copy: 'Copy instructions',
+    open: 'Open folder',
+    export: 'Export ZIP',
+    delete: 'Delete',
+    empty: 'No saved packages.',
+    new: 'Start again',
+    saved: 'Saved packages',
+    failed: 'Could not complete this step. Try again or reopen Troubleshoot.',
+    copied: 'Instructions copied.',
+    exported: 'ZIP saved.',
   },
   error: {
     logs: {
@@ -1433,6 +1468,8 @@ const en = {
         unavailable: 'No safe change preview is available. No change was applied.',
       },
     },
+    'service-conflict':
+      'Another window changed these settings. Your changes haven’t been saved. Reopen Settings to review the latest values and try again.',
     'service-unavailable':
       "Settings can't be loaded or saved right now. Try again. If the problem continues, close and reopen Antigravity Manager.",
     'service-retry': 'Retry',
@@ -1554,6 +1591,17 @@ const en = {
         'Optional path used to find portable mode data and launch Antigravity.',
       antigravity_executable_placeholder:
         'Example: C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'Use a separate ACP account in WSL',
+      'wsl-acp-help':
+        'Start your WSL distribution and enter a dedicated Linux user such as Ubuntu:alex. Do not use root. After switching accounts, run agy acp --app-data-dir antigravity-acp to start a new session. Clear and save to switch locally again. Linux stays signed in.',
+      'wsl-acp-save': 'Save settings',
+      'wsl-acp-invalid': 'Enter one user, for example Ubuntu:alex. You can’t use root.',
+      'wsl-title': 'Sync accounts to WSL',
+      'wsl-help':
+        'Enter only trusted Linux users, such as Ubuntu:alex. Separate them with commas. Switching accounts copies sign-in details to running WSL distributions and closes the matching apps there. Requires Python 3. Clear and save to stop syncing.',
+      'wsl-save': 'Save',
+      'wsl-invalid': 'Enter up to 16 different users in the format Ubuntu:alex.',
+      'wsl-error': 'Couldn’t load or save WSL settings. Try again.',
       antigravity_cli_executable: 'Antigravity CLI executable',
       antigravity_cli_executable_desc:
         'Path to the agy CLI executable. Eligibility patching is restricted to this file.',
@@ -1762,6 +1810,8 @@ const en = {
     'tool-traffic-instructions':
       'Reopen {{name}}, send a short request, then look for it in Traffic.',
     'tool-traffic-client-unknown': 'Traffic cannot filter this tool by client.',
+    'tool-connect-remaining': 'Connect remaining profiles',
+    'agy-managed-launcher': 'Run the manager-gateway.cjs file with Node.js to start agy.',
     'tool-traffic-audit-disabled':
       'Traffic recording is off. Enable it in Gateway settings, then send a new request.',
     'save-and-preview': 'Save and preview',
@@ -1820,6 +1870,8 @@ const en = {
       'The client configuration or storage format is unsupported. Preserve the file and check its format.',
     'config-read-failed': 'Could not read client settings. Check file permissions and retry.',
     'config-key-missing': 'Set the Manager proxy API key before syncing.',
+    'account-lock-required':
+      'Antigravity CLI requires an available account approved for this local gateway.',
     'config-backup-failed':
       'The required private backup could not be verified or created. Check the backup and permissions.',
     'config-unavailable':
@@ -2126,6 +2178,43 @@ const en = {
     card: {
       'client-app': 'App',
       'client-ide': 'IDE',
+      'boost-title': 'Weekly quota resets soon',
+      'boost-description':
+        'Use the selected accounts first until their weekly quota runs out or resets. Other accounts stay available.',
+      'boost-all': 'Select all',
+      'boost-later': 'Remind me in 2 hours',
+      'boost-mute': 'Mute this series for now',
+      'boost-start': 'Use selected accounts first',
+      'routing-title': 'Model access',
+      'routing-hint':
+        'Accounts without rules can use all models. Separate names with commas. Use * for any text and ? for one character. For example, gemini-* matches names starting with gemini-.',
+      'routing-access': 'Account rules',
+      'routing-account': 'Account',
+      'routing-missing': 'Missing account',
+      'routing-allow': 'Allow only',
+      'routing-deny': 'Deny',
+      'routing-patterns': 'Model names',
+      'routing-remove': 'Remove rule',
+      'routing-add-access': 'Add account rule',
+      'routing-bindings': 'Choose accounts by model',
+      'routing-policy-hint':
+        '“Use first” tries other accounts if the selected ones are unavailable. “Use only” never does. The most specific rule applies. “Use only” wins a tie.',
+      'routing-enabled': 'Enable this rule',
+      'routing-pattern': 'Model name',
+      'routing-priority': 'Use first',
+      'routing-exclusive': 'Use only',
+      'routing-add-binding': 'Add model rule',
+      'routing-invalid': 'Enter a model name and select at least one account for each rule.',
+      'routing-save': 'Save rules',
+      'boost-active': 'Prioritized',
+      'boost-stop': 'Stop prioritizing',
+      'priority-model': 'Model or series ID',
+      'priority-add': 'Add priority rule',
+      'priority-remove': 'Remove priority rule',
+      'client-acp': 'ACP',
+      'switch-target': 'Choose a client',
+      'switch-to-agy': 'Switch to Antigravity CLI',
+      'switch-to-acp': 'Switch to Antigravity IDE Plugin (ACP)',
       'client-cli': 'CLI',
       'client-usage': 'Client usage',
       'client-in-use': 'In use by {{client}}',
@@ -2134,6 +2223,12 @@ const en = {
       use: 'Use',
       rateLimited: 'Rate Limited',
       accountDisabledToS: 'Disabled (ToS)',
+      'warm-now': 'Warm up now',
+      'warm-cost':
+        'Warmup uses your quota. It sends one request each to Claude Sonnet and Gemini Flash if available.',
+      'warm-none': 'No models are available to warm up on this account.',
+      'warm-result': 'Warmup completed · {{succeeded}} succeeded · {{failed}} failed',
+      'warm-error': 'Warmup stopped early. Check your remaining quota before trying again.',
       submitAppeal: 'Submit Appeal',
       'clear-disabled': 'Clear quarantine',
       'clear-disabled-title': 'Clear account quarantine?',
@@ -2146,6 +2241,20 @@ const en = {
       validationRiskControlled: 'Risk / Rate Limited',
       validationOAuthReauthRequired: 'Sign in to Google again',
       validationRequired: 'Verification Required',
+      'client-verification': {
+        title: 'Verify client sign-in',
+        details:
+          'Google needs to verify this account. Complete verification, sign in to Antigravity with this account, then check again. Proxy settings are unchanged.',
+        copy: 'Copy verification link',
+        copied: 'Verification link copied',
+        help: 'Open official sign-in help',
+        check: 'I’ve verified my account. Check again',
+        checking: 'Checking sign-in…',
+        confirmed: 'Client sign-in confirmed',
+        pending:
+          'This account isn’t signed in yet. Check the account in Antigravity or try switching again.',
+        failed: 'Couldn’t check sign-in. Try again later.',
+      },
       completeValidation: 'Verify',
       left: 'left',
       used: 'Used',
@@ -2199,6 +2308,11 @@ const en = {
       proxyPlaceholder: 'e.g. http://127.0.0.1:7890',
       proxySaved: 'Proxy saved',
       'network-proxy': 'Network proxy',
+      'import-proxy-help':
+        'Optional. Use an HTTP or HTTPS proxy to verify and add accounts. If the proxy fails, the import stops without connecting directly.',
+      'import-proxy-invalid': 'Enter a valid HTTP or HTTPS proxy address.',
+      'import-proxy-conflict':
+        'This account has different proxy settings. Check them and try again.',
       'network-proxy-description':
         'Optional: use a network proxy for this account. Press Enter or leave the address field to save.',
       'proxy-replace-placeholder': 'Enter a new proxy address',
@@ -2307,7 +2421,8 @@ const en = {
           'authorization-denied': 'Google authorization was denied. Try again to add the account.',
           'login-active': 'A Google sign-in is already in progress.',
           'login-cancelled': 'Sign-in was cancelled.',
-          'login-timeout': 'Sign-in timed out. Start again when ready.',
+          'login-timeout':
+            'This link has expired. Reopen the sign-in page or copy a new link, then finish signing in within 10 minutes.',
           'duplicate-account': 'This Google account is already added.',
           'browser-open-failed':
             'Could not open the browser. Check your default browser and retry.',
@@ -2330,6 +2445,10 @@ const en = {
         'process-close-failed':
           'Could not confirm that Antigravity exited. Save your work, resolve any confirmation dialogs, and close Antigravity before switching again.',
         'process-control-failed': 'Could not close or restart Antigravity. Please retry.',
+        'account-verification-required':
+          'Google needs to verify this account. Follow Google’s instructions to complete verification, then try again or choose another account.',
+        'acp-shared-login':
+          'ACP and the agy command line share a sign-in. To switch only ACP, start the separate agy_acp_server service in your IDE.',
         'target-write-failed': 'Could not use the selected account in Antigravity. Try again.',
         'switch-failed': 'Could not switch accounts. Please retry.',
       },
@@ -2384,7 +2503,7 @@ const en = {
       },
     },
     search: {
-      email: 'Search by email',
+      email: 'Search by email, name or alias',
       health: 'Health status',
       all: 'All health states',
       'enabled-normal': 'Enabled and healthy',
@@ -2428,6 +2547,7 @@ const en = {
       quotaFlash: 'Flash Quota',
     },
     organization: {
+      alias: 'Local alias',
       'group-filter': 'Groups',
       'tag-filter': 'Tags',
       'all-groups': 'All groups',
@@ -2515,6 +2635,14 @@ const en = {
     },
   },
   proxy: {
+    'upload-budget': {
+      bandwidth: 'Minimum upload speed (Mbps)',
+      help: 'For slow connections, lower this value to allow more time for uploads of 4 MiB or more. Slower uploads can get extra time up to the generation timeout. This setting doesn’t limit your speed.',
+      invalid: 'Enter an upload speed between 0.1 and 1000 Mbps.',
+      'example-size': 'Sample request size (MiB)',
+      'example-result': 'Estimated extra upload time: {{seconds}} s',
+      'example-unavailable': 'Enter a valid speed and request size to see the estimate.',
+    },
     'user-tokens': {
       title: 'User tokens',
       'filter-title': 'User token',
@@ -2614,7 +2742,12 @@ const en = {
       'status-expired': 'Expired',
       'status-exhausted': 'Budget used',
       'invalid-name': 'Enter a name.',
-      'invalid-models': 'Select up to 16 valid models.',
+      'invalid-models': 'Each list can have up to 16 entries of 100 characters each.',
+      'patterns-active': 'Model limits enabled',
+      'pattern-allow': 'Allowed models',
+      'pattern-deny': 'Blocked models',
+      'pattern-help':
+        'Separate names with commas. Use * for any text and ? for one character. The allowed list narrows your selection. Blocked models always take precedence, even when accessed by another name.',
       'invalid-ip': 'Enter up to 12 valid IP addresses or CIDR ranges.',
       'invalid-limits': 'Enter positive whole numbers within the supported limits.',
       'invalid-expiry': 'Select a future expiration date and time.',
@@ -2703,6 +2836,8 @@ const en = {
         'Port {{port}} is already in use by another process. Close that process, or change the API proxy listen port in Settings and try again.',
     },
     config: {
+      'extended-first-output':
+        'Allow more than 180 seconds for the first reply, up to the generation timeout',
       port: 'Listen Port',
       timeout: 'Request Timeout',
       api_key: 'API Key',
@@ -2773,6 +2908,9 @@ const en = {
       hide_key: 'Hide',
     },
     mapping: {
+      'auto-background': 'Background tasks',
+      'auto-background-description':
+        'Use Flash Lite when available, then Flash with a low thinking budget, then Flash Agent.',
       'alias-rules': 'Model aliases',
       'alias-rules-description':
         'Choose a target for each requested name. Hidden aliases still accept requests. Automatic targets use only eligible models in your account pool.',

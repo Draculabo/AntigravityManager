@@ -1,13 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'child_process';
 import { z } from 'zod';
 import type { CredentialStoreTokenInput } from '@/shared/auth/credentialStoreToken';
 import { logger } from '@/shared/logging/logger';
-import { redactDiagnosticText } from '@/shared/observability/sentryPrivacy';
 import type { ClientAccountCredentials } from './clientAccount';
 import { writeIdeStandaloneCredentialPayload } from './ideStandaloneToken';
+import { readMacOSKeychain, setMacOSKeychain } from './macosKeychainRead';
 
 const NestedRefreshTokenSchema = z.object({ token: z.object({ refresh_token: z.string() }) });
 const RefreshTokenSchema = z.object({ refresh_token: z.string() });
@@ -92,27 +91,31 @@ function readMacOSIdeFilePayload(): string {
   throw new Error('No credential found in macOS IDE credential files');
 }
 
-export function readMacOSIdeCredentialPayload(): string {
-  return readMacOSKeychainPayload(true, true);
+export async function readMacOSCredentialStore(
+  allowFileFallback: boolean,
+  fresh = false,
+): Promise<{ refreshToken: string }> {
+  return parseRefreshToken(await readMacOSKeychainPayloadAsync(allowFileFallback, false, fresh));
 }
 
-export function readMacOSCredentialStore(allowFileFallback: boolean): { refreshToken: string } {
-  return parseRefreshToken(readMacOSKeychainPayload(allowFileFallback, false));
+export function readMacOSIdeCredentialPayload(): Promise<string> {
+  return readMacOSKeychainPayloadAsync(true, true);
 }
 
-function readMacOSKeychainPayload(allowFileFallback: boolean, ide: boolean): string {
-  const result = spawnSync('security', [
-    'find-generic-password',
-    '-s',
-    'gemini',
-    '-a',
-    'antigravity',
-    '-w',
-  ]);
-  if (result.error) {
-    throw new Error('Failed to execute security command');
-  }
-  if (result.status !== 0) {
+async function readMacOSKeychainPayloadAsync(
+  allowFileFallback: boolean,
+  ide: boolean,
+  fresh = false,
+) {
+  return decodeMacOSKeychainResult(await readMacOSKeychain(fresh), allowFileFallback, ide);
+}
+
+function decodeMacOSKeychainResult(
+  result: string | null,
+  allowFileFallback: boolean,
+  ide: boolean,
+): string {
+  if (result === null) {
     if (allowFileFallback) {
       try {
         return ide
@@ -124,7 +127,7 @@ function readMacOSKeychainPayload(allowFileFallback: boolean, ide: boolean): str
     }
     throw new Error('No credential found in macOS Keychain');
   }
-  const secret = result.stdout.toString('utf8').trim();
+  const secret = result.trim();
   const payload = secret.startsWith('go-keyring-base64:')
     ? new TextDecoder('utf8', { fatal: true }).decode(
         decodeMacOSCredentialBase64(secret.slice('go-keyring-base64:'.length)),
@@ -133,33 +136,14 @@ function readMacOSKeychainPayload(allowFileFallback: boolean, ide: boolean): str
   return payload;
 }
 
-export function writeMacOSCredentialStore(token: CredentialStoreTokenInput): void {
+export async function writeMacOSCredentialStore(token: CredentialStoreTokenInput): Promise<void> {
   const payload = JSON.stringify(buildMacOSCredentialPayload(token));
-  writeMacOSKeychainPayload(payload);
+  await writeMacOSKeychainPayload(payload);
 }
 
-/** Replace the Keychain item with a go-keyring Base64 value using -w and -A. */
-export function writeMacOSKeychainPayload(payload: string): void {
-  const value = `go-keyring-base64:${Buffer.from(payload, 'utf8').toString('base64')}`;
-  spawnSync('security', ['delete-generic-password', '-s', 'gemini', '-a', 'antigravity']);
-  const result = spawnSync('security', [
-    'add-generic-password',
-    '-s',
-    'gemini',
-    '-a',
-    'antigravity',
-    '-w',
-    value,
-    '-A',
-  ]);
-  if (result.error) {
-    throw new Error('Failed to execute security command');
-  }
-  if (result.status !== 0) {
-    throw new Error(
-      `macOS security command failed: ${redactDiagnosticText(result.stderr.toString('utf8').trim())}`,
-    );
-  }
+export async function writeMacOSKeychainPayload(payload: string): Promise<void> {
+  const value = 'go-keyring-base64:' + Buffer.from(payload, 'utf8').toString('base64');
+  await setMacOSKeychain(value);
 }
 
 function setPrivatePermissions(file: string): void {

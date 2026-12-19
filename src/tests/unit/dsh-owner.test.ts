@@ -25,13 +25,17 @@ afterEach(async () => {
   }
 });
 
-async function fixture(useDefaultHome = false) {
+async function fixture(useDefaultHome = false, profileName = 'web') {
   home = await mkdtemp(path.join(os.tmpdir(), 'dsh-owner-'));
   vi.stubEnv('DSH_HOME', useDefaultHome ? undefined : home);
   if (useDefaultHome) {
     vi.stubEnv(process.platform === 'win32' ? 'USERPROFILE' : 'HOME', home);
   }
-  const profile = path.join(useDefaultHome ? path.join(home, '.dsh') : home, 'profiles', 'web');
+  const profile = path.join(
+    useDefaultHome ? path.join(home, '.dsh') : home,
+    'profiles',
+    profileName,
+  );
   await mkdir(profile, { recursive: true });
   const patchPath = path.join(profile, 'cordis.patch.yml');
   const original = [
@@ -43,10 +47,91 @@ async function fixture(useDefaultHome = false) {
     '',
   ].join('\n');
   await writeFile(patchPath, original);
-  return { patchPath, original };
+  return { patchPath, original, home, profile };
 }
 
 describe('DSH owner lifecycle', () => {
+  it.each(['desktop', 'web', 'headless'])(
+    'uses the inherited native credentials store for the packaged %s profile',
+    async (profileName) => {
+      const paths = await fixture(false, profileName);
+      await writeFile(
+        path.join(paths.profile, 'package.json'),
+        JSON.stringify({
+          name: `dsh-profile-${profileName}`,
+          private: true,
+          dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] } },
+        }),
+      );
+      const credentials = path.join(paths.home, '.credentials.yaml');
+      await writeFile(credentials, 'version: 1\nrefs:\n  PERSONAL_REF: personal-value\n', {
+        mode: 0o600,
+      });
+      const owner = createDshOwner({ providerId: 'antigravity-manager', key: 'fixture-key' });
+      const input = { ...plan, profile: profileName, credentialMode: 'manager-key' as const };
+      const preview = await owner.preview(input);
+      expect(preview.credentialAction).toBe('store');
+      await owner.sync({ ...input, expectedSourceHash: preview.sourceHash });
+      expect(await readFile(credentials, 'utf8')).toContain('fixture-key');
+      expect(await readFile(credentials, 'utf8')).toContain('PERSONAL_REF: personal-value');
+      const remove = await owner.preview({ profile: profileName, action: 'remove' });
+      await owner.remove({ profile: profileName, expectedSourceHash: remove.sourceHash });
+      const restored = await readFile(credentials, 'utf8');
+      expect(restored).toContain('PERSONAL_REF: personal-value');
+      expect(restored).not.toContain('fixture-key');
+    },
+  );
+
+  it('rejects a nested override of the inherited credential path', async () => {
+    const paths = await fixture();
+    await writeFile(
+      path.join(paths.profile, 'package.json'),
+      JSON.stringify({
+        name: 'dsh-profile-web',
+        private: true,
+        dsh: { profile: { bundles: ['@deepseek-ai/dsh-base'] } },
+      }),
+    );
+    await writeFile(
+      path.join(paths.home, 'cordis.patch.yml'),
+      [
+        '- insert:',
+        '    - id: credentials',
+        '      name: "@deepseek-ai/dsh-credentials-local"',
+        '      config:',
+        '        path: other.yaml',
+        '',
+      ].join('\n'),
+    );
+    const owner = createDshOwner({ providerId: 'antigravity-manager', key: 'fixture-key' });
+    await expect(owner.preview({ ...plan, credentialMode: 'manager-key' })).rejects.toMatchObject({
+      code: 'invalid-config',
+    });
+  });
+
+  it('requires a new preview when the inherited credential configuration changes', async () => {
+    const paths = await fixture();
+    const manifestPath = path.join(paths.profile, 'package.json');
+    const manifest = {
+      name: 'dsh-profile-web',
+      private: true,
+      dsh: { profile: { bundles: ['@deepseek-ai/dsh-base'] } },
+    };
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    const owner = createDshOwner({ providerId: 'antigravity-manager', key: 'fixture-key' });
+    const input = { ...plan, credentialMode: 'manager-key' as const };
+    const preview = await owner.preview(input);
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, description: 'changed' }));
+    await expect(
+      owner.sync({ ...input, expectedSourceHash: preview.sourceHash }),
+    ).rejects.toMatchObject({
+      code: 'conflict',
+    });
+    await expect(readFile(path.join(paths.home, '.credentials.yaml'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+  });
+
   it('finds and configures the default web profile without DSH_HOME', async () => {
     const { patchPath } = await fixture(true);
     const owner = createDshOwner();

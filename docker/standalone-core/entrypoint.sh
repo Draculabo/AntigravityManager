@@ -24,8 +24,12 @@ fi
 core_pid=$!
 
 finish() {
+  trap '' INT TERM
   "$node" "$cli" service stop >/dev/null 2>&1 || true
-  wait "$core_pid" || true
+  # Return the Core result, not the interrupted outer wait's signal status.
+  status=0
+  wait "$core_pid" || status=$?
+  exit "$status"
 }
 
 trap finish INT TERM

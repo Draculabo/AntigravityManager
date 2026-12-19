@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { z } from 'zod';
+import { applySqliteMigration } from '@/shared/persistence/database/apply-sqlite-migration';
 import { sqliteSchema } from '@/shared/persistence/database/sqlite-metadata';
 import { auditSchemaMeta } from './traffic-audit.schema';
 import addAttemptTiming from './migrations/v7-attempt-timing.sql?raw';
@@ -123,30 +124,29 @@ export function initializeTrafficAuditSchema(database: Database.Database): void 
     );
   }
 
-  database.transaction(() => {
+  orm.transaction((tx) => {
     if (schemaVersion >= 4 && schemaVersion <= 6 && hasRequestLogs) {
-      database.exec(addAttemptTiming);
+      applySqliteMigration(tx, addAttemptTiming);
     }
     if (schemaVersion === 4 && hasRequestLogs) {
-      database.exec(addAttemptUsage);
+      applySqliteMigration(tx, addAttemptUsage);
     }
     if ((schemaVersion === 4 || schemaVersion === 5) && hasRequestLogs) {
-      database.exec(addAttemptIdentity);
+      applySqliteMigration(tx, addAttemptIdentity);
     }
-    database.exec(bootstrapAuditV7);
+    applySqliteMigration(tx, bootstrapAuditV7);
     if (schemaVersion < SCHEMA_VERSION) {
-      database.exec(addAuditTokenId);
+      applySqliteMigration(tx, addAuditTokenId);
     }
     for (const [key, value] of [
       ['schema_version', String(SCHEMA_VERSION)],
       ['layout', 'classified-chunked-payload-v8'],
     ] as const) {
-      orm
-        .insert(auditSchemaMeta)
+      tx.insert(auditSchemaMeta)
         .values({ key, value })
         .onConflictDoUpdate({ target: auditSchemaMeta.key, set: { value } })
         .run();
     }
     database.pragma(`user_version = ${SCHEMA_VERSION}`);
-  })();
+  });
 }

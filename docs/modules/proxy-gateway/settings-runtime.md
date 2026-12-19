@@ -23,6 +23,20 @@ objects accept field patches. Arrays and maps such as model aliases and mapping 
 remain complete field values. Traffic-audit updates also require the current audit revision.
 Secret changes use dedicated write/reveal contracts and never enter ordinary renderer snapshots.
 
+## Upload allowance
+
+The listening and access settings expose `min_upload_mbps`, the minimum expected
+upload bandwidth in decimal megabits per second. The default is 0.8 Mbps and the
+accepted range is 0.1 through 1000 Mbps. Lower values allow more time. The example
+uses the same calculation as the gateway and accepts a request size in MiB.
+
+For streaming generation bodies of at least 4 MiB, the gateway adds
+`ceil(body bytes / (Mbps * 125000) * 1.4)` seconds to the initial output wait.
+An observed slower transfer can increase the allowance, while faster transfers
+cannot reduce it. The example shows the declared-rate estimate without observed
+throughput. The generation deadline still bounds the entire request, including
+uploads and retries. Smaller bodies receive no additional allowance.
+
 Desktop preferences, service settings and account alerts have separate commits. A failed owner
 does not prevent the other requested owners from saving. The settings hook retains per-owner
 outcomes, rebases confirmed snapshots and preserves failed fields and edits made during a save.

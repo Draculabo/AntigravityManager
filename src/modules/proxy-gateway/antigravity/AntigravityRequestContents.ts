@@ -10,6 +10,7 @@ import { SignatureStore } from './SignatureStore';
 import { hasExplicitAssistantSignature } from './signed-assistant-history';
 import { enhanceGeminiSkillsPrompt } from './SkillPromptEnhancer';
 import { normalizeSystemPrompt } from '@/server/gateway/compatibility/client-compatibility';
+import { normalizeAntigravityToolCallId } from './tool-call-id';
 import { modelKeepsThinkingWithoutSignature } from './ThoughtSignatureCompat';
 import type { ContentBlock, GeminiContent, GeminiPart, Message, SystemPrompt, Tool } from './types';
 
@@ -258,8 +259,9 @@ export function buildContents(
           });
         }
       } else if (block.type === 'tool_use') {
+        const id = normalizeAntigravityToolCallId(block.id);
         const part: GeminiPart = {
-          functionCall: { name: block.name, args: block.input, id: block.id },
+          functionCall: { name: block.name, args: block.input, id },
         };
         toolAssociation.add(block, msg.role, position);
         const signatureTarget = {
@@ -271,7 +273,7 @@ export function buildContents(
           ? null
           : SignatureStore.getForToolCall({
               ...signatureTarget,
-              toolCallId: block.id,
+              toolCallId: id,
               toolName: block.name,
               sessionKey: signatureSessionKey,
             });
@@ -288,10 +290,11 @@ export function buildContents(
           !mappedModel.startsWith('projects/') &&
           (isThinkingEnabled || modelKeepsThinkingWithoutSignature(mappedModel))
         ) {
-          missingSignature ??= { model: mappedModel, toolCallId: block.id };
+          missingSignature ??= { model: mappedModel, toolCallId: id };
         }
         parts.push(part);
       } else if (block.type === 'tool_result') {
+        const id = normalizeAntigravityToolCallId(block.tool_use_id);
         const funcName = toolAssociation.consume(block, msg.role, position);
         let mergedContent = '';
         const extraParts: GeminiPart[] = [];
@@ -341,8 +344,8 @@ export function buildContents(
         const part: GeminiPart = {
           functionResponse: {
             name: funcName,
-            response: { result: mergedContent },
-            id: block.tool_use_id,
+            response: { output: mergedContent },
+            id,
           },
         };
         // Keep a tool round contiguous: all function responses are emitted

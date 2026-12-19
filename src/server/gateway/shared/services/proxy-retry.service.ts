@@ -1,3 +1,6 @@
+import { getServerConfig } from '@/server/server-config';
+import { classifyTransportError } from '@/modules/proxy-gateway/antigravity/stream-error-utils';
+import { TextAccountScheduler, type TextPermit } from './text-account-scheduler';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { UpstreamProxyConfigurationError } from '@/modules/config/upstream-proxy.schema';
 import { isString } from 'lodash-es';
@@ -24,6 +27,10 @@ import { ProxyAccountUnavailableError } from '../../common/exceptions/proxy-acco
 import { OrdinaryAccountRotation } from './ordinary-account-rotation';
 import { throwIfRequestAborted } from '../../common/request-cancellation';
 import { OrdinaryRetryRounds } from './ordinary-retry-rounds';
+import {
+  getLocalAcceptanceConfiguration,
+  stopLocalAcceptanceAfter429,
+} from '../../common/local-acceptance-guard';
 
 export interface ImageSchedulerPermit {
   release(): void;
@@ -40,6 +47,10 @@ export interface ProxyTokenRetryState {
   model?: string;
   effort?: string;
   physicalTarget?: boolean;
+  textGeneration?: boolean;
+  textPermit?: TextPermit;
+  textSessionKey?: string;
+  retryTransientSend?: boolean;
   imagePermit: ImageSchedulerPermit | null;
   abortRetry?: boolean;
   fatalError?: unknown;
@@ -49,6 +60,13 @@ export interface ProxyTokenRetryState {
 }
 
 export interface ProxyRetryAccountLeaseService {
+  isModelDeniedForPool?(
+    model: string,
+    effort?: string,
+    physicalTarget?: boolean,
+    targetAccountId?: string,
+  ): boolean;
+  hasSessionBinding?(sessionKey: string, accountId: string): boolean;
   isLeaseCurrent(token: CloudAccount): boolean;
   isLeaseEligible(token: CloudAccount): boolean;
   acceptLeaseCompletion(token: CloudAccount): boolean;
@@ -72,6 +90,8 @@ export interface ProxyRetryAccountLeaseService {
     physicalTarget?: boolean;
     allowSelectionWait?: boolean;
     targetAccountId?: string;
+    signal?: AbortSignal;
+    selectionDeadlineMs?: number;
   }): Promise<CloudAccount | null>;
   getNextImageToken?(options?: {
     sessionKey?: string;
@@ -176,8 +196,33 @@ export interface ProxyUpstreamFailureClassification {
 export type GraceRetryMode = 'anthropic' | 'hinted';
 export type ImageRetryPenaltyMode = 'gemini' | 'openai';
 
+interface TextAdmission {
+  model: string;
+  effort?: string;
+  sessionKey?: string;
+  signal?: AbortSignal;
+  bound: boolean;
+}
+
+function isRetryableSessionError(error: UpstreamRequestError): boolean {
+  if (
+    error.status === undefined ||
+    ![500, 503, 529].includes(error.status) ||
+    error.headers?.retryAfter
+  ) {
+    return false;
+  }
+  const message = error.body ?? error.message;
+  return (
+    !parseRetryDelay(message) &&
+    !hasExplicitQuotaExhaustedSignal(message) &&
+    !/model_capacity_exhausted|capacity available/iu.test(message)
+  );
+}
+
 @Injectable()
 export class ProxyRetryService {
+  private readonly textScheduler = new TextAccountScheduler();
   constructor(
     @Inject(PROXY_RETRY_ACCOUNT_LEASE)
     private readonly accountLeaseService: ProxyRetryAccountLeaseService,
@@ -228,6 +273,47 @@ export class ProxyRetryService {
     return poolSize <= 1 ? 3 : Math.min(12, Math.max(4, poolSize * 2));
   }
 
+  private async admitTextAccount(
+    state: ProxyTokenRetryState,
+    request: TextAdmission,
+    first: CloudAccount,
+    excluded: string[],
+    selectionDeadlineMs?: number,
+  ): Promise<CloudAccount> {
+    const { model, effort, sessionKey, signal } = request;
+    const bound =
+      request.bound ||
+      (sessionKey && this.accountLeaseService.hasSessionBinding?.(sessionKey, first.id));
+    const result = await this.textScheduler.acquire(
+      first,
+      model,
+      async (busy) => {
+        const route = { model, effort, physicalTarget: state.physicalTarget };
+        if (bound) {
+          if (busy.length || !this.accountLeaseService.isLeaseEligible(first)) {
+            return null;
+          }
+          const wait = this.accountLeaseService.getOrdinaryRetryWaitMs({
+            ...route,
+            accountId: first.id,
+          });
+          return wait === 0 ? first : null;
+        }
+        return this.accountLeaseService.getNextToken({
+          ...route,
+          sessionKey,
+          signal,
+          selectionDeadlineMs,
+          allowSelectionWait: false,
+          excludeAccountIds: [...excluded, ...busy],
+        });
+      },
+      signal,
+    );
+    state.textPermit = result.permit;
+    return result.token;
+  }
+
   async selectRetryToken(
     retryState: ProxyTokenRetryState,
     model: string,
@@ -261,14 +347,27 @@ export class ProxyRetryService {
     retryState.effort = effort;
     retryState.selectedToken = null;
     const ordinaryRequest = !imageRequest && !isGeminiImageModel(model);
+    retryState.textSessionKey =
+      ordinaryRequest && retryState.textGeneration ? sessionKey : undefined;
+    retryState.retryTransientSend = false;
     if (ordinaryRequest) {
       throwIfRequestAborted(signal);
       if (retryState.ordinaryRotation.isExhausted()) {
         return null;
       }
     }
+
     const graceRetryToken = retryState.graceRetryToken;
     retryState.graceRetryToken = null;
+    const admission = {
+      model,
+      effort,
+      sessionKey,
+      signal,
+      bound: !!(targetAccountId || graceRetryToken),
+    };
+    const admit = this.admitTextAccount.bind(this, retryState, admission);
+    const schedule = ordinaryRequest && retryState.textGeneration;
 
     if (graceRetryToken) {
       if (!this.accountLeaseService.isLeaseEligible(graceRetryToken)) {
@@ -290,6 +389,9 @@ export class ProxyRetryService {
       if (!this.accountLeaseService.isLeaseEligible(graceRetryToken)) {
         this.releaseImagePermit(retryState);
         return null;
+      }
+      if (schedule) {
+        await admit(graceRetryToken, []);
       }
       retryState.selectedToken = graceRetryToken;
       return graceRetryToken;
@@ -355,6 +457,7 @@ export class ProxyRetryService {
             signal,
             effort,
             retryState.physicalTarget,
+            schedule ? admit : undefined,
           )
         : await this.accountLeaseService.getNextToken({
             sessionKey,
@@ -385,6 +488,12 @@ export class ProxyRetryService {
         this.refreshPoolRetryAfter(retryState);
         throw new ProxyAccountUnavailableError({
           status: HttpStatus.SERVICE_UNAVAILABLE,
+          modelDenied: this.accountLeaseService.isModelDeniedForPool?.(
+            model,
+            effort,
+            retryState.physicalTarget,
+            targetAccountId,
+          ),
           retryAfterSeconds: retryState.retryAfterSeconds,
         });
       }
@@ -392,6 +501,9 @@ export class ProxyRetryService {
       return null;
     }
 
+    if (schedule && targetAccountId) {
+      await admit(token, []);
+    }
     retryState.ordinaryRotation.selectAccount(token.id, ordinaryRequest);
     retryState.attemptedAccountIds.add(token.id);
     retryState.selectedToken = token;
@@ -441,7 +553,9 @@ export class ProxyRetryService {
       return false;
     }
     if (retryState.model && !isGeminiImageModel(retryState.model)) {
-      const delay = retryState.ordinaryRounds.graceDelay(error);
+      const delay = retryState.retryTransientSend
+        ? calculateRetryDelay(0)
+        : retryState.ordinaryRounds.graceDelay(error);
       if (
         delay === null ||
         this.accountLeaseService.getOrdinaryRetryWaitMs({
@@ -505,9 +619,10 @@ export class ProxyRetryService {
     signal?: AbortSignal,
     penaltyMode: ImageRetryPenaltyMode = 'gemini',
   ): Promise<boolean> {
-    const isCurrent = () =>
-      this.accountLeaseService.isLeaseEligible(token) &&
-      this.accountLeaseService.acceptLeaseCompletion(token);
+    const leases = this.accountLeaseService;
+    function isCurrent() {
+      return leases.isLeaseEligible(token) && leases.acceptLeaseCompletion(token);
+    }
     if (!isCurrent()) {
       this.releaseImagePermit(retryState);
       return false;
@@ -795,7 +910,61 @@ export class ProxyRetryService {
     );
   }
 
+  private shouldRetryTransientSend(
+    state: ProxyTokenRetryState,
+    token: CloudAccount,
+    error: unknown,
+  ): boolean {
+    if (
+      !state.textGeneration ||
+      state.imagePermit ||
+      !state.model ||
+      isGeminiImageModel(state.model)
+    ) {
+      return false;
+    }
+    if (state.graceRetriedAccountIds.has(token.id)) {
+      return false;
+    }
+    if (!(error instanceof Error) || error instanceof UpstreamProxyConfigurationError) {
+      return false;
+    }
+    const mode = getServerConfig()?.scheduling_mode ?? 'balance';
+    if (mode === 'performance-first' || this.isFatalCircuitBreakError(error)) {
+      return false;
+    }
+    if (error instanceof UpstreamRequestError && error.status !== undefined) {
+      if (mode !== 'cache-first' || !state.textSessionKey || !isRetryableSessionError(error)) {
+        return false;
+      }
+      return this.accountLeaseService.hasSessionBinding?.(state.textSessionKey, token.id) === true;
+    }
+    if (error instanceof UpstreamRequestError) {
+      return error.transportFailure === 'transfer';
+    }
+    const classification = this.classifyUpstreamFailure(error.message);
+    return (
+      !classification.markAsForbidden &&
+      !classification.markAsRateLimited &&
+      classifyTransportError(error) === 'transfer'
+    );
+  }
+
   recordFailure(retryState: ProxyTokenRetryState, error: unknown): void {
+    if (
+      error instanceof UpstreamRequestError &&
+      error.status === 429 &&
+      getLocalAcceptanceConfiguration()
+    ) {
+      stopLocalAcceptanceAfter429();
+      retryState.failureCount += 1;
+      retryState.abortRetry = true;
+      retryState.fatalError = error;
+      retryState.allFailuresRateLimited = false;
+      retryState.lastNonRateLimitError = error;
+      return;
+    }
+
     const failedAccount = retryState.selectedToken;
     const accountFailure =
       error instanceof UpstreamRequestError
@@ -804,7 +973,9 @@ export class ProxyRetryService {
           error.status === 429 ||
           (error.status ?? 0) >= 500
         : error instanceof Error && this.classifyUpstreamFailure(error.message).retry;
-    if (failedAccount && accountFailure) {
+    retryState.retryTransientSend =
+      !!failedAccount && this.shouldRetryTransientSend(retryState, failedAccount, error);
+    if (failedAccount && accountFailure && !retryState.retryTransientSend) {
       this.accountLeaseService.rejectSession(failedAccount);
     }
     retryState.ordinaryRotation.recordFailure(error);

@@ -8,7 +8,11 @@ import { UpstreamRequestError } from '@/server/gateway/common/exceptions/upstrea
 import type { FileReferenceError } from '@/server/gateway/modules/files/file-reference-expander';
 import { resolveUpstreamErrorHttpStatus } from './upstream-error-http-status';
 import { publicProxyErrorMessage } from './public-error-message';
-import { anthropicHttpErrorType, openAIHttpErrorFields } from './public-http-error-fields';
+import {
+  anthropicInputLimitMessage,
+  anthropicHttpErrorType,
+  openAIHttpErrorFields,
+} from './public-http-error-fields';
 import { redactDiagnosticText } from '@/shared/observability/sentryPrivacy';
 import { ProxyAccountUnavailableError } from '@/server/gateway/common/exceptions/proxy-account-unavailable.exception';
 import { publicProxyRequestId } from './public-request-id';
@@ -152,7 +156,7 @@ export abstract class BaseProxyController {
         : {}),
       error: {
         type: anthropicHttpErrorType(status),
-        message: publicProxyErrorMessage(message),
+        message: anthropicInputLimitMessage(error) ?? publicProxyErrorMessage(message),
       },
     });
   }

@@ -1,18 +1,19 @@
+import { repairForcedToolConflict } from './forced-tool-recovery';
 import { setTimeout as wait } from 'node:timers/promises';
-import {
-  getGenerationTimeoutMs,
-  GENERATION_STREAM_TIMEOUTS,
-} from '../../common/generation-timeout-policy';
+import { assertGatewayUserTokenTarget } from '../../guards/gateway-user-token-policy';
+import { getGenerationTimeoutMs } from '../../common/generation-timeout-policy';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { resolveInternalEndpoints } from './internal-endpoints';
 import type { OverloadThinkingRecovery } from '../../common/overload-thinking-recovery';
 import { GeminiHttpTransport } from './gemini-http-transport';
+import { GeminiUploadBudget } from './gemini-upload-budget';
 import { GeminiUpstreamStageTiming } from './gemini-upstream-stage-timing';
 import { isGoogleProjectConsumerDenial } from '@/shared/auth/google-project-denial';
 import {
   admitUpstreamGenerationSend,
   generationAttemptTimeout,
   generationDeadlineAt,
+  generationInitialTimeoutMs,
   LARGE_GENERATION_SEND_BYTES,
   startGenerationStreamAttempt,
   runGenerationWithDeadline,
@@ -113,12 +114,29 @@ interface V1InternalRawResponse {
   status: number;
 }
 
+/** XHIGH is numeric on the Gemini 4 wire. Keep the internal effort vocabulary textual. */
+function contentWireBody(body: GeminiInternalRequest) {
+  const config = body.request.generationConfig;
+  const thinking = config?.thinkingConfig;
+  if (thinking?.thinkingLevel !== 'XHIGH' || !body.model.startsWith('gemini-4-')) {
+    return body;
+  }
+  return {
+    ...body,
+    request: {
+      ...body.request,
+      generationConfig: { ...config, thinkingConfig: { ...thinking, thinkingLevel: 100 } },
+    },
+  };
+}
+
 interface PreparedInternalRequest {
   body: GeminiInternalRequest;
   cacheKey?: string;
 }
 
 interface InternalEndpointRetryPolicy<T> {
+  admitTextSend?: () => void;
   baseUrls?: readonly string[];
   semanticContextEstimate?: RequestContextEstimate;
   allowProjectHeaderDowngrade: boolean;
@@ -139,6 +157,7 @@ export interface GenerationTransportSnapshot {
 }
 
 export interface InternalGenerationOptions {
+  admitTextSend?: () => void;
   overloadThinkingRecovery?: OverloadThinkingRecovery;
   onSemanticInput?: (body: GeminiInternalRequest, estimate: RequestContextEstimate) => void;
   transportCapture?: { current?: GenerationTransportSnapshot };
@@ -156,6 +175,7 @@ const PROJECT_HEADER_ATTEMPT_COUNT = 2;
 
 @Injectable()
 export class GeminiClient {
+  private readonly uploadBudget = new GeminiUploadBudget();
   private readonly httpTransport = new GeminiHttpTransport();
 
   onModuleDestroy(): void {
@@ -617,6 +637,7 @@ export class GeminiClient {
         {
           allowProjectHeaderDowngrade: false,
           allowEndpointFailover: false,
+          admitTextSend: options.admitTextSend,
           transport: options.thinkingRecovery.transport,
         },
         () => request,
@@ -643,7 +664,7 @@ export class GeminiClient {
           config,
           operation,
           extraHeaders,
-          { ...options, upstreamSession: identity },
+          { ...options, recoveryBudget, upstreamSession: identity },
           (prepared) => {
             recoveryBody = prepared;
           },
@@ -662,6 +683,7 @@ export class GeminiClient {
           {
             allowProjectHeaderDowngrade: false,
             allowEndpointFailover: false,
+            admitTextSend: options.admitTextSend,
             semanticContextEstimate: estimateRequestContext(recoveryBody),
             baseUrls,
           },
@@ -736,6 +758,35 @@ export class GeminiClient {
       sentBody: GeminiInternalRequest,
       transport: GenerationTransportSnapshot,
     ): Promise<AxiosResponse<T>> | undefined => {
+      if (
+        error.status === 400 &&
+        options.recoveryBudget &&
+        !config.signal?.aborted &&
+        options.canRecoverUpstreamSession?.() !== false
+      ) {
+        const repaired = repairForcedToolConflict(sentBody, error.message, options.recoveryBudget);
+        if (repaired) {
+          return sendPrepared(repaired, transport, () => {
+            if (
+              options.recoveryBudget?.deadlineAt !== undefined &&
+              options.recoveryBudget.deadlineAt <= performance.now()
+            ) {
+              throw new GenerationDeadlineExceededError();
+            }
+            if (options.canRecoverUpstreamSession?.() === false) {
+              throw error;
+            }
+            this.logger.warn({
+              event: 'forced_tool_compatibility_retry',
+              status: error.status,
+              repair:
+                repaired.request.contents === sentBody.request.contents
+                  ? 'thinking'
+                  : 'response-schema',
+            });
+          });
+        }
+      }
       const recovery = options.overloadThinkingRecovery?.admit(
         error,
         sentBody,
@@ -763,15 +814,19 @@ export class GeminiClient {
         operation,
         extraHeaders,
         {
+          admitTextSend: options.admitTextSend,
           allowProjectHeaderDowngrade: transport === undefined,
           allowEndpointFailover: transport === undefined,
           transportCapture: options.transportCapture,
           semanticContextEstimate,
           baseUrls,
           transport,
-          recoverContentAttempt: options.overloadThinkingRecovery
-            ? recoverContentAttempt
-            : undefined,
+          recoverContentAttempt:
+            options.overloadThinkingRecovery ||
+            wireBody.request.generationConfig?.responseSchema ||
+            wireBody.request.generationConfig?.thinkingConfig
+              ? recoverContentAttempt
+              : undefined,
         },
         () => {
           beforeSend?.();
@@ -1089,11 +1144,14 @@ export class GeminiClient {
       isContentRequest && generationDeadlineAt(config.signal) !== undefined
         ? config.signal
         : undefined;
-    const timeout = generationSignal
-      ? config.responseType === 'stream'
-        ? GENERATION_STREAM_TIMEOUTS.initialMs
-        : getGenerationTimeoutMs()
-      : this.getInternalTimeoutMs();
+    let timeout: number;
+    if (!generationSignal) {
+      timeout = this.getInternalTimeoutMs();
+    } else if (config.responseType === 'stream') {
+      timeout = generationInitialTimeoutMs(generationSignal);
+    } else {
+      timeout = getGenerationTimeoutMs();
+    }
     const requestUserAgent = isContentRequest
       ? buildContentRequestUserAgent()
       : await resolveRequestUserAgent();
@@ -1125,6 +1183,10 @@ export class GeminiClient {
         // Admission failure has no physical attempt and must retain its original typed error.
         const contentAttemptBody = isContentRequest ? createContentAttemptBody?.() : undefined;
         const attemptBody = contentAttemptBody ?? body;
+        if (isContentRequest) {
+          assertGatewayUserTokenTarget(this.extractRequestModel(attemptBody));
+          retryPolicy.admitTextSend?.();
+        }
         lastAttemptBody = attemptBody;
 
         try {
@@ -1170,16 +1232,24 @@ export class GeminiClient {
               retryPolicy.transportCapture.current = attemptTransport;
             }
           }
-          const serializedBody = JSON.stringify(attemptBody);
+          const wireBody = contentAttemptBody ? contentWireBody(contentAttemptBody) : attemptBody;
+          const serializedBody = JSON.stringify(wireBody);
           const serializedBytes = generationSignal ? Buffer.byteLength(serializedBody) : 0;
+          const uploadMs =
+            config.responseType === 'stream' ? this.uploadBudget.allowanceMs(serializedBytes) : 0;
+          const headerTimeout = timeout + uploadMs;
+          let finishUpload: (() => void) | undefined;
           const attemptTimeout = generationAttemptTimeout(
             config.signal,
-            Math.min(timeout, config.timeout && config.timeout > 0 ? config.timeout : timeout),
+            Math.min(
+              headerTimeout,
+              config.timeout && config.timeout > 0 ? config.timeout : headerTimeout,
+            ),
           );
           const streamTimeoutOwner =
             config.timeout &&
             config.timeout > 0 &&
-            config.timeout < generationAttemptTimeout(config.signal, timeout)
+            config.timeout < generationAttemptTimeout(config.signal, headerTimeout)
               ? 'transport'
               : 'generation';
           const timing = getCurrentProxyTimingState();
@@ -1210,7 +1280,7 @@ export class GeminiClient {
                 admitUpstreamGenerationSend(generationSignal, serializedBytes);
               }
               if (generationSignal && config.responseType === 'stream') {
-                startGenerationStreamAttempt(config.signal);
+                finishUpload = startGenerationStreamAttempt(config.signal, uploadMs);
               }
               attempt = startCurrentUpstreamAttempt({
                 endpoint: url,
@@ -1218,7 +1288,7 @@ export class GeminiClient {
                 model: this.extractRequestModel(attemptBody),
                 operation,
                 usageScope: isContentRequest ? 'generation' : 'non-generation',
-                requestBody: attemptBody,
+                requestBody: wireBody,
               });
               if (isContentRequest) {
                 stages = new GeminiUpstreamStageTiming(attempt, serializedBytes);
@@ -1232,7 +1302,18 @@ export class GeminiClient {
               }
               markProxyUpstreamStarted();
             },
-            isContentRequest ? (request) => stages?.observeRequest(request) : undefined,
+            isContentRequest
+              ? (request) => {
+                  stages?.observeRequest(request);
+                  if (finishUpload) {
+                    const startedAt = performance.now();
+                    request.once('finish', () => {
+                      this.uploadBudget.record(serializedBytes, performance.now() - startedAt);
+                      finishUpload?.();
+                    });
+                  }
+                }
+              : undefined,
           );
           if (!(response.data instanceof Readable)) {
             captureUpstreamAttemptUsage(attempt, response.data);

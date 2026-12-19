@@ -24,6 +24,34 @@ export function geminiCliDirectory(): string {
   return join(resolve(process.env.GEMINI_CLI_HOME?.trim() || homedir()), '.gemini');
 }
 
+export function antigravityCliDirectory(home: string): string {
+  return join(home, '.gemini', 'antigravity-cli');
+}
+
+export function writeAntigravityCliFields(
+  profile: ConnectionProfileView,
+  baseUrl: string,
+  key: string,
+  set: SetField,
+): void {
+  const alias = (model: string) => `agm-${profile.id}-${model}`;
+  set(['env', 'GOOGLE_GEMINI_BASE_URL'], new URL(baseUrl).origin);
+  set(['env', 'GEMINI_API_KEY'], key);
+  set(['settings', 'modelProvider'], 'gemini');
+  set(['settings', 'security', 'auth', 'selectedType'], 'gemini-api-key');
+  for (const model of new Set(profile.models)) {
+    set(['settings', 'customModelsConfig', 'customModels', alias(model)], {
+      // The base URL already comes from the launcher's environment. This URI carries the Gemini resource.
+      modelName: `gemini-api://models/${model}`,
+      label: `Antigravity Manager: ${model}`,
+      toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE',
+    });
+  }
+  if (profile.activateModel) {
+    set(['env', 'AGM_AGY_MODEL'], alias(profile.activateModel));
+  }
+}
+
 export function writeQwenFields(
   profile: ConnectionProfileView,
   baseURL: string,

@@ -67,7 +67,7 @@ opens a populated schema-6 database with native SQLite, verifies the backup, res
 a copy, upgrades it again, and reopens recorded timing. The
 [audit worker persistence checks](../../../scripts/acceptance/runtime/audit-persistence-native.test.mjs)
 cover current-schema reopen, prototype archival, and rejection of future versions.
-These D15 checks do not cover account credential restoration or populated schema-4
+These usage checks do not cover account credential restoration or populated schema-4
 and schema-5 migrations. Packaged installation and live-provider verification are
 separate acceptance checks.
 

@@ -12,6 +12,13 @@ not own a durable quota ledger.
 
 ## Decision
 
+Optional model patterns narrow the exact public ID selection. A deny match
+wins over an allow match and applies again to resolved generation targets.
+Applying the allow list to physical IDs would reject an existing alias whose
+provider ID is private. Treat an omitted rule field as unchanged on update
+so editing unrelated settings cannot silently remove the restriction.
+An explicit clear removes the optional field from durable settings.
+
 Gateway user tokens use a feature-owned SQLite ledger under the private proxy state directory. The
 ledger stores a SHA-256 credential digest, stable token ID, generation counter, settings, request
 rate state, reservations and aggregate usage. Create and rotate return the raw secret once. Proxy

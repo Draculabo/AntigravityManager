@@ -40,7 +40,7 @@ arguments. The feature produces the existing sanitized stack/cause projection an
 validates the closed durable record. Protocol, stage and correlation fields are
 available to trusted callers; generic logger errors remain explicitly unclassified.
 The gateway's once-only HTTP completion also captures terminal failures when audit
-admission is disabled. It reuses D11 generation/transport categories and D15's parent
+admission is disabled. It reuses generation and transport categories and the audit parent
 request reference when available. Untyped response objects are replaced by a fixed
 status description, not copied into the error window; absent stacks stay absent.
 Capture does not introduce another Sentry submission or change consent.

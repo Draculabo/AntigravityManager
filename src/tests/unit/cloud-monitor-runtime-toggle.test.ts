@@ -68,6 +68,31 @@ describe('CloudMonitorService runtime auto-switch toggles', () => {
     vi.useRealTimers();
   });
 
+  it('coalesces a timer, manual polls and focus notifications while draining on shutdown', async () => {
+    const read = Promise.withResolvers<never[]>();
+    mocks.getAccounts.mockReturnValueOnce(read.promise);
+    const first = CloudMonitorService.poll();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    const other = CloudMonitorService.poll();
+    await CloudMonitorService.handleAppFocus();
+    CloudMonitorService.closeAdmission();
+    const drained = CloudMonitorService.drain();
+    read.resolve([]);
+    await Promise.all([first, other, drained]);
+    await expect(CloudMonitorService.poll()).rejects.toThrow('shutting down');
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(mocks.getAccounts).toHaveBeenCalledTimes(1);
+  });
+
+  it('debounces a burst of focus events after a long sleep', async () => {
+    CloudMonitorService.start();
+    await CloudMonitorService.drain();
+    vi.setSystemTime(Date.now() + 3600_000);
+    await CloudMonitorService.handleAppFocus();
+    await CloudMonitorService.handleAppFocus();
+    expect(mocks.getAccounts).toHaveBeenCalledTimes(2);
+  });
+
   it('starts recurring monitoring when an enabled setting triggers an immediate poll', async () => {
     await CloudMonitorService.poll();
 
@@ -87,5 +112,8 @@ describe('CloudMonitorService runtime auto-switch toggles', () => {
     await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
 
     expect(mocks.getAccounts).toHaveBeenCalledTimes(1);
+    await CloudMonitorService.poll();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(mocks.getAccounts).toHaveBeenCalledTimes(2);
   });
 });

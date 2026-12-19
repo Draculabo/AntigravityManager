@@ -54,7 +54,7 @@ it('captures one terminal HTTP failure when audit admission is disabled without 
   }
 });
 
-it('reuses the D11 terminal generation code and explicit audit correlation', () => {
+it('reuses the terminal generation code and explicit audit correlation', () => {
   const error = new UpstreamGenerationError('empty_upstream_response');
   captureGatewayErrorDiagnostic({
     error,

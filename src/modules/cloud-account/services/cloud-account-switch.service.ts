@@ -1,5 +1,13 @@
+import { noteClientVerification, clearClientVerification } from './client-verification';
+import { AcpSwitchError, switchAcpAccount } from './acp-client';
+import { OAuthClientRegistryService } from './OAuthClientRegistryService';
 import {
+  readWslAcpTarget,
+  syncWslAfterSwitch,
   prepareLaunchContext,
+  confirmMacSharedLogin,
+  MacAccountVerificationRequired,
+  hasMacSharedLogin,
   prepareClientAccountWrite,
   WindowsAgyCredentialWriteError,
   type ClientAccountStorage,
@@ -29,7 +37,7 @@ import {
   ensureCloudSwitchProjectReady,
 } from './cloud-account-switch-context';
 import { CloudAccountRefreshContextChangedError } from './cloud-account-refresh-context';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import { extractErrorMessage } from '@/modules/cloud-account/utils/account-status';
 import { withTimingTrace } from '@/shared/observability/timingTrace';
 import {
@@ -65,6 +73,8 @@ type SwitchStage =
   | 'account-state-update';
 
 export interface CloudAccountSwitchOptions {
+  interactiveMacLogin?: boolean;
+  expectedAcpRefresh?: string;
   diagnosticId?: string;
   presentationReason?: 'manual' | 'auto';
   trigger?: CloudAccountSwitchHistoryTrigger;
@@ -181,9 +191,33 @@ export function formatSwitchRefreshError(error: unknown): string {
   return `Token refresh failed: ${reason}`;
 }
 
+async function presentAccountSwitch(
+  account: CloudAccount,
+  context: CloudAccountSwitchContext,
+  appTarget: CloudSwitchTarget | undefined,
+  options: CloudAccountSwitchOptions,
+): Promise<void> {
+  await context.assertCurrent();
+  account.status = 'active';
+  account.status_reason = undefined;
+
+  logger.shareable('info', 'Switched to the cloud account');
+  accountOwnerEvents.publish({
+    kind: 'account-switched',
+    accountId: account.id,
+    target: appTarget ?? 'classic',
+    reason: options.presentationReason ?? 'manual',
+  });
+  try {
+    await options.onSuccess?.(account);
+  } catch {
+    logger.warn('Account switch presentation effect failed');
+  }
+}
+
 export async function switchCloudAccountCore(
   accountId: string,
-  appTarget?: AntigravityAppTarget,
+  appTarget?: CloudSwitchTarget,
   options: CloudAccountSwitchOptions = {},
 ): Promise<void> {
   const operation = new OperationContext('cloud-account-switch', options.diagnosticId);
@@ -191,6 +225,7 @@ export async function switchCloudAccountCore(
   let confirmedAccountId: string | null = null;
   let failureStage: CloudSwitchDiagnostic['stage'] | undefined;
   try {
+    const acpTarget = appTarget === 'acp' ? readWslAcpTarget() : null;
     await operation.run(() =>
       runWithSwitchGuard(
         'cloud-account-switch',
@@ -200,10 +235,10 @@ export async function switchCloudAccountCore(
           let storage: ClientAccountStorage | null = null;
           let failureReason: SwitchFailureReason = 'unknown';
           let writeFailure: unknown;
-          const setStage = (next: SwitchStage) => {
+          function setStage(next: SwitchStage) {
             stage = next;
             operation.observe(diagnosticStageFor(next, 'unknown'), 'started');
-          };
+          }
           operation.observe('account-load', 'started');
           try {
             const account = await CloudAccountRepo.getAccount(accountId);
@@ -217,7 +252,7 @@ export async function switchCloudAccountCore(
             logger.shareable('info', 'Switching to a cloud account');
             setStage('launch-preflight');
             const launchContext =
-              appTarget === 'agy'
+              appTarget === 'agy' || appTarget === 'acp'
                 ? undefined
                 : await prepareLaunchContext(appTarget === 'ide' ? 'ide' : 'classic');
             await withTimingTrace(
@@ -230,6 +265,9 @@ export async function switchCloudAccountCore(
                 await context.assertCurrent();
                 setStage('identity-profile');
                 trace.phaseSync('deviceProfileSetupMs', () => {
+                  if (appTarget === 'acp') {
+                    return;
+                  }
                   if (appTarget !== 'agy') {
                     ensureGlobalOriginalFromCurrentStorage(appTarget, launchContext?.pathOptions);
                   }
@@ -301,6 +339,44 @@ export async function switchCloudAccountCore(
             );
 
             setStage('target-prepare');
+
+            const selectedId = account.id;
+            function finalize() {
+              setStage('account-state-update');
+              CloudAccountRepo.finalizeSwitch(selectedId, appTarget, context.guard);
+            }
+            if (appTarget === 'acp') {
+              await context.assertCurrent();
+              const client = OAuthClientRegistryService.selectAuthClient(
+                account.token.oauth_client_key,
+              );
+              failureCode = 'target-write-failed';
+              await switchAcpAccount(
+                account.token,
+                client,
+                finalize,
+                options.expectedAcpRefresh,
+                acpTarget,
+              );
+              await presentAccountSwitch(account, context, appTarget, options);
+              operation.completeSwitch();
+              return;
+            }
+            if (process.platform === 'darwin' && hasMacSharedLogin()) {
+              await context.assertCurrent();
+              try {
+                await confirmMacSharedLogin(account.email, options.interactiveMacLogin === true);
+              } catch (error) {
+                if (error instanceof MacAccountVerificationRequired) {
+                  await context.assertCurrent();
+                  noteClientVerification(account.id, error.verificationLink);
+                  throw new CloudAccountSwitchError('account-verification-required');
+                }
+                throw error;
+              }
+              await context.assertCurrent();
+              clearClientVerification(account.id);
+            }
             const preparedWrite = await prepareClientAccountWrite(
               {
                 email: account.email,
@@ -347,31 +423,24 @@ export async function switchCloudAccountCore(
                 }
               },
               afterSwitchSuccess: async () => {
-                setStage('account-state-update');
-                CloudAccountRepo.finalizeSwitch(account.id, appTarget, context.guard);
-                await context.assertCurrent();
-                account.status = 'active';
-                account.status_reason = undefined;
-
-                logger.shareable('info', 'Switched to the cloud account');
-                accountOwnerEvents.publish({
-                  kind: 'account-switched',
-                  accountId: account.id,
-                  target: appTarget ?? 'classic',
-                  reason: options.presentationReason ?? 'manual',
-                });
-                try {
-                  await options.onSuccess?.(account);
-                } catch {
-                  logger.warn('Account switch presentation effect failed');
+                finalize();
+                if (process.platform === 'win32') {
+                  await syncWslAfterSwitch(appTarget ?? 'classic', {
+                    ...account.token,
+                    email: account.email,
+                  });
                 }
+                await presentAccountSwitch(account, context, appTarget, options);
               },
             });
             operation.completeSwitch();
           } catch (error) {
             logger.warn('Cloud account switch stopped before completion', error);
             const kind = error instanceof CloudAccountSwitchError ? error.switchCode : failureCode;
-            const recovery = error instanceof WindowsAgyCredentialWriteError ? error : undefined;
+            const recovery =
+              error instanceof WindowsAgyCredentialWriteError || error instanceof AcpSwitchError
+                ? error
+                : undefined;
             const primaryError = recovery
               ? recovery.primary
               : kind === 'target-write-failed' && writeFailure && !(error instanceof AggregateError)

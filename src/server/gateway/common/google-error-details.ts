@@ -195,26 +195,29 @@ export function extractGoogleErrorDetails(
   return details.length > 0 ? details : undefined;
 }
 
+function isServiceRestriction(reason: unknown) {
+  return reason === 'TOS_VIOLATION' || reason === 'ORG_RESTRICTION_VIOLATION';
+}
+
+function restrictionFromText(message?: string, body?: string) {
+  const code = message?.trim();
+  if (isServiceRestriction(code)) {
+    return code;
+  }
+  for (const [, reason] of (body ?? '').matchAll(/"reason"\s*:\s*"([A-Z_]+)"/g)) {
+    if (isServiceRestriction(reason)) {
+      return reason;
+    }
+  }
+}
+
 function classifyFromDetails(
   details: GoogleApiErrorDetail[],
 ): ForbiddenUpstreamClassification | null {
-  if (
-    details.some(
-      (detail) =>
-        detail.reason === SECURITY_POLICY_VIOLATED_REASON ||
-        detail.metadata?.reason === SECURITY_POLICY_VIOLATED_REASON,
-    )
-  ) {
-    return { kind: 'security_policy_violated' };
-  }
-
   const disabledErrorInfo = details.find(
     (detail) =>
       (detail.type === undefined || detail.type === ERROR_INFO_TYPE) &&
-      (detail.reason === 'TOS_VIOLATION' ||
-        detail.reason === 'ORG_RESTRICTION_VIOLATION' ||
-        detail.metadata?.reason === 'TOS_VIOLATION' ||
-        detail.metadata?.reason === 'ORG_RESTRICTION_VIOLATION'),
+      (isServiceRestriction(detail.reason) || isServiceRestriction(detail.metadata?.reason)),
   );
   if (disabledErrorInfo) {
     const reason =
@@ -233,6 +236,16 @@ function classifyFromDetails(
       appealUrl,
       appealLinkText,
     };
+  }
+
+  if (
+    details.some(
+      (detail) =>
+        detail.reason === SECURITY_POLICY_VIOLATED_REASON ||
+        detail.metadata?.reason === SECURITY_POLICY_VIOLATED_REASON,
+    )
+  ) {
+    return { kind: 'security_policy_violated' };
   }
 
   const errorInfo = details.find(
@@ -346,6 +359,14 @@ export function classifyForbiddenUpstreamError(params: {
 }): ForbiddenUpstreamClassification {
   if (params.details && params.details.length > 0) {
     const fromDetails = classifyFromDetails(params.details);
+    if (fromDetails?.kind === 'validation_required') {
+      // A truncated response can split reason codes across structured and plain fields.
+      // Never promote descriptions or help links to a durable service restriction.
+      const reason = restrictionFromText(params.message, params.body);
+      if (reason) {
+        return { kind: 'service_disabled', reason };
+      }
+    }
     if (fromDetails) {
       return fromDetails;
     }

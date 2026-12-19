@@ -57,6 +57,15 @@ function sharedProxyServices(): [
 }
 
 // Mock dependencies
+const localAcceptanceMocks = vi.hoisted(() => ({
+  stopAfter429: vi.fn(),
+}));
+vi.mock('@/server/gateway/common/local-acceptance-guard', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/server/gateway/common/local-acceptance-guard')>();
+  return { ...actual, stopLocalAcceptanceAfter429: localAcceptanceMocks.stopAfter429 };
+});
+
 const mockAccountLeaseService = {
   isLeaseCurrent: vi.fn(() => true),
   isLeaseEligible: vi.fn(() => true),
@@ -281,6 +290,7 @@ describe('ProxyService Empty Stream Retry Logic', () => {
       });
     await service.handleChatCompletions({
       model: 'gpt-4o',
+      temperature: 0.7,
       messages: [{ role: 'user', content: 'hello' }],
     } as any);
     expect(mockGeminiClient.generateInternal).toHaveBeenCalledTimes(2);
@@ -290,6 +300,7 @@ describe('ProxyService Empty Stream Retry Logic', () => {
     expect(fallback?.request).toEqual(primary?.request);
     expect(primary?.requestId).toMatch(/^agent\/\d+\/[0-9a-f]{8}$/);
     expect(fallback?.requestId).toMatch(/^agent\/\d+\/[0-9a-f]{8}$/);
+    expect(primary?.request.generationConfig?.temperature).toBe(0.7);
     const configKeys = Object.keys(primary?.request.generationConfig ?? {});
     expect(configKeys).toContain('temperature');
     expect(configKeys.indexOf('thinkingConfig')).toBeGreaterThan(configKeys.indexOf('temperature'));
@@ -805,6 +816,35 @@ describe('ProxyService Empty Stream Retry Logic', () => {
       'gemini-3-flash',
     );
   });
+
+  it.each([
+    { code: 429, stopsAcceptance: true },
+    { code: 503, stopsAcceptance: false },
+  ])(
+    'applies local acceptance stop to an HTTP SSE error with code $code',
+    async ({ code, stopsAcceptance }) => {
+      const service = new TestableGeminiService();
+      const stream = new PassThrough();
+      const chunks: string[] = [];
+      const finished = new Promise<void>((resolve, reject) => {
+        service.testPassthroughStream(stream).subscribe({
+          next: (chunk) => chunks.push(chunk),
+          error: reject,
+          complete: resolve,
+        });
+      });
+
+      stream.end(
+        `data: ${JSON.stringify({
+          error: { code, message: 'synthetic upstream error' },
+        })}\n\n`,
+      );
+      await finished;
+
+      expect(chunks.join('')).toContain(`"code":${code}`);
+      expect(localAcceptanceMocks.stopAfter429).toHaveBeenCalledTimes(stopsAcceptance ? 1 : 0);
+    },
+  );
 
   it('joins multiline Gemini SSE fields and emits the unwrapped native response', async () => {
     const service = new TestableGeminiService();

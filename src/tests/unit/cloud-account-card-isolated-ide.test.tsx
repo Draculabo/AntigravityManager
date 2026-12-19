@@ -115,6 +115,60 @@ describe('CloudAccountCard environment menu and isolated IDE actions', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
 
+  it('keeps refresh separate from selection and portals the compact actions menu', async () => {
+    const onRefresh = vi.fn();
+    const onToggleSelection = vi.fn();
+    const callbacks = {
+      onRefresh,
+      onDelete: vi.fn(),
+      onSwitch: vi.fn(),
+      onManageIdentity: vi.fn(),
+    };
+    const { container } = render(
+      <div style={{ overflow: 'hidden' }}>
+        <CloudAccountCard
+          account={mockAccount}
+          {...callbacks}
+          onToggleSelection={onToggleSelection}
+        />
+        <CompactCloudAccountCard account={mockAccount} {...callbacks} />
+      </div>,
+      { wrapper: createWrapper() },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'cloud.card.refresh' }));
+    expect(onRefresh).toHaveBeenCalledExactlyOnceWith(mockAccount.id);
+    expect(onToggleSelection).not.toHaveBeenCalled();
+    const more = screen.getByRole('button', { name: /cloud\.card\.actions.*developer@example/ });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    const menu = await screen.findByRole('menu');
+    expect(container.contains(menu)).toBe(false);
+    expect(onToggleSelection).not.toHaveBeenCalled();
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ['standard', CloudAccountCard],
+    ['compact', CompactCloudAccountCard],
+  ] as const)('routes the %s plugin action to ACP', async (_, Component) => {
+    const onSwitch = vi.fn();
+    render(
+      createElement(Component, {
+        account: mockAccount,
+        onRefresh: vi.fn(),
+        onDelete: vi.fn(),
+        onSwitch,
+        onManageIdentity: vi.fn(),
+      }),
+      { wrapper: createWrapper() },
+    );
+    const trigger = screen.getByRole('button', { name: /cloud\.card\.use/i });
+    fireEvent.pointerDown(trigger, { button: 0 });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /switch-to-acp/i }));
+    expect(onSwitch).toHaveBeenCalledExactlyOnceWith(mockAccount.id, 'acp');
+  });
+
   it.each([
     ['standard', CloudAccountCard],
     ['compact', CompactCloudAccountCard],
@@ -151,6 +205,44 @@ describe('CloudAccountCard environment menu and isolated IDE actions', () => {
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
       });
+    },
+  );
+
+  it.each([
+    ['standard', CloudAccountCard],
+    ['compact', CompactCloudAccountCard],
+  ] as const)(
+    'names the %s client menu and prevents restricted switches',
+    async (layout, Component) => {
+      render(
+        createElement(Component, {
+          account: { ...mockAccount, status_reason: 'service_disabled', is_active_agy: true },
+          onRefresh: vi.fn(),
+          onDelete: vi.fn(),
+          onSwitch: vi.fn(),
+          onManageIdentity: vi.fn(),
+        }),
+        { wrapper: createWrapper() },
+      );
+      if (layout === 'compact') {
+        expect(
+          screen.getByRole('button', { name: /cloud\.card\.actions.*developer@example/ }),
+        ).toBeVisible();
+      }
+      const trigger = screen.getByRole('button', { name: /cloud\.card\.use/ });
+      expect(trigger).toHaveAttribute('aria-description', mockAccount.email);
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      const items = await screen.findAllByRole('menuitem');
+      expect(items.map((item) => item.getAttribute('aria-disabled'))).toEqual([
+        'true',
+        'true',
+        'true',
+        'true',
+        'true',
+      ]);
+      expect(
+        screen.getByRole('menuitem', { name: /switch-to-agy.*cloud\.card\.active/ }),
+      ).toHaveAttribute('aria-disabled', 'true');
     },
   );
 
@@ -428,7 +520,9 @@ describe('CloudAccountCard environment menu and isolated IDE actions', () => {
       { wrapper: createWrapper() },
     );
 
-    const menuButton = screen.getByRole('button', { name: 'Menu' });
+    const menuButton = screen.getByRole('button', {
+      name: 'cloud.card.actions developer@example.com',
+    });
     fireEvent.pointerDown(menuButton, { button: 0 });
     fireEvent.click(menuButton);
 

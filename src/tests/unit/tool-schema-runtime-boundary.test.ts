@@ -223,7 +223,7 @@ describe.each(['chat', 'responses', 'messages', 'gemini'] as const)(
                   functionResponse: {
                     id: 'call-old',
                     name: 'inspect_schema',
-                    response: { result: 'done' },
+                    response: { output: 'done' },
                   },
                 },
               ],

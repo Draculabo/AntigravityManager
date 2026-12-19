@@ -18,6 +18,14 @@ const cidr = z
   .string()
   .trim()
   .pipe(z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]));
+const patterns = z
+  .array(
+    z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9._:/@+*?-]{1,100}$/),
+  )
+  .max(16);
 
 export const gatewayUserTokenIdSchema = z.uuid();
 
@@ -27,6 +35,11 @@ export const gatewayUserTokenSettingsSchema = z.strictObject({
   expiresAt: timestamp.nullable(),
   enabled: z.boolean(),
   models: z.array(modelId).min(1).max(16).nullable(),
+  modelRules: z
+    .strictObject({ allow: patterns, deny: patterns })
+    .refine((r) => r.allow.length + r.deny.length > 0)
+    .nullish(),
+  accountId: z.uuid().optional(),
   allowedCidrs: z.array(cidr).max(12),
   requestsPerMinute: z.int().positive().max(100_000).nullable(),
   tokenBudget: z

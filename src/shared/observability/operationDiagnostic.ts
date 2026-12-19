@@ -132,7 +132,7 @@ export const OperationFailureSchema = z.strictObject({
   ...CauseClassificationSchema.shape,
   accountCommit: z.enum(['not-attempted', 'confirmed', 'uncertain']).optional(),
   credentialWrite: SwitchStepSchema.shape.effects.shape.credentials.optional(),
-  target: z.enum(['classic', 'ide', 'agy']).optional(),
+  target: z.enum(['classic', 'ide', 'agy', 'acp']).optional(),
   storage: z.enum(['credential-store', 'sqlite', 'cli-session']).optional(),
   rollback: z.enum(['not-attempted', 'succeeded', 'failed']).optional(),
   readback: z

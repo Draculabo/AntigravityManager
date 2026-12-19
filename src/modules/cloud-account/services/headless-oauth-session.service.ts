@@ -15,7 +15,8 @@ import type { GoogleLoginDiagnostic } from './operation-diagnostic.schema';
 import { classifyOperationCause } from './operation-cause';
 
 const LOOPBACK_HOST = '127.0.0.1';
-const SESSION_TIMEOUT_MS = 5 * 60_000;
+const SESSION_TIMEOUT_MS = 10 * 60_000;
+const CALLBACK_REQUEST_TIMEOUT_MS = 10_000;
 
 export class OAuthLoginActiveError extends Error {
   constructor(readonly diagnostic?: GoogleLoginDiagnostic) {
@@ -98,7 +99,12 @@ export class HeadlessOAuthSessionService {
       state: crypto.randomBytes(32).toString('base64url'),
       redirectUri: '',
       clientKey,
-      server: Fastify({ logger: false, forceCloseConnections: true }),
+      server: Fastify({
+        logger: false,
+        forceCloseConnections: true,
+        connectionTimeout: CALLBACK_REQUEST_TIMEOUT_MS,
+        requestTimeout: CALLBACK_REQUEST_TIMEOUT_MS,
+      }),
       timer: null,
       consumed: false,
       status: { state: 'pending' },

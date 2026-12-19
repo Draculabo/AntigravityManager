@@ -56,7 +56,7 @@ const WireBody = z
             thinkingConfig: z
               .object({
                 thinkingBudget: z.number().optional(),
-                thinkingLevel: z.string().optional(),
+                thinkingLevel: z.union([z.string(), z.literal(100)]).optional(),
                 includeThoughts: z.boolean().optional(),
               })
               .passthrough()
@@ -85,7 +85,7 @@ async function fixture(
   options: {
     source?: 'gateway' | 'client';
     gatewayBudget?: number;
-    transport?: { kind: 'level'; defaultLevel: 'high' };
+    transport?: { kind: 'level'; defaultLevel: 'high' } | { kind: 'disabled' };
     outputCap?: number;
   } = {},
 ) {
@@ -260,6 +260,27 @@ async function send(
   return { status: response.status, body: await response.text() };
 }
 
+it.each([
+  ['gemini-4-hydrogen-xhigh', 100],
+  ['gemini-4-hydrogen-minimal', 'MINIMAL'],
+  ['gemini-4-neon-high', 'HIGH'],
+] as const)('encodes the advertised physical level on %s', async (alias, level) => {
+  const { base, seen } = await fixture({ transport: { kind: 'level', defaultLevel: 'high' } });
+  const reply = await send(base, 'gemini', { alias });
+  expect(reply.status, reply.body).toBe(200);
+  expect(
+    seen.map((entry) => [entry.model, entry.request.generationConfig?.thinkingConfig]),
+  ).toEqual([[alias, { includeThoughts: true, thinkingLevel: level }]]);
+});
+
+it('omits thinking for disabled capabilities even on a named Gemini 4 tier', async () => {
+  const { base, seen } = await fixture({ transport: { kind: 'disabled' } });
+  const reply = await send(base, 'gemini', { alias: 'gemini-4-hydrogen-xhigh' });
+  expect(reply.status, reply.body).toBe(200);
+  expect(seen).toHaveLength(1);
+  expect(seen[0].request.generationConfig).not.toHaveProperty('thinkingConfig');
+});
+
 it.each(protocols)(
   '%s applies the saved Gateway budget to the actual upstream request',
   async (protocol) => {
@@ -277,7 +298,7 @@ it.each(protocols)(
 
 it.each(
   protocols.flatMap((protocol) =>
-    (protocol === 'messages' ? [0] : [0, -1]).map((budget) => ({ protocol, budget })),
+    (protocol === 'messages' ? [0, 4096] : [0, -1, 4096]).map((budget) => ({ protocol, budget })),
   ),
 )('$protocol preserves explicit Client budget $budget', async ({ protocol, budget }) => {
   const { base, seen } = await fixture({ source: 'client' });

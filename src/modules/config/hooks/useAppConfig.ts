@@ -1,13 +1,16 @@
+import { publishServiceConfig } from '../service-config-client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from '@/components/ui/use-toast';
 import { ipc } from '@/ipc/manager';
-import type {
-  DesktopPreferences,
-  ServiceConfigSnapshot,
-  ServiceConfigWriteResult,
-  SettingsConfig,
+import {
+  proxyBaseline,
+  readServiceConfigErrorCode,
+  type DesktopPreferences,
+  type ServiceConfigSnapshot,
+  type ServiceConfigWriteResult,
+  type SettingsConfig,
 } from '../service-config.schema';
 import {
   applySettingsChange,
@@ -105,7 +108,7 @@ export function useAppConfig() {
               throw new Error('Service settings are unavailable.');
             }
             applied = await ipc.client.config.service.update(change.service);
-            queryClient.setQueryData(['serviceConfig'], applied.snapshot);
+            await publishServiceConfig(queryClient, applied.snapshot);
             result = { ...result, ...applied.snapshot };
           } else if (owner === 'desktop' && change.desktop) {
             const saved = await saveDesktopPreferences(queryClient, change.desktop);
@@ -144,6 +147,10 @@ export function useAppConfig() {
       saveInFlightRef.current = true;
       const batch = pendingResolversRef.current.splice(0);
       const change = pendingChangeRef.current;
+      const baseline = unsavedChangeRef.current.service?.expectedProxy;
+      if (change.service?.expectedProxy && baseline) {
+        change.service.expectedProxy = proxyBaseline(baseline, change.service.expectedProxy);
+      }
       pendingChangeRef.current = emptyChange();
       const submitted = latestConfigRef.current;
       const previous = stableRef.current;
@@ -182,13 +189,18 @@ export function useAppConfig() {
         const failures = saved.outcomes.filter((outcome) => outcome.state === 'failed');
         setDraft(Object.values(unsavedChangeRef.current).some(Boolean) ? rebased : null);
         if (failures.length) {
+          const message = failures.some(
+            (failure) => readServiceConfigErrorCode(failure.error) === 'conflict',
+          )
+            ? t('settings.service-conflict')
+            : t('settings.partial-save-failed');
           toast({
             title: t('settings.toast.saveFailed.title'),
-            description: t('settings.partial-save-failed'),
+            description: message,
             variant: 'destructive',
           });
           for (const item of batch) {
-            item.reject(new Error(t('settings.partial-save-failed')));
+            item.reject(new Error(message));
           }
         } else {
           const state = saved.applied?.state ?? 'applied';

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CloudAccountSettingsStore } from '@/modules/cloud-account/persistence/cloud-account-settings-store';
 import {
+  canWarmAccount,
   selectWeeklyWarmupCandidates,
   WeeklyWarmupService,
   type WeeklyWarmupHistory,
@@ -75,6 +76,45 @@ function makeAccount(
 
 describe('weekly warmup candidate selection', () => {
   const emptyHistory: WeeklyWarmupHistory = { version: 1, entries: {} };
+
+  it('accepts legacy account status but respects each independent warmup block', () => {
+    const account = makeAccount('legacy', 'Gemini', 'weekly');
+    delete account.status;
+    account.status_reason = 'unrelated';
+    expect(canWarmAccount(account)).toBe(true);
+    expect(canWarmAccount({ ...account, status_reason: 'oauth_reauth' })).toBe(false);
+    expect(
+      canWarmAccount({
+        ...account,
+        health: {
+          service_disabled: {
+            status: 'disabled',
+            reason: 'disabled',
+            detected_at_ms: RESET_TIMESTAMP,
+          },
+        },
+      }),
+    ).toBe(false);
+    expect(canWarmAccount({ ...account, quota: { models: {}, isForbidden: true } })).toBe(false);
+    expect(canWarmAccount({ ...account, quota: { models: {}, is_forbidden: true } })).toBe(false);
+  });
+
+  it('excludes manually disabled and validation-blocked accounts before project lookup', () => {
+    const disabled = makeAccount('off', 'Gemini', 'weekly');
+    disabled.proxy_enabled = false;
+    const blocked = makeAccount('verify', 'Gemini', 'weekly');
+    blocked.status_reason = 'validation_required';
+    const stopped = makeAccount('service', 'Gemini', 'weekly');
+    stopped.status_reason = 'service_disabled';
+    expect(
+      selectWeeklyWarmupCandidates(
+        [disabled, blocked, stopped],
+        CONFIG,
+        emptyHistory,
+        RESET_TIMESTAMP,
+      ),
+    ).toEqual([]);
+  });
 
   it('skips unknown model catalogs and honors explicit quota-group membership', () => {
     const unknown = makeAccount('unknown', 'Gemini Models', 'weekly');
@@ -275,6 +315,25 @@ describe('WeeklyWarmupService.run', () => {
         storedHistory = structuredClone(value) as WeeklyWarmupHistory;
       }
     });
+  });
+
+  it('rechecks an account disabled after batch selection before sending another generation', async () => {
+    const first = makeAccount('a', 'Gemini', 'weekly');
+    const next = makeAccount('b', 'Gemini', 'weekly');
+    const warmup = vi.fn(async () => {
+      storedAccounts.set('b', { ...next, proxy_enabled: false });
+    });
+    const warmed = await WeeklyWarmupService.run(
+      [first, next],
+      { warmup },
+      {
+        now: RESET_TIMESTAMP,
+        wait: async () => {},
+      },
+    );
+    expect(warmed).toEqual(['a']);
+    expect(warmup).toHaveBeenCalledOnce();
+    expect(Object.keys(storedHistory.entries)).toHaveLength(1);
   });
 
   it('fails closed on corrupt history and never treats it as a first run', async () => {

@@ -32,9 +32,69 @@ function createMapper(clientTools?: OpenAITool[]): OpenAIResponsesStreamingMappe
 }
 
 describe('OpenAIResponsesStreamingMapper', () => {
+  it.each(['error', 'tool', 'oversize'])(
+    'retains fenced text on %s without duplicating it',
+    (mode) => {
+      const mapper = new OpenAIResponsesStreamingMapper({
+        model: 'gemini-3-pro',
+        responseId: 'resp_test',
+        structuredOutput: true,
+      });
+      const prefix = '\x60\x60\x60json\n';
+      const payload =
+        mode === 'oversize' ? JSON.stringify('界'.repeat(350000)) : JSON.stringify({ ok: true });
+      const text = prefix + payload + '\n\x60\x60\x60';
+      expect([...mapper.processPart({ text: prefix })]).toEqual([]);
+      const chunks = Array.from(
+        mapper.processPart({ text: text.slice(prefix.length) }),
+        parseEvent,
+      );
+      if (mode === 'oversize') {
+        expect(chunks.some((event) => event.type === 'response.output_text.delta')).toBe(true);
+      }
+      if (mode === 'tool') {
+        chunks.push(
+          ...Array.from(
+            mapper.processPart({ toolCall: { id: 'one', name: 'read', arguments: {} } }),
+            parseEvent,
+          ),
+        );
+      }
+      chunks.push(
+        ...Array.from(
+          mode === 'error' ? mapper.fail('failed', 'test') : mapper.complete('STOP'),
+          parseEvent,
+        ),
+      );
+      expect(
+        chunks
+          .filter((event) => event.type === 'response.output_text.delta')
+          .map((event) => event.delta)
+          .join(''),
+      ).toBe(text);
+      expect(chunks.at(-1)?.type).toBe(mode === 'error' ? 'response.failed' : 'response.completed');
+    },
+  );
   afterEach(() => {
     SignatureStore.clear();
   });
+
+  it.each(['completed', 'failed'] as const)(
+    'keeps the creation timestamp through a %s response',
+    (terminal) => {
+      const mapper = createMapper();
+      const created = parseEvent(mapper.createResponseCreatedEvent());
+      const inProgress = parseEvent(mapper.createResponseInProgressEvent());
+      const finish = terminal === 'completed' ? mapper.complete() : mapper.fail('error', 'failed');
+      const last = Array.from(finish, parseEvent).at(-1);
+      const response = z.object({ created_at: z.number().int().positive() });
+      const initial = response.parse(created.response);
+
+      expect(last?.type).toBe(`response.${terminal}`);
+      expect(response.parse(inProgress.response).created_at).toBe(initial.created_at);
+      expect(response.parse(last?.response).created_at).toBe(initial.created_at);
+    },
+  );
 
   it('emits a complete Responses tool-call lifecycle without creating an empty text item', () => {
     const mapper = createMapper();

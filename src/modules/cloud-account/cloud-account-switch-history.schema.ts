@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AntigravityAppTargetSchema } from '@/shared/platform/antigravityAppTarget';
+import { CloudSwitchTargetSchema } from '@/shared/platform/antigravityAppTarget';
 import { CloudAccountIdSchema } from './services/cloud-account-mutation.schema';
 import { CloudSwitchStageSchema } from './services/operation-diagnostic.schema';
 
@@ -22,7 +22,7 @@ export const CloudAccountSwitchHistoryAccountIdSchema = CloudAccountIdSchema.reg
 const SwitchHistoryEntryFields = {
   id: z.uuid(),
   accountId: CloudAccountSwitchHistoryAccountIdSchema.nullable(),
-  target: AntigravityAppTargetSchema,
+  target: CloudSwitchTargetSchema,
   trigger: CloudAccountSwitchHistoryTriggerSchema,
   timestamp: z.int().nonnegative().max(8_640_000_000_000_000),
   durationMs: z.int().nonnegative(),

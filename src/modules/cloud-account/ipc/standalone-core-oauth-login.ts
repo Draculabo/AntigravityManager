@@ -50,6 +50,10 @@ export class StandaloneCoreOAuthLogin {
     (sessionId) => this.dependencies.management.cancelOAuth(sessionId),
   );
 
+  private canCheckCompletion(sessionId: string): boolean {
+    return !this.stopping && (!this.session || this.session.id === sessionId);
+  }
+
   async submitCode(code: string, expectedSessionId?: string): Promise<void> {
     const operation = new GoogleLoginOperation();
     operation.enter('authorization');
@@ -73,6 +77,25 @@ export class StandaloneCoreOAuthLogin {
       );
     } catch (error) {
       const cause = error instanceof GoogleLoginStepError ? error.cause : error;
+      const unknownSession =
+        cause instanceof OAuthManagementError && cause.code === 'UNKNOWN_SESSION';
+      if (expectedSessionId && unknownSession && this.canCheckCompletion(expectedSessionId)) {
+        let status: HeadlessOAuthStatus;
+        try {
+          status = await this.dependencies.management.oauthStatus(expectedSessionId);
+        } catch (statusError) {
+          throw new DesktopOAuthLoginError(
+            'login-failed',
+            operation.finish(statusError, 'management-failed'),
+          );
+        }
+        if (
+          status.state === 'succeeded' &&
+          (!this.session || this.session.id === expectedSessionId)
+        ) {
+          return;
+        }
+      }
       if (cause instanceof OAuthManagementError && cause.code === 'INVALID_REQUEST') {
         operation.accountCommit = 'not-attempted';
         operation.enter('authorization');

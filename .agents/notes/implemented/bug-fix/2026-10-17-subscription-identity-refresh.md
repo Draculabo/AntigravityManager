@@ -17,7 +17,7 @@ precedence and exact recognized aliases. Allowed tiers corroborate only free-tie
 Nullable optional project/tier fields are normalized to absence at the upstream
 boundary; they do not invalidate another usable identity on that response.
 Unknown authoritative IDs use the free baseline while retaining their original value
-and source; model visibility never proves subscription. The D02 rules require independent evidence before treating a default paid offer as an active subscription.
+and source; model visibility never proves subscription. The quota rules require independent evidence before treating a default paid offer as an active subscription.
 
 An optional subscription state is added to existing quota JSON. Strict runtime codecs
 validate status, canonical tier, source, bounded raw selected value and local times.
@@ -25,7 +25,7 @@ A successful observation is separate from the latest refresh attempt. A failed o
 authority-incomplete refresh keeps the last observation and tier without restamping
 it. Fresh explicit FREE or unknown authoritative identity can replace prior paid
 state. Recorded evidence cannot be overwritten by an older check or a timestamp-free
-legacy response. These checks supplement, rather than replace, D01 account identity,
+legacy response. These checks supplement, rather than replace, account identity,
 write transaction and completion-order fences.
 
 The existing quota merge invokes the subscription owner before window reconciliation,
@@ -68,7 +68,7 @@ is not established by codec/native repository tests. Local clock rollback may re
 newer recorded evidence conservatively. Total quota failure follows the existing
 operation-error path instead of writing a successful partial subscription update.
 The badge can explain only recorded quota state: a total quota failure does not
-persist a newer partial subscription result. Full D02 acceptance, official-cycle
+persist a newer partial subscription result. Full quota acceptance, official-cycle
 accounting, authoritative group/model membership and real-provider comparisons
 remain open; this decision does not complete those obligations.
 
@@ -92,8 +92,6 @@ Type checking, focused lint/formatting, runtime boundaries and Agent contracts p
 for those slices using the pinned Node 24.22.0/pnpm 10.34.6 runner.
 
 These are historical controlled results, not checks rerun for this documentation
-correction. Local reports named `D02-subscription-recovery-implementation.md` and
-`D02-freshness-ui-implementation.md` under ignored `artifacts/` contain further run
-detail; the retained summary above does not require those reports in a checkout.
+update.
 Temporary native SQLite and DOM evidence do not establish packaged downgrade,
-installed-client behavior, live-provider parity or full D02 acceptance.
+installed-client behavior, live-provider parity or full quota acceptance.

@@ -1,3 +1,4 @@
+import { WeeklyBoostPanel } from './WeeklyBoostPanel';
 import {
   AccountSelectionProvider,
   useAccountSelectionStore,
@@ -15,7 +16,8 @@ import {
 } from '@/modules/cloud-account/hooks/useCloudAccounts';
 import { IdentityProfileDialog } from '@/modules/identity-profile/components/IdentityProfileDialog';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
+import { ModelRoutingDialog } from './ModelRoutingDialog';
 import { useToast } from '@/components/ui/use-toast';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -115,13 +117,31 @@ function CloudAccountListContent() {
     saveMinimalModePreference(() => window.localStorage, isMinimalMode);
   }, [isMinimalMode]);
 
-  const updateGridLayout = async (layout: GridLayout) => {
+  async function updateGridLayout(layout: GridLayout) {
     if (config) {
       await saveConfig({ ...config, grid_layout: layout });
     }
-  };
+  }
 
-  const currentSort: AccountSortKey = (config?.account_sort as AccountSortKey) || 'recently-used';
+  const sortModel = config?.account_sort_model;
+  const sortKey = config?.account_sort ?? 'recently-used';
+  const currentSort = useMemo<AccountSortKey>(
+    () => (sortModel ? { model: sortModel } : sortKey),
+    [sortKey, sortModel],
+  );
+  const sortModels = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (accounts ?? []).flatMap((a) =>
+            Object.keys(a.quota?.models ?? {}).filter(
+              (id) => config?.model_visibility?.[id] !== false,
+            ),
+          ),
+        ),
+      ).sort(),
+    [accounts, config?.model_visibility],
+  );
   const [accountFilter, setAccountFilter] = useState(DEFAULT_CLOUD_ACCOUNT_LIST_FILTER);
   const hasSearchFilters =
     accountFilter.email.trim().length > 0 ||
@@ -136,12 +156,11 @@ function CloudAccountListContent() {
     effectiveSelectedTierKeySet,
     hasActiveTierFilter,
     visibleAccountIds,
-  } = useCloudAccountListView(accounts, config, currentSort, accountFilter);
+  } = useCloudAccountListView(accounts, config, currentSort, accountFilter, quotaWindow);
 
   const { refreshSelectedAccounts, deleteSelectedAccounts, setSelectedProxyEnabled } =
     useCloudAccountBatchActions({
       visibleAccountIds,
-      refreshMutation,
       deleteMutation,
     });
 
@@ -190,7 +209,7 @@ function CloudAccountListContent() {
     lastLoadErrorToastAtRef.current = errorUpdatedAt;
   }, [error, errorUpdatedAt, isError, t, toast]);
 
-  const handleRefresh = (id: string) => {
+  function handleRefresh(id: string) {
     console.log(`[Renderer] Triggering refresh for: ${id}`);
     refreshMutation.mutate(
       { accountId: id },
@@ -223,9 +242,9 @@ function CloudAccountListContent() {
           }),
       },
     );
-  };
+  }
 
-  const handleSwitch = (id: string, appTarget?: AntigravityAppTarget) => {
+  function handleSwitch(id: string, appTarget?: CloudSwitchTarget) {
     switchMutation.mutate(
       { accountId: id, appTarget },
       {
@@ -237,20 +256,23 @@ function CloudAccountListContent() {
           }),
         onError: (err) => {
           const switchCode = readCloudAccountSwitchErrorCode(err) ?? 'switch-failed';
+          const hasSpecificGuidance =
+            switchCode === 'acp-shared-login' || switchCode === 'account-verification-required';
           toast({
             error: err,
             title: t('cloud.toast.switchFailed'),
-            description: readFinalizedOperationDiagnostic(err)
-              ? getLocalizedErrorMessage(err, t)
-              : t(`cloud.toast.switchFailureCodes.${switchCode}`),
+            description:
+              !hasSpecificGuidance && readFinalizedOperationDiagnostic(err)
+                ? getLocalizedErrorMessage(err, t)
+                : t(`cloud.toast.switchFailureCodes.${switchCode}`),
             variant: 'destructive',
           });
         },
       },
     );
-  };
+  }
 
-  const handleDelete = (id: string) => {
+  function handleDelete(id: string) {
     if (confirm(t('cloud.toast.deleteConfirm'))) {
       deleteMutation.mutate(
         { accountId: id },
@@ -264,14 +286,14 @@ function CloudAccountListContent() {
         },
       );
     }
-  };
+  }
 
-  const handleManageIdentity = (id: string) => {
+  function handleManageIdentity(id: string) {
     const target = (accounts || []).find((item) => item.id === id) || null;
     setIdentityAccount(target);
-  };
+  }
 
-  const handleToggleAutoSwitch = (checked: boolean) => {
+  function handleToggleAutoSwitch(checked: boolean) {
     setAutoSwitchMutation.mutate(
       { enabled: checked },
       {
@@ -284,9 +306,9 @@ function CloudAccountListContent() {
           toast({ error, title: t('cloud.toast.updateSettingsFailed'), variant: 'destructive' }),
       },
     );
-  };
+  }
 
-  const handleForcePoll = () => {
+  function handleForcePoll() {
     if (forcePollMutation.isPending) return;
     forcePollMutation.mutate(undefined, {
       onSuccess: () => toast({ title: t('cloud.polling') }),
@@ -298,9 +320,9 @@ function CloudAccountListContent() {
           variant: 'destructive',
         }),
     });
-  };
+  }
 
-  const toggleTierFilter = async (tierKey: string, checked: boolean) => {
+  async function toggleTierFilter(tierKey: string, checked: boolean) {
     if (!config) {
       return;
     }
@@ -316,9 +338,9 @@ function CloudAccountListContent() {
       ...config,
       account_tier_filter: Array.from(nextSelectedKeys),
     });
-  };
+  }
 
-  const resetTierFilter = async () => {
+  async function resetTierFilter() {
     if (!config) {
       return;
     }
@@ -327,13 +349,17 @@ function CloudAccountListContent() {
       ...config,
       account_tier_filter: [],
     });
-  };
+  }
 
-  const handleSortChange = async (option: AccountSortKey) => {
+  async function handleSortChange(option: AccountSortKey) {
     if (config) {
-      await saveConfig({ ...config, account_sort: option });
+      await saveConfig(
+        typeof option === 'string'
+          ? { ...config, account_sort: option, account_sort_model: null }
+          : { ...config, account_sort_model: option.model },
+      );
     }
-  };
+  }
 
   if (isLoading) {
     return <CloudAccountLoadingState />;
@@ -360,108 +386,130 @@ function CloudAccountListContent() {
     <div data-slot="cloud-account-list" className="flex flex-col gap-6 pb-20">
       <h1 className="sr-only">{t('cloud.title')}</h1>
 
-      <CloudAccountToolbar
-        visibleAccountIds={visibleAccountIds}
-        autoSwitchEnabled={autoSwitchEnabled}
-        isSettingsLoading={isSettingsLoading}
-        isSetAutoSwitchPending={setAutoSwitchMutation.isPending}
-        isForcePollPending={forcePollMutation.isPending}
-        tierOptions={tierOptions}
-        effectiveSelectedTierKeySet={effectiveSelectedTierKeySet}
-        hasActiveTierFilter={hasActiveTierFilter}
-        tierFilterButtonLabel={tierFilterButtonLabel}
-        currentSort={currentSort}
-        gridLayout={gridLayout}
-        quotaWindow={quotaWindow}
-        quotaGroupVisibility={quotaGroupVisibility}
-        isMinimalMode={isMinimalMode}
-        getTierOptionLabel={getTierOptionLabel}
-        onToggleAutoSwitch={handleToggleAutoSwitch}
-        onForcePoll={handleForcePoll}
-        onResetTierFilter={() => {
-          resetTierFilter();
+      <WeeklyBoostPanel
+        accounts={accounts ?? []}
+        value={config?.proxy?.weekly_boost}
+        onChange={async (weekly_boost) => {
+          if (!config?.proxy) {
+            throw new Error('Settings unavailable');
+          }
+          await saveConfig({ ...config, proxy: { ...config.proxy, weekly_boost } });
         }}
-        onToggleTierFilter={(tierKey, checked) => {
-          toggleTierFilter(tierKey, checked);
-        }}
-        onSortChange={(option) => {
-          handleSortChange(option);
-        }}
-        onUpdateGridLayout={(layout) => {
-          updateGridLayout(layout);
-        }}
-        onQuotaWindowChange={setQuotaWindow}
-        onQuotaGroupVisibilityChange={setQuotaGroupVisibility}
-        onToggleMinimalMode={setIsMinimalMode}
-      />
-
-      <div className="flex flex-wrap items-center gap-3">
-        {accounts && accounts.length > 0 && (
-          <>
-            <CloudAccountSearchFilters filter={accountFilter} onChange={setAccountFilter} />
-            <CloudAccountOrganization
-              accounts={accounts}
-              visibleAccountIds={visibleAccountIds}
-              group={accountFilter.group ?? null}
-              tag={accountFilter.tag ?? null}
-              onFilterChange={(filter) =>
-                setAccountFilter((previous) => ({ ...previous, ...filter }))
-              }
-            />
-          </>
-        )}
-        <div className="ml-auto">
-          <CloudAccountSwitchHistory accounts={accounts ?? []} />
-        </div>
-      </div>
-
-      {hasSearchFilters && sortedAccounts.length === 0 && (accounts?.length ?? 0) > 0 ? (
-        <FeedbackState
-          kind="empty"
-          title={t('cloud.list.noFilteredAccounts')}
-          description={t(
-            accountFilter.group || accountFilter.tag
-              ? 'cloud.organization.no-matches'
-              : 'cloud.search.no-matches',
-          )}
-          className="bg-card rounded-lg border"
-        >
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setAccountFilter(DEFAULT_CLOUD_ACCOUNT_LIST_FILTER)}
-          >
-            {t(
-              accountFilter.group || accountFilter.tag
-                ? 'cloud.organization.clear-filters'
-                : 'cloud.search.clear',
-            )}
-          </Button>
-        </FeedbackState>
-      ) : (
-        <CloudAccountGrid
-          accounts={sortedAccounts}
-          sourceAccountCount={accounts?.length ?? 0}
+      >
+        <CloudAccountToolbar
+          routingControl={
+            config?.proxy && (
+              <ModelRoutingDialog
+                accounts={accounts ?? []}
+                value={config.proxy.model_routing_rules}
+                onSave={async (model_routing_rules) => {
+                  await saveConfig({ ...config, proxy: { ...config.proxy, model_routing_rules } });
+                }}
+              />
+            )
+          }
+          visibleAccountIds={visibleAccountIds}
+          autoSwitchEnabled={autoSwitchEnabled}
+          isSettingsLoading={isSettingsLoading}
+          isSetAutoSwitchPending={setAutoSwitchMutation.isPending}
+          isForcePollPending={forcePollMutation.isPending}
+          tierOptions={tierOptions}
+          effectiveSelectedTierKeySet={effectiveSelectedTierKeySet}
+          hasActiveTierFilter={hasActiveTierFilter}
+          tierFilterButtonLabel={tierFilterButtonLabel}
+          currentSort={currentSort}
+          sortModels={sortModels}
           gridLayout={gridLayout}
           quotaWindow={quotaWindow}
           quotaGroupVisibility={quotaGroupVisibility}
           isMinimalMode={isMinimalMode}
-          recommendationsByAccount={recommendationsByAccount}
-          hasActiveTierFilter={hasActiveTierFilter}
-          refreshingAccountId={refreshingAccountId}
-          deletingAccountId={deletingAccountId}
-          switchingAccountId={switchingAccountId}
-          switchingTarget={switchingTarget}
-          onRefresh={handleRefresh}
-          onDelete={handleDelete}
-          onSwitch={handleSwitch}
-          onManageIdentity={handleManageIdentity}
+          getTierOptionLabel={getTierOptionLabel}
+          onToggleAutoSwitch={handleToggleAutoSwitch}
+          onForcePoll={handleForcePoll}
           onResetTierFilter={() => {
             resetTierFilter();
           }}
+          onToggleTierFilter={(tierKey, checked) => {
+            toggleTierFilter(tierKey, checked);
+          }}
+          onSortChange={(option) => {
+            handleSortChange(option);
+          }}
+          onUpdateGridLayout={(layout) => {
+            updateGridLayout(layout);
+          }}
+          onQuotaWindowChange={setQuotaWindow}
+          onQuotaGroupVisibilityChange={setQuotaGroupVisibility}
+          onToggleMinimalMode={setIsMinimalMode}
         />
-      )}
 
+        <div className="flex flex-wrap items-center gap-3">
+          {accounts && accounts.length > 0 && (
+            <>
+              <CloudAccountSearchFilters filter={accountFilter} onChange={setAccountFilter} />
+              <CloudAccountOrganization
+                accounts={accounts}
+                visibleAccountIds={visibleAccountIds}
+                group={accountFilter.group ?? null}
+                tag={accountFilter.tag ?? null}
+                onFilterChange={(filter) =>
+                  setAccountFilter((previous) => ({ ...previous, ...filter }))
+                }
+              />
+            </>
+          )}
+          <div className="ml-auto">
+            <CloudAccountSwitchHistory accounts={accounts ?? []} />
+          </div>
+        </div>
+
+        {hasSearchFilters && sortedAccounts.length === 0 && (accounts?.length ?? 0) > 0 ? (
+          <FeedbackState
+            kind="empty"
+            title={t('cloud.list.noFilteredAccounts')}
+            description={t(
+              accountFilter.group || accountFilter.tag
+                ? 'cloud.organization.no-matches'
+                : 'cloud.search.no-matches',
+            )}
+            className="bg-card rounded-lg border"
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAccountFilter(DEFAULT_CLOUD_ACCOUNT_LIST_FILTER)}
+            >
+              {t(
+                accountFilter.group || accountFilter.tag
+                  ? 'cloud.organization.clear-filters'
+                  : 'cloud.search.clear',
+              )}
+            </Button>
+          </FeedbackState>
+        ) : (
+          <CloudAccountGrid
+            accounts={sortedAccounts}
+            sourceAccountCount={accounts?.length ?? 0}
+            gridLayout={gridLayout}
+            quotaWindow={quotaWindow}
+            quotaGroupVisibility={quotaGroupVisibility}
+            isMinimalMode={isMinimalMode}
+            recommendationsByAccount={recommendationsByAccount}
+            hasActiveTierFilter={hasActiveTierFilter}
+            refreshingAccountId={refreshingAccountId}
+            deletingAccountId={deletingAccountId}
+            switchingAccountId={switchingAccountId}
+            switchingTarget={switchingTarget}
+            onRefresh={handleRefresh}
+            onDelete={handleDelete}
+            onSwitch={handleSwitch}
+            onManageIdentity={handleManageIdentity}
+            onResetTierFilter={() => {
+              resetTierFilter();
+            }}
+          />
+        )}
+      </WeeklyBoostPanel>
       <CloudAccountBatchActionBar
         visibleAccounts={sortedAccounts}
         onRefreshSelected={refreshSelectedAccounts}

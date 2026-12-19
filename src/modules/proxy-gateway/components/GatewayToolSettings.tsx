@@ -89,7 +89,7 @@ export function GatewayToolSettings({
     fileProfiles.map(({ dshProfile }, index) => [dshProfile, profilePreviews[index]]),
   );
   const current = native?.connected || profiles.length > 0;
-  const nativePaths = native?.configPath ? [native.configPath] : [];
+  const nativePaths = native?.configPaths ?? (native?.configPath ? [native.configPath] : []);
   const showProfileNames = profiles.length > 1 || native?.connected;
 
   return (

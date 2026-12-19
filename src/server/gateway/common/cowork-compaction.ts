@@ -240,6 +240,16 @@ export class CoworkCompactionRequest {
       }
       return;
     }
+    // A tool continuation belongs to the active operation. Let the next user turn trigger compaction.
+    const latest = this.request.messages.at(-1);
+    if (
+      !this.manual &&
+      latest?.role === 'user' &&
+      Array.isArray(latest.content) &&
+      latest.content.some((block) => block.type === 'tool_result')
+    ) {
+      return;
+    }
     const fixed = estimateRequestContext({ ...body, request: { ...body.request, contents: [] } });
     const policy = resolveCompactionPolicy({
       fixedOverheadTokens: fixed.estimatedInputTokens,

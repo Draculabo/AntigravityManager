@@ -55,7 +55,6 @@ retention policy still applies. See the [gateway security reference](../../../..
 
 ## Verification
 
-The D23 task record (local artifact `d23-implementation.md` in the 2026-11-07 review collection)
-records the selected HTTP/gzip/identity, metadata and export checks, negative controls and final
-results. Local upstream substitutions and injected audit workers do not establish live-provider
+Local checks covered HTTP, gzip, identity, metadata and export paths, including negative controls.
+Local upstream substitutions and injected audit workers do not establish live-provider
 or native SQLite acceptance. Real Gemini client/provider execution remains a separate check.

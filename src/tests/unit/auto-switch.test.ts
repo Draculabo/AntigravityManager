@@ -1,3 +1,4 @@
+import { AutoSwitchService } from '@/modules/cloud-account/services/AutoSwitchService';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CloudAccount, CloudQuotaData } from '@/modules/cloud-account/types';
 
@@ -119,8 +120,6 @@ describe('AutoSwitchService', () => {
 
   it('skips an otherwise better account whose Claude/GPT group is exactly at 5%', async () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
       createAccount('current', quotaWithClaudeGroup(1, 0.01)),
@@ -138,8 +137,6 @@ describe('AutoSwitchService', () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     const config = {
       'claude-sonnet-4-5': { enabled: false, priority: false },
@@ -161,8 +158,6 @@ describe('AutoSwitchService', () => {
   it('applies unprefixed model settings to prefixed quota model identifiers', async () => {
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     vi.mocked(CloudAccountSettingsStore.getSetting).mockReturnValue({
       'claude-sonnet-4-5': { enabled: false, priority: false },
@@ -183,8 +178,6 @@ describe('AutoSwitchService', () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     vi.mocked(CloudAccountSettingsStore.getSetting).mockReturnValue({
       'claude-sonnet-4-5': { enabled: true, priority: true },
@@ -218,9 +211,6 @@ describe('AutoSwitchService', () => {
   });
 
   it('uses the best quota in an alias group and treats each enabled group at 5% as depleted', async () => {
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
-
     const accountWithHealthySibling = createAccount('healthy-sibling', {
       models: {
         'gemini-3.1-pro-low': { percentage: 0, resetTime: '' },
@@ -266,8 +256,6 @@ describe('AutoSwitchService', () => {
     ['5h', 0.05],
     ['weekly', 0.054],
   ])('treats a relevant %s quota bucket at rounded 5%% as depleted', async (window, fraction) => {
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
     const account = createAccount(`rounded-boundary-${window}-${fraction}`, {
       models: {
         'gemini-3.5-flash': { percentage: 90, resetTime: '' },
@@ -291,8 +279,6 @@ describe('AutoSwitchService', () => {
   });
 
   it('keeps rounded 6% and unrelated 5% quota buckets healthy', async () => {
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
     const roundedSix = createAccount('rounded-six', {
       models: {
         'gemini-3.5-flash': { percentage: 90, resetTime: '' },
@@ -341,8 +327,6 @@ describe('AutoSwitchService', () => {
 
   it('returns no best account when the only candidate is exactly at the depletion boundary', async () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
       createAccount('current', quotaWithClaudeGroup(50, 0.5)),
@@ -353,9 +337,6 @@ describe('AutoSwitchService', () => {
   });
 
   it('matches depleted quota groups for models-prefixed identifiers', async () => {
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
-
     const prefixedModelAccount = createAccount('prefixed-model', {
       models: {
         'models/gemini-flash': { percentage: 90, resetTime: '' },
@@ -382,8 +363,6 @@ describe('AutoSwitchService', () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     const config = {
       'claude-sonnet-4-5': { enabled: true, priority: true },
@@ -422,8 +401,6 @@ describe('AutoSwitchService', () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     vi.mocked(CloudAccountSettingsStore.getSetting).mockReturnValue({
       'claude-sonnet-4-5': { enabled: true, priority: true },
@@ -458,8 +435,6 @@ describe('AutoSwitchService', () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     vi.mocked(CloudAccountSettingsStore.getSetting).mockReturnValue({});
     vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
@@ -498,8 +473,6 @@ describe('AutoSwitchService', () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     vi.mocked(CloudAccountSettingsStore.getSetting).mockReturnValue({
       'claude-sonnet-4-5': { enabled: true, priority: true },
@@ -559,8 +532,6 @@ describe('AutoSwitchService', () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     vi.mocked(CloudAccountSettingsStore.getSetting).mockReturnValue({});
     vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
@@ -593,12 +564,34 @@ describe('AutoSwitchService', () => {
     });
   });
 
+  it.each([
+    ['free', 'plus', 'plus'],
+    ['plus', 'pro', 'pro'],
+    ['enterprise', 'pro', 'enterprise'],
+    ['pro', 'enterprise', 'pro'],
+    ['enterprise', 'ultra', 'ultra'],
+  ])(
+    'orders healthy %s and %s candidates by subscription rank',
+    async (first, second, expected) => {
+      const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
+      const { CloudAccountSettingsStore } =
+        await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
+      vi.mocked(CloudAccountSettingsStore.getSetting).mockReturnValue({});
+      vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue(
+        [first, second].map((tier) =>
+          createAccount(tier, { ...quotaWithClaudeGroup(60, 0.6), subscription_tier: tier }),
+        ),
+      );
+      await expect(AutoSwitchService.findBestAccount('current')).resolves.toMatchObject({
+        id: expected,
+      });
+    },
+  );
+
   it('preserves source order when every score is tied', async () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     vi.mocked(CloudAccountSettingsStore.getSetting).mockReturnValue({});
     vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
@@ -615,8 +608,6 @@ describe('AutoSwitchService', () => {
   it('applies a depleted Gemini 4 Argon group only to enabled Argon models', async () => {
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     const flashOnly = createAccount(
       'flash-only',
@@ -654,8 +645,6 @@ describe('AutoSwitchService', () => {
     const { CloudAccountRepo } = await import('@/modules/cloud-account/persistence/cloudHandler');
     const { CloudAccountSettingsStore } =
       await import('@/modules/cloud-account/persistence/cloud-account-settings-store');
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
 
     const flash = (percentage: number) => ({
       'gemini-3.8-flash-high': { percentage, resetTime: '' },

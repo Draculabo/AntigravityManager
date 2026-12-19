@@ -51,7 +51,7 @@ Explicit deletion retry is a new deletion by ID; inspect the current list first.
 
 Independent late-success cleanup, Google enrollment follow-up, same-context quota
 ordering, configuration writers outside the owning queue, and effects already
-dispatched remain separate D01 obligations. Database restore requires stopped
+dispatched remain separate account lifecycle obligations. Database restore requires stopped
 owners; incarnations cannot fence replacing a running profile with an older backup.
 
 ## Verification
@@ -62,5 +62,4 @@ stable upserts, export omission, five HTTP statuses, grace permits, quota fallba
 strict configuration reads, serialized updates, independent cleanup failures and
 shutdown admission order. SQLite tests cover reopen, old-column writers, rollback
 and stopped-owner backup recovery with synthetic accounts under pinned Node 24.
-Live-provider, client interoperability and packaged Electron acceptance remain deferred; D01
-is still in progress.
+Live-provider, client interoperability and packaged Electron acceptance remain deferred.

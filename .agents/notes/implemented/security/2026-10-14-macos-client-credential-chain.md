@@ -15,8 +15,8 @@ This decision supersedes the [previous transport decision](2026-10-13-macos-clie
 
 Keep Mac Classic, Agy and pre-2.6 IDE installation in dedicated credential modules shared by both process owners.
 Use the complete client sequence described in [security](../../../../docs/security.md):
-delete/create Keychain commands through PATH, explicit complete password argument, root
-ID token, three direct file mirrors, sequential SQLite writes and refresh-token-only Agy
+verified Keychain replacement with an in-memory backup, the complete encoded payload, root
+ID token, three direct file mirrors, sequential SQLite writes and two-step Agy
 confirmation. Native Classic writes have no readback gate. Existing client databases allow
 nonfatal fallback after Keychain failure, including a failed fallback injection.
 
@@ -32,10 +32,10 @@ installation attempt. Preserve the shared process owner's
 installation capture, process selection and user-closed-window checks.
 
 Ordinary Mac IDE 2.6 account switches synchronize desktop SQLite, Keychain and credential files.
-Use Keychain deletion and creation, the nested token and root account metadata, standalone and
+Use verified Keychain replacement, the nested token and root account metadata, standalone and
 Google mirrors, dedicated CLI-session exclusion, best-effort native/file failures and a full IDE
-restart. Do not replace the Keychain transport
-with `-U` updates or `-X` hexadecimal values without a separate maintainer decision.
+restart. Keep the credential transport in the native adapter so values do not appear in process
+arguments.
 IDE credential reads use the CLI/standalone/OAuth fallback order and expose complete
 token fields to existing snapshot and current-account consumers. Classic/Agy read contracts stay
 unchanged. The fallback can prefer a separate CLI session; changing its precedence requires
@@ -46,6 +46,17 @@ owned restart identity gate. This is an explicit exception to the legacy sequent
 decision above. A restarted Mac `agy` must confirm the selected account before cloud/local
 finalization. The Mac adapter does not adopt the separate Windows/Linux native recovery format.
 Older IDE versions and workspace provisioning retain their existing routing.
+
+The official CLI can retain a previous login even after both the system write and local
+mirrors agree. Require the standard CLI to report the selected address before finalization.
+On installations with a shared session marker and the standard CLI, use that status for
+credential-store badges. Keep browser sign-in separate from desktop account selection.
+Confirm the address again before writes. Classic also rechecks before finalization, while
+IDE still requires its own running agent identity. The shared badge reports the login
+available to new clients and cannot attest to in-flight work in existing processes. A missing or unrecognized response remains
+unconfirmed. Do not log subprocess output or automatically sign out to recover, since
+sign-out can clear shared client state. Verify mismatched, absent and matching identities
+with the Mac chain, CLI status parser and account list tests.
 
 ## Alternatives considered
 
@@ -58,9 +69,13 @@ Older IDE versions and workspace provisioning retain their existing routing.
 
 ## Consequences
 
-Deletion can remove the previous credential before a failed creation. `-A` broadens access
-to the item. Command arguments temporarily expose the encoded credential to permitted
-process observers. Commands have no explicit timeout, so an access prompt may block a switch.
+Replacing the item avoids updating an incompatible access policy in place. The system tool
+receives short values through stdin and grants access to other applications. Native fallback
+may set a different policy. Read and verify the prior value before deletion. Recover it on
+failed creation, leaving unrelated concurrent logins alone. Recovery cannot preserve ACLs
+or survive a crash. A failed recovery requires checking the official sign-in. A dedicated helper scopes the noninteractive policy to one read and can be stopped after
+five seconds. Cache hits and missing entries for one minute per item. Suppress passive
+retries after denial until invalidation. Switch verification always requests fresh state.
 Mirrors and SQLite statements can partially succeed; `.backup` copies are best effort and
 do not establish WAL consistency. Success is not proof of official-client account identity.
 The new payload and mirror locations are existing client contracts, not Manager database

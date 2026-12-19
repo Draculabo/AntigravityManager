@@ -58,6 +58,75 @@ afterEach(async () => {
 });
 
 describe('remote desktop OAuth login', () => {
+  it('accepts a late submission for the same successful core session without reenrollment', async () => {
+    vi.spyOn(GoogleAPIService, 'getActiveOAuthClientKey').mockReturnValue('client-a');
+    vi.spyOn(GoogleAPIService, 'getAuthUrl').mockImplementation((_key, session) => {
+      const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      url.searchParams.set('redirect_uri', session.redirectUri);
+      url.searchParams.set('state', session.state);
+      return url.toString();
+    });
+    const enroll = vi.fn(async () => ({ id: view.id, email: view.email }) as CloudAccount);
+    const session = new HeadlessOAuthSessionService(enroll);
+    sessions.push(session);
+    const socketPath = await endpoint();
+    const server = new ManagementServer({
+      endpoint: socketPath,
+      getStatus: () => ({ state: 'running', pid: 123, gateway: { running: false, port: null } }),
+      shutdown: async () => {},
+      onShutdownError: vi.fn(),
+      oauth: session,
+    });
+    closeables.push(server);
+    await server.start();
+    const management = new ManagementClient(socketPath);
+    const getStatus = management.oauthStatus.bind(management);
+    const polling = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const probing = Promise.withResolvers<void>();
+    const releaseProbe = Promise.withResolvers<void>();
+    vi.spyOn(management, 'oauthStatus')
+      .mockImplementationOnce(async (id) => {
+        polling.resolve();
+        await release.promise;
+        return getStatus(id);
+      })
+      .mockImplementationOnce(async (id) => {
+        probing.resolve();
+        await releaseProbe.promise;
+        return getStatus(id);
+      });
+    const writeClipboard = vi.fn<(url: string) => void>();
+    const login = new StandaloneCoreOAuthLogin({
+      management,
+      setPreference: vi.fn(),
+      accountViews: vi.fn(async () => [view]),
+      openExternal: vi.fn(),
+      writeClipboard,
+    });
+    try {
+      const prepared = await login.prepared.prepare();
+      await polling.promise;
+      await login.prepared.copy(prepared.sessionId);
+      const authorization = new URL(writeClipboard.mock.calls[0][0]);
+      const redirect = authorization.searchParams.get('redirect_uri');
+      const state = authorization.searchParams.get('state');
+      expect(await callback(`${redirect}?code=automatic&state=${state}`)).toBe(200);
+      await vi.waitFor(() => expect(session.status(prepared.sessionId)?.state).toBe('succeeded'));
+      const submission = login.prepared.submit(prepared.sessionId, 'late-code');
+      await probing.promise;
+      release.resolve();
+      await expect(login.prepared.wait(prepared.sessionId)).resolves.toEqual(view);
+      releaseProbe.resolve();
+      await expect(submission).resolves.toBeUndefined();
+      expect(enroll).toHaveBeenCalledOnce();
+    } finally {
+      release.resolve();
+      releaseProbe.resolve();
+      await login.stop();
+    }
+  }, 15_000);
+
   it('returns a configuration error through a real private endpoint before opening the browser', async () => {
     vi.spyOn(ConfigManager, 'loadConfig').mockReturnValue({
       ...DEFAULT_APP_CONFIG,

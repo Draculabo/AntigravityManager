@@ -26,6 +26,22 @@ describe('quota group physical model membership', () => {
     expect(normalizeQuotaModelId('  models/Claude-Sonnet-4-6  ')).toBe('claude-sonnet-4-6');
   });
 
+  it('keeps Gemini generations separate even with identical provider labels', () => {
+    const models = ['gemini-3.8-flash-high', 'gemini-4-carbon-xhigh'];
+    const groups = models.map((model, index) =>
+      group({
+        display_name: 'Gemini',
+        model_ids: [model],
+        buckets: [{ ...bucket, bucket_id: 'group-' + index, remaining_fraction: index }],
+      }),
+    );
+    const quota = { models: {}, quota_groups: groups };
+    for (const [index, model] of models.entries()) {
+      expect(modelQuotaWindows(quota, model)).toEqual(groups[index].buckets);
+    }
+    expect(modelQuotaWindows(quota, 'gemini-4-neon-high')).toEqual([]);
+  });
+
   it('uses an explicit model list as authoritative evidence', () => {
     const value = group({ model_ids: ['models/claude-sonnet-4-6'] });
     expect(getQuotaGroupModelMembership(value, 'claude-sonnet-4-6')).toBe('authoritative');

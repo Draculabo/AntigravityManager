@@ -1,3 +1,5 @@
+import { clientVerificationSnapshot } from './client-verification';
+import { activeAcpAccountId, hasAcpProfile } from './acp-client';
 import fs from 'node:fs';
 import { getCurrentAccountInfo } from '@/modules/account/public';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
@@ -5,7 +7,9 @@ import { CloudAccountSettingsStore } from '@/modules/cloud-account/persistence/c
 import {
   CredentialStoreReadError,
   detectAgyCliExecutablePath,
+  hasMacSharedLogin,
   readAgyAccountToken,
+  readMacCliIdentity,
   readAntigravityCredentialStoreToken,
   resolveClientAccountStorage,
 } from '@/modules/antigravity-runtime';
@@ -31,6 +35,7 @@ type ListTarget = 'classic' | 'ide';
 type ActiveTarget = ListTarget | 'agy';
 
 export interface CloudAccountListDependencies {
+  acpIdentity?(accounts: CloudAccount[]): Promise<string> | undefined;
   getAccounts(): Promise<CloudAccount[]>;
   listOrganization?: typeof listCloudAccountOrganization;
   backfillOAuthClientKeys(accounts: CloudAccount[]): Promise<boolean>;
@@ -40,6 +45,9 @@ export interface CloudAccountListDependencies {
   ): Pick<ReturnType<typeof getCurrentAccountInfo>, 'isAuthenticated' | 'email'>;
   usesCredentialStore(target: ListTarget): boolean | Promise<boolean>;
   readAgyAccountToken: typeof readAgyAccountToken;
+  readCliIdentity?: typeof readMacCliIdentity;
+  sharesDesktopLogin?: () => boolean;
+  clientVerification?: typeof clientVerificationSnapshot;
   readSystemAccountToken(): ReturnType<typeof readAntigravityCredentialStoreToken>;
   isClientInstalled(target: ActiveTarget): boolean;
   getActiveAccountId(target: ActiveTarget): string;
@@ -88,6 +96,58 @@ async function resolveActiveAgyAccountId(
   return matches.length === 1 ? matches[0].id : '';
 }
 
+function accountIdForCliEmail(accounts: CloudAccount[], email: string | null): string {
+  if (!email) {
+    return '';
+  }
+  const matches = accounts.filter(
+    (account) => account.provider === 'google' && normalizeAccountEmail(account.email) === email,
+  );
+  return matches.length === 1 ? matches[0].id : '';
+}
+
+interface ClientIdentities {
+  classicUsesCredentialStore: boolean;
+  activeClassicAccountId: string;
+  classicEmail: string;
+  ideUsesCredentialStore: boolean;
+  activeIdeAccountId: string;
+  ideEmail: string;
+  activeAgyAccountId: string;
+  acp: string | undefined;
+}
+
+function projectClientActivity(account: CloudAccount, identities: ClientIdentities) {
+  const {
+    classicUsesCredentialStore,
+    activeClassicAccountId,
+    classicEmail,
+    ideUsesCredentialStore,
+    activeIdeAccountId,
+    ideEmail,
+    activeAgyAccountId,
+    acp,
+  } = identities;
+  const accountEmail = normalizeAccountEmail(account.email);
+  const isClassicActive =
+    classicUsesCredentialStore && activeClassicAccountId
+      ? activeClassicAccountId === account.id
+      : classicEmail === accountEmail;
+  const isIdeActive =
+    ideUsesCredentialStore && activeIdeAccountId
+      ? activeIdeAccountId === account.id
+      : ideEmail === accountEmail || (!!activeIdeAccountId && activeIdeAccountId === account.id);
+  const isAgyActive = activeAgyAccountId === account.id;
+  return projectCloudAccountView({
+    ...account,
+    is_active: isClassicActive || isIdeActive || isAgyActive || acp === account.id,
+    is_active_acp: acp === undefined ? undefined : acp === account.id,
+    is_active_classic: isClassicActive,
+    is_active_ide: isIdeActive,
+    is_active_agy: isAgyActive,
+  });
+}
+
 /** One list pipeline preserves target-state parity in embedded and standalone runtimes. */
 export function createCloudAccountListService(deps: CloudAccountListDependencies) {
   return {
@@ -98,7 +158,12 @@ export function createCloudAccountListService(deps: CloudAccountListDependencies
         accounts = await deps.getAccounts();
       }
 
-      await Promise.all([deps.refreshProcessCache('classic'), deps.refreshProcessCache('ide')]);
+      const verification = deps.clientVerification?.();
+      const [cliEmail] = await Promise.all([
+        accounts.length ? deps.readCliIdentity?.() : null,
+        deps.refreshProcessCache('classic'),
+        deps.refreshProcessCache('ide'),
+      ]);
 
       let classicEmail = '';
       let ideEmail = '';
@@ -127,32 +192,42 @@ export function createCloudAccountListService(deps: CloudAccountListDependencies
       }
       const activeIdeAccountId =
         ideUsesCredentialStore || !ideEmail ? deps.getActiveAccountId('ide') : '';
-      const activeAgyAccountId = await resolveActiveAgyAccountId(accounts, deps, {
-        classic: classicUsesCredentialStore,
-        ide: ideUsesCredentialStore,
-      });
+      const activeAgyAccountId =
+        cliEmail === undefined
+          ? await resolveActiveAgyAccountId(accounts, deps, {
+              classic: classicUsesCredentialStore,
+              ide: ideUsesCredentialStore,
+            })
+          : accountIdForCliEmail(accounts, cliEmail);
+      let acp: string | undefined;
+      try {
+        acp = await deps.acpIdentity?.(accounts);
+      } catch {
+        deps.warn('Could not determine ACP account', 'unavailable');
+      }
       const metadata = accounts.length > 0 ? deps.listOrganization?.() : undefined;
       const groupNames = metadata && projectOrganizationGroupNames(metadata);
 
+      const shared = deps.sharesDesktopLogin?.() && cliEmail !== undefined;
+      const identities = {
+        classicUsesCredentialStore,
+        activeClassicAccountId:
+          shared && classicUsesCredentialStore ? activeAgyAccountId : activeClassicAccountId,
+        classicEmail: shared && classicUsesCredentialStore ? '' : classicEmail,
+        ideUsesCredentialStore,
+        activeIdeAccountId:
+          shared && ideUsesCredentialStore ? activeAgyAccountId : activeIdeAccountId,
+        ideEmail,
+        activeAgyAccountId,
+        acp,
+      };
+      const pending = verification?.resolve(accounts, cliEmail ? activeAgyAccountId : '');
       return accounts.map((account) => {
-        const accountEmail = normalizeAccountEmail(account.email);
-        const isClassicActive =
-          classicUsesCredentialStore && activeClassicAccountId
-            ? activeClassicAccountId === account.id
-            : classicEmail === accountEmail;
-        const isIdeActive =
-          ideUsesCredentialStore && activeIdeAccountId
-            ? activeIdeAccountId === account.id
-            : ideEmail === accountEmail ||
-              (!!activeIdeAccountId && activeIdeAccountId === account.id);
-        const isAgyActive = activeAgyAccountId === account.id;
-        const view = projectCloudAccountView({
-          ...account,
-          is_active: isClassicActive || isIdeActive || isAgyActive,
-          is_active_classic: isClassicActive,
-          is_active_ide: isIdeActive,
-          is_active_agy: isAgyActive,
-        });
+        const view = projectClientActivity(account, identities);
+        const state = pending?.get(account.id);
+        if (state) {
+          view.client_verification = state;
+        }
         const organization = metadata?.get(account.id);
         if (!organization) {
           return view;
@@ -173,6 +248,7 @@ export function createCloudAccountListService(deps: CloudAccountListDependencies
 }
 
 export const cloudAccountListService = createCloudAccountListService({
+  acpIdentity: (accounts) => (hasAcpProfile() ? activeAcpAccountId(accounts) : undefined),
   getAccounts: () => CloudAccountRepo.getAccounts(),
   listOrganization: listCloudAccountOrganization,
   backfillOAuthClientKeys: backfillMissingOAuthClientKeyForLegacyAccounts,
@@ -181,6 +257,9 @@ export const cloudAccountListService = createCloudAccountListService({
   usesCredentialStore: async (target) =>
     (await resolveClientAccountStorage(target)) === 'credential-store',
   readAgyAccountToken: () => readAgyAccountToken(),
+  readCliIdentity: process.platform === 'darwin' ? readMacCliIdentity : undefined,
+  sharesDesktopLogin: hasMacSharedLogin,
+  clientVerification: process.platform === 'darwin' ? clientVerificationSnapshot : undefined,
   readSystemAccountToken: () => readAntigravityCredentialStoreToken({ allowFileFallback: false }),
   isClientInstalled(target) {
     try {

@@ -68,7 +68,7 @@ describe('Thought signature part ownership', () => {
         functionResponse: {
           name: 'read',
           id: 'call-A',
-          response: { result: 'A contents' },
+          response: { output: 'A contents' },
         },
       },
     ]);

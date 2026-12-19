@@ -112,7 +112,7 @@ async function queryModel(app: NestFastifyApplication, model: string) {
   );
 }
 
-describe('D22 alias publication HTTP', () => {
+describe('Alias publication over HTTP', () => {
   it('publishes an explicitly public adaptive alias only while its pool resolves, without failing other models', async () => {
     const available = new Set<string>();
     const app = await createSurface(false, available);

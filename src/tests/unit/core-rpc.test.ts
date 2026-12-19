@@ -186,6 +186,7 @@ function operations(): CoreRpcOperations {
     })),
     accountValidationUrl: vi.fn(async () => ({ url: 'https://accounts.google.com/verify?id=1' })),
     accountRefreshQuota: vi.fn(async () => accountView),
+    accountManualWarmup: vi.fn(async () => ({ succeeded: 1, failed: 1 })),
     accountClearServiceDisabled: vi.fn(),
     accountSyncFromIde: vi.fn(async () => accountView),
     accountSetProxy: vi.fn(async () => ({ success: true as const })),
@@ -702,6 +703,8 @@ describe('core application RPC', () => {
     );
     expect(rpc.accountSummaries).toHaveBeenCalledTimes(2);
     expect(rpc.accountViews).toHaveBeenCalledTimes(1);
+    expect(await client.manualWarmup(account.id)).toEqual({ succeeded: 1, failed: 1 });
+    expect(rpc.accountManualWarmup).toHaveBeenCalledWith(account.id);
     expect(rpc.accountRefreshQuota).toHaveBeenCalledWith(account.id);
     expect(rpc.accountSyncFromIde).toHaveBeenCalledWith('ide');
   }, 15_000);

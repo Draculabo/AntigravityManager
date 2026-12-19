@@ -11,19 +11,26 @@ import {
   type ClientConfigValue,
 } from '../agent-tools/client-config-document';
 import { ConnectionProfileError, type ConnectionProfileView } from './connection-profiles.schema';
+import { openClawProviderModels } from '../agent-tools/openclaw-provider-models';
+import { getDeclaredContextWindow } from '../antigravity/ModelSpecs';
 import { readDshCredentialReference } from '../dsh-sync/dsh-credentials';
 import { dshProfilePath } from '../dsh-sync/dsh-profile-location';
+import { grokBuildConfigPath, writeGrokBuildConnectionFields } from './grok-build-connection';
+import { droidConnectionDocument, writeDroidFields } from './droid-connection';
+import { antigravityCliLauncherDocument } from './antigravity-cli-launcher';
 import {
   kimiCodeConfigPath,
   readKimiCodeConfiguredKey,
   writeKimiCodeConnectionFields,
 } from './kimi-code-connection';
 import {
+  antigravityCliDirectory,
   geminiCliDirectory,
   geminiEnvDocument,
   piAgentDirectory,
   qwenConfigPath,
   qwenConnectionDocument,
+  writeAntigravityCliFields,
   writeGeminiCliFields,
   writePiFields,
   writeQwenFields,
@@ -72,13 +79,14 @@ export function connectionProviderId(profile: ConnectionProfileView) {
 export function connectionNativeMode(profile: ConnectionProfileView) {
   return profile.client === 'claude' ||
     profile.client === 'codex' ||
+    profile.client === 'grok-build' ||
     profile.client === 'hermes' ||
+    profile.client === 'antigravity-cli' ||
     profile.client === 'gemini-cli'
     ? ('single-active' as const)
     : ('provider' as const);
 }
-export async function connectionNativePath(profile: ConnectionProfileView) {
-  const home = homedir();
+export async function connectionNativePath(profile: ConnectionProfileView, home = homedir()) {
   switch (profile.client) {
     case 'claude':
       return join(
@@ -87,6 +95,8 @@ export async function connectionNativePath(profile: ConnectionProfileView) {
       );
     case 'codex':
       return join(resolve(process.env.CODEX_HOME?.trim() || join(home, '.codex')), 'config.toml');
+    case 'grok-build':
+      return grokBuildConfigPath();
     case 'hermes':
       return join(resolve(process.env.HERMES_HOME?.trim() || join(home, '.hermes')), 'config.yaml');
     case 'kimi-code':
@@ -97,6 +107,10 @@ export async function connectionNativePath(profile: ConnectionProfileView) {
       return join(piAgentDirectory(), 'models.json');
     case 'gemini-cli':
       return join(geminiCliDirectory(), '.env');
+    case 'antigravity-cli':
+      return join(antigravityCliDirectory(home), 'manager-gateway.cjs');
+    case 'droid':
+      return join(home, '.factory', 'settings.json');
     case 'openclaw':
       return resolve(
         process.env.OPENCLAW_CONFIG_PATH?.trim() ||
@@ -115,10 +129,15 @@ export async function connectionNativePath(profile: ConnectionProfileView) {
     }
   }
 }
-export function companionConfigPath(profile: ConnectionProfileView): string | undefined {
+export function companionConfigPath(
+  profile: ConnectionProfileView,
+  home = homedir(),
+): string | undefined {
   switch (profile.client) {
     case 'gemini-cli':
       return join(geminiCliDirectory(), 'settings.json');
+    case 'antigravity-cli':
+      return join(antigravityCliDirectory(home), 'settings.json');
     case 'pi':
       return join(piAgentDirectory(), 'settings.json');
   }
@@ -157,13 +176,23 @@ function parseConnectionDocument(
   profile: ConnectionProfileView,
   source: string | null,
 ): ClientConfigDocument {
+  if (profile.client === 'antigravity-cli') {
+    return antigravityCliLauncherDocument(source);
+  }
   if (profile.client === 'gemini-cli') {
     return geminiEnvDocument(source);
+  }
+  if (profile.client === 'droid') {
+    return droidConnectionDocument(clientConfigDocument('openclaw', source));
   }
   if (profile.client === 'qwen-code') {
     return qwenConnectionDocument(clientConfigDocument('openclaw', source));
   }
-  if (profile.client !== 'codex' && profile.client !== 'kimi-code') {
+  if (
+    profile.client !== 'codex' &&
+    profile.client !== 'grok-build' &&
+    profile.client !== 'kimi-code'
+  ) {
     return clientConfigDocument(profile.client === 'hermes' ? 'hermes' : 'openclaw', source);
   }
   const root = parse(source ?? '');
@@ -211,7 +240,8 @@ export function connectionDocuments(
     if (companion && path[0] === 'settings') {
       return { document: companion, key: path.slice(1) };
     }
-    return { document: primary, key: profile.client === 'gemini-cli' ? path.slice(1) : path };
+    const env = profile.client === 'gemini-cli' || profile.client === 'antigravity-cli';
+    return { document: primary, key: env ? path.slice(1) : path };
   }
   return {
     get(path: string[]) {
@@ -250,15 +280,15 @@ export function connectionFields(
       set(['env', 'ANTHROPIC_API_KEY'], key);
       set(['env', 'ANTHROPIC_AUTH_TOKEN'], undefined);
       set(['env', 'ANTHROPIC_MODEL'], undefined);
+      for (const name of [
+        'ANTHROPIC_DEFAULT_SONNET_MODEL',
+        'ANTHROPIC_DEFAULT_OPUS_MODEL',
+        'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+      ]) {
+        set(['env', name], undefined);
+      }
       if (profile.activateModel) {
         set(['model'], profile.activateModel);
-        for (const name of [
-          'ANTHROPIC_DEFAULT_SONNET_MODEL',
-          'ANTHROPIC_DEFAULT_OPUS_MODEL',
-          'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-        ]) {
-          set(['env', name], profile.activateModel);
-        }
       }
       break;
     }
@@ -274,6 +304,11 @@ export function connectionFields(
       if (profile.activateModel) {
         set(['model'], profile.activateModel);
         set(['review_model'], profile.activateModel);
+        const context = getDeclaredContextWindow(profile.activateModel);
+        if (context) {
+          set(['model_context_window'], context);
+          set(['model_auto_compact_token_limit'], context);
+        }
       }
       break;
     }
@@ -309,7 +344,7 @@ export function connectionFields(
         baseUrl: v1,
         apiKey: key,
         api: profile.protocol,
-        models: profile.models.map((id) => ({ id, name: id })),
+        models: openClawProviderModels(profile.models),
       });
       if (profile.version === 'v1') {
         for (const id of profile.models) {
@@ -324,6 +359,9 @@ export function connectionFields(
     case 'kimi-code':
       writeKimiCodeConnectionFields(profile, provider, v1, key, set);
       break;
+    case 'grok-build':
+      writeGrokBuildConnectionFields(profile, provider, v1, key, set);
+      break;
     case 'qwen-code':
       writeQwenFields(profile, v1, key, set);
       break;
@@ -333,13 +371,22 @@ export function connectionFields(
     case 'gemini-cli':
       writeGeminiCliFields(profile, base, key, set);
       break;
+    case 'antigravity-cli':
+      writeAntigravityCliFields(profile, base, key, set);
+      break;
+    case 'droid':
+      writeDroidFields(profile, provider, base, key, set);
+      break;
     case 'dsh':
       throw new ConnectionProfileError('invalid-config');
   }
   return fields;
 }
-export async function captureConnectionKey(profile: ConnectionProfileView): Promise<string> {
-  const path = await connectionNativePath(profile);
+export async function captureConnectionKey(
+  profile: ConnectionProfileView,
+  home = homedir(),
+): Promise<string> {
+  const path = await connectionNativePath(profile, home);
   const source = await readConnectionFile(path);
   if (source === null) {
     throw new ConnectionProfileError('key-missing');
@@ -436,6 +483,12 @@ export async function captureConnectionKey(profile: ConnectionProfileView): Prom
     case 'kimi-code':
       value = readKimiCodeConfiguredKey(document);
       break;
+    case 'grok-build': {
+      const selected = document.get(['models', 'default']);
+      value =
+        typeof selected === 'string' ? document.get(['model', selected, 'api_key']) : undefined;
+      break;
+    }
     case 'qwen-code': {
       const provider = document.get(['security', 'auth', 'selectedType']);
       const selected = document.get(['model', 'name']);
@@ -466,7 +519,10 @@ export async function captureConnectionKey(profile: ConnectionProfileView): Prom
       break;
     }
     case 'gemini-cli':
+    case 'antigravity-cli':
       value = document.get(['GEMINI_API_KEY']);
+      break;
+    case 'droid':
       break;
   }
   if (typeof value !== 'string' || !value || value.startsWith('{env:')) {
