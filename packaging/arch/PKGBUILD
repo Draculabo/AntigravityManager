@@ -2,7 +2,7 @@
 
 pkgname=antigravity-manager-bin
 _pkgname=antigravity-manager
-pkgver=0.36.0
+pkgver=0.37.0
 pkgrel=1
 pkgdesc="A modern, unified desktop manager for LLM accounts, proxies, and AI quotas."
 arch=('x86_64')
@@ -12,7 +12,7 @@ depends=('nss' 'alsa-lib' 'gtk3')
 provides=("${_pkgname}")
 conflicts=("${_pkgname}")
 source=("https://github.com/Draculabo/AntigravityManager/releases/download/v${pkgver}/Antigravity.Manager_${pkgver}_amd64.deb")
-sha256sums=('5616255de76d0c26972f3c233ea02958baddee38a845a8ca4f77359b6736d010')
+sha256sums=('9b4c87f23536a436c1cac48ef9cfe32624785a6fef73f2aac5b3503a6f122e48')
 
 package() {
   # makepkg automatically extracts the .deb file into data.tar.* and control.tar.*
