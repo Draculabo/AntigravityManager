@@ -1448,6 +1448,17 @@ const zhCn = {
       antigravity_executable: 'Antigravity 可执行文件',
       antigravity_executable_desc: '可选路径，用于发现便携模式数据目录并启动 Antigravity。',
       antigravity_executable_placeholder: '例如：C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': '在 WSL 中单独切换 ACP 账号',
+      'wsl-acp-help':
+        '先启动 WSL，再填入专供 ACP 使用的 Linux 用户（如 Ubuntu:alex，不能用 root）。切换账号后，用 agy acp --app-data-dir antigravity-acp 开启新会话。清空并保存后，ACP 将切回本机，Linux 中的账号不会退出。',
+      'wsl-acp-save': '保存设置',
+      'wsl-acp-invalid': '请按 Ubuntu:alex 的格式填写一个用户，不能使用 root。',
+      'wsl-title': '将账号同步到 WSL',
+      'wsl-help':
+        '只填写你信任的 Linux 用户，如 Ubuntu:alex。多个用户用英文逗号分隔。切换账号时，登录信息会复制到正在运行的 WSL 系统，并关闭其中对应的客户端。需要 Python 3。清空并保存可停止同步。',
+      'wsl-save': '保存',
+      'wsl-invalid': '请按 Ubuntu:alex 的格式填写，最多 16 个用户，不能重复。',
+      'wsl-error': '无法读取或保存 WSL 设置，请重试。',
       antigravity_cli_executable: 'Antigravity CLI 可执行文件',
       antigravity_cli_executable_desc:
         'agy CLI 的独立路径。准入补丁只能作用于此文件，不会修改主程序或 IDE。',

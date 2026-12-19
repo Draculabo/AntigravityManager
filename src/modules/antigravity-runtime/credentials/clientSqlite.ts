@@ -68,7 +68,12 @@ function writeCredentials(db: Executor, credentials: ClientAccountCredentials): 
   const oauth = existingOauth
     ? Buffer.from(
         ProtobufUtils.replaceUnifiedTopicEntry(
-          new Uint8Array(Buffer.from(existingOauth, 'base64')),
+          // The client owns the derived session context. Never carry its previous
+          // token and project into the replacement account or assert sign-in for it.
+          ProtobufUtils.removeUnifiedTopicEntry(
+            new Uint8Array(Buffer.from(existingOauth, 'base64')),
+            'authStateWithContextSentinelKey',
+          ),
           'oauthTokenInfoSentinelKey',
           oauthInfo,
         ),

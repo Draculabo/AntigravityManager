@@ -1,5 +1,8 @@
+import { KeychainReplacementError } from './macosKeychainReplace';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { writePrivateFileAtomically } from '@/shared/persistence/privateFile';
 import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
 import { resolveAntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
 import { getAntigravityDbPaths, type PathResolutionOptions } from '@/shared/platform/paths';
@@ -80,6 +83,33 @@ export async function resolveClientAccountStorage(
       storage: existingDatabase ? 'sqlite' : 'credential-store',
     });
     return existingDatabase ? 'sqlite' : 'credential-store';
+  }
+}
+
+function syncClassicHubFallback(credentials: ClientAccountCredentials): void {
+  const root = path.join(os.homedir(), '.gemini');
+  const hub = path.join(root, 'antigravity');
+  try {
+    for (const directory of [root, hub]) {
+      const entry = fs.lstatSync(directory, { throwIfNoEntry: false });
+      if (!entry) {
+        return;
+      }
+      if (!entry.isDirectory()) {
+        logger.warn('Skipping linked or invalid Classic Hub profile');
+        return;
+      }
+    }
+    const file = path.join(hub, 'antigravity-oauth-token');
+    const entry = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (entry && !entry.isFile()) {
+      logger.warn('Skipping linked or invalid Classic Hub fallback');
+      return;
+    }
+    writePrivateFileAtomically(file, buildAntigravityCredentialPayload(credentials.token));
+  } catch {
+    // The verified system account is already committed. Hub can still use that account.
+    logger.warn('Classic Hub fallback update failed after system account verification');
   }
 }
 
@@ -170,8 +200,11 @@ export async function prepareClientAccountWrite(
           }
           const payload = buildMacOSIdeCredentialPayload(credentials);
           try {
-            writeMacOSKeychainPayload(payload);
-          } catch {
+            await writeMacOSKeychainPayload(payload);
+          } catch (error) {
+            if (error instanceof KeychainReplacementError) {
+              throw error;
+            }
             logger.warn('Failed to write macOS IDE Keychain credentials');
           }
           try {
@@ -217,6 +250,9 @@ export async function prepareClientAccountWrite(
               projectId: written?.projectId === (credentials.token.project_id || undefined),
             },
           );
+        }
+        if (target === 'classic' && purpose === 'account-switch') {
+          syncClassicHubFallback(credentials);
         }
       },
     };

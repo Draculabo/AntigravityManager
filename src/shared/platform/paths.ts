@@ -935,8 +935,17 @@ export function getAntigravityExecutablePath(
   }
 
   switch (getCurrentPlatform(options)) {
-    case 'darwin':
-      return `/Applications/${executableName}.app/Contents/MacOS/${executableName}`;
+    case 'darwin': {
+      const directory = `/Applications/${executableName}.app/Contents/MacOS`;
+      const named = `${directory}/${executableName}`;
+      if (resolvedTarget === 'ide' && !fs.existsSync(named)) {
+        const electron = `${directory}/Electron`;
+        if (fs.existsSync(electron)) {
+          return electron;
+        }
+      }
+      return named;
+    }
     case 'win32': {
       return findWindowsClientExecutables(resolvedTarget === 'ide' ? 'ide' : 'classic')[0] || '';
     }

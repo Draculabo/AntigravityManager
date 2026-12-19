@@ -907,6 +907,17 @@ const tr = {
       antigravity_executable_desc:
         'Portable mode verilerini bulmak ve Antigravity uygulamasını başlatmak için isteğe bağlı yol.',
       antigravity_executable_placeholder: 'Örnek: C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'WSL içinde bağımsız ACP',
+      'wsl-acp-help':
+        'WSL dağıtımını başlatın ve ACP için ayrı bir kullanıcı girin, örneğin Ubuntu:alex. root kullanmayın. Hesabı değiştirdikten sonra agy acp --app-data-dir antigravity-acp ile yeni bir oturum başlatın. Yerel geçişe dönmek için alanı temizleyip kaydedin. Linux oturumunuz açık kalır.',
+      'wsl-acp-save': 'Kaydet',
+      'wsl-acp-invalid': 'Ubuntu:alex biçiminde tek bir kullanıcı girin. root kullanmayın.',
+      'wsl-title': 'WSL hesap eşitleme',
+      'wsl-help':
+        'Yalnızca güvendiğiniz Linux kullanıcılarını Ubuntu:alex biçiminde, virgülle ayırarak girin. Hesap değiştiğinde oturum bilgileri çalışan WSL dağıtımlarına kopyalanır ve bu dağıtımlardaki ilgili uygulamalar kapanır. Python 3 gerekir. Eşitlemeyi durdurmak için alanı temizleyip kaydedin.',
+      'wsl-save': 'Kaydet',
+      'wsl-invalid': 'En çok 16 farklı hedef girin. Örnek Ubuntu:alex.',
+      'wsl-error': 'WSL ayarları okunamadı veya kaydedilemedi. Tekrar deneyin.',
       antigravity_cli_executable: 'Antigravity CLI çalıştırılabilir dosyası',
       antigravity_cli_executable_desc:
         'agy CLI yolu. Uygunluk yaması yalnızca bu dosyaya uygulanır.',

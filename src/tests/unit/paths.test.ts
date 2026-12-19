@@ -279,6 +279,22 @@ describe('Path Utilities', () => {
     },
   );
 
+  it.each([true, false])(
+    'resolves the installed Mac IDE binary before launch (named: %s)',
+    async (named) => {
+      vi.resetModules();
+      setPlatform('darwin');
+      const directory = '/Applications/Antigravity IDE.app/Contents/MacOS/';
+      const binary = directory + (named ? 'Antigravity IDE' : 'Electron');
+      vi.spyOn(fs, 'existsSync').mockImplementation((file) => file === binary);
+      const paths = await import('../../shared/platform/paths');
+
+      expect(paths.getAntigravityExecutablePath('ide', { ignoreRunningProcessCache: true })).toBe(
+        binary,
+      );
+    },
+  );
+
   it('should skip non-writable derived portable user-data paths on macOS', async () => {
     vi.resetModules();
     setPlatform('darwin');

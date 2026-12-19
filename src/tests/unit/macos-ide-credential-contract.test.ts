@@ -1,8 +1,8 @@
+import { invalidateMacOSKeychainRead } from '@/modules/antigravity-runtime/credentials/macosKeychainRead';
 // @vitest-environment node
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildMacOSIdeCredentialPayload,
@@ -11,7 +11,15 @@ import {
 } from '@/modules/antigravity-runtime/credentials/macosCredentialStore';
 import { readClientAccountToken } from '@/modules/antigravity-runtime/credentials/antigravityCredentialStore';
 
-vi.mock('node:child_process', () => ({ spawnSync: vi.fn() }));
+const native = vi.hoisted(() => ({ setPassword: vi.fn(), getPassword: vi.fn() }));
+vi.mock('@/modules/antigravity-runtime/credentials/macosSecurityAdd', () => ({
+  securityAddLine: () => null,
+}));
+vi.mock('@/shared/security/mac-keychain-query', () => ({
+  denied: Symbol('denied'),
+  queryMacKeychain: () => native.getPassword('gemini', 'antigravity'),
+}));
+vi.mock('keytar', () => ({ default: native }));
 vi.mock('@/shared/logging/logger', () => ({ logger: { warn: vi.fn() } }));
 const platform = process.platform;
 const credentials = {
@@ -42,38 +50,26 @@ let gemini: string;
 const read = (name: string) => JSON.parse(fs.readFileSync(path.join(gemini, name), 'utf8'));
 
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agm-mac-credentials-'));
+  invalidateMacOSKeychainRead();
+  directory = fs.mkdtempSync(path.join(process.cwd(), '.tmp-agm-mac-credentials-'));
   gemini = path.join(directory, '.gemini');
   vi.spyOn(os, 'homedir').mockReturnValue(directory);
   Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
-  vi.mocked(spawnSync)
-    .mockReset()
-    .mockReturnValue({
-      pid: 1,
-      status: 0,
-      signal: null,
-      output: [],
-      stdout: Buffer.alloc(0),
-      stderr: Buffer.alloc(0),
-    });
+  native.getPassword.mockReset().mockResolvedValue(null);
+  native.setPassword.mockReset();
 });
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true });
   vi.restoreAllMocks();
-  fs.rmSync(directory, { recursive: true, force: true });
+  if (directory) {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 describe('Mac IDE credential contract', () => {
   it('returns complete native credentials needed by local snapshots and current-account reads', async () => {
     const value = `go-keyring-base64:${Buffer.from(JSON.stringify(expected)).toString('base64')}`;
-    vi.mocked(spawnSync).mockReturnValueOnce({
-      pid: 1,
-      status: 0,
-      signal: null,
-      output: [],
-      stdout: Buffer.from(value),
-      stderr: Buffer.alloc(0),
-    });
+    native.getPassword.mockResolvedValueOnce(value);
     expect(await readClientAccountToken('ide')).toEqual({
       accessToken: 'synthetic-access',
       refreshToken: 'synthetic-refresh',
@@ -81,25 +77,11 @@ describe('Mac IDE credential contract', () => {
       idToken: 'synthetic-id',
       accountEmail: 'fixture@example.invalid',
     });
-    expect(spawnSync).toHaveBeenCalledExactlyOnceWith('security', [
-      'find-generic-password',
-      '-s',
-      'gemini',
-      '-a',
-      'antigravity',
-      '-w',
-    ]);
+    expect(native.getPassword).toHaveBeenCalledExactlyOnceWith('gemini', 'antigravity');
   });
   it('searches credential files in order when Keychain lookup fails', async () => {
     syncMacOSIdeCredentialFiles(credentials, JSON.stringify(expected));
-    vi.mocked(spawnSync).mockReturnValue({
-      pid: 1,
-      status: 44,
-      signal: null,
-      output: [],
-      stdout: Buffer.alloc(0),
-      stderr: Buffer.alloc(0),
-    });
+    native.getPassword.mockResolvedValue(null);
     expect(await readClientAccountToken('ide')).toEqual({
       accessToken: 'synthetic-access',
       refreshToken: 'synthetic-refresh',
@@ -117,30 +99,23 @@ describe('Mac IDE credential contract', () => {
       refreshToken: 'cli-refresh',
     });
   });
-  it('matches Keychain argv and all IDE cache fields using isolated real files', () => {
+  it('matches native Keychain and all IDE cache fields using isolated real files', async () => {
     const cliFile = path.join(gemini, 'antigravity-cli/antigravity-oauth-token');
     fs.mkdirSync(path.dirname(cliFile), { recursive: true });
     fs.writeFileSync(cliFile, 'preserved-agy-session');
     const payload = buildMacOSIdeCredentialPayload(credentials);
     expect(JSON.parse(payload)).toEqual(expected);
-    writeMacOSKeychainPayload(payload);
+    native.getPassword
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce('go-keyring-base64:' + Buffer.from(payload).toString('base64'));
+    await writeMacOSKeychainPayload(payload);
     syncMacOSIdeCredentialFiles(credentials, payload);
-    expect(vi.mocked(spawnSync).mock.calls).toEqual([
-      ['security', ['delete-generic-password', '-s', 'gemini', '-a', 'antigravity']],
-      [
-        'security',
-        [
-          'add-generic-password',
-          '-s',
-          'gemini',
-          '-a',
-          'antigravity',
-          '-w',
-          `go-keyring-base64:${Buffer.from(JSON.stringify(expected)).toString('base64')}`,
-          '-A',
-        ],
-      ],
-    ]);
+    expect(native.setPassword).toHaveBeenCalledExactlyOnceWith(
+      'gemini',
+      'antigravity',
+      'go-keyring-base64:' + Buffer.from(JSON.stringify(expected)).toString('base64'),
+    );
     expect(read('jetski-standalone-oauth-token')).toEqual(expected);
     expect(read('oauth_creds.json')).toEqual({
       access_token: 'synthetic-access',

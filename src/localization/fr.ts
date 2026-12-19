@@ -1078,6 +1078,18 @@ const fr = {
         'Chemin facultatif utilise pour trouver les donnees du mode portable et lancer Antigravity.',
       antigravity_executable_placeholder:
         'Exemple : C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'ACP isolé dans WSL',
+      'wsl-acp-help':
+        'Démarrez votre distribution WSL et indiquez un utilisateur dédié autre que root, par exemple Ubuntu:alex. Après le changement de compte, lancez agy acp --app-data-dir antigravity-acp pour ouvrir une session. Effacez le champ et enregistrez pour revenir au mode local sans déconnecter Linux.',
+      'wsl-acp-save': 'Enregistrer',
+      'wsl-acp-invalid':
+        'Indiquez un seul utilisateur, par exemple Ubuntu:alex. Le compte root est exclu.',
+      'wsl-title': 'Synchronisation WSL',
+      'wsl-help':
+        'Indiquez uniquement des utilisateurs Linux de confiance, par exemple Ubuntu:alex. Séparez-les par des virgules. Chaque changement de compte copie les informations de connexion dans les distributions WSL ouvertes et y ferme les applications concernées. Python 3 est requis. Videz le champ et enregistrez pour arrêter la synchronisation.',
+      'wsl-save': 'Enregistrer',
+      'wsl-invalid': '16 cibles uniques maximum, par exemple Ubuntu:alex.',
+      'wsl-error': 'Impossible de lire ou d’enregistrer les paramètres WSL. Réessayez.',
       antigravity_cli_executable: 'Exécutable Antigravity CLI',
       antigravity_cli_executable_desc:
         'Chemin vers le CLI agy. Le correctif d’éligibilité est limité à ce fichier.',

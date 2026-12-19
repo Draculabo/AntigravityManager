@@ -1554,6 +1554,17 @@ const en = {
         'Optional path used to find portable mode data and launch Antigravity.',
       antigravity_executable_placeholder:
         'Example: C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'Use a separate ACP account in WSL',
+      'wsl-acp-help':
+        'Start your WSL distribution and enter a dedicated Linux user such as Ubuntu:alex. Do not use root. After switching accounts, run agy acp --app-data-dir antigravity-acp to start a new session. Clear and save to switch locally again. Linux stays signed in.',
+      'wsl-acp-save': 'Save settings',
+      'wsl-acp-invalid': 'Enter one user, for example Ubuntu:alex. You can’t use root.',
+      'wsl-title': 'Sync accounts to WSL',
+      'wsl-help':
+        'Enter only trusted Linux users, such as Ubuntu:alex. Separate them with commas. Switching accounts copies sign-in details to running WSL distributions and closes the matching apps there. Requires Python 3. Clear and save to stop syncing.',
+      'wsl-save': 'Save',
+      'wsl-invalid': 'Enter up to 16 different users in the format Ubuntu:alex.',
+      'wsl-error': 'Couldn’t load or save WSL settings. Try again.',
       antigravity_cli_executable: 'Antigravity CLI executable',
       antigravity_cli_executable_desc:
         'Path to the agy CLI executable. Eligibility patching is restricted to this file.',

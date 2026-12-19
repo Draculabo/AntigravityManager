@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'path';
 import {
   resolveAntigravityAppTarget,
@@ -16,6 +18,10 @@ import { runProcessOperation } from './operation';
 import { processError } from './processErrors';
 import type { LaunchContext, RuntimeProcess } from './types';
 import { usesWindowsRuntime } from './runtimePlatform';
+
+function insideMount(value: string, mount: string): boolean {
+  return value === mount || value.startsWith(`${mount}/`);
+}
 
 function filterTargetProcesses(
   context: LaunchContext,
@@ -51,7 +57,6 @@ export function launchEnvironment(
   if (!mount || !/^\/tmp\/\.mount_[^/]+/.test(mount)) {
     return env;
   }
-  const insideMount = (value: string) => value === mount || value.startsWith(`${mount}/`);
   for (const key of [
     'PATH',
     'LD_LIBRARY_PATH',
@@ -64,7 +69,7 @@ export function launchEnvironment(
   ]) {
     if (env[key]) {
       const separator = key === 'LD_PRELOAD' ? /[ :]/ : /:/;
-      const values = env[key].split(separator).filter((value) => !insideMount(value));
+      const values = env[key].split(separator).filter((value) => !insideMount(value, mount));
       if (values.length) {
         env[key] = values.join(':');
       } else {
@@ -74,13 +79,25 @@ export function launchEnvironment(
   }
   delete env.APPDIR;
   delete env.APPIMAGE;
-  if (env.ARGV0 === source.APPIMAGE || (env.ARGV0 && insideMount(env.ARGV0))) {
+  if (env.ARGV0 === source.APPIMAGE || (env.ARGV0 && insideMount(env.ARGV0, mount))) {
     delete env.ARGV0;
   }
   return env;
 }
 
 async function dispatchLaunch(context: LaunchContext): Promise<void> {
+  if (context.target === 'ide') {
+    const profile = context.pathOptions.userDataDir ?? context.defaultUserDataDir;
+    const directory =
+      process.platform === 'darwin' && (context.env?.HOME || profile === context.defaultUserDataDir)
+        ? path.join(context.env?.HOME || homedir(), 'Library', 'Logs', 'Antigravity IDE')
+        : path.join(profile, 'logs');
+    try {
+      await mkdir(directory, { recursive: true });
+    } catch {
+      logger.warn('Could not prepare the IDE log directory. Continuing with client startup.');
+    }
+  }
   let executable = context.executablePath;
   let args = [...context.args];
   if (
@@ -138,10 +155,11 @@ export async function startFromContext(context: LaunchContext): Promise<{ pid: n
   } catch {
     throw processError('launch-failed');
   }
-  // Cold Windows/WSL snapshots can each consume several seconds. Leave room for
+  // Cold Windows/WSL and macOS snapshots can each consume several seconds. Leave room for
   // two observations without relaxing stable identity or dispatching another launch.
-  const deadline =
-    Date.now() + (usesWindowsRuntime(context.target, context.executablePath) ? 15000 : 6000);
+  const slowStartup =
+    process.platform === 'darwin' || usesWindowsRuntime(context.target, context.executablePath);
+  const deadline = Date.now() + (slowStartup ? 15000 : 6000);
   let candidates = new Map<number, { startTime: RuntimeProcess['startTime']; since: number }>();
   while (Date.now() < deadline) {
     try {

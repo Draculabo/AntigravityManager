@@ -1000,6 +1000,17 @@ const ja = {
       antigravity_executable_desc:
         'ポータブルモードデータの検索と Antigravity の起動に使用されるオプションのパス。',
       antigravity_executable_placeholder: '例: C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'WSL の独立 ACP',
+      'wsl-acp-help':
+        'WSL を起動し、ACP 専用のユーザーを Ubuntu:alex の形式で指定します。root は使えません。アカウントの切り替え後に agy acp --app-data-dir antigravity-acp で新しいセッションを開始します。空欄で保存すると、Linux にログインしたまま、この PC での切り替えに戻ります。',
+      'wsl-acp-save': '保存',
+      'wsl-acp-invalid': 'Ubuntu:alex の形式でユーザーを 1 人指定してください。root は使えません。',
+      'wsl-title': 'WSL アカウント同期',
+      'wsl-help':
+        '信頼できる Linux ユーザーだけを Ubuntu:alex の形式で入力し、複数の場合は半角カンマで区切ります。アカウントを切り替えると、起動中の WSL にログイン情報がコピーされ、対象のアプリが終了します。Python 3 が必要です。空欄で保存すると同期を停止します。',
+      'wsl-save': '保存',
+      'wsl-invalid': 'Ubuntu:alex のように重複なしで最大 16 件指定してください。',
+      'wsl-error': 'WSL の設定を読み込めないか、保存できません。もう一度お試しください。',
       antigravity_cli_executable: 'Antigravity CLI 実行ファイル',
       antigravity_cli_executable_desc:
         'agy CLI 実行ファイルへのパス。適格性パッチはこのファイルのみに限定されます。',

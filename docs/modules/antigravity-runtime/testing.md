@@ -4,6 +4,11 @@ This reference selects process, credential and switch evidence. Use the [account
 
 Run commands from the repository root unless a step specifies another directory.
 
+Before IDE dispatch, Manager prepares the selected profile's logs directory. On macOS
+the default or isolated home uses Library/Logs/Antigravity IDE. A directory creation
+failure warns without replacing the normal process confirmation check. The runtime
+launch tests simulate all three platforms without starting an installed client.
+
 The focused `claude-cowork-runtime.test.ts` checks source classification, bounded
 fingerprint admission, stale and same-length changed targets, and canonical bundle escape
 through an isolated directory link. The Windows directory-link fixture needs junction
@@ -420,3 +425,11 @@ rollback. Existing cloud-account, local-owner, runtime-switch, credential-write 
 suites cover the call sites. Native macOS/Linux behavior is unchanged and explicitly excluded
 from the Windows retention path. See [live acceptance](account-switch-acceptance.md#diagnose-repeated-classic-terms)
 for manual first consent, repeated switches and restart evidence.
+
+## ACP isolation
+
+Compare a running `agy acp` session using the CLI account with a different saved standalone profile. Check that the ACP target reports no active identity and rejects a switch before touching files or history. Repeat with the registry CLI binary and with ordinary CLI generation. Only the unified ACP subcommand should trigger the restriction. For a standalone server under the selected profile, verify an empty profile requires login, compare account-specific evidence across A-B-A restarts, and confirm the CLI and desktop logins remain unchanged. Session creation alone cannot establish identity.
+
+Run acp-client.test.ts and cloud-account-switch-owner.test.ts with synthetic accounts and a temporary GEMINI_HOME. Exercise profile changes during selection and finalization, failed rollback, and unique identity matching. Check both menu variants with cloud-account-card-isolated-ide.test.tsx. Verify the default macOS keychain and a running plugin separately in an isolated user profile. Keep all credential values out of evidence.
+
+For the opt-in Windows WSL target, test cancellation, clearing and invalid users with wsl-account-settings.test.tsx. Use a disposable non-root user on a running distribution. Check empty detection, stale identity rejection and failed finalization with synthetic values before real sign-ins. Switch A-B-A via the account menu. For each fresh Linux ACP process check the official identity and prompt completion independently. Compare Windows login state before and after, then remove the disposable profile and target. Keep only anonymous results.

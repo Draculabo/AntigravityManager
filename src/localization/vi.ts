@@ -906,6 +906,17 @@ const vi = {
       antigravity_executable_desc:
         'Đường dẫn tùy chọn dùng để tìm dữ liệu portable mode và khởi chạy Antigravity.',
       antigravity_executable_placeholder: 'Ví dụ: C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'ACP độc lập trong WSL',
+      'wsl-acp-help':
+        'Khởi động bản phân phối WSL và nhập người dùng riêng cho ACP, ví dụ Ubuntu:alex. Không dùng root. Sau khi đổi tài khoản, chạy agy acp --app-data-dir antigravity-acp để mở phiên mới. Xóa nội dung rồi lưu để chuyển tài khoản trên máy này mà vẫn giữ đăng nhập trên Linux.',
+      'wsl-acp-save': 'Lưu',
+      'wsl-acp-invalid': 'Chỉ nhập một người dùng, ví dụ Ubuntu:alex. Không dùng root.',
+      'wsl-title': 'Đồng bộ tài khoản WSL',
+      'wsl-help':
+        'Chỉ nhập người dùng Linux đáng tin cậy, ví dụ Ubuntu:alex, cách nhau bằng dấu phẩy. Khi đổi tài khoản, thông tin đăng nhập sẽ được sao chép vào các bản phân phối WSL đang chạy và các ứng dụng tương ứng sẽ đóng. Cần Python 3. Xóa nội dung rồi lưu để ngừng đồng bộ.',
+      'wsl-save': 'Lưu',
+      'wsl-invalid': 'Tối đa 16 mục riêng biệt, ví dụ Ubuntu:alex.',
+      'wsl-error': 'Không thể đọc hoặc lưu cài đặt WSL. Hãy thử lại.',
       antigravity_cli_executable: 'Tệp thực thi Antigravity CLI',
       antigravity_cli_executable_desc:
         'Đường dẫn đến CLI agy. Bản vá điều kiện chỉ được áp dụng cho tệp này.',

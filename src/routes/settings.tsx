@@ -1,3 +1,4 @@
+import { WslAccountSync } from '@/modules/config/components/WslAccountSync';
 import { SettingsSaveFeedback } from '@/modules/config/components/SettingsSaveFeedback';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useTheme } from '@/components/shared/theme-provider';
@@ -508,6 +509,8 @@ function SettingsPage() {
                       )}
                     </div>
                   </div>
+
+                  {platform === 'win32' && <WslAccountSync />}
 
                   <div className="space-y-3 rounded-lg border p-4">
                     <div className="space-y-1">

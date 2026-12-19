@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
   writeStandalone: vi.fn(),
   prepareLinuxRecovery: vi.fn(async () => async () => undefined),
   writeLinuxPayload: vi.fn(async (_payload: string) => undefined),
-  writeMacPayload: vi.fn((_payload: string) => undefined),
+  writeMacPayload: vi.fn(async (_payload: string) => {}),
   writeStandalonePayload: vi.fn(),
 }));
 export { state };
