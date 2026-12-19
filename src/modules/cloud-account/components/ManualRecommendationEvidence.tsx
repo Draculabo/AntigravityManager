@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/shared/ui/utils';
 import type { ManualAccountRecommendationEvidence } from '@/modules/cloud-account/utils/manual-account-recommendation';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import { formatObservationTime } from '../utils/quota-evidence';
 
 interface ManualRecommendationEvidenceProps {
@@ -12,10 +12,11 @@ interface ManualRecommendationEvidenceProps {
   className?: string;
 }
 
-const CLIENT_LABELS: Record<AntigravityAppTarget, string> = {
+const CLIENT_LABELS: Record<CloudSwitchTarget, string> = {
   classic: 'cloud.card.client-app',
   ide: 'cloud.card.client-ide',
   agy: 'cloud.card.client-cli',
+  acp: 'cloud.card.client-acp',
 };
 
 export function ManualRecommendationEvidence({

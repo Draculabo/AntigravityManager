@@ -65,6 +65,146 @@ function fixture() {
 }
 
 describe('account-cache load publication', () => {
+  it('admits an eligible Plus account but respects a later model denial in a Pro pool', async () => {
+    const { accounts, lease, availability, upstream } = fixture();
+    const model = 'gemini-4-carbon-xhigh';
+    accounts[0].quota = {
+      subscription_tier: 'plus',
+      models: { [model]: { percentage: 70, resetTime: '' } },
+    };
+    accounts.push({
+      ...createAccount('load-pro'),
+      quota: { subscription_tier: 'pro', models: { [model]: { percentage: 80, resetTime: '' } } },
+    });
+    await lease.loadAccounts();
+    const request = { model, physicalTarget: true, allowSelectionWait: false };
+    expect((await lease.getNextToken({ ...request, targetAccountId: 'load-a' }))?.id).toBe(
+      'load-a',
+    );
+    availability.mark('load-a', model, 'model_forbidden');
+    expect(await lease.getNextToken({ ...request, targetAccountId: 'load-a' })).toBeNull();
+    expect((await lease.getNextToken(request))?.id).toBe('load-pro');
+    expect(upstream.fetchQuota).not.toHaveBeenCalled();
+  });
+  it('retains offline model evidence on restart without granting a sibling Pro account the same model', async () => {
+    const carbon = 'gemini-4-carbon-xhigh';
+    const source = fixture();
+    source.accounts[0].quota = {
+      subscription_tier: 'PRO',
+      models: { [carbon]: { percentage: 90, resetTime: '' } },
+    };
+    source.accounts.push({
+      ...createAccount('load-b'),
+      quota: {
+        subscription_tier: 'PRO',
+        models: { 'gemini-4-neon-high': { percentage: 95, resetTime: '' } },
+      },
+    });
+    await source.lease.loadAccounts();
+    const restarted = fixture();
+    restarted.accounts.splice(0, 1, ...structuredClone(source.accounts));
+    await restarted.lease.loadAccounts();
+    expect(restarted.lease.getAllRawQuotaModels()).toEqual(new Set([carbon, 'gemini-4-neon-high']));
+    expect(
+      (
+        await restarted.lease.getNextToken({
+          model: carbon,
+          targetAccountId: 'load-a',
+          physicalTarget: true,
+        })
+      )?.id,
+    ).toBe('load-a');
+    expect(
+      await restarted.lease.getNextToken({
+        model: carbon,
+        targetAccountId: 'load-b',
+        physicalTarget: true,
+      }),
+    ).toBeNull();
+    expect(restarted.upstream.fetchQuota).not.toHaveBeenCalled();
+  });
+
+  it('stops leasing the last disabled account without losing synced directory evidence on restart', async () => {
+    const { lease, accounts } = fixture();
+    const model = 'gemini-4-carbon-xhigh';
+    accounts[0].quota = { models: { [model]: { percentage: 100, resetTime: '' } } };
+    await lease.loadAccounts();
+    expect(lease.getModelDetailAvailability(model, true)).toBe('available');
+    accounts[0].proxy_enabled = false;
+    await lease.reloadAllAccountsOrThrow();
+    expect(await lease.getNextToken({ model, physicalTarget: true })).toBeNull();
+    const restarted = fixture();
+    restarted.accounts[0] = structuredClone(accounts[0]);
+    await restarted.lease.loadAccounts();
+    expect(await restarted.lease.hasModelDirectoryEvidence()).toBe(true);
+    expect(restarted.lease.getModelDetailAvailability(model, true)).toBe('no-accounts');
+    expect(await restarted.lease.getNextToken({ model, physicalTarget: true })).toBeNull();
+  });
+
+  it('keeps discovery available through a cancelled catalog reload and publishes the next refresh', async () => {
+    const { accounts, store, lease } = fixture();
+    const quota = (model: string) => ({ models: { [model]: { percentage: 95, resetTime: '' } } });
+    accounts[0].quota = quota('gemini-3-flash');
+    await lease.loadAccounts();
+    const started = Promise.withResolvers<void>();
+    const read = Promise.withResolvers<CloudAccount[]>();
+    vi.mocked(store.getAccounts).mockImplementationOnce(() => {
+      started.resolve();
+      return read.promise;
+    });
+    const pending = lease.reloadAllAccountsOrThrow();
+    await started.promise;
+    const during = lease.getAllRawQuotaModels();
+    const cancelled = new DOMException('Cancelled', 'AbortError');
+    read.reject(cancelled);
+    await expect(pending).rejects.toBe(cancelled);
+    expect(during).toEqual(new Set(['gemini-3-flash']));
+    expect(lease.getAllRawQuotaModels()).toEqual(during);
+    accounts[0].quota = quota('claude-sonnet-4-6');
+    await lease.reloadAllAccountsOrThrow();
+    expect(lease.getAllRawQuotaModels()).toEqual(new Set(['claude-sonnet-4-6']));
+  }, 5000);
+
+  it.each(['model', 'account'])(
+    'switches a committed session after restriction by %s',
+    async (scope) => {
+      const { accounts, lease, availability } = fixture();
+      accounts.push(createAccount('load-b'));
+      const model = 'gemini-3.8-flash-high';
+      const sessionKey = 'scope-check';
+      for (const account of accounts) {
+        account.quota = { models: { [model]: { percentage: 95, resetTime: '' } } };
+      }
+      await lease.loadAccounts();
+      const first = await lease.getNextToken({ sessionKey, model });
+      if (!first) {
+        throw new Error('Missing first candidate');
+      }
+      lease.commitSession(first);
+      expect(lease.hasSessionBinding(sessionKey, first.id)).toBe(true);
+      if (scope === 'model') {
+        availability.mark(first.id, model, 'model_forbidden');
+      } else {
+        const stored = accounts.find((account) => account.id === first.id);
+        if (!stored) {
+          throw new Error('Missing stored candidate');
+        }
+        stored.health = {
+          service_disabled: { status: 'disabled', reason: 'TOS', detected_at_ms: Date.now() },
+        };
+        await lease.reloadAllAccountsOrThrow();
+      }
+      const next = await lease.getNextToken({ sessionKey, model, allowSelectionWait: false });
+      if (!next) {
+        throw new Error('Missing eligible fallback');
+      }
+      expect(next.id).not.toBe(first.id);
+      lease.commitSession(next);
+      expect(lease.hasSessionBinding(sessionKey, first.id)).toBe(false);
+      expect(lease.hasSessionBinding(sessionKey, next.id)).toBe(true);
+    },
+  );
+
   it('forgets deleted account state while retaining the other account and its quota protection', async () => {
     const { accounts, lease, tracker, availability } = fixture();
     accounts.push(createAccount('load-b'));
@@ -276,6 +416,33 @@ describe('account-cache load publication', () => {
     },
   );
 
+  it('retains live model locks admitted while a validation recovery is reading the pool', async () => {
+    const { accounts, store, tracker, lease } = fixture();
+    accounts.push(createAccount('load-b'));
+    await lease.loadAccounts();
+    const pending = Promise.withResolvers<CloudAccount[]>();
+    vi.mocked(store.getAccounts).mockReturnValueOnce(pending.promise);
+    const reload = lease.reloadAllAccountsOrThrow('validation-recovery');
+    const model = 'gemini-3-flash-agent';
+    for (const accountId of ['load-a', 'load-b']) {
+      tracker.trackFromUpstreamError({
+        accountId,
+        model,
+        status: 429,
+        body: 'RATE_LIMIT_EXCEEDED',
+        retryAfter: '60',
+        backoffSteps: [60],
+      });
+    }
+    lease.markModelSuccess('load-a', 'claude-sonnet-4-6-thinking');
+    pending.resolve(structuredClone(accounts));
+    await reload;
+    expect(tracker.getRemainingWaitSeconds('load-a', model)).toBeGreaterThan(0);
+    expect(tracker.getRemainingWaitSeconds('load-b', model)).toBeGreaterThan(0);
+    lease.markModelSuccess('load-a', model);
+    expect(tracker.getRemainingWaitSeconds('load-a', model)).toBe(0);
+    expect(tracker.getRemainingWaitSeconds('load-b', model)).toBeGreaterThan(0);
+  });
   it('keeps strict reload invalidation from clearing an unrelated live quota lock', async () => {
     const { store, lease, tracker } = fixture();
     await lease.loadAccounts();

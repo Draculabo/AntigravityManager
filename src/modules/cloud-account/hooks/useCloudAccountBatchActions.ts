@@ -3,7 +3,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { getLocalizedErrorMessage } from '@/shared/utils/errorMessages';
 import {
   useSetAccountRouting,
-  type useRefreshQuota,
+  useRefreshAccountQuotas,
   type useDeleteCloudAccount,
 } from './useCloudAccounts';
 import type { CloudAccountView } from '../services/cloud-account-view';
@@ -12,7 +12,6 @@ import { getSelectedVisibleAccountIds } from '../stores/account-selection';
 
 interface BatchActionsInput {
   visibleAccountIds: string[];
-  refreshMutation: ReturnType<typeof useRefreshQuota>;
   deleteMutation: ReturnType<typeof useDeleteCloudAccount>;
 }
 
@@ -25,21 +24,19 @@ export interface BatchProxyResult {
 
 export function useCloudAccountBatchActions({
   visibleAccountIds,
-  refreshMutation,
   deleteMutation,
 }: BatchActionsInput) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const selectionStore = useAccountSelectionStore();
   const routingMutation = useSetAccountRouting();
-  const refreshSelectedAccounts = async () => {
+  const refreshMutation = useRefreshAccountQuotas();
+  async function refreshSelectedAccounts() {
     const ids = getSelectedVisibleAccountIds(
       selectionStore.getState().selectedIds,
       visibleAccountIds,
     );
-    const results = await Promise.allSettled(
-      ids.map((id) => refreshMutation.mutateAsync({ accountId: id })),
-    );
+    const results = await refreshMutation.mutateAsync(ids);
 
     const successful = results.filter((r) => r.status === 'fulfilled').length;
     const failed = results.filter((r) => r.status === 'rejected').length;
@@ -73,9 +70,9 @@ export function useCloudAccountBatchActions({
     }
 
     selectionStore.getState().clear();
-  };
+  }
 
-  const deleteSelectedAccounts = async (ids: string[]) => {
+  async function deleteSelectedAccounts(ids: string[]) {
     const results = await Promise.allSettled(
       ids.map((id) => deleteMutation.mutateAsync({ accountId: id })),
     );
@@ -101,12 +98,12 @@ export function useCloudAccountBatchActions({
     }
 
     selectionStore.getState().clear();
-  };
+  }
 
-  const setSelectedProxyEnabled = async (
+  async function setSelectedProxyEnabled(
     accounts: readonly BatchAccount[],
     enabled: boolean,
-  ): Promise<BatchProxyResult> => {
+  ): Promise<BatchProxyResult> {
     const result: BatchProxyResult = { successful: 0, failures: [] };
     for (const account of accounts) {
       try {
@@ -123,7 +120,7 @@ export function useCloudAccountBatchActions({
       selectionStore.getState().setSelected(account.id, false);
     }
     return result;
-  };
+  }
 
   return { refreshSelectedAccounts, deleteSelectedAccounts, setSelectedProxyEnabled };
 }

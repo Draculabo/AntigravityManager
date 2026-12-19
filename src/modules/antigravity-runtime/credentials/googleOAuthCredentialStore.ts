@@ -34,23 +34,7 @@ export function writeGoogleOAuthCredentials(
   const accountsPath = path.join(geminiDir, 'google_accounts.json');
   const accounts = readGoogleAccountsFile(accountsPath);
   const nextAccounts = buildNextGoogleAccounts(accounts, input.email);
-  const expiryDate =
-    input.expiry_timestamp > 10_000_000_000
-      ? input.expiry_timestamp
-      : input.expiry_timestamp * 1000;
-
-  const oauthPayload = JSON.stringify(
-    {
-      access_token: input.access_token,
-      refresh_token: input.refresh_token,
-      token_type: 'Bearer',
-      expiry_date: expiryDate,
-      ...(input.id_token !== undefined ? { id_token: input.id_token } : {}),
-      scope: GOOGLE_OAUTH_SCOPE,
-    },
-    null,
-    2,
-  );
+  const oauthPayload = buildGoogleOAuthPayload(input);
   const accountsPayload = JSON.stringify(nextAccounts, null, 2);
 
   const writeFile = options.writeFile ?? writePrivateFileAtomically;
@@ -86,4 +70,24 @@ function buildNextGoogleAccounts(
     active: email,
     old,
   };
+}
+
+export function buildGoogleOAuthPayload(input: GoogleOAuthCredentialInput): string {
+  const expiryDate =
+    input.expiry_timestamp > 10_000_000_000
+      ? input.expiry_timestamp
+      : input.expiry_timestamp * 1000;
+
+  return JSON.stringify(
+    {
+      access_token: input.access_token,
+      refresh_token: input.refresh_token,
+      token_type: 'Bearer',
+      expiry_date: expiryDate,
+      ...(input.id_token !== undefined ? { id_token: input.id_token } : {}),
+      scope: GOOGLE_OAUTH_SCOPE,
+    },
+    null,
+    2,
+  );
 }

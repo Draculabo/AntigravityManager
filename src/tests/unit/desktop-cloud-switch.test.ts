@@ -28,6 +28,24 @@ describe('desktop cloud account switch admission', () => {
     });
   });
 
+  it.each(['classic', 'ide', 'agy'] as const)(
+    'keeps manual Mac switches to %s separate from browser login',
+    async (target) => {
+      const platform = process.platform;
+      vi.mocked(switchCloudAccountCore).mockResolvedValueOnce(undefined);
+      try {
+        Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+        await switchCloudAccountForDesktop('account-2', target);
+        expect(switchCloudAccountCore).toHaveBeenCalledExactlyOnceWith('account-2', target, {
+          expectedAcpRefresh: undefined,
+          onSuccess: target === 'classic' ? expect.any(Function) : undefined,
+        });
+      } finally {
+        Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      }
+    },
+  );
+
   it('drains admitted work and rejects new switches during quit', async () => {
     let finishSwitch: () => void = () => {};
     const pending = new Promise<void>((resolve) => {

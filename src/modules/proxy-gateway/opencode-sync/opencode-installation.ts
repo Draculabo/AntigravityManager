@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { access, readdir } from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, join, posix, win32 } from 'node:path';
 import { promisify } from 'node:util';
 import { compact, uniq } from 'lodash-es';
+import { probeVersion } from '../agent-tools/version-probe';
 
 const execFileAsync = promisify(execFile);
 const VERSION_TIMEOUT_MS = 5_000;
@@ -123,6 +124,9 @@ export async function findInPath(
   const separator = currentPlatform === 'win32' ? ';' : ':';
   const extensions = currentPlatform === 'win32' ? ['exe', 'cmd', 'bat'] : [null];
   for (const directory of pathValue.split(separator)) {
+    if (!(currentPlatform === 'win32' ? win32 : posix).isAbsolute(directory)) {
+      continue;
+    }
     for (const extension of extensions) {
       const fileName = extension ? `${executable}.${extension}` : executable;
       const fullPath = join(directory, fileName);
@@ -144,14 +148,23 @@ async function runVersionCommand(
       currentPlatform === 'win32' &&
       ['.bat', '.cmd'].includes(extname(executablePath).toLowerCase());
     const command = isWindowsScript ? (process.env.ComSpec ?? 'cmd.exe') : executablePath;
-    const args = isWindowsScript ? ['/d', '/s', '/c', executablePath, '--version'] : ['--version'];
-    const { stdout, stderr } = await execFileAsync(command, args, {
-      encoding: 'utf8',
-      maxBuffer: MAX_OUTPUT_BYTES,
-      timeout: VERSION_TIMEOUT_MS,
-      windowsHide: true,
+    // cmd expands percent variables even inside quotes. Never reinterpret a PATH entry.
+    if (isWindowsScript && /[%"\r\n]/.test(executablePath)) {
+      return null;
+    }
+    const args = isWindowsScript
+      ? ['/d', '/v:off', '/s', '/c', `""${executablePath}" --version"`]
+      : ['--version'];
+    return await probeVersion(executablePath, async () => {
+      const { stdout, stderr } = await execFileAsync(command, args, {
+        windowsVerbatimArguments: isWindowsScript,
+        encoding: 'utf8',
+        maxBuffer: MAX_OUTPUT_BYTES,
+        timeout: VERSION_TIMEOUT_MS,
+        windowsHide: true,
+      });
+      return extractOpenCodeVersion(stdout.trim() ? stdout : stderr);
     });
-    return extractOpenCodeVersion(stdout.trim() ? stdout : stderr);
   } catch {
     return null;
   }
@@ -162,13 +175,12 @@ export async function detectAgentToolInstallation(
 ): Promise<OpenCodeInstallationStatus> {
   const currentPlatform = platform();
   const pathCandidate = await findInPath(executable, currentPlatform);
-  const fallback = (await getFallbackCandidates(homedir(), currentPlatform)).map((candidate) =>
-    join(dirname(candidate), basename(candidate).replace(/^opencode/, executable)),
-  );
   const candidates = pathCandidate
     ? [pathCandidate]
     : uniq([
-        ...fallback,
+        ...(await getFallbackCandidates(homedir(), currentPlatform)).map((candidate) =>
+          join(dirname(candidate), basename(candidate).replace(/^opencode/, executable)),
+        ),
         join(
           homedir(),
           '.local',

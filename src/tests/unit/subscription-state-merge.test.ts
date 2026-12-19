@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CloudQuotaDataSchema, type CloudQuotaData } from '@/modules/cloud-account/types';
 import { mergeQuotaWindows } from '@/modules/cloud-account/utils/quota-windows';
-import { observeSubscription } from '@/modules/cloud-account/utils/subscription-tier';
+import {
+  observeSubscription,
+  recoverSubscriptionTier,
+} from '@/modules/cloud-account/utils/subscription-tier';
 import { projectCloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 
 function observed(id: string, time: number): CloudQuotaData {
@@ -10,6 +13,73 @@ function observed(id: string, time: number): CloudQuotaData {
 }
 
 describe('subscription refresh evidence reconciliation', () => {
+  it.each([
+    ['g1-plus-tier', 'plus'],
+    [' GCP_GE_PAYGO_TIER ', 'enterprise'],
+    ['standard-tier', 'enterprise'],
+  ])('round-trips %s with its original identity', (id, tier) => {
+    const quota = CloudQuotaDataSchema.parse(observed(id, 100));
+    expect(quota.subscription_tier).toBe(tier);
+    expect(quota.subscription?.observation).toEqual({
+      status: 'known',
+      tier,
+      source: 'paid-tier-id',
+      raw_value: id,
+      observed_at: 100,
+    });
+  });
+
+  it.each([
+    ['paid-tier-id', 'g1-plus-tier', 'plus'],
+    ['current-tier-name', 'Google AI Plus', 'plus'],
+    ['paid-tier-id', 'GCP_GE_PAYGO_TIER', 'enterprise'],
+  ] as const)(
+    'recovers old %s observations for %s without a fresh timestamp',
+    (source, raw_value, tier) => {
+      const quota = CloudQuotaDataSchema.parse({
+        models: {},
+        subscription_tier: 'free',
+        subscription: {
+          refresh_status: 'succeeded',
+          checked_at: 100,
+          observation: {
+            status: 'unrecognized',
+            tier: 'free',
+            source,
+            raw_value,
+            observed_at: 100,
+          },
+        },
+      });
+      recoverSubscriptionTier(quota);
+      expect(quota.subscription_tier).toBe(tier);
+      expect(quota.subscription?.observation).toEqual({
+        status: 'known',
+        tier,
+        source,
+        raw_value,
+        observed_at: 100,
+      });
+    },
+  );
+  it('does not promote unrelated plan names containing plus', () => {
+    expect(
+      observeSubscription({ currentTier: { name: 'Storage Plus Bonus' } }, 100).observation.status,
+    ).toBe('unrecognized');
+  });
+  it('recognizes Plus by name only when there is no authoritative ID', () => {
+    const name = 'Google AI Plus';
+    expect(observeSubscription({ currentTier: { name } }, 100).observation).toEqual({
+      status: 'known',
+      tier: 'plus',
+      source: 'current-tier-name',
+      raw_value: name,
+      observed_at: 100,
+    });
+    const paidTier = { id: 'future-tier', name };
+    expect(observeSubscription({ paidTier }, 100).observation.status).toBe('unrecognized');
+  });
+
   it('keeps raw subscription evidence outside the renderer account projection', () => {
     const view = projectCloudAccountView({
       id: 'synthetic-tier',
@@ -108,7 +178,7 @@ describe('subscription refresh evidence reconciliation', () => {
 
   it('uses the safe baseline for an unknown authoritative ID and retains its exact source', () => {
     const subscription = observeSubscription(
-      { paidTier: { id: 'standard-tier', name: 'Google AI Pro' } },
+      { paidTier: { id: 'unknown-future-tier', name: 'Google AI Pro' } },
       200,
     );
     expect(subscription).toEqual({
@@ -118,7 +188,7 @@ describe('subscription refresh evidence reconciliation', () => {
         status: 'unrecognized',
         tier: 'free',
         source: 'paid-tier-id',
-        raw_value: 'standard-tier',
+        raw_value: 'unknown-future-tier',
         observed_at: 200,
       },
     });

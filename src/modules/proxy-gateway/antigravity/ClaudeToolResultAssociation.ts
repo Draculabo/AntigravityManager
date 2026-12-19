@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Message, ToolResultBlock, ToolUseBlock } from './types';
+import { normalizeAntigravityToolCallId } from './tool-call-id';
 
 type AssociationFailure =
   | 'duplicate-pending-id'
@@ -28,21 +29,23 @@ export class ClaudeToolResultAssociation {
     if (role !== 'assistant') {
       throw new InvalidToolResultAssociationError(position, 'invalid-role');
     }
-    if (this.pending.has(block.id)) {
+    const id = normalizeAntigravityToolCallId(block.id);
+    if (this.pending.has(id)) {
       throw new InvalidToolResultAssociationError(position, 'duplicate-pending-id');
     }
-    this.pending.set(block.id, block.name);
+    this.pending.set(id, block.name);
   }
 
   consume(block: ToolResultBlock, role: Message['role'], position: string): string {
     if (role !== 'user') {
       throw new InvalidToolResultAssociationError(position, 'invalid-role');
     }
-    const name = this.pending.get(block.tool_use_id);
+    const id = normalizeAntigravityToolCallId(block.tool_use_id);
+    const name = this.pending.get(id);
     if (name === undefined) {
       throw new InvalidToolResultAssociationError(position, 'missing-pending-call');
     }
-    this.pending.delete(block.tool_use_id);
+    this.pending.delete(id);
     return name;
   }
 }

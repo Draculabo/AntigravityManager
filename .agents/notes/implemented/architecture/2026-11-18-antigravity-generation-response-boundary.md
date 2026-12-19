@@ -27,6 +27,15 @@ The response decoders interpret Google parts and token metadata. Client adapters
 terminal reasons, decide when to emit finish and usage events, and keep their interruption behavior.
 The execution services own account affinity, retry budgets and resource release.
 
+The internal SSE decoder recognizes the observed safety metadata envelope as an informational
+event. Google can send it after `STOP` while a client is waiting for usage. The attempt capture
+keeps the event for diagnosis. The unary decoder still requires a generation response, and
+the stream decoder preserves error precedence.
+
+The Responses stream mapper owns the response creation timestamp and reuses it in every
+lifecycle object. Grok Build validates the timestamp on the first response event, including
+when the selected model is served by Antigravity.
+
 ## Verification
 
 The [signature roundtrip fixtures](../../../../src/tests/unit/proxy-signature-roundtrip.test.ts)

@@ -155,8 +155,9 @@ function snapshotHash(
   source: string,
   receiptSource: string | null,
   credentialSource: string | null,
+  evidence: readonly { filename: string; source: string | null }[],
 ): string {
-  return hash(JSON.stringify([source, receiptSource, credentialSource]));
+  return hash(JSON.stringify([source, receiptSource, credentialSource, evidence]));
 }
 async function plan(input: DshPreviewInput, options?: ConnectionOptions) {
   const managedId = options?.providerId ?? providerId;
@@ -265,7 +266,12 @@ async function plan(input: DshPreviewInput, options?: ConnectionOptions) {
       action: input.action,
       providerId: managedId,
       changed,
-      sourceHash: snapshotHash(source, ownership.source, credentialPlan.source),
+      sourceHash: snapshotHash(
+        source,
+        ownership.source,
+        credentialPlan.source,
+        credentialPlan.evidence,
+      ),
       protocol: display?.api ?? null,
       baseUrl: display?.baseURL ?? null,
       credentialRef: display?.apiKeyEnv ?? null,
@@ -333,8 +339,21 @@ async function mutateUnderLock(
           }
         }
         if (
-          snapshotHash(readFileSync(result.patchPath, 'utf8'), receiptSource, credentialSource) !==
-          expectedSourceHash
+          snapshotHash(
+            readFileSync(result.patchPath, 'utf8'),
+            receiptSource,
+            credentialSource,
+            result.credentialPlan.evidence.map(({ filename }) => {
+              try {
+                return { filename, source: readFileSync(filename, 'utf8') };
+              } catch (error) {
+                if (!missing(error)) {
+                  throw error;
+                }
+                return { filename, source: null };
+              }
+            }),
+          ) !== expectedSourceHash
         ) {
           throw new DshOwnerError('conflict');
         }
@@ -378,6 +397,7 @@ async function mutateUnderLock(
       updated,
       result.nextReceipt ? JSON.stringify(result.nextReceipt) : null,
       result.credentialPlan.updated,
+      result.credentialPlan.evidence,
     ),
     changed: true,
     restartRequired: false,

@@ -10,6 +10,12 @@ Responses clients can omit `type` on role-bearing messages, send a terminal assi
 
 ## Decision
 
+Resolve dynamic input tool declarations before conversion so HTTP and
+WebSocket requests agree on tool shape and scope. Retain at most 512 distinct
+call IDs in a connection's repair index, evicting by initial insertion order.
+Replacing an existing ID must not evict another call. This bound does not
+apply to the conversation history.
+
 The Responses boundary parses unknown input once with Zod into a concrete discriminated union. A role-bearing item with no explicit type is normalized to `message`; unsupported shapes do not enter mapping logic. After continuation history is merged, the mapper removes the leading run of tool results and assistant tool calls after any system prefix, rewrites only a terminal assistant message with non-empty plain text and no tool calls to `user`, and restores an empty user message if cleanup empties the request.
 
 Non-stream output preserves reasoning as the same commentary message form used by streaming output, preserves visible text and refusal as separate content parts, supplies empty output-text annotations, and emits a null top-level error. Streaming output uses the same annotated output-text shape.

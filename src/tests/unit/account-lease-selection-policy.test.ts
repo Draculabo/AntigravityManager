@@ -55,6 +55,88 @@ function createRequest(
 }
 
 describe('AccountLeaseSelectionPolicy', () => {
+  it.each([
+    ['gemini-4-argon-high', 'two'],
+    ['gemini-4-argon-low', 'one'],
+    ['gemini-4-argon-tiered-high@default', 'one'],
+    ['gemini-4-argon-extra-low', 'one'],
+    ['gemini-3.1-flash-image-preview-2k-4x3', 'one'],
+    ['gemini-4-argon-unlisted', 'two'],
+    ['gemini-3.1-flash-image-4k-16x9', 'one'],
+    ['gemini-3-flash', 'two'],
+    ['claude-sonnet-4-6', 'one'],
+  ])('resolves concrete, series and family priority for %s', async (model, expected) => {
+    const policy = new AccountLeaseSelectionPolicy();
+    const request = createRequest({
+      model,
+      allTokens: [
+        [
+          'one',
+          {
+            email: 'one@example.test',
+            proxy_priority: 10,
+            proxy_priority_overrides: {
+              gemini: 80,
+              models: {
+                'gemini-4-argon-high': 90,
+                'gemini-4-argon-tiered': 90,
+                'gemini-4-argon-extra': 90,
+                'gemini-4-argon': 5,
+                'gemini-3.1-flash-image': 2,
+              },
+            },
+          },
+        ],
+        ['two', { email: 'two@example.test', proxy_priority: 30 }],
+      ],
+    });
+    expect((await policy.selectCandidate(request))?.[0]).toBe(expected);
+  });
+  it.each([false, true])(
+    'prioritizes only the selected weekly cycle and family (parity=%s)',
+    async (parityEnabled) => {
+      const now = Date.now();
+      const resetAt = now + 60000;
+      const quota = {
+        models: {},
+        quota_groups: [
+          {
+            display_name: 'Gemini',
+            buckets: [
+              {
+                bucket_id: 'week',
+                window: 'weekly',
+                remaining_fraction: 0.2,
+                reset_time: new Date(resetAt).toISOString(),
+              },
+            ],
+          },
+        ],
+      };
+      const target = { email: 'second@example.com', proxy_priority: 80, quota };
+      const request = createRequest({
+        now,
+        config: createConfig({
+          parityEnabled,
+          weeklyBoost: { family: 'gemini', targets: [{ id: 'two', resetAt }] },
+        }),
+        allTokens: [
+          ['one', { email: 'first@example.com', proxy_priority: 1 }],
+          ['two', target],
+        ],
+      });
+      const select = async (model: string, time = now) =>
+        (
+          await new AccountLeaseSelectionPolicy().selectCandidate({ ...request, model, now: time })
+        )?.[0];
+      expect(await select('gemini-3-flash')).toBe('two');
+      expect(await select('claude-sonnet-4-6')).toBe('one');
+      expect(await select('gemini-3-flash', resetAt)).toBe('one');
+      quota.quota_groups[0].buckets[0].remaining_fraction = 0;
+      expect(await select('gemini-3-flash')).toBe('one');
+      expect(target.proxy_priority).toBe(80);
+    },
+  );
   it.each([false, true])(
     'ranks the actual route family and falls back to global priority (parity=%s)',
     async (parityEnabled) => {
@@ -231,6 +313,34 @@ describe('AccountLeaseSelectionPolicy', () => {
     expect(
       (await policy.selectCandidate({ ...request, allTokens: request.allTokens.slice(0, 3) }))?.[0],
     ).toBe('preferred-priority');
+  });
+
+  it('waits for a low-quota cache-first session before considering an idle higher-quota account', async () => {
+    vi.useFakeTimers();
+    try {
+      const policy = new AccountLeaseSelectionPolicy();
+      const now = Date.now();
+      const request = createRequest({
+        now,
+        sessionKey: 'waiting',
+        model: 'claude-sonnet',
+        config: createConfig({
+          parityEnabled: true,
+          schedulingMode: 'cache-first',
+          maxWaitMs: 2000,
+        }),
+        accountCooldowns: new Map([['acc-2', now + 500]]),
+        getModelQuota: (id) => (id === 'acc-2' ? 10 : 95),
+      });
+      policy.bindSession('waiting', 'acc-2', now + 30000);
+      const chosen = policy
+        .selectCandidate(request)
+        .then((entry) => ({ id: entry?.[0], elapsed: Date.now() - now }));
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await chosen).toEqual({ id: 'acc-2', elapsed: 500 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('retains existing conversation bindings and explicit preferred accounts', async () => {

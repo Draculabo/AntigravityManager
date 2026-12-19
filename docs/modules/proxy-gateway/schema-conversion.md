@@ -91,6 +91,16 @@ Chat completion replay returns the same text as the create request. Ordinary tex
 JSON, truncated answers, refusals, tool calls and streaming deltas pass through unchanged.
 The check establishes valid JSON syntax. Schema validation remains separate.
 
+## Forced tool compatibility
+
+Generation first sends the negotiated schema unchanged. If an upstream 400 explicitly
+rejects forced tool choice for the model, the gateway may move the response schema
+into a separate instruction on the final user text turn and omit its MIME type.
+The resulting JSON constraint is advisory. An explicit conflict between forced tool
+use and thinking can separately remove thinking configuration. Each repair has one
+attempt per logical generation, on the same transport and within the original deadline.
+Failed attempts remain in the audit trail. Local input validation still applies.
+
 ## Bounds and cache
 
 Defaults are depth 64, 10,000 input nodes and 1 MiB per Schema, with request accounting limited

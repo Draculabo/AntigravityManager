@@ -68,12 +68,10 @@ replay is introduced, and an attempted launch still prevents consent rollback.
 
 Initial profile binding now follows the
 [binding ownership decision](2026-10-17-initial-device-binding.md), including
-incarnation/token/profile/history checks in its write transaction. Later D01
+incarnation/token/profile/history checks in its write transaction. Later account lifecycle
 decisions own account incarnation, completion ordering and eligibility. Gaps
 between the final check and external effects remain; this note still owns switch
-context and Manager finalization. The
-checkpoint (local artifact `D01-next-slice-checkpoint.md` in the 2026-10-11 review collection)
-records current remaining lifecycle obligations.
+context and Manager finalization.
 
 ## Verification
 
@@ -83,16 +81,14 @@ terms rollback, changed project/token results, preserved causes and failed
 finalization without success. Native SQLite uses temporary synthetic profiles
 and the installed Electron ABI to verify atomic markers, stale guards and rollback
 on a failing target-setting trigger. No real account, keyring or installed client
-is touched. See the
-D01 switch report (local artifact `D01-switch-lifecycle-implementation.md` in the 2026-10-11 review collection)
-for executed counts and retained failure evidence. Final checks pass 145 tests
+is touched.
+Final checks pass 145 tests
 across 17 files plus 21 native SQLite cases. The pure quota-prefix fixture now
 mocks the actual switch owner rather than an obsolete IPC entry; its assertion
 and deadline are unchanged. Intermittent Windows file replacement and sanitized
 local-owner failures remain recorded with unknown host root cause.
 
-The partial-failure report (local artifact `D01-client-partial-failure-implementation.md` in the 2026-10-11 review collection)
-records six failing controls before the follow-up fix and a passing 16-file,
+Partial-failure tests recorded six failing controls before the follow-up fix and a passing 16-file,
 166-case focused matrix. Synthetic official-file tests replace or remove the
 recovery result before readback; owner/runtime tests verify retained credential
 effects, both failure causes, stopped finalization and no replay. An initial

@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { EventEmitter } from 'events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -14,6 +15,7 @@ import type { LaunchContext, RuntimeProcess } from '@/modules/antigravity-runtim
 import { processError } from '@/modules/antigravity-runtime/processErrors';
 
 const mocks = vi.hoisted(() => ({
+  mkdir: vi.fn(),
   spawn: vi.fn(),
   exec: vi.fn(),
   prepare: vi.fn(),
@@ -21,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   assert: vi.fn(),
   wsl: vi.fn(() => false),
 }));
+vi.mock('node:fs/promises', () => ({ default: { mkdir: mocks.mkdir }, mkdir: mocks.mkdir }));
 vi.mock('node:child_process', () => ({
   default: { spawn: mocks.spawn, exec: mocks.exec },
   spawn: mocks.spawn,
@@ -123,6 +126,36 @@ describe('direct launch', () => {
     await startup;
     expect(mocks.spawn).toHaveBeenCalledTimes(1);
   });
+  it.each(['win32', 'linux', 'darwin'])(
+    'prepares only the selected IDE profile before launch on %s',
+    async (platform) => {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      const profile = join('isolated', 'profile');
+      const home = join('isolated', 'home');
+      await settleStartup(
+        startFromContext({
+          ...context,
+          target: 'ide',
+          pathOptions: { userDataDir: profile },
+          env: { HOME: home },
+        }),
+      );
+      expect(mocks.mkdir).toHaveBeenCalledExactlyOnceWith(
+        platform === 'darwin'
+          ? join(home, 'Library', 'Logs', 'Antigravity IDE')
+          : join(profile, 'logs'),
+        { recursive: true },
+      );
+      expect(mocks.mkdir).toHaveBeenCalledBefore(mocks.spawn);
+    },
+  );
+
+  it('still confirms IDE startup when the log directory cannot be prepared', async () => {
+    mocks.mkdir.mockRejectedValueOnce(new Error('read only'));
+    await settleStartup(startFromContext({ ...context, target: 'ide' }));
+    expect(mocks.spawn).toHaveBeenCalledTimes(1);
+  });
+
   it('allows the first GUI window to show on Windows', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     await settleStartup(
@@ -136,6 +169,7 @@ describe('direct launch', () => {
   });
   it('starts Classic directly with empty args, independent of URI registration', async () => {
     await settleStartup(startAntigravity());
+    expect(mocks.mkdir).not.toHaveBeenCalled();
     expect(mocks.exec).not.toHaveBeenCalled();
     expect(mocks.spawn).toHaveBeenCalledExactlyOnceWith(
       context.executablePath,
@@ -215,7 +249,12 @@ describe('direct launch', () => {
   it.each([
     { platform: 'win32', executablePath: 'C:\\Apps\\Antigravity.exe', wsl: false },
     { platform: 'linux', executablePath: '/mnt/c/Apps/Antigravity.exe', wsl: true },
-  ])('confirms Windows runtime identity across two cold snapshots (%j)', async (runtime) => {
+    {
+      platform: 'darwin',
+      executablePath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+      wsl: false,
+    },
+  ])('confirms runtime identity across two cold snapshots (%j)', async (runtime) => {
     Object.defineProperty(process, 'platform', { value: runtime.platform, configurable: true });
     mocks.wsl.mockReturnValue(runtime.wsl);
     mocks.observe.mockImplementation(async (_target, timeout: number) => {

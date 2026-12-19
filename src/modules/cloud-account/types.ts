@@ -52,7 +52,7 @@ const SubscriptionIdentitySourceSchema = z.enum([
 export const CloudSubscriptionObservationSchema = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('known'),
-    tier: z.enum(['free', 'pro', 'ultra']),
+    tier: z.enum(['free', 'plus', 'pro', 'enterprise', 'ultra']),
     source: SubscriptionIdentitySourceSchema,
     raw_value: z.string().min(1).max(256),
     observed_at: SubscriptionInstantSchema,
@@ -178,6 +178,7 @@ export interface CloudAccount {
   is_active_classic?: boolean;
   is_active_ide?: boolean;
   is_active_agy?: boolean;
+  is_active_acp?: boolean;
   proxy_url?: string;
   /** Lower values are preferred for new proxy leases. Historical accounts default to 50. */
   proxy_priority?: number;
@@ -225,33 +226,62 @@ export const CloudQuotaModelInfoSchema = z.object({
   supported_mime_types: z.record(z.string(), z.boolean()).optional(),
 });
 
-export const CloudQuotaBucketSchema = z.object({
-  bucket_id: z.string(),
-  window: z.string(),
-  remaining_fraction: z.number(),
-  reset_time: z.string(),
-  observed_at: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
-  display_name: z.string().optional(),
-  description: z.string().optional(),
-});
+// Accept camelCase quota snapshots on read. Explicit canonical fields take precedence.
+function quotaAliases(fields: string[]) {
+  const aliases = fields.map(
+    (field) =>
+      [field, field.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())] as const,
+  );
+  return (input: unknown) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      return input;
+    }
+    let result = input;
+    for (const [field, alias] of aliases) {
+      if (!Object.hasOwn(input, field) && Object.hasOwn(input, alias)) {
+        result = { ...result, [field]: Reflect.get(input, alias) };
+      }
+    }
+    return result;
+  };
+}
 
-export const CloudQuotaGroupSchema = z.object({
-  display_name: z.string(),
-  description: z.string().optional(),
-  model_ids: z.array(z.string().min(1).max(256)).max(256).optional(),
-  buckets: z.array(CloudQuotaBucketSchema),
-});
+export const CloudQuotaBucketSchema = z.preprocess(
+  quotaAliases(['bucket_id', 'remaining_fraction', 'reset_time', 'display_name', 'observed_at']),
+  z.object({
+    bucket_id: z.string(),
+    window: z.string(),
+    remaining_fraction: z.number(),
+    reset_time: z.string(),
+    observed_at: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+    display_name: z.string().optional(),
+    description: z.string().optional(),
+  }),
+);
 
-export const CloudQuotaDataSchema = z.object({
-  models: z.record(z.string(), CloudQuotaModelInfoSchema),
-  model_forwarding_rules: z.record(z.string(), z.string()).optional(),
-  subscription_tier: z.string().optional(),
-  subscription: CloudSubscriptionStateSchema.optional(),
-  is_forbidden: z.boolean().optional(),
-  isForbidden: z.boolean().optional(),
-  ai_credits: z.object({ credits: z.number(), expiryDate: z.string() }).optional(),
-  quota_groups: z.array(CloudQuotaGroupSchema).optional(),
-});
+export const CloudQuotaGroupSchema = z.preprocess(
+  quotaAliases(['display_name', 'model_ids']),
+  z.object({
+    display_name: z.string(),
+    description: z.string().optional(),
+    model_ids: z.array(z.string().min(1).max(256)).max(256).optional(),
+    buckets: z.array(CloudQuotaBucketSchema),
+  }),
+);
+
+export const CloudQuotaDataSchema = z.preprocess(
+  quotaAliases(['quota_groups']),
+  z.object({
+    models: z.record(z.string(), CloudQuotaModelInfoSchema),
+    model_forwarding_rules: z.record(z.string(), z.string()).optional(),
+    subscription_tier: z.string().optional(),
+    subscription: CloudSubscriptionStateSchema.optional(),
+    is_forbidden: z.boolean().optional(),
+    isForbidden: z.boolean().optional(),
+    ai_credits: z.object({ credits: z.number(), expiryDate: z.string() }).optional(),
+    quota_groups: z.array(CloudQuotaGroupSchema).optional(),
+  }),
+);
 
 const HttpsUrlSchema = z.url().refine((value) => new URL(value).protocol === 'https:', {
   message: 'Expected an HTTPS URL',
@@ -321,6 +351,7 @@ export const CloudAccountSchema = z.object({
   is_active_classic: z.boolean().optional(),
   is_active_ide: z.boolean().optional(),
   is_active_agy: z.boolean().optional(),
+  is_active_acp: z.boolean().optional(),
   proxy_url: z.string().optional(),
   proxy_priority: z.number().int().min(1).max(100).optional(),
   proxy_priority_overrides: CloudAccountProxyPriorityOverridesSchema.optional(),

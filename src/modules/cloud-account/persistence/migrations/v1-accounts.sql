@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  email TEXT NOT NULL,
+  name TEXT,
+  avatar_url TEXT,
+  token_json TEXT NOT NULL,
+  quota_json TEXT,
+  health_json TEXT,
+  device_profile_json TEXT,
+  device_history_json TEXT,
+  created_at INTEGER NOT NULL,
+  last_used INTEGER NOT NULL,
+  status TEXT DEFAULT 'active',
+  status_reason TEXT,
+  is_active INTEGER DEFAULT 0,
+  proxy_url TEXT,
+  proxy_priority INTEGER NOT NULL DEFAULT 50,
+  proxy_gemini_priority INTEGER,
+  proxy_claude_priority INTEGER,
+  proxy_enabled INTEGER NOT NULL DEFAULT 1
+);

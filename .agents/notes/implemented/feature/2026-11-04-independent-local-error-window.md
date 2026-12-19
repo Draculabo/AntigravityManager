@@ -76,8 +76,8 @@ compiled core preserves the window across gateway stop/start and confirms indepe
 clear after process restart. Original protocol results and reporting preferences remain
 unchanged. The [current reference](../../../../docs/modules/error-diagnostics/overview.md)
 owns behavior; [upgrade instructions](../../../../docs/upgrade-guides/next/local-error-window.md)
-cover matching owner compatibility 7. Controlled receipts and remaining acceptance
-gaps are retained in the original D17 artifact record.
+cover matching owner compatibility 7.
+These controlled checks do not establish full runtime acceptance.
 
 The physical-attempt follow-up first fails controlled audit-disabled/error-sink cases,
 then checks once-only error completion, request-local counters, structured cancellation,

@@ -10,6 +10,7 @@ import {
   type PreparedOpenAISchemas,
 } from '../chat/openai-schema-preparation';
 import { parseResponsesRequestBody } from './openai-responses-request';
+import { resolveResponsesInputType } from './responses-input-type';
 import type { OpenAIResponsesWebSocketServerDependencies } from './openai-responses-websocket.server';
 
 /** Own Schema admission before socket state publication and reuse the result during execution. */
@@ -39,6 +40,16 @@ export function createResponsesWebSocketOperations(
       const generation = { ...prepared.request, ...controls };
       const schemas = prepareOpenAIRequestSchemas(generation, 'responses');
       validateOpenAIRequestTools(generation.tool_choice, schemas.schemas, 'responses');
+      // Publish declarations once so later appends can explicitly clear inherited tools.
+      if (
+        Array.isArray(body.input) &&
+        body.input.some((item) => resolveResponsesInputType(item) === 'additional_tools')
+      ) {
+        request.tools = prepared.session.tools;
+        request.input = body.input.filter(
+          (item) => resolveResponsesInputType(item) !== 'additional_tools',
+        );
+      }
       if (mode === 'generate') {
         if (body.previous_response_id) {
           // A fresh connection retains the authorized parent's complete transcript for later appends.

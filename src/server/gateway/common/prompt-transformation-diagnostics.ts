@@ -4,6 +4,7 @@ export type PromptTransformationKind =
   | 'billing-metadata-removed'
   | 'client-security-policy-removed'
   | 'identity-normalized'
+  | 'agent-prompt-normalized'
   | 'hermes-system-compacted'
   | 'initial-system-promoted'
   | 'late-system-reminder'
@@ -15,7 +16,7 @@ export type PromptTransformationKind =
 
 export interface PromptTransformation {
   kind: PromptTransformationKind;
-  surface: 'system' | 'messages' | 'contents';
+  surface: 'system' | 'messages' | 'contents' | 'tools';
   message: number | null;
   part: number | null;
 }

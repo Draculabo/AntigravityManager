@@ -153,8 +153,15 @@ export function assertGeminiGenerationHistory(contents: readonly GeminiContent[]
           results += part.functionResponse ? 1 : 0;
         }
         const input = text || media || calls > 0 || results > 0;
+        const responseOnly =
+          results > 0 &&
+          calls === 0 &&
+          content.parts.every(
+            (part) =>
+              Boolean(part.functionResponse) || Boolean(part.inlineData) || Boolean(part.fileData),
+          );
         yield {
-          role: content.role === 'model' ? 'assistant' : content.role,
+          role: content.role === 'model' && !responseOnly ? 'assistant' : 'user',
           input,
           present: present || input,
           prefill: text,

@@ -16,7 +16,7 @@ import {
   gatewayUserTokenSettingsSchema,
   type GatewayUserTokenSettings,
 } from '../user-tokens/gateway-user-token.schema';
-import { GatewayUserTokenModelPicker } from './GatewayUserTokenModelPicker';
+import { GatewayUserTokenModelPicker, tokenModelSummary } from './GatewayUserTokenModelPicker';
 import type { ProxyExampleModel } from './proxy-example-models';
 
 const newTokenSettings: GatewayUserTokenSettings = {
@@ -47,6 +47,15 @@ function readEntries(value: string): string[] {
         .filter(Boolean),
     ),
   ];
+}
+
+function modelRuleChanges(allowText: string, denyText: string, hadRules: boolean) {
+  const allow = readEntries(allowText);
+  const deny = readEntries(denyText);
+  if (allow.length || deny.length) {
+    return { modelRules: { allow, deny } };
+  }
+  return hadRules ? { modelRules: null } : {};
 }
 
 function readLimit(value: string): number | null {
@@ -133,6 +142,8 @@ export function GatewayUserTokenForm({
     description: initial.description,
     expiry: toLocalDateInput(initial.expiresAt),
     models: initial.models ?? [],
+    allow: initial.modelRules?.allow.join(', ') ?? '',
+    deny: initial.modelRules?.deny.join(', ') ?? '',
     ip: initial.allowedCidrs.join('\n'),
     rpm: initial.requestsPerMinute?.toString() ?? '',
     budget: initial.tokenBudget?.limit.toString() ?? '',
@@ -183,6 +194,7 @@ export function GatewayUserTokenForm({
       expiresAt:
         form.expiry === toLocalDateInput(initial.expiresAt) ? initial.expiresAt : expiresAt,
       models: form.models.length ? form.models : null,
+      ...modelRuleChanges(form.allow, form.deny, Boolean(initial.modelRules)),
       allowedCidrs: readEntries(form.ip),
       requestsPerMinute: rpm,
       tokenBudget: form.mode === 'unlimited' ? null : { kind: form.mode, limit: budget },
@@ -192,6 +204,7 @@ export function GatewayUserTokenForm({
         case 'name':
           fail('name', null);
           break;
+        case 'modelRules':
         case 'models':
           fail('models', 'models');
           break;
@@ -215,7 +228,9 @@ export function GatewayUserTokenForm({
     onSave(parsed.data);
   }
 
-  const fieldId = (field: string) => `${id}-${field}`;
+  function fieldId(field: string) {
+    return `${id}-${field}`;
+  }
   const errorKeys = {
     name: 'proxy.user-tokens.invalid-name',
     description: 'proxy.user-tokens.invalid-input',
@@ -364,11 +379,11 @@ export function GatewayUserTokenForm({
               <PolicySection
                 {...disclosure('models')}
                 title={t('proxy.user-tokens.models')}
-                summary={
-                  modelCount
-                    ? t('proxy.user-tokens.model-count', { count: modelCount })
-                    : t('proxy.user-tokens.all-models')
-                }
+                summary={tokenModelSummary(
+                  t,
+                  Boolean(form.allow.trim() || form.deny.trim()),
+                  modelCount || undefined,
+                )}
               >
                 <GatewayUserTokenModelPicker
                   options={modelOptions}
@@ -383,6 +398,22 @@ export function GatewayUserTokenForm({
                     )
                   }
                 />
+                <p className="text-muted-foreground text-xs">
+                  {t('proxy.user-tokens.pattern-help')}
+                </p>
+                {(['allow', 'deny'] as const).map((key) => (
+                  <div key={key} className="grid gap-1">
+                    <Label htmlFor={fieldId(key)}>{t('proxy.user-tokens.pattern-' + key)}</Label>
+                    <Input
+                      id={fieldId(key)}
+                      disabled={busy}
+                      value={form[key]}
+                      placeholder={key === 'allow' ? 'gemini-*, team-?' : '*-image*'}
+                      onChange={(event) => setField(key, event.currentTarget.value)}
+                      {...validation('models')}
+                    />
+                  </div>
+                ))}
                 {error('models')}
               </PolicySection>
 

@@ -473,7 +473,7 @@ test('reopening the current schema keeps bodies and duplicate SSE completion rem
     assert.deepEqual(await audit.command('bodyPage', query), before);
     const db = new Database(audit.databasePath, { readonly: true });
     try {
-      assert.equal(db.pragma('user_version', { simple: true }), 7);
+      assert.equal(db.pragma('user_version', { simple: true }), 8);
       assert.deepEqual(db.pragma('foreign_key_check'), []);
     } finally {
       db.close();

@@ -5,11 +5,11 @@ export interface OpenAIResponsesUsage {
   input_tokens: number;
   output_tokens: number;
   total_tokens: number;
-  input_tokens_details?: {
-    cached_tokens?: number;
+  input_tokens_details: {
+    cached_tokens: number;
   };
-  output_tokens_details?: {
-    reasoning_tokens?: number;
+  output_tokens_details: {
+    reasoning_tokens: number;
   };
 }
 
@@ -34,14 +34,16 @@ export function toOpenAIUsage(usage: AntigravityTokenUsage | undefined): OpenAIU
 
 /**
  * The Responses API uses input/output field names, while Chat Completions uses
- * prompt/completion. Keep the token values and supplemental details identical.
+ * prompt/completion. Responses includes both detail objects even when Chat omits them.
  */
 export function toOpenAIResponsesUsage(usage: OpenAIUsage): OpenAIResponsesUsage {
   return {
     input_tokens: usage.prompt_tokens,
     output_tokens: usage.completion_tokens,
     total_tokens: usage.total_tokens,
-    input_tokens_details: usage.prompt_tokens_details,
-    output_tokens_details: usage.completion_tokens_details,
+    input_tokens_details: { cached_tokens: usage.prompt_tokens_details?.cached_tokens ?? 0 },
+    output_tokens_details: {
+      reasoning_tokens: usage.completion_tokens_details?.reasoning_tokens ?? 0,
+    },
   };
 }

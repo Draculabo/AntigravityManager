@@ -1,19 +1,14 @@
 import { z } from 'zod';
+import {
+  builtinCodingToolIds,
+  codingToolProtocols,
+  codingToolSdks,
+  getBuiltinCodingTool,
+} from './builtin-coding-tools';
 
 const id = z.string().uuid();
 const model = z.string().trim().min(1).max(256);
-export const ConnectionProfileClientSchema = z.enum([
-  'claude',
-  'codex',
-  'opencode',
-  'hermes',
-  'openclaw',
-  'dsh',
-  'kimi-code',
-  'qwen-code',
-  'gemini-cli',
-  'pi',
-]);
+export const ConnectionProfileClientSchema = z.enum(builtinCodingToolIds);
 const address = z
   .string()
   .url()
@@ -35,13 +30,8 @@ export const ConnectionProfileConfigurationSchema = z.strictObject({
   name: z.string().trim().min(1).max(128),
   client: ConnectionProfileClientSchema,
   baseUrl: address,
-  protocol: z.enum([
-    'anthropic-messages',
-    'openai-completions',
-    'openai-responses',
-    'gemini-native',
-  ]),
-  sdk: z.enum(['@ai-sdk/anthropic', '@ai-sdk/openai', '@ai-sdk/openai-compatible']).nullable(),
+  protocol: z.enum(codingToolProtocols),
+  sdk: z.enum(codingToolSdks).nullable(),
   models: z.array(model).min(1).max(256),
   activateModel: model.nullable(),
   version: z.enum(['v1', 'v2']).nullable(),
@@ -55,44 +45,16 @@ export const ConnectionProfileConfigurationSchema = z.strictObject({
 export function supportedConnectionProfile(
   value: z.infer<typeof ConnectionProfileConfigurationSchema>,
 ) {
-  if (value.activateModel !== null && !value.models.includes(value.activateModel)) {
-    return false;
-  }
-  if (value.client !== 'opencode' && value.sdk !== null) {
-    return false;
-  }
-  if (value.client !== 'openclaw' && value.version !== null) {
-    return false;
-  }
-  if (value.client !== 'dsh' && value.dshProfile !== null) {
-    return false;
-  }
-  if (value.client !== 'hermes' && value.discoverModels) {
-    return false;
-  }
-  switch (value.client) {
-    case 'claude':
-      return value.protocol === 'anthropic-messages' && value.activateModel !== null;
-    case 'codex':
-      return value.protocol === 'openai-responses' && value.activateModel !== null;
-    case 'hermes':
-    case 'kimi-code':
-    case 'qwen-code':
-    case 'pi':
-      return value.protocol === 'openai-completions';
-    case 'gemini-cli':
-      return value.protocol === 'gemini-native';
-    case 'openclaw':
-      return value.protocol === 'openai-completions' && value.version !== null;
-    case 'dsh':
-      return value.dshProfile !== null && value.protocol !== 'gemini-native';
-    case 'opencode':
-      return value.protocol === 'anthropic-messages'
-        ? value.sdk === '@ai-sdk/anthropic'
-        : value.protocol === 'openai-responses'
-          ? value.sdk === '@ai-sdk/openai'
-          : value.protocol === 'openai-completions' && value.sdk === '@ai-sdk/openai-compatible';
-  }
+  const tool = getBuiltinCodingTool(value.client);
+  return (
+    (value.activateModel === null
+      ? !tool.requiresActiveModel
+      : value.models.includes(value.activateModel)) &&
+    (value.version !== null) === (tool.defaultVersion !== undefined) &&
+    (value.dshProfile !== null) === (tool.defaultDshProfile !== undefined) &&
+    (!value.discoverModels || tool.discoversModels === true) &&
+    tool.connections.some(({ protocol, sdk }) => value.protocol === protocol && value.sdk === sdk)
+  );
 }
 export const ConnectionProfileSaveInputSchema = ConnectionProfileConfigurationSchema.extend({
   id: id.optional(),
@@ -137,6 +99,7 @@ export const ConnectionProfileErrorCodeSchema = z.enum([
   'invalid-config',
   'read-failed',
   'key-missing',
+  'account-lock-required',
   'backup-failed',
   'write-failed',
   'write-unconfirmed',

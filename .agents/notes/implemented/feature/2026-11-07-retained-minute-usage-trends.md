@@ -65,5 +65,4 @@ make a Token aggregate unknown instead of presenting a lower bound as a full tot
 
 Implementation source and selected-owner wiring were reviewed. No tests, type check,
 format/build/governance checks, native database runner or rendered UI validation
-were executed because the user deferred that work. Deferred cases and actual review
-outcomes are recorded in the implementation TODO (local artifact `d02-usage-trends/implementation-status.md` in the 2026-11-07 review collection).
+were executed because the user deferred that work.

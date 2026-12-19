@@ -131,6 +131,20 @@ describe('RateLimitTrackerService parity replay', () => {
     expect(tracker.isRateLimited('acc-success', 'gemini-3.1-flash-lite')).toBe(true);
   });
 
+  it('clears only account quota evidence without releasing other models or transient limits', () => {
+    const tracker = new RateLimitTrackerService();
+    const reset = new Date(Date.now() + 60_000).toISOString();
+    tracker.setLockoutUntilIso('a', reset, RateLimitReason.QuotaExhausted);
+    tracker.setLockoutUntilIso('a', reset, RateLimitReason.QuotaExhausted, 'gemini-3-flash');
+    tracker.setLockoutUntilIso('b', reset, RateLimitReason.RateLimitExceeded);
+    expect(tracker.isRateLimited('a', 'claude-sonnet-4-6')).toBe(true);
+    tracker.clearAccountQuotaLock('a');
+    tracker.clearAccountQuotaLock('b');
+    expect(tracker.isRateLimited('a', 'claude-sonnet-4-6')).toBe(false);
+    expect(tracker.isRateLimited('a', 'gemini-3-flash')).toBe(true);
+    expect(tracker.isRateLimited('b')).toBe(true);
+  });
+
   it('clears recovered model aliases without clearing another model family', () => {
     const tracker = new RateLimitTrackerService();
     const resetTime = new Date(Date.now() + 60_000).toISOString();
@@ -153,28 +167,32 @@ describe('RateLimitTrackerService parity replay', () => {
     expect(tracker.isRateLimited('acc-recovered', 'gemini-3.1-flash-lite')).toBe(true);
   });
 
-  it('uses model-level key for quota exhausted', () => {
-    const tracker = new RateLimitTrackerService();
-    tracker.parseAndMarkFromError({
-      accountId: 'acc-2',
-      status: 429,
-      body: JSON.stringify({
-        error: {
-          details: [
-            {
-              reason: 'QUOTA_EXHAUSTED',
-              metadata: { quotaResetDelay: '42s' },
-            },
-          ],
-        },
-      }),
-      model: 'gemini-2.5-flash',
-      backoffSteps: [60, 300, 1800, 7200],
-    });
+  it.each(['QUOTA_EXHAUSTED', 'INSUFFICIENT_G1_CREDITS_BALANCE'])(
+    'uses model-level key for structured %s',
+    (reason) => {
+      const tracker = new RateLimitTrackerService();
+      const info = tracker.parseAndMarkFromError({
+        accountId: 'acc-2',
+        status: 429,
+        body: JSON.stringify({
+          error: {
+            details: [
+              {
+                reason,
+                metadata: { quotaResetDelay: '42s' },
+              },
+            ],
+          },
+        }),
+        model: 'gemini-2.5-flash',
+        backoffSteps: [60, 300, 1800, 7200],
+      });
 
-    expect(tracker.isRateLimited('acc-2', 'gemini-2.5-flash')).toBe(true);
-    expect(tracker.isRateLimited('acc-2', 'gemini-2.5-pro')).toBe(false);
-  });
+      expect(info?.reason).toBe(RateLimitReason.QuotaExhausted);
+      expect(tracker.isRateLimited('acc-2', 'gemini-2.5-flash')).toBe(true);
+      expect(tracker.isRateLimited('acc-2', 'gemini-2.5-pro')).toBe(false);
+    },
+  );
 
   it('ignores malformed Google error details while retaining valid details', () => {
     const tracker = new RateLimitTrackerService();

@@ -1,3 +1,4 @@
+import { QuotaRestrictionError } from '@/modules/cloud-account/services/quota-restriction';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
 import type { CloudAccount } from '@/modules/cloud-account/types';
@@ -136,7 +137,14 @@ describe('Node-safe cloud account quota refresh', () => {
 
     const result = await refreshAccountQuotaCore(stored.id, { onPrimarySuccess, onRetrySuccess });
 
-    expect(GoogleAPIService.fetchQuota).toHaveBeenNthCalledWith(2, 'new-access', undefined);
+    expect(GoogleAPIService.fetchQuota).toHaveBeenNthCalledWith(
+      2,
+      'new-access',
+      undefined,
+      undefined,
+      undefined,
+      'quota-project',
+    );
     expect(CloudAccountRepo.compareAndUpdateToken).toHaveBeenCalledWith(
       stored.id,
       expect.objectContaining({ refresh_token: 'old-refresh' }),
@@ -290,6 +298,67 @@ describe('Node-safe cloud account quota refresh', () => {
     expect(onPrimarySuccess).not.toHaveBeenCalled();
   });
 
+  it('stores a summary challenge as recoverable validation without expiring the account', async () => {
+    const stored = account();
+    vi.spyOn(CloudAccountRepo, 'getAccount').mockResolvedValue(stored);
+    const error = QuotaRestrictionError.fromSummary({
+      error: {
+        details: [{ reason: 'VALIDATION_REQUIRED', domain: 'cloudcode-pa.googleapis.com' }],
+      },
+    });
+    expect(error).toBeDefined();
+    vi.spyOn(GoogleAPIService, 'fetchQuota').mockRejectedValue(error);
+    await refreshAccountQuotaCore(stored.id);
+    expect(stored.health).toEqual({
+      validation: {
+        status: 'requires_action',
+        reason: 'VALIDATION_REQUIRED',
+        detected_at_ms: expect.any(Number),
+        next_probe_at_ms: expect.any(Number),
+      },
+    });
+    expect(CloudAccountRepo.setAccountStatus).not.toHaveBeenCalled();
+    expect(CloudAccountRepo.updateQuota).not.toHaveBeenCalled();
+    expect(leaseBridge.evict).toHaveBeenCalledWith(stored.id);
+  });
+  it('keeps regional failures visible without changing account eligibility', async () => {
+    const stored = account();
+    vi.spyOn(CloudAccountRepo, 'getAccount').mockResolvedValue(stored);
+    const failure = new Error('HTTP 403 - Gemini Code Assist is unavailable in this location');
+    vi.spyOn(GoogleAPIService, 'fetchQuota').mockRejectedValue(failure);
+    await expect(refreshAccountQuotaCore(stored.id)).rejects.toBe(failure);
+    expect(CloudAccountRepo.setAccountStatus).not.toHaveBeenCalled();
+    expect(CloudAccountHealthService.mutateHealth).not.toHaveBeenCalled();
+    expect(leaseBridge.quarantine).not.toHaveBeenCalled();
+  });
+
+  it('keeps an explicit summary restriction after a successful token retry', async () => {
+    const stored = account();
+    vi.spyOn(CloudAccountRepo, 'getAccount').mockResolvedValue(stored);
+    vi.spyOn(CloudAccountRepo, 'assertCurrentAccount').mockImplementation((_id, guard) => {
+      guard(stored);
+    });
+    vi.spyOn(CloudAccountRefreshService, 'refreshAccessToken').mockResolvedValue({
+      ...stored.token,
+    });
+    vi.spyOn(GoogleAPIService, 'fetchQuota')
+      .mockRejectedValueOnce(new Error('UNAUTHORIZED'))
+      .mockRejectedValueOnce(
+        QuotaRestrictionError.fromSummary({
+          error: {
+            details: [
+              { reason: 'VALIDATION_REQUIRED', domain: 'cloudcode-pa.googleapis.com' },
+              { reason: 'ORG_RESTRICTION_VIOLATION' },
+            ],
+          },
+        }),
+      );
+    await refreshAccountQuotaCore(stored.id);
+    expect(stored.health?.service_disabled?.reason).toBe('ORG_RESTRICTION_VIOLATION');
+    expect(stored.health?.validation).toBeUndefined();
+    expect(leaseBridge.quarantine).toHaveBeenCalledWith(stored.id);
+    expect(CloudAccountRepo.updateQuota).not.toHaveBeenCalled();
+  });
   it('evicts a loaded lease after background quota detects a ToS violation', async () => {
     const stored = account();
     const lease = new AccountLeaseService(

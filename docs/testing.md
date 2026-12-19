@@ -26,6 +26,10 @@ for additional evidence. Live-account, packaging and platform acceptance are sep
 ordinary local checks do not require provider credentials. Git hooks check only their documented
 baseline and do not establish a passing behavior suite.
 
+For a larger monitor concurrency check, set `AGM_MONITOR_STRESS=1` when running
+`src/tests/unit/cloud-monitor.test.ts`. The batch uses 128 synthetic accounts and
+real one-second pacing. The default uses three accounts.
+
 Report the command, result, platform and checks not run. A failure or unavailable prerequisite
 is not a pass; explain the gap rather than suppressing it or narrowing away a known failure.
 

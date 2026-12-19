@@ -11,7 +11,11 @@ import {
   DesktopPreferencesSchema,
   DesktopPreferencesUpdateSchema,
 } from '@/modules/config/service-config.schema';
-import { splitSettingsChange } from '@/modules/config/settings-change';
+import {
+  mergeSettingsChanges,
+  remainingSettingsChanges,
+  splitSettingsChange,
+} from '@/modules/config/settings-change';
 import { mockCoreGatewayLifecycle } from '../support/core-gateway-lifecycle';
 
 const fixture = vi.hoisted(() => ({
@@ -219,6 +223,92 @@ describe('service configuration', () => {
     ).rejects.toMatchObject({ data: { configCode: 'invalid-input' } });
     expect(await readDisk()).toEqual(before);
   });
+
+  it('applies and clears one weekly boost cycle via Core without changing routing defaults', async () => {
+    const { client } = await connected();
+    const { getServerConfig } = await import('@/server/server-config');
+    const before = await readDisk();
+    const boost = {
+      family: 'gemini' as const,
+      targets: [{ id: 'selected', resetAt: Date.now() + 60_000 }],
+    };
+    const result = await client.updateServiceConfig({ proxy: { weekly_boost: boost } });
+    expect(result.state).toBe('applied');
+    expect(getServerConfig()?.weekly_boost).toEqual(boost);
+    expect((await client.readServiceConfig()).proxy.weekly_boost).toEqual(boost);
+    expect(await readDisk()).toEqual({
+      ...before,
+      proxy: { ...before.proxy, weekly_boost: boost },
+    });
+    await client.updateServiceConfig({ proxy: { weekly_boost: null } });
+    expect(getServerConfig()?.weekly_boost).toBeNull();
+    expect(await readDisk()).toEqual({ ...before, proxy: { ...before.proxy, weekly_boost: null } });
+  }, 15000);
+
+  it('applies model access rules through RPC and removes bindings on an explicit empty save', async () => {
+    const { client } = await connected();
+    const { getServerConfig } = await import('@/server/server-config');
+    const before = await readDisk();
+    const rules = {
+      accounts: [{ accountId: 'selected', mode: 'allow' as const, patterns: ['gemini-*'] }],
+      bindings: [
+        {
+          enabled: true,
+          pattern: 'gemini-3.?-*',
+          accountIds: ['selected'],
+          policy: 'exclusive' as const,
+        },
+      ],
+    };
+    expect(
+      (await client.updateServiceConfig({ proxy: { model_routing_rules: rules } })).state,
+    ).toBe('applied');
+    expect(getServerConfig()?.model_routing_rules).toEqual(rules);
+    expect((await client.readServiceConfig()).proxy.model_routing_rules).toEqual(rules);
+    expect(await readDisk()).toEqual({
+      ...before,
+      proxy: { ...before.proxy, model_routing_rules: rules },
+    });
+    const cleared = { accounts: [], bindings: [] };
+    await client.updateServiceConfig({ proxy: { model_routing_rules: cleared } });
+    expect(getServerConfig()?.model_routing_rules).toEqual(cleared);
+    expect(await readDisk()).toEqual({
+      ...before,
+      proxy: { ...before.proxy, model_routing_rules: cleared },
+    });
+  }, 15000);
+
+  it('keeps network lists independent and restores the preferred account after reconnecting', async () => {
+    const { client } = await connected();
+    const allowed = ['192.0.2.1', '192.0.2.10'];
+    const blocked = ['198.51.100.1', '198.51.100.10'];
+    const policy = {
+      ip_filter_mode: 'blocklist' as const,
+      allowlist_takes_precedence: false,
+      trusted_proxy_cidrs: ['203.0.113.0/24'],
+    };
+    await client.updateServiceConfig({
+      proxy: {
+        preferred_account_id: 'fixture-preferred',
+        network: { ...policy, ip_allowlist: allowed, ip_blocklist: blocked },
+      },
+    });
+    await client.updateServiceConfig({ proxy: { network: { ip_allowlist: [] } } });
+    expect((await client.readServiceConfig()).proxy.network).toMatchObject({
+      ip_allowlist: [],
+      ip_blocklist: blocked,
+    });
+    await client.updateServiceConfig({ proxy: { network: { ip_blocklist: [blocked[1]] } } });
+    const expected = {
+      preferred_account_id: 'fixture-preferred',
+      network: { ...policy, ip_allowlist: [], ip_blocklist: [blocked[1]] },
+    };
+    expect((await readDisk()).proxy).toMatchObject(expected);
+    await close?.();
+    close = undefined;
+    const reopened = await connected();
+    expect((await reopened.client.readServiceConfig()).proxy).toMatchObject(expected);
+  }, 15000);
 
   it('persists the API account strategy through real RPC and applies it without changing client auto-switch', async () => {
     const { client } = await connected();
@@ -597,6 +687,27 @@ describe('service configuration', () => {
     ]);
     expect((await readDisk()).proxy).toMatchObject({ request_timeout: 111, max_wait_seconds: 77 });
   });
+  it('checks only edited proxy values inside the serialized owner', async () => {
+    const { client } = await connected();
+    const { proxy } = await client.readServiceConfig();
+    const port = proxy.port === 8101 ? 8102 : 8101;
+    await client.updateServiceConfig({ expectedProxy: { port: proxy.port }, proxy: { port } });
+    await client.updateServiceConfig({
+      expectedProxy: { request_timeout: proxy.request_timeout },
+      proxy: { request_timeout: 111 },
+    });
+    await expect(
+      client.updateServiceConfig({
+        expectedProxy: { port: proxy.port },
+        proxy: { port: 8103, request_timeout: 222 },
+      }),
+    ).rejects.toMatchObject({ data: { configCode: 'conflict' } });
+    expect((await client.readServiceConfig()).proxy).toMatchObject({ port, request_timeout: 111 });
+    const disk = await readDisk();
+    expect(disk.proxy).toMatchObject({ port, request_timeout: 111 });
+    expect(disk).not.toHaveProperty('expectedProxy');
+  });
+
   it('rejects a stale audit revision inside the serialized owner without overwriting the winner', async () => {
     const { client } = await connected();
     const snapshot = await client.readServiceConfig();
@@ -724,6 +835,23 @@ describe('service configuration', () => {
     expect(await fs.readFile(preferences(), 'utf8')).toBe('{invalid');
   });
 
+  it('reopens a model sort preference and clears it on a return to the built-in sort', async () => {
+    const { configRouter } = await import('@/modules/config/ipc/router');
+    const { createDesktopPreferencesStore } =
+      await import('@/modules/config/ipc/desktop-preferences');
+    await call(configRouter.desktop.save, { account_sort_model: 'gemini-3.8-flash-high' });
+    const reopened = createDesktopPreferencesStore(preferences, legacy);
+    expect((await reopened.load()).account_sort_model).toBe('gemini-3.8-flash-high');
+    await call(configRouter.desktop.save, {
+      account_sort: 'quota-overall',
+      account_sort_model: null,
+    });
+    expect(await reopened.load()).toMatchObject({
+      account_sort: 'quota-overall',
+      account_sort_model: null,
+    });
+  });
+
   it('keeps the legacy desktop language when seeding preferences', async () => {
     await fs.writeFile(legacy(), JSON.stringify({ language: 'zh-CN' }));
     const { desktopPreferencesStore } = await import('@/modules/config/ipc/desktop-preferences');
@@ -819,6 +947,70 @@ describe('service configuration', () => {
     });
   });
 
+  it('guards absent routing rules and compares nested settings by edited field', async () => {
+    const { client } = await connected();
+    const original = {
+      ...DesktopPreferencesSchema.strip().parse(DEFAULT_APP_CONFIG),
+      ...DEFAULT_CLOUD_ACCOUNT_ALERT_POLICY,
+      ...(await client.readServiceConfig()),
+    };
+    const rules = {
+      accounts: [],
+      bindings: [
+        {
+          accountIds: ['local-a'],
+          pattern: 'gemini-*',
+          enabled: true,
+          policy: 'priority' as const,
+        },
+      ],
+    };
+    const change = splitSettingsChange(original, {
+      ...original,
+      proxy: { ...original.proxy, model_routing_rules: rules },
+    });
+    expect(change.service?.expectedProxy).toEqual({
+      model_routing_rules: { accounts: [], bindings: [] },
+    });
+    await client.updateServiceConfig(change.service!);
+    await expect(client.updateServiceConfig(change.service!)).rejects.toMatchObject({
+      data: { configCode: 'conflict' },
+    });
+    const prompt = original.proxy.global_system_prompt;
+    await client.updateServiceConfig({
+      proxy: { global_system_prompt: { enabled: !prompt.enabled } },
+    });
+    const saved = await client.updateServiceConfig({
+      expectedProxy: { global_system_prompt: { content: prompt.content } },
+      proxy: { global_system_prompt: { content: 'new prompt' } },
+    });
+    expect(saved.snapshot.proxy.global_system_prompt).toEqual({
+      enabled: !prompt.enabled,
+      content: 'new prompt',
+    });
+  });
+
+  it('advances only the acknowledged baseline while a second edit is pending', async () => {
+    const { serviceConfigService } = await import('@/modules/config/service-config.service');
+    const original = {
+      ...DesktopPreferencesSchema.strip().parse(DEFAULT_APP_CONFIG),
+      ...DEFAULT_CLOUD_ACCOUNT_ALERT_POLICY,
+      ...(await serviceConfigService.read()),
+    };
+    const first = { ...original, proxy: { ...original.proxy, port: 8101 } };
+    const second = { ...first, proxy: { ...first.proxy, port: 8102, max_wait_seconds: 73 } };
+    const sent = splitSettingsChange(original, first);
+    const all = mergeSettingsChanges(sent, splitSettingsChange(first, second));
+    expect(remainingSettingsChanges(all, sent)).toEqual({
+      desktop: null,
+      accountAlertPolicy: null,
+      service: {
+        expectedProxy: { port: 8101, max_wait_seconds: original.proxy.max_wait_seconds },
+        proxy: { port: 8102, max_wait_seconds: 73 },
+      },
+    });
+  });
+
   it('splits UI-only edits from owner patches and rejects secret snapshot fields', async () => {
     const { serviceConfigService } = await import('@/modules/config/service-config.service');
     const previous = {
@@ -839,7 +1031,10 @@ describe('service configuration', () => {
     ).toEqual({
       desktop: null,
       accountAlertPolicy: null,
-      service: { proxy: { request_timeout: 200 } },
+      service: {
+        expectedProxy: { request_timeout: previous.proxy.request_timeout },
+        proxy: { request_timeout: 200 },
+      },
     });
     expect(splitSettingsChange(previous, { ...previous, quota_alert_threshold: 25 })).toEqual({
       desktop: null,

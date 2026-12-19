@@ -3,6 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { CloudAccountList } from '@/modules/cloud-account/components/CloudAccountList';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 import type { AppConfig } from '@/modules/config/types';
+import { Toaster } from '@/components/ui/toaster';
+import { OperationContext } from '@/shared/observability/operationContext';
 
 const { mutate, queryState } = vi.hoisted(() => {
   const queryState: {
@@ -25,6 +27,7 @@ vi.mock('@/modules/cloud-account/hooks/useCloudAccounts', () => ({
   useCloudAccounts: () => queryState,
   useWeeklyWarmupConfig: () => ({}),
   useRefreshQuota: () => ({}),
+  useRefreshAccountQuotas: () => ({}),
   useDeleteCloudAccount: () => ({}),
   useSwitchCloudAccount: () => ({ mutate, isPending: false }),
   useAutoSwitchEnabled: () => ({}),
@@ -130,4 +133,25 @@ it('keeps manual switching available when there is no quota recommendation', () 
   fireEvent.keyDown(screen.getByRole('button', { name: 'Use' }), { key: 'ArrowDown' });
   fireEvent.click(screen.getByRole('menuitem', { name: 'Switch to Antigravity CLI' }));
   expect(mutate.mock.calls).toEqual([[{ accountId: 'ide', appTarget: 'agy' }, expect.any(Object)]]);
+});
+
+it('shows Google verification guidance even when the switch includes a diagnostic', async () => {
+  const diagnostic = new OperationContext('cloud-account-switch').finish(
+    { stage: 'target-write', target: 'agy', reason: 'unavailable', rollback: 'not-attempted' },
+    true,
+  );
+  const error = { data: { switchCode: 'account-verification-required', diagnostic } };
+  mutate.mockImplementationOnce((_input, callbacks: { onError(error: unknown): void }) => {
+    callbacks.onError(error);
+  });
+  queryState.data = [account('ide', 80, 90)];
+  render(
+    <>
+      <CloudAccountList />
+      <Toaster />
+    </>,
+  );
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Use' }), { key: 'ArrowDown' });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Switch to Antigravity CLI' }));
+  expect(await screen.findByText(/^Google needs to verify this account\./)).toBeTruthy();
 });

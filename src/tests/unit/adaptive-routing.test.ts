@@ -85,6 +85,78 @@ function account(id: string, models: string[], percentage = 100): CloudAccount {
 }
 
 describe('opt-in adaptive routing', () => {
+  it('publishes the Pro orchestrator from quota evidence and respects a capability denial', async () => {
+    setServerConfig({ ...DEFAULT_APP_CONFIG.proxy, only_raw_quota_models: true });
+    const model = 'gemini-pro-orchestrator-g1-pro';
+    const absent = await fixture([account('other', ['gemini-3-flash'])]);
+    expect(readOpenAIModelCatalog(absent.lease).map((entry) => entry.id)).not.toContain(model);
+
+    const { lease, availability } = await fixture([account('eligible', [model])]);
+    expect(readOpenAIModelCatalog(lease).map((entry) => entry.id)).toContain(model);
+    const upstream = createUpstream({ generate: geminiTextResponse('ok') });
+    const gateway = createGateway(upstream, lease);
+    const request = { model, messages: [{ role: 'user' as const, content: 'hello' }] };
+    await gateway.openAIService.handleChatCompletions(request);
+    expect(upstream.calls.map((call) => call.body.model)).toEqual([model]);
+    availability.mark('eligible', model, 'model_not_supported');
+    expect(lease.getAvailableAdaptiveModels().has(model)).toBe(false);
+    await expect(gateway.openAIService.handleChatCompletions(request)).rejects.toMatchObject({
+      status: 503,
+      message: 'The requested model is unsupported or forbidden for all eligible accounts.',
+    });
+    expect(upstream.calls).toHaveLength(1);
+  });
+
+  it('does not infer a pool-wide denial from one account or missing evidence', async () => {
+    const model = 'gemini-pro-orchestrator-g1-pro';
+    const { lease, availability } = await fixture([
+      account('first', [model]),
+      account('second', [model]),
+    ]);
+    availability.mark('first', model, 'model_forbidden');
+    expect(lease.isModelDeniedForPool(model)).toBe(false);
+    expect(lease.isModelDeniedForPool(model, undefined, false, 'first')).toBe(true);
+    expect(lease.isModelDeniedForPool(model, undefined, false, 'missing')).toBe(false);
+    availability.mark('second', model, 'rate_limited');
+    expect(lease.isModelDeniedForPool(model)).toBe(false);
+    availability.mark('second', model, 'model_not_supported');
+    expect(lease.isModelDeniedForPool(model)).toBe(true);
+  });
+
+  it('prefers eligible Lite models for background work and never forwards a placeholder', () => {
+    const models = ['gemini-3.7-flash-low', 'gemini-3.1-flash-lite', 'gemini-3-flash-agent'];
+    expect(adaptive('auto:background', models)).toBe('gemini-3.1-flash-lite');
+    expect(adaptive('auto:background', models.reverse())).toBe('gemini-3.1-flash-lite');
+    expect(adaptive('auto:background', ['gemini-3-flash-agent', 'gemini-3.7-flash-low'])).toBe(
+      'gemini-3.7-flash-low',
+    );
+    expect(() =>
+      adaptive('auto:background', [
+        'gemini-3.1-flash-lite-preview',
+        'gemini-3.7-flash-high',
+        'gemini-3-image',
+      ]),
+    ).toThrow('No available accounts');
+  });
+  it('routes a hidden preview alias through live account evidence without publishing it', async () => {
+    const alias = 'gemini-3.1-flash-lite-preview';
+    setServerConfig({
+      ...DEFAULT_APP_CONFIG.proxy,
+      model_aliases: [{ alias, target: 'auto:background', enabled: true }],
+    });
+    const { lease } = await fixture([
+      account('dry', ['gemini-3.1-flash-lite'], 0),
+      account('live', ['gemini-3.7-flash-low']),
+    ]);
+    expect(readOpenAIModelCatalog(lease).map(({ id }) => id)).not.toContain(alias);
+    const upstream = createUpstream({ generate: () => geminiTextResponse('ok') });
+    const gateway = createGateway(upstream, lease);
+    await gateway.openAIService.handleChatCompletions({
+      model: alias,
+      messages: [{ role: 'user', content: 'hello' }],
+    });
+    expect(upstream.calls.map((call) => call.body.model)).toEqual(['gemini-3.7-flash-low']);
+  });
   it('selects deterministic low Flash from advertised physical IDs, independent of pool order', () => {
     const pool = ['gemini-3.6-flash-low', 'gemini-3.7-flash-high', 'gemini-3.7-flash-low'];
     expect(adaptive('auto:gemini-flash-low', pool)).toBe('gemini-3.7-flash-low');

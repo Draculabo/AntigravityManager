@@ -345,7 +345,7 @@ unchanged; a body is still exported by its selected saved body ID.
 
 ## Scoped session capture and export
 
-New HTTP audit capture resolves the canonical D03 client hint and caller credential
+New HTTP audit capture resolves the canonical client hint and caller credential
 scope. Protocol services publish their resolved audit identity after
 verified Responses lineage restoration or generated-content anchoring. Completion
 retains that identity on the parent; attempts/bodies keep their parent links.
@@ -596,7 +596,7 @@ a fresh association. This cache horizon does not extend the durable seven-day to
 reference policy or assign completion metadata to legacy records. Cache eviction is
 a miss and does not delete independent Thought diagnostic records or replay work.
 
-New explicit client scopes use the D03 hint resolver and normalized caller digest.
+New explicit client scopes use the session hint resolver and normalized caller digest.
 Their `thought:client:v2` keys preserve distinct Unicode, case and punctuation
 without storing credentials or raw hints. An unverified previous-response cursor
 is not a session ID. A hint-free request can bind to a protocol-proven scope or
@@ -659,7 +659,7 @@ changing the model response. Estimates are not RSS or a hard transient-allocatio
 Older recovery queries scoped causal indexes, at most 64 anchors, 64 candidates per
 anchor and 256 candidates/64 MiB per request. Overflow fails instead of truncating a
 candidate set into false uniqueness. Only complete, model-compatible records with
-known operation and completion provenance enter that point-query result. Final D04
+known operation and completion provenance enter that point-query result. Final
 signature and complete tool-identity checks still apply; ambiguous retries miss.
 Queries use the existing cold-load queue and requester cancellation. Point-read
 bodies serve that request without installing an enlarged L1 cache. Failed lookup
@@ -684,7 +684,7 @@ request, report the existing read/admission failure and use the existing one-sec
 read-failure cooldown. Unacknowledged memory captures keep their finite fallback;
 successful write acknowledgement or hydration makes durable permissions authoritative.
 Late replies cannot cross scoped deletion, cancellation or terminal generations.
-Management detail reads retain diagnostic signatures. Legacy records retain the prior D04 matching
+Management detail reads retain diagnostic signatures. Legacy records retain the prior signature matching
 limits for signed thought content. Legacy/history/partial records without proven
 complete-operation provenance cannot automatically restore tool signatures: their
 original tool-link expiry is unknown. No completion time or durable tool link is

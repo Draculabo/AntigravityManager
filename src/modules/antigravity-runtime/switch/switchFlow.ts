@@ -24,6 +24,7 @@ import { withTimingTrace } from '@/shared/observability/timingTrace';
 import type { SwitchTrace } from '@/shared/observability/switchDiagnostic';
 import { executeClassicSwitch } from './classicSwitch';
 import { confirmIdeAccountIdentity } from '../ideAccountIdentity';
+import { confirmMacSharedLogin, hasMacSharedLogin } from '../credentials/macCliIdentity';
 
 export interface SwitchFlowOptions {
   onSwitchTrace?(trace: SwitchTrace): void;
@@ -234,7 +235,13 @@ export async function executeSwitchFlow(options: SwitchFlowOptions): Promise<voi
             terms: classicTerms,
             assertCurrent: options.assertCurrent,
             write: writeSwitchState,
-            finalize: afterSwitchSuccess || (async () => {}),
+            finalize: async () => {
+              if (useCredentialStore && options.accountEmail && hasMacSharedLogin()) {
+                await confirmMacSharedLogin(options.accountEmail);
+                await options.assertCurrent?.();
+              }
+              await afterSwitchSuccess?.();
+            },
             onStage: (next) => options.onDiagnosticStage?.(next),
             onLaunch: () => {
               startAttempted = true;

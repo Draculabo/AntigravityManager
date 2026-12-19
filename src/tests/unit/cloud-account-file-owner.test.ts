@@ -160,6 +160,23 @@ describe.each(['desktop-embedded', 'standalone-core'] as const)(
       expect(await fs.readFile(filePath, 'utf8')).toBe(content);
     });
 
+    it('keeps each imported proxy bound to its account across a merge', async () => {
+      const first = 'http://127.0.0.1:18081';
+      const second = 'http://127.0.0.1:18082';
+      await importDocument([
+        { ...exportedAccount(), proxy_url: first },
+        { ...exportedAccount(), email: 'second@example.test', proxy_url: second },
+      ]);
+      await renderer.importCloudAccounts({ strategy: 'merge' });
+      const bindings = () =>
+        Object.fromEntries(accounts.map((item) => [item.email, item.proxy_url]));
+      expect(bindings()).toEqual({ [account.email]: first, 'second@example.test': second });
+
+      await importDocument([{ ...exportedAccount(), proxy_url: undefined }]);
+      await renderer.importCloudAccounts({ strategy: 'merge' });
+      expect(bindings()).toEqual({ [account.email]: first, 'second@example.test': second });
+    });
+
     it('reports import progress by operation and clears it when the import finishes', async () => {
       const operationId = 'e52b081a-a6df-4a06-9a14-d2f72bc31347';
       const unrelatedId = '7f9fecf1-4b5b-47aa-92da-92213170dab8';

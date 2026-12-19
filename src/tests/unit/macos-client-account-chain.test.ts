@@ -1,11 +1,16 @@
+import { invalidateMacOSKeychainRead } from '@/modules/antigravity-runtime/credentials/macosKeychainRead';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs, { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import type { SQL } from 'drizzle-orm';
+const cliIdentity = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
+vi.mock('@/modules/antigravity-runtime/credentials/macCliIdentity', () => ({
+  readMacCliIdentity: cliIdentity,
+}));
 const installation = z
   .object({
     ok: z.literal(true),
-    commands: z.array(z.object({ executable: z.string(), args: z.array(z.string()) })),
+
     files: z.object({ accounts: z.string(), cli: z.string(), oauth: z.string() }),
   })
   .parse(
@@ -31,11 +36,10 @@ const state = vi.hoisted(() => ({
   files: new Map<string, string>(),
   rows: new Map<string, string>(),
   effects: [] as string[],
-  commands: [] as { executable: string; args: string[] }[],
+  commands: [] as string[],
   keychain: '',
   version: '2.23.0',
   addStatus: 0,
-  deleteStatus: 0,
   findStatus: 0,
   findSpawnError: false,
   failFiles: [] as string[],
@@ -81,43 +85,46 @@ vi.mock('node:fs', () => ({
     },
   },
 }));
-vi.mock('child_process', () => {
-  const mock = {
-    execFileSync: vi.fn(() => {
-      throw new Error('Unexpected synchronous exec in macOS chain');
-    }),
-    spawnSync: (executable: string, args: string[]) => {
-      state.commands.push({ executable, args });
-      state.effects.push(`command:${args[0]}`);
-      if (executable !== 'security') {
-        throw new Error('Unexpected command executable');
-      }
-      if (args[0] === 'delete-generic-password') {
-        if (state.deleteStatus === 0) {
-          state.keychain = '';
-        }
-        return { status: state.deleteStatus, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
-      }
-      if (args[0] === 'add-generic-password') {
-        if (state.addStatus === 0) {
-          state.keychain = args[args.indexOf('-w') + 1];
-        }
-        return {
-          status: state.addStatus,
-          stdout: Buffer.alloc(0),
-          stderr: Buffer.from('Fixture write refused'),
-        };
-      }
-      return {
-        status: state.findStatus,
-        stdout: Buffer.from(state.keychain),
-        stderr: Buffer.alloc(0),
-        ...(state.findSpawnError ? { error: new Error('Fixture spawn failed') } : {}),
-      };
+vi.mock('@/modules/antigravity-runtime/credentials/macosSecurityAdd', () => ({
+  securityAddLine: () => null,
+}));
+vi.mock('@/shared/security/mac-keychain-query', () => ({
+  denied: Symbol('denied'),
+  queryMacKeychain: async () => {
+    const { default: store } = await import('keytar');
+    try {
+      return await store.getPassword('gemini', 'antigravity');
+    } catch {
+      throw new Error('macOS Keychain read failed');
+    }
+  },
+}));
+vi.mock('keytar', () => ({
+  default: {
+    deletePassword: async () => {
+      state.commands.push('delete');
+      state.keychain = '';
+      return true;
     },
-  };
-  return { ...mock, default: mock };
-});
+    setPassword: async (service: string, account: string, value: string) => {
+      expect([service, account]).toEqual(['gemini', 'antigravity']);
+      state.commands.push('write');
+      state.effects.push('keychain:write');
+      if (state.addStatus) {
+        throw new Error('synthetic denial');
+      }
+      state.keychain = value;
+    },
+    getPassword: async (service: string, account: string) => {
+      expect([service, account]).toEqual(['gemini', 'antigravity']);
+      state.commands.push('read');
+      if (state.findSpawnError) {
+        throw new Error('synthetic failure');
+      }
+      return state.findStatus ? null : state.keychain || null;
+    },
+  },
+}));
 vi.mock('@/shared/logging/logger', () => ({ logger: { warn: state.warnings, info: vi.fn() } }));
 vi.mock('@/shared/platform/paths', () => ({
   getAntigravityDbPaths: () => ['/fixture/state.vscdb'],
@@ -245,6 +252,7 @@ const expectedPayload = {
 
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' });
+  invalidateMacOSKeychainRead();
   state.files.clear();
   state.rows.clear();
   state.effects.length = 0;
@@ -253,7 +261,6 @@ beforeEach(() => {
   state.keychain = '';
   state.version = '2.23.0';
   state.addStatus = 0;
-  state.deleteStatus = 0;
   state.findStatus = 0;
   state.findSpawnError = false;
   state.failFiles = [];
@@ -271,19 +278,10 @@ describe('macOS account credential chain', () => {
     expect(prepared.storage).toBe('credential-store');
     await prepared.write();
     const encoded = `go-keyring-base64:${Buffer.from(JSON.stringify(expectedPayload)).toString('base64')}`;
-    expect(state.commands).toEqual([
-      {
-        executable: 'security',
-        args: ['delete-generic-password', '-s', 'gemini', '-a', 'antigravity'],
-      },
-      {
-        executable: 'security',
-        args: ['add-generic-password', '-s', 'gemini', '-a', 'antigravity', '-w', encoded, '-A'],
-      },
-    ]);
+    expect(state.commands).toEqual(['read', 'read', 'write', 'read']);
+    expect(state.keychain).toBe(encoded);
     expect(state.effects).toEqual([
-      'command:delete-generic-password',
-      'command:add-generic-password',
+      'keychain:write',
       `write:${cliFile}`,
       `chmod:${cliFile}:384`,
       `write:${oauthFile}`,
@@ -312,7 +310,7 @@ describe('macOS account credential chain', () => {
     );
     expect({
       ok: true,
-      commands: state.commands,
+
       files: {
         cli: state.files.get(cliFile),
         oauth: state.files.get(oauthFile),
@@ -348,14 +346,11 @@ describe('macOS account credential chain', () => {
     });
   });
 
-  it('writes a long password as one argument even when deleting the old item fails', async () => {
-    state.deleteStatus = 44;
+  it('updates a long password in one native write', async () => {
+    state.keychain = 'previous';
     const token = { ...credentials.token, access_token: `synthetic-${'a'.repeat(6000)}` };
     await (await prepareClientAccountWrite({ ...credentials, token }, 'classic')).write();
-    expect(state.commands.map((call) => call.args[0])).toEqual([
-      'delete-generic-password',
-      'add-generic-password',
-    ]);
+    expect(state.commands).toEqual(['read', 'read', 'delete', 'read', 'write', 'read']);
     expect(state.keychain.length).toBeGreaterThan(6000);
     expect(
       JSON.parse(Buffer.from(state.keychain.slice(18), 'base64').toString('utf8')).token
@@ -370,7 +365,7 @@ describe('macOS account credential chain', () => {
       await expect(
         (await prepareClientAccountWrite(credentials, 'classic')).write(),
       ).resolves.toBeUndefined();
-      expect(state.commands).toHaveLength(2);
+      expect(state.commands).toEqual(['read', 'read', 'write', 'read']);
       expect(state.files.has(file)).toBe(false);
       expect(state.files.has(accountsFile)).toBe(file !== oauthFile && file !== accountsFile);
     },
@@ -388,12 +383,21 @@ describe('macOS account credential chain', () => {
     state.files.delete(database);
     state.addStatus = 1;
     await expect((await prepareClientAccountWrite(credentials, 'classic')).write()).rejects.toThrow(
-      'macOS security command failed',
+      'macOS Keychain write failed',
     );
-    expect(state.effects).toEqual([
-      'command:delete-generic-password',
-      'command:add-generic-password',
-    ]);
+    expect(state.effects).toEqual(['keychain:write']);
+  });
+
+  it('stops Classic database fallback if restoring the prior login fails', async () => {
+    state.keychain = 'previous';
+    state.addStatus = 1;
+    await expect(
+      (await prepareClientAccountWrite(credentials, 'classic')).write(),
+    ).rejects.toMatchObject({
+      outcome: 'unconfirmed',
+    });
+    expect(state.effects).toEqual(['keychain:write', 'keychain:write']);
+    expect(state.files.has(cliFile)).toBe(false);
   });
 
   it('falls back to the existing database and ignores backup and injection failures', async () => {
@@ -404,8 +408,7 @@ describe('macOS account credential chain', () => {
       (await prepareClientAccountWrite(credentials, 'classic')).write(),
     ).resolves.toBeUndefined();
     expect(state.effects).toEqual([
-      'command:delete-generic-password',
-      'command:add-generic-password',
+      'keychain:write',
       `backup:${database}.backup`,
       'sqlite-open:2000',
       'sqlite:antigravityUnifiedStateSync.oauthToken',
@@ -463,33 +466,47 @@ describe('macOS account credential chain', () => {
     expect(state.rows.get('telemetry.serviceMachineId')).toBe('synthetic-machine');
   });
 
-  it('confirms agy using only the system refresh token after installing all caches', async () => {
+  it('confirms agy after both system readback and official CLI identity match', async () => {
+    cliIdentity.mockResolvedValueOnce(credentials.email);
     await (await prepareClientAccountWrite(credentials, 'agy')).write();
-    expect(state.commands.map((call) => call.args[0])).toEqual([
-      'delete-generic-password',
-      'add-generic-password',
-      'find-generic-password',
-    ]);
+    expect(state.commands).toEqual(['read', 'read', 'write', 'read', 'read']);
     expect(state.files.has(cliFile)).toBe(true);
   });
+
+  it.each(['previous@example.invalid', null])(
+    'rejects an unconfirmed CLI identity (%s)',
+    async (email) => {
+      cliIdentity.mockResolvedValueOnce(email);
+      await expect(
+        (await prepareClientAccountWrite(credentials, 'agy')).write(),
+      ).rejects.toMatchObject({
+        processDiagnostic: { reason: 'switched-identity-unconfirmed' },
+      });
+    },
+  );
 
   it('does not allow a CLI cache to confirm an agy switch when Keychain lookup fails', async () => {
     state.findStatus = 44;
     await expect((await prepareClientAccountWrite(credentials, 'agy')).write()).rejects.toThrow(
-      'No credential found in macOS Keychain',
+      'macOS Keychain write failed',
     );
-    expect(state.files.has(cliFile)).toBe(true);
+    expect(state.files.has(cliFile)).toBe(false);
   });
 
   it('reads only the refresh token and prefers the CLI cache after a failed system lookup', async () => {
     state.keychain = `go-keyring-base64:${Buffer.from(JSON.stringify(expectedPayload)).toString('base64')}`;
-    expect(readMacOSCredentialStore(true)).toEqual({ refreshToken: 'synthetic-refresh' });
+    await expect(readMacOSCredentialStore(true)).resolves.toEqual({
+      refreshToken: 'synthetic-refresh',
+    });
     state.findStatus = 44;
+    invalidateMacOSKeychainRead();
     state.files.set(cliFile, JSON.stringify({ token: { refresh_token: 'synthetic-cli' } }));
     state.files.set(oauthFile, JSON.stringify({ refresh_token: 'synthetic-oauth' }));
     expect(await readClientAccountToken('agy')).toEqual({ refreshToken: 'synthetic-cli' });
     state.files.set(cliFile, '{invalid');
-    expect(readMacOSCredentialStore(true)).toEqual({ refreshToken: 'synthetic-oauth' });
+    await expect(readMacOSCredentialStore(true)).resolves.toEqual({
+      refreshToken: 'synthetic-oauth',
+    });
   });
 
   it('reads the dedicated agy session on macOS without consulting Keychain', async () => {
@@ -506,12 +523,13 @@ describe('macOS account credential chain', () => {
     }
   });
 
-  it('does not fall back to files for spawn errors or malformed successful Keychain output', () => {
+  it('does not fall back to files for native load errors or malformed successful Keychain output', async () => {
     state.files.set(cliFile, JSON.stringify({ refresh_token: 'synthetic-cache' }));
     state.findSpawnError = true;
-    expect(() => readMacOSCredentialStore(true)).toThrow('Failed to execute security command');
+    await expect(readMacOSCredentialStore(true)).rejects.toThrow('macOS Keychain read failed');
     state.findSpawnError = false;
+    invalidateMacOSKeychainRead();
     state.keychain = 'go-keyring-base64:!invalid!';
-    expect(() => readMacOSCredentialStore(true)).toThrow('Base64 decode failed');
+    await expect(readMacOSCredentialStore(true)).rejects.toThrow('Base64 decode failed');
   });
 });

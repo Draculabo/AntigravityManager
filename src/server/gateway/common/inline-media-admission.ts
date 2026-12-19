@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { BadRequestException } from '@nestjs/common';
 import type {
   AnthropicChatRequest,
@@ -5,6 +6,7 @@ import type {
   OpenAIChatRequest,
   OpenAIContentPart,
   GeminiRequest,
+  GeminiPart,
 } from './interfaces/request-interfaces';
 import { validatedImageMimeType } from './image-content-validation';
 import {
@@ -88,7 +90,7 @@ function normalizeInlineSource(
       `Inline ${kind} must declare a valid ${kind === 'document' ? 'document' : kind} MIME type`,
     );
   }
-  const encoded = source.data;
+  const encoded = kind === 'image' ? source.data.replace(/[\r\n]+/gu, '') : source.data;
   if (!encoded || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(encoded)) {
     throw new BadRequestException(`Inline ${kind} contains empty or invalid base64 data`);
   }
@@ -210,41 +212,111 @@ function normalizeOpenAIPart(
   return part;
 }
 
+// A whole user block can be a pasted image. Never rewrite surrounding prose or signed history.
+function standaloneImage(text: string): InlineSource | undefined {
+  const input = text.trim();
+  const comma = input.indexOf(',');
+  if (comma < 0 || !/^data:/iu.test(input)) {
+    return undefined;
+  }
+  const header = input.slice('data:'.length, comma);
+  if (!/;base64$/iu.test(header)) {
+    return undefined;
+  }
+  const mime = header.slice(0, -';base64'.length);
+  if (!/^image\/[a-z0-9.+-]+$/iu.test(mime)) {
+    return undefined;
+  }
+  const data = input.slice(comma + 1);
+  if (/^[a-z0-9+/]+={0,2}$/iu.test(data)) {
+    return { media_type: mime, data };
+  }
+}
+
+function normalizeOpenAIMessage(
+  message: OpenAIChatRequest['messages'][number],
+  images: ImageBudget,
+) {
+  const restoresMarkdown = !['system', 'developer', 'tool'].includes(message.role);
+  let content = message.content;
+  if (message.role === 'user') {
+    if (typeof content === 'string' && standaloneImage(content)) {
+      content = [{ type: 'image_url', image_url: { url: content.trim() } }];
+    } else if (Array.isArray(content)) {
+      content = content.map((part) =>
+        part.type === 'text' && part.text && standaloneImage(part.text)
+          ? { type: 'image_url' as const, image_url: { url: part.text.trim() } }
+          : part,
+      );
+    }
+  }
+  if (Array.isArray(content)) {
+    content = content.flatMap((part) =>
+      message.role === 'tool' && part.type === 'text' && part.text
+        ? openAIToolText(part.text, images, part)
+        : [normalizeOpenAIPart(part, images, restoresMarkdown)],
+    );
+  } else if (typeof content === 'string' && message.role === 'tool') {
+    const parts = openAIToolText(content, images);
+    if (parts.length > 1) {
+      content = parts;
+    }
+  } else if (typeof content === 'string' && restoresMarkdown) {
+    content = normalizeMarkdownImages(content, images);
+  }
+  return { ...message, content };
+}
+
 export function admitOpenAIInlineMedia(request: OpenAIChatRequest): OpenAIChatRequest {
   const images = { count: 0, bytes: 0 };
   return {
     ...request,
-    messages: request.messages.map((message) => {
-      const restoresMarkdown = !['system', 'developer', 'tool'].includes(message.role);
-      let content = message.content;
-      if (Array.isArray(content)) {
-        content = content.flatMap((part) =>
-          message.role === 'tool' && part.type === 'text' && part.text
-            ? openAIToolText(part.text, images, part)
-            : [normalizeOpenAIPart(part, images, restoresMarkdown)],
-        );
-      } else if (typeof content === 'string' && message.role === 'tool') {
-        const parts = openAIToolText(content, images);
-        if (parts.length > 1) {
-          content = parts;
-        }
-      } else if (typeof content === 'string' && restoresMarkdown) {
-        content = normalizeMarkdownImages(content, images);
-      }
-      return { ...message, content };
-    }),
+    messages: request.messages.map((message) => normalizeOpenAIMessage(message, images)),
   };
+}
+
+function standaloneAnthropicImage(text: string): AnthropicContent | undefined {
+  const source = standaloneImage(text);
+  if (source) {
+    return { type: 'image', source: { type: 'base64', ...source } };
+  }
 }
 
 function normalizeAnthropicContent(
   content: string | AnthropicContent[],
   images: ImageBudget,
   restoresMarkdown: boolean,
+  user: boolean,
 ): string | AnthropicContent[] {
+  if (user) {
+    if (typeof content === 'string') {
+      const image = standaloneAnthropicImage(content);
+      if (image) {
+        content = [image];
+      }
+    } else {
+      content = content.map((part) =>
+        part.type === 'text' ? (standaloneAnthropicImage(part.text) ?? part) : part,
+      );
+    }
+  }
   if (typeof content === 'string') {
     return restoresMarkdown ? normalizeMarkdownImages(content, images) : content;
   }
   return content.map((block) => normalizeAnthropicBlock(block, images, restoresMarkdown));
+}
+
+function anthropicToolText(text: string, images: ImageBudget): AnthropicContent[] {
+  const extracted = admitToolResultText(text, images);
+  return [
+    { type: 'text', text: extracted.text },
+    ...extracted.media.map(
+      ({ inlineData }): AnthropicContent => ({
+        type: 'image',
+        source: { type: 'base64', media_type: inlineData.mimeType, data: inlineData.data },
+      }),
+    ),
+  ];
 }
 
 function normalizeAnthropicBlock(
@@ -256,27 +328,15 @@ function normalizeAnthropicBlock(
     return { ...block, text: normalizeMarkdownImages(block.text, images) };
   }
   if (block.type === 'tool_result') {
-    const normalizeText = (text: string): AnthropicContent[] => {
-      const extracted = admitToolResultText(text, images);
-      return [
-        { type: 'text', text: extracted.text },
-        ...extracted.media.map(
-          ({ inlineData }): AnthropicContent => ({
-            type: 'image',
-            source: { type: 'base64', media_type: inlineData.mimeType, data: inlineData.data },
-          }),
-        ),
-      ];
-    };
     if (typeof block.content === 'string') {
-      const parts = normalizeText(block.content);
+      const parts = anthropicToolText(block.content, images);
       return { ...block, content: parts.length > 1 ? parts : block.content };
     }
     return {
       ...block,
       content: block.content.flatMap((part) =>
         part.type === 'text'
-          ? normalizeText(part.text)
+          ? anthropicToolText(part.text, images)
           : [normalizeAnthropicBlock(part, images, false)],
       ),
     };
@@ -332,38 +392,83 @@ export function admitAnthropicInlineMedia(
         message.content,
         images,
         message.role !== 'system' && !hasExplicitAssistantSignature(message.role, message.content),
+        message.role === 'user',
       ),
     })),
   };
 }
 
 /** Native Gemini image slots share the same admission budget; tool arguments stay opaque. */
+const FunctionAttachments = z.array(
+  z
+    .looseObject({
+      inlineData: z.looseObject({ mimeType: z.string(), data: z.string() }).optional(),
+      fileData: z.looseObject({ mimeType: z.string(), fileUri: z.string() }).optional(),
+    })
+    .refine((value) => !!value.inlineData !== !!value.fileData),
+);
+
+function normalizeGeminiMedia<T extends Pick<GeminiPart, 'inlineData'>>(
+  part: T,
+  images: ImageBudget,
+) {
+  const inline = part.inlineData;
+  const mime = normalizeMimeType(inline?.mimeType);
+  if (!inline || (!mime?.startsWith('image/') && mime !== 'application/pdf')) {
+    return part;
+  }
+  const source = normalizeInlineSource(
+    { media_type: inline.mimeType, data: inline.data },
+    mime === 'application/pdf' ? 'document' : 'image',
+    images,
+  );
+  return { ...part, inlineData: { ...inline, mimeType: source.media_type, data: source.data } };
+}
+
+function normalizeGeminiPart(part: GeminiPart, images: ImageBudget, user: boolean): GeminiPart {
+  if (user && part.text && Object.keys(part).length === 1) {
+    const image = standaloneImage(part.text);
+    if (image) {
+      const source = normalizeInlineSource(image, 'image', images);
+      return { inlineData: { mimeType: source.media_type, data: source.data } };
+    }
+  }
+  const normalized = normalizeGeminiMedia(part, images);
+  const result = part.functionResponse;
+  if (result?.parts === undefined) {
+    return normalized;
+  }
+  const parsed = FunctionAttachments.safeParse(result.parts);
+  if (!parsed.success) {
+    throw new BadRequestException('Invalid function response attachment');
+  }
+  return {
+    ...normalized,
+    functionResponse: {
+      ...result,
+      parts: parsed.data.map((attachment) => normalizeGeminiMedia(attachment, images)),
+    },
+  };
+}
+
 export function admitGeminiInlineMedia(request: GeminiRequest): GeminiRequest {
   const images = { count: 0, bytes: 0 };
-  const normalizeParts = (parts: GeminiRequest['contents'][number]['parts']) =>
-    parts.map((part) => {
-      const inline = part.inlineData;
-      if (!inline || !normalizeMimeType(inline.mimeType)?.startsWith('image/')) {
-        return part;
-      }
-      const source = normalizeInlineSource(
-        { media_type: inline.mimeType, data: inline.data },
-        'image',
-        images,
-      );
-      return { ...part, inlineData: { mimeType: source.media_type, data: source.data } };
-    });
+
   return {
     ...request,
     contents: request.contents.map((content) => ({
       ...content,
-      parts: normalizeParts(content.parts),
+      parts: content.parts.map((part) =>
+        normalizeGeminiPart(part, images, content.role === 'user'),
+      ),
     })),
     ...(request.systemInstruction
       ? {
           systemInstruction: {
             ...request.systemInstruction,
-            parts: normalizeParts(request.systemInstruction.parts),
+            parts: request.systemInstruction.parts.map((part) =>
+              normalizeGeminiPart(part, images, false),
+            ),
           },
         }
       : {}),

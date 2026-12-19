@@ -1,3 +1,5 @@
+import { needsQuotaWindowRefresh } from '@/server/gateway/modules/account-lease/policies/account-lease-quota-recovery.policy';
+import { CloudQuotaDataSchema } from '@/modules/cloud-account/types';
 import { describe, expect, it, vi } from 'vitest';
 import type { CloudQuotaData, CloudQuotaGroup } from '@/modules/cloud-account/types';
 import { buildAccountLeaseQuotaSnapshot } from '@/server/gateway/modules/account-lease/policies/account-lease-quota.policy';
@@ -81,6 +83,38 @@ function fixture(previous: CloudQuotaData, next: CloudQuotaData) {
 }
 
 describe('independent quota window protection', () => {
+  it('keeps the other weekly bucket locked across partial refresh and isolates model families', () => {
+    const now = Date.parse(short) - 1000;
+    const source = CloudQuotaDataSchema.parse({
+      models: {},
+      quotaGroups: [
+        {
+          displayName: 'Claude and GPT models',
+          buckets: [
+            { bucketId: 'pool-a', window: 'week', remainingFraction: 0, resetTime: short },
+            { bucketId: 'pool-b', window: 'weekly', remainingFraction: 0, resetTime: long },
+          ],
+        },
+      ],
+    });
+    const recovered = (id: string) =>
+      quota([
+        {
+          display_name: 'Claude and GPT models',
+          buckets: [{ bucket_id: id, window: '7d', remaining_fraction: 0.6, reset_time: long }],
+        },
+      ]);
+    const partial = mergeQuotaWindows(source, recovered('pool-a'), now);
+    expect(quotaWindowWaitSeconds(partial, model, now)).toBe((Date.parse(long) - now) / 1000);
+    expect(quotaWindowWaitSeconds(partial, 'gemini-3-flash', now)).toBe(0);
+    expect(
+      quotaWindowWaitSeconds(mergeQuotaWindows(partial, recovered('pool-b'), now), model, now),
+    ).toBe(0);
+    expect(
+      CloudQuotaDataSchema.parse({ ...source, quota_groups: [], quotaGroups: source.quota_groups }),
+    ).toEqual({ models: {}, quota_groups: [] });
+  });
+
   it('uses numeric instants and only exhausted windows for route waiting', () => {
     const source = quota([group(0, 0.7)]);
     expect(quotaWindowWaitSeconds(source, model, Date.parse(short) - 1000)).toBe(1);
@@ -106,6 +140,24 @@ describe('independent quota window protection', () => {
     ]);
     expect(buildAccountLeaseQuotaSnapshot(quota([source])).modelQuotas[model]).toBe(0);
   });
+  it.each([0, 0.65])(
+    'preserves the newer expired observation (%s) when an older response arrives late',
+    (remaining) => {
+      const now = Date.parse('2091-01-01T00:00:00Z');
+      const observed = (fraction: number, at: number) =>
+        quota([
+          {
+            ...group(fraction),
+            buckets: group(fraction).buckets.map((bucket) => ({ ...bucket, observed_at: at })),
+          },
+        ]);
+      const recent = observed(remaining, now - 1000);
+      const merged = mergeQuotaWindows(recent, observed(0.1, now - 2000), now);
+      expect(merged.quota_groups).toEqual(recent.quota_groups);
+      expect(needsQuotaWindowRefresh(merged, model, now)).toBe(remaining === 0);
+    },
+  );
+
   it('uses the last exhausted reset without changing either source window', () => {
     const source = quota([group(0, 0)]);
     const before = structuredClone(source);

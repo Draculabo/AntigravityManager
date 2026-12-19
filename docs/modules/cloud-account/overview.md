@@ -8,21 +8,28 @@ surfaces live under `src/modules/cloud-account/`.
 
 Open an account's **Network proxy** dialog to set its default proxy priority or override it for
 Gemini and Claude. Lower numbers take precedence among eligible accounts. Leave a family field
-empty to use the default. **Save routing** applies all three priorities and the proxy participation
-setting together. Model aliases use the resolved upstream family. Other models use the default.
+empty to use the default. **Save routing** applies the account, family and model rules together with proxy participation.
+See [model priority precedence](#model-specific-account-priority) for alias and series handling.
 
 ## Add accounts
 
 On the Accounts page, **Add Account** offers three methods:
 
-- **Google sign-in** prepares an authorization link. Open it in the default browser or copy it
-  for another browser. Manager saves the account after the callback. If automatic delivery fails,
-  paste the full callback address into the manual sign-in form.
+- **Google sign-in** starts a ten-minute wait for authorization when you first click
+  **Open Login Page** or **Copy link**. Leaving the dialog open before that costs no time.
+  Both actions reuse the current link without extending the deadline. After expiry, either
+  action creates a fresh link. Complete sign-in with the latest link. If automatic delivery
+  fails, paste its full callback address into the manual sign-in form before expiry.
+  Manager saves the account after the callback.
 - **Token / JSON** accepts one refresh token per line or JSON with a `refresh_token` or
   `refreshToken` field. If every entry imports successfully or is skipped, the dialog closes and
   Manager shows the result. If any entry fails, the dialog stays open. Use **Retry failed** to
   retry only those entries. Manager attempts to refresh quota for each account added or updated
-  from pasted credentials. The account stays saved if the quota request fails. Expand **Import
+  from pasted credentials. An optional HTTP(S) proxy applies to verification, retries and
+  the new account's first quota refresh. The proxy is stored with the new account.
+  If the proxy fails, Manager does not retry directly. An existing account with different
+  routing settings must be reconciled in its network proxy editor before retrying.
+  The account stays saved if the quota request fails. Expand **Import
   from file** to restore a Manager backup.
 - **This device** scans supported local clients and shows a preview before any account is imported.
 
@@ -68,7 +75,14 @@ separate rate-limited view. **Enabled and healthy** shows active accounts that h
 issue and can participate in proxy routing. Selection actions apply to selected accounts in the
 current results.
 
-Select an account and choose **Edit groups and tags** to assign a group name or edit its tags.
+Manual bulk quota refresh updates the account list after the selected refreshes finish.
+The completion message reports successes and failures, including partial failures. Individual
+account refreshes continue to update the list independently.
+
+Select one account and choose **Edit groups and tags** to assign a local alias,
+a group or tags. Search matches the email, display name and alias. Clear the alias
+to remove it. Bulk group changes preserve aliases and tags. Aliases are local to
+the profile and do not change Google identity or proxy selection.
 A group name creates a group when it is first assigned. Account cards show these labels.
 The group and tag filters apply together with search, health, and subscription tier.
 Select up to 64 visible accounts to assign or remove a group in one operation. Bulk group changes
@@ -116,6 +130,10 @@ deletion after mutation admission closes. See
 the exact state cleared and remaining concurrency limits.
 
 Quota views can show five-hour, weekly, or combined windows, with the combined view as the default.
+Choose a model ID in the sort menu to order accounts by remaining quota for
+that window. The combined view uses the lowest available percentage. Active
+accounts remain first and missing values follow measured zeroes. Select a
+built-in sort option to clear the saved model choice.
 Gemini and Claude visibility is configured independently for each window and applies to normal,
 list, compact, and provider-grouped cards. These controls filter presentation only: they do not
 change stored quota snapshots, account scores, warmup eligibility, automatic switching, or proxy
@@ -132,6 +150,14 @@ take precedence over manual disablement in the primary count. Client-current ide
 and rate-limit observations are separate counts. Account state details identify the
 rows behind the counts. These counts use the current tier filter.
 
+When a quota refresh advertises an image model, it can clear a cached unsupported-model
+result. A generation permission denial remains in force until successful generation
+clears it or the existing restriction expires.
+
+The list and the pool summary distinguish manual proxy exclusion from confirmed
+account restrictions. A service disablement, verification requirement or forbidden
+quota takes precedence over manual exclusion in both views.
+
 The pool matrix defaults to enabled normal accounts. Its all-normal scope also includes
 disabled accounts with confirmed normal health, and an empty enabled pool never falls
 back to disabled accounts. Each model family counts an account once. Five-hour and
@@ -141,8 +167,9 @@ Expired reset boundaries are marked for refresh and never release a restriction.
 Known zero values remain in each column's displayed denominator. Missing model data
 remains unknown rather than establishing unsupported access or contributing zero.
 
-Tier-weighted remaining percentages use Ultra 2, Pro 1.5 and Free 1. Missing or
-unrecognized subscription identity is excluded from the weighted denominator and its
+Manual recommendations treat Plus, Pro, Enterprise and Ultra as paid tiers after eligibility checks. ACP recommendations require a detected plugin profile.
+
+Tier-weighted remaining percentages use Ultra 2, Pro 1.5 and Free 1. An identity without a configured weight, including Plus and Enterprise, is excluded from the weighted denominator and its
 exclusion count is visible. This statistic does not represent official capacity,
 remaining tokens, request success probability or live gateway callability. Scope
 changes affect this presentation only. Existing account sorting and routing keep
@@ -153,7 +180,15 @@ request advances on network errors or HTTP 408/429/5xx. Permanent
 rejections and malformed successful summaries end optional enrichment while retaining
 primary model quota. A structured Google project-consumer denial permits one no-project
 retry; that removal persists across hosts and from primary quota into summary. Unknown
-403 responses do not grant this retry.
+403 responses do not grant this retry. A structured Cloud Code validation challenge
+or explicit service restriction in a summary 403 interrupts refresh before quota
+publication. A service restriction takes precedence over a challenge. Generic denial
+text and regional errors do not establish a durable restriction. A regional denial
+on the primary request fails that refresh without expiring the account. A summary
+challenge schedules verification after ten minutes and preserves unrelated health
+evidence. A successful verification reload preserves live model cooldowns, including
+limits recorded while the account list was being read. An explicit service restriction
+still requires manual recovery.
 Project-context and primary model-quota lookup use that same internal host order with
 their own status/deadline policies. OAuth and public endpoints retain separate routing.
 The summary request identifies itself as the Antigravity app's `hub` client, because Google does
@@ -170,15 +205,20 @@ Model discovery preserves quota when a model has an unrecognized or invalid
 data. For Hydrogen XHigh, it maps Google's discovery value `100` to `high` for
 compatibility with the gateway's current level transport.
 
+When an account has an explicit project ID, quota refresh uses it for model discovery
+and quota summaries, including scheduled refreshes, warmup and gateway lease refreshes.
+A rejected explicit project cannot fall back to a request without that project.
+Without a configured project, discovery and its existing fallback policy still apply.
+
 Quota refresh identifies subscription separately from project ID caching and model
 availability. It checks `paidTier` before `currentTier`, preferring a nonempty ID to
 the name on the same object. Nullable optional project/tier fields are normalized to
 absence at the Google response boundary, independently of an available tier identity.
-Known IDs (`free-tier`, `g1-pro-tier`, `g1-ultra-tier`
-and canonical free/pro/ultra values) map to existing lowercase tier labels. A missing
-ID permits only exact recognized name aliases; an unknown ID cannot borrow a paid
-name or fall through to a lower-priority object. `standard-tier` and unknown IDs use
-the free baseline with unrecognized-source evidence. Visible Claude/GPT models are
+Known IDs include `free-tier`, `g1-plus-tier`, `g1-pro-tier` and `g1-ultra-tier`.
+Both `standard-tier` and `GCP_GE_PAYGO_TIER` map to Enterprise. Only the original
+evidence identifies PAYGO. Canonical labels are also accepted. A missing ID permits
+exact recognized name aliases. An unknown ID takes the free baseline with
+unrecognized-source evidence, even when a paid name accompanies it. Visible Claude/GPT models are
 not evidence of a paid subscription.
 
 `allowedTiers` only corroborates an explicit `free-tier` ID. A default or recommended
@@ -194,7 +234,7 @@ Discovery failure preserves the previous tier and observation, marking the refre
 failed without restamping its evidence. A successful project response omitting all
 subscription authority also retains prior state as an incomplete refresh. A fresh
 explicit free identity or an unknown authoritative ID can replace the previous paid
-value. An older subscription check cannot overwrite newer evidence; D01 identity and
+value. An older subscription check cannot overwrite newer evidence; account identity and
 completion-order guards still own concurrent account operations.
 
 The existing quota-write merge applies subscription reconciliation independently of
@@ -220,7 +260,15 @@ authority and missing authority explain the free baseline. Legacy labels have no
 invented source or observation time. These timestamps describe recorded evidence,
 not an automatic freshness TTL or proof that a complete quota refresh succeeded.
 
+The standard and compact account menus identify the current client and disable
+all switch targets for a service-disabled account. The account address is available
+as the switch button description. Tag editing restores focus to its trigger on close.
+
 ## Quota evidence in account cards
+
+A Pro badge lists Carbon, Neon or Orchestrator in its tooltip and accessible name
+when the account reports those models. Disabled model records are excluded at
+quota ingestion. This marker does not create a quota pool or grant routing access.
 
 Detailed non-weekly rows and weekly rows show their own observation time. Compact
 weekly bars expose the same information on hover or keyboard focus. Missing times
@@ -288,7 +336,7 @@ instant of that response. Omitted buckets retain their original observation time
 reading, importing or merging a snapshot does not manufacture a fresh time. A bucket
 with an older or missing observation time cannot weaken a recorded, unexpired newer
 restriction or certify its recovery. A reported depletion can still restrict a
-previously positive window after clock rollback. Equal times allow idempotent writeback; D01's
+previously positive window after clock rollback. Equal times allow idempotent writeback; the account scheduler's
 ownership and completion-order fences remain responsible for concurrent operations.
 This metadata is not a provider timestamp or a freshness TTL. Clock rollback can
 conservatively retain prior evidence until a later observation or its reset.
@@ -298,8 +346,8 @@ A positive value with an already expired reset also cannot replace depletion.
 Window identity preserves the exact bucket ID and normalizes whitespace/case in
 the window label, treating `week`, `weekly` and `7d` as the same weekly window.
 Empty bucket/window identities cannot certify recovery. Group display names still
-scope this legacy matching; group renames and authoritative membership remain D08
-joint work. Raw provider window strings are retained for diagnosis.
+scope this legacy matching; group renames and authoritative membership still require coordinated
+routing changes. Raw provider window strings are retained for diagnosis.
 
 The optional timestamp is an additive field in the existing quota JSON, with no SQL
 migration or historical backfill. Old snapshots remain readable with unknown times;
@@ -598,6 +646,16 @@ locally, and the Accounts page resolves names using its current account list. En
 removed from the list display an unavailable account label. History writes do not affect the
 switch result.
 
+## Manual warmup
+
+The flame action on a Google account requires confirmation. It uses quota even when
+weekly scheduling is off. The owner selects at most one available tier each for
+Claude Sonnet 4.6 and Gemini Flash (the weekly representatives), rechecks account
+eligibility before sending, and reports completed and failed requests after the
+batch. Concurrent requests for one account share the active run. Manual requests
+do not change weekly history or scheduling. Refresh quota before retrying an
+interrupted run. No credentials or upstream error bodies are returned.
+
 ## Weekly warmup
 
 Weekly warmup is off by default and is configured under Settings > Models. Enabling it keeps the
@@ -606,7 +664,9 @@ or token refreshes, including manual refreshes, provide candidates. While warmup
 visible account list rereads local snapshots every minute; this renderer refresh does not call the
 provider.
 
-Eligibility requires a Google account without a non-active status or forbidden quota flag, at
+Eligibility requires a proxy-enabled Google account without a non-active status, blocked OAuth refresh,
+validation requirement, service restriction or forbidden quota flag. Eligibility is checked again
+before project lookup and generation so queued work respects later exclusions. The bucket needs at
 least `0.999` remaining fraction, and a valid reset timestamp that passed less than six days ago.
 The selected Gemini or Claude group must be enabled. Weekly requests use `gemini-3-flash` or
 `claude-sonnet-4-6` as the representative model. A group dedicated to one model family is warmed
@@ -716,3 +776,62 @@ committed WAL data, complete account/settings/workspace preservation, no-key pla
 retained history, failed preparation/publication/readback and final-transaction rollback. Controlled
 updates across key-provider and backup boundaries verify that migration does not overwrite newer
 account fields. These tests mock only historical key access and decryption, not SQLite or backup I/O.
+
+## IDE plugin accounts
+
+An explicit CLI account switch sends one selected ID to Core without probing the pool.
+When validation and service disablement coexist, the account view reports
+`service_disabled` first and keeps both health records.
+
+Use `account switch <account-id> --target acp` with a managed cloud account. The CLI also accepts `plugin` and `ide-plugin` as aliases for `acp`. The plugin profile is separate from Classic, IDE and agy. `account current --target acp` reports the uniquely matched managed identity, or `null` when it cannot be identified. This is a local profile check. It does not verify a live plugin connection. ACP does not support local snapshots.
+
+For independent Google accounts, use a standalone `agy_acp_server` agent with the same Gemini home as Manager. Keep its companion executable alongside it. Start the agent before switching. If the IDE does not restart it automatically, start a new agent session after switching. A switch rejected with `acp-shared-login` leaves the saved profile and shared login unchanged.
+
+On Windows, the [unified CLI agent](https://antigravity.google/docs/ide/extensions/acp/) (`agy acp`) shares the CLI login even with `--app-data-dir antigravity-acp`. When Manager sees this agent running without a standalone server under the selected profile, it suppresses the independent identity and rejects independent switches. With both running, the ACP target applies only to the standalone agent. With neither running, the result describes the saved standalone profile only.
+
+After a changed profile commits, Core requests a restart by stopping only an exact agy_acp_server executable installed under that profile. It checks the process creation time and path again before signaling. A matching command line or working directory alone is insufficient. The IDE owns restart. If the server is installed elsewhere, verification fails or the host does not restart it, reload the plugin manually. The saved account remains selected.
+
+### Independent ACP under WSL on Windows
+
+In account settings, enter a single trusted, dedicated Linux user such as `Ubuntu:acpuser` under **Independent ACP in WSL**. Keep the distribution running with Python 3 available at `/usr/bin/python3`. Confirm the destination once, then choose **Use → ACP** on a cloud account. The same target applies to the CLI and automatic ACP switches. The ordinary WSL sync list is independent.
+
+Start a fresh agent as that Linux user with its default home and `agy acp --app-data-dir antigravity-acp`. Existing sessions can keep their previous identity. Manager does not terminate them. A target error blocks the WSL operation. Clear the field and save to return to the Windows profile. Sign out separately in Linux to remove the previous login.
+
+Quota snapshots accept camelCase group and bucket fields on read. Explicit snake_case fields take precedence. Each exhausted weekly bucket protects its own model family until refreshed or due for a probe. A partial refresh of one bucket cannot clear another.
+
+Automatic switching compares eligible accounts by the configured priority model score first, then subscription rank (Ultra, Pro or Enterprise, Plus, Free or unknown), then fallback quota and repository order. A paid tier never bypasses a depleted quota window.
+
+## Weekly quota boost
+
+The account list offers eligible Gemini and Claude accounts with more than 5% remaining and a reset within 24 hours. The prompt starts with Gemini, supports a subset of accounts and can be deferred for two hours or muted by family for the current renderer session. The banner provides manual entry and exit. Cards identify active targets.
+
+Core persists a temporary model family and account IDs with their original reset instants. For new eligible requests the gateway checks each resolved model against the selected cycle. Exhausted, expired and changed cycles stop qualifying independently. Manual exit clears the selection. The feature leaves permanent priorities and account enablement untouched. Existing bound sessions keep their affinity.
+
+## Model-specific account priority
+
+In the account proxy dialog, add a model or series ID and a priority from 1 through 100. Lower numbers take precedence. Selection checks the requested model, its tier and image bases, the resolved route and its bases, then the Gemini or Claude setting and finally the account default. Clearing a row restores inheritance. Disabling proxy participation preserves all rules. Model keys are case-insensitive, limited to 128 characters and 256 entries per account. The existing family fields own the names Gemini and Claude.
+
+The cloud profile gains a nullable proxy_model_priorities_json column in the normal initialization transaction. Existing accounts inherit their previous settings. Older versions ignore this column and may drop its contents on replacement or export. Back up the profile before downgrading.
+
+## Model access and bindings
+
+Open **Model access** on the account toolbar to restrict proxy use. Accounts
+without an account rule allow all models. An allow list permits only matching
+models. A deny list blocks matching models. Separate patterns with commas.
+Matching ignores case and a leading `models/`. An asterisk matches any sequence
+and a question mark matches one character. Remove an account rule to allow all
+models again.
+
+An exclusive binding limits the model to its selected accounts, even when they
+are unavailable. A priority binding prefers eligible selected accounts and
+allows fallback. Patterns with more literal characters win. Exclusive wins a
+tie, then the first matching rule wins. Disabled bindings have no effect.
+The gateway checks both the requested model and the resolved account model.
+An explicit account target cannot bypass an exclusive binding.
+
+Both lists are saved together in `proxy.model_routing_rules`. They apply to new
+leases without restarting the gateway. A removed account remains visible as a
+missing reference so deleting the last permitted account cannot silently open
+an exclusive route. Remove the reference or replace the binding explicitly.
+These rules belong to the local proxy configuration and do not travel with
+individual account exports.

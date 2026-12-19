@@ -2,8 +2,10 @@ import type Database from 'better-sqlite3';
 import { and, eq, inArray, notLike } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { z } from 'zod';
+import { applySqliteMigration } from '@/shared/persistence/database/apply-sqlite-migration';
 import { sqliteSchema } from '@/shared/persistence/database/sqlite-metadata';
 import { errorWindowMeta, errorWindowRecords } from './error-window.tables';
+import bootstrapV1 from './migrations/v1-bootstrap.sql?raw';
 
 export type ErrorDiagnosticRole = 'app' | 'core';
 const ObjectsSchema = z.array(z.object({ name: z.string(), type: z.string() })).max(3);
@@ -54,23 +56,14 @@ export function initializeErrorWindow(
     orm.select().from(errorWindowRecords).limit(0).all();
   } else {
     database.pragma('auto_vacuum = INCREMENTAL');
-    database
-      .transaction(() => {
-        database.exec(
-          'CREATE TABLE error_window_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);' +
-            'CREATE TABLE error_window_records(' +
-            'sequence INTEGER PRIMARY KEY AUTOINCREMENT,record_id TEXT NOT NULL UNIQUE,' +
-            'created_at TEXT NOT NULL,source TEXT NOT NULL,category TEXT NOT NULL,' +
-            'request_id TEXT,attempt_id TEXT,status INTEGER,message TEXT NOT NULL,' +
-            'body TEXT NOT NULL,bytes INTEGER NOT NULL);' +
-            'CREATE INDEX idx_error_window_oldest ON error_window_records(created_at,sequence);' +
-            'CREATE INDEX idx_error_window_request ON error_window_records(request_id,sequence);' +
-            'CREATE INDEX idx_error_window_sizes ON error_window_records(bytes);',
-        );
-        orm.insert(errorWindowMeta).values({ key: 'role', value: role }).run();
+    orm.transaction(
+      (tx) => {
+        applySqliteMigration(tx, bootstrapV1);
+        tx.insert(errorWindowMeta).values({ key: 'role', value: role }).run();
         database.pragma('user_version = 1');
-      })
-      .immediate();
+      },
+      { behavior: 'immediate' },
+    );
   }
   database.pragma('journal_mode = WAL');
   database.pragma('synchronous = NORMAL');

@@ -50,6 +50,88 @@ describe('cloud account weekly warmup runner', () => {
     vi.restoreAllMocks();
   });
 
+  function manualAccount() {
+    const stored = account();
+    stored.token.project_id = 'project';
+    stored.quota = {
+      models: Object.fromEntries(
+        ['claude-sonnet-4-6-thinking', 'gemini-3.5-flash-low', 'gemini-3.5-flash-high'].map(
+          (model) => [model, { percentage: 90, resetTime: 'later' }],
+        ),
+      ),
+    };
+    vi.mocked(CloudAccountRepo.getAccount).mockImplementation(async () => structuredClone(stored));
+    return stored;
+  }
+
+  it('waits for the final family, merging concurrent clicks and counting partial failure', async () => {
+    const stored = manualAccount();
+    const last = Promise.withResolvers<void>();
+    const warmup = vi.fn().mockResolvedValueOnce(undefined).mockReturnValueOnce(last.promise);
+    runner.configure({ warmup });
+    vi.mocked(WeeklyWarmupService.isEnabled).mockReturnValue(false);
+    let settled = false;
+    const first = runner.runManual(stored.id).finally(() => {
+      settled = true;
+    });
+    const second = runner.runManual(stored.id);
+    await vi.waitFor(() => expect(warmup).toHaveBeenCalledTimes(2));
+    expect(settled).toBe(false);
+    expect(warmup.mock.calls.map(([input]) => input.availableModels)).toEqual([
+      ['claude-sonnet-4-6-thinking'],
+      ['gemini-3.5-flash-high', 'gemini-3.5-flash-low'],
+    ]);
+    last.reject(new Error('provider rejected'));
+    expect(await Promise.all([first, second])).toEqual([
+      { succeeded: 1, failed: 1 },
+      { succeeded: 1, failed: 1 },
+    ]);
+    expect(WeeklyWarmupService.run).not.toHaveBeenCalled();
+  });
+
+  it('does not send after a project changes during discovery', async () => {
+    const stored = manualAccount();
+    delete stored.token.project_id;
+    vi.spyOn(GoogleAPIService, 'fetchProjectId').mockImplementation(async () => {
+      stored.token.project_id = 'replacement';
+      return 'previous';
+    });
+    const warmup = vi.fn();
+    runner.configure({ warmup });
+    await expect(runner.runManual(stored.id)).rejects.toThrow('Manual warmup interrupted');
+    expect(warmup).not.toHaveBeenCalled();
+  });
+
+  it('cancels an in-flight manual run and drains it before shutdown', async () => {
+    const stored = manualAccount();
+    const warmup = vi.fn(
+      ({ signal }: { signal?: AbortSignal }) =>
+        new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+        }),
+    );
+    runner.configure({ warmup });
+    const pending = expect(runner.runManual(stored.id)).rejects.toThrow(
+      'Manual warmup interrupted',
+    );
+    await vi.waitFor(() => expect(warmup).toHaveBeenCalledOnce());
+    runner.cancel();
+    await runner.drain();
+    await pending;
+    expect(warmup).toHaveBeenCalledOnce();
+  });
+
+  it('stops sending when the account is disabled between families', async () => {
+    const stored = manualAccount();
+    const warmup = vi.fn(async () => {
+      stored.proxy_enabled = false;
+    });
+    runner.configure({ warmup });
+    expect(await runner.runManual(stored.id)).toEqual({ succeeded: 1, failed: 0 });
+    expect(await runner.runManual(stored.id)).toEqual({ succeeded: 0, failed: 0 });
+    expect(warmup).toHaveBeenCalledOnce();
+  });
+
   it('persists refreshed quota while retaining cached AI credits', async () => {
     const stored = account();
     vi.spyOn(GoogleAPIService, 'fetchQuota').mockResolvedValue({

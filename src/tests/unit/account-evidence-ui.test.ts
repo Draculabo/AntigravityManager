@@ -78,6 +78,39 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe('account observation and restriction UI', () => {
+  it('labels shared flagship models only on the Pro account that reports them', async () => {
+    const info = { percentage: 55, resetTime: '' };
+    const badge = (models: Record<string, typeof info>) =>
+      createElement(AccountTierBadge, {
+        account: { ...account, quota: { subscription_tier: 'pro', models } },
+        unknownLabel: 'Unknown',
+      });
+    show(
+      createElement(
+        'div',
+        null,
+        badge({
+          'gemini-4-carbon-xhigh': info,
+          'gemini-4-neon-high': info,
+          'gemini-pro-orchestrator': info,
+        }),
+        badge({
+          'gemini-4-carbon-disabled': info,
+          'gemini-4-neon_disabled': info,
+          'gemini-3-flash': info,
+        }),
+      ),
+    );
+    const notes = screen.getAllByRole('note');
+    expect(notes.map((note) => note.textContent)).toEqual(['Pro', 'Pro']);
+    const name = 'Flagship models: Carbon, Neon, Orchestrator';
+    expect(notes[0].getAttribute('aria-label')).toContain(name);
+    expect(notes[1].getAttribute('aria-label')).not.toContain('Flagship');
+    fireEvent.focus(notes[0]);
+    expect((await screen.findByRole('tooltip')).textContent).toContain(name);
+    expect(screen.queryAllByRole('progressbar')).toHaveLength(0);
+  });
+
   it('keeps the paid label visible and makes failed-refresh details keyboard accessible', async () => {
     show(createElement(AccountTierBadge, { account, unknownLabel: 'Unknown' }));
     const note = screen.getByRole('note', { name: /Subscription refresh failed/ });

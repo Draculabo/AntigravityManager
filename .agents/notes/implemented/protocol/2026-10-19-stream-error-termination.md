@@ -204,7 +204,7 @@ executes tools or rewrites permanent user history.
 
 ## Verification
 
-See D11 implementation report (local artifact `D11-error-termination-implementation.md` in the 2026-10-11 review collection) and the focused internal SSE/aggregation tests.
+See the [stream termination checks](../../../../src/tests/unit/stream-terminal-compatibility.test.ts) and the internal SSE aggregation tests.
 The Gemini HTTP status matrix exercises all three controller actions, preserves
 valid 4xx/5xx statuses, rejects invalid statuses, and checks local validation and
 admission neighbors. It is controlled controller evidence; provider behavior and

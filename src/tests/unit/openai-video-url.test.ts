@@ -186,7 +186,7 @@ describe('OpenAI video_url conversion', () => {
       {
         functionResponse: {
           name: 'inspect_video',
-          response: { result: '' },
+          response: { output: '' },
           id: 'call_video',
         },
       },

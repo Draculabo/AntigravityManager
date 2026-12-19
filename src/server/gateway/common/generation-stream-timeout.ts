@@ -18,12 +18,21 @@ export class GenerationStreamTimeout {
     private readonly expire: () => void,
   ) {}
 
-  startAttempt(): void {
+  startAttempt(uploadMs = 0): (() => void) | undefined {
     if (this.closed) {
       return;
     }
-    this.phase = undefined;
-    this.observe('waiting_for_output');
+    this.phase = 'waiting_for_output';
+    this.arm(this.timeouts.initialMs + uploadMs, false);
+    if (uploadMs > 0) {
+      const waiting = this.timer;
+      return () => {
+        // Late finishes from an earlier attempt must not renew a retry or an activity timer.
+        if (!this.closed && this.timer === waiting) {
+          this.arm(this.timeouts.initialMs, false);
+        }
+      };
+    }
   }
 
   observe(phase: GenerationStreamPhase): void {

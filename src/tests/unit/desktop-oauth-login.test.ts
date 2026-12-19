@@ -47,6 +47,46 @@ afterEach(async () => {
 });
 
 describe('desktop owner-side OAuth login', () => {
+  it('reuses only the current prepared result after an automatic callback', async () => {
+    vi.spyOn(GoogleAPIService, 'getActiveOAuthClientKey').mockReturnValue('client-a');
+    vi.spyOn(GoogleAPIService, 'getAuthUrl').mockImplementation((_key, session) => {
+      const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      url.searchParams.set('redirect_uri', session.redirectUri);
+      url.searchParams.set('state', session.state);
+      return url.toString();
+    });
+    const enroll = vi.fn(async () => ({ id: view.id, email: view.email }) as CloudAccount);
+    const session = new HeadlessOAuthSessionService(enroll);
+    sessions.push(session);
+    const writeClipboard = vi.fn<(url: string) => void>();
+    const login = new DesktopOAuthLogin({
+      session,
+      selectClient: vi.fn(),
+      openExternal: vi.fn(),
+      writeClipboard,
+      loadView: vi.fn(async () => view),
+    });
+    const first = await login.prepared.prepare();
+    await login.prepared.copy(first.sessionId);
+    const authorization = new URL(writeClipboard.mock.calls[0][0]);
+    const redirect = authorization.searchParams.get('redirect_uri');
+    const state = authorization.searchParams.get('state');
+    expect(await callback(`${redirect}?code=automatic&state=${state}`)).toBe(200);
+    await expect(login.prepared.wait(first.sessionId)).resolves.toEqual(view);
+    await expect(login.prepared.submit(first.sessionId, 'late-code')).resolves.toBeUndefined();
+    expect(enroll).toHaveBeenCalledOnce();
+    await login.prepared.cancel(first.sessionId);
+    await expect(login.prepared.submit(first.sessionId, 'late-code')).rejects.toMatchObject({
+      loginCode: 'login-cancelled',
+    });
+    const second = await login.prepared.prepare();
+    await expect(login.prepared.submit(first.sessionId, 'late-code')).rejects.toMatchObject({
+      loginCode: 'login-cancelled',
+    });
+    await login.prepared.cancel(second.sessionId);
+    expect(enroll).toHaveBeenCalledOnce();
+  });
+
   it.each([
     '',
     '   ',

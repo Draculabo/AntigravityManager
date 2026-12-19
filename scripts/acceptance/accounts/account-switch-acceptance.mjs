@@ -307,7 +307,8 @@ async function verifyWithinDeadline(target, id, alias, source, since) {
         expected.email,
         () => readOfficialSignedIn(home, target, since),
         {
-          completeSetup: options.completeClientSetup,
+          // A cold start must retain the accepted state without completing setup again.
+          completeSetup: options.completeClientSetup && source !== 'cold-restart',
           ...(target === 'classic'
             ? {
                 readTermsAcceptance: () =>

@@ -97,6 +97,15 @@ describe('applyGeminiModelVariant', () => {
     });
   });
 
+  it('keeps the named high variant when a native client asks for low', () => {
+    const applied = applyGeminiModelVariant('gemini-3.7-flash-high', {
+      ...request,
+      generationConfig: { thinkingConfig: { includeThoughts: true, thinkingLevel: 'low' } },
+    });
+    expect(applied.variant?.tier).toBe('high');
+    expect(applied.request.generationConfig?.thinkingConfig).toBeUndefined();
+  });
+
   it('does not let a native thinking level downshift a Gemini 3 profile', () => {
     const tieredRequest: GeminiRequest = {
       ...request,
@@ -449,6 +458,19 @@ describe('applyOpenAIModelVariant', () => {
       tool_choice: 'required',
     });
   });
+
+  it.each([{ reasoning_effort: 'low' }, { reasoning: { effort: 'low' } }] as const)(
+    'keeps the named high variant against %j',
+    (override) => {
+      const applied = applyOpenAIModelVariant({
+        model: 'gemini-3.5-flash-high',
+        messages: [],
+        ...override,
+      });
+      expect(applied.variant?.tier).toBe('high');
+      expect(applied.request.thinking).toMatchObject({ budget_tokens: 10000 });
+    },
+  );
 
   it('lets an exact OpenAI reasoning_effort override the inferred budget tier', () => {
     const applied = applyOpenAIModelVariant({

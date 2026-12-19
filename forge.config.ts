@@ -175,9 +175,22 @@ const config: ForgeConfig = {
         timeout: 900_000,
         maxBuffer: 16 * 1024 * 1024,
       });
+      const diagnosis = path.join(
+        process.cwd(),
+        'dist',
+        '.runtime',
+        `${platform}-${arch}`,
+        'diagnosis',
+      );
+      await fs.promises.mkdir(diagnosis, { recursive: true });
+      await fs.promises.copyFile(
+        'src/modules/app-shell/diagnosis/SKILL.md',
+        path.join(diagnosis, 'SKILL.md'),
+      );
       _config.packagerConfig ??= {};
       _config.packagerConfig.extraResource = [
         'src/assets',
+        diagnosis,
         path.join(process.cwd(), 'dist', '.runtime', `${platform}-${arch}`, 'standalone'),
         ...(platform === 'linux'
           ? [path.join(process.cwd(), 'resources/linux/app-update.yml')]

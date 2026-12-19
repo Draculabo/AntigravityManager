@@ -440,6 +440,35 @@ it.each([false, true])(
   20_000,
 );
 
+it('defers automatic compaction while a tool result continues the latest turn', async () => {
+  const { send, upstreamPaths, setReply } = await fixture(true);
+  setReply({ answer: normalAnswer });
+  const messages: AnthropicMessage[] = [
+    ...history,
+    { role: 'user', content: largeHistory },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'tool_1', name: 'read', input: {} }] },
+    {
+      role: 'user',
+      content: [
+        { type: 'tool_result', tool_use_id: 'tool_1', content: 'done' },
+        { type: 'text', text: 'Continue.' },
+      ],
+    },
+  ];
+  await expectProvider(await send(messages, { stream: true }));
+  expect(upstreamPaths).toHaveLength(1);
+  await expectTrigger(
+    await send(
+      [
+        ...messages,
+        { role: 'assistant', content: 'Completed.' },
+        { role: 'user', content: 'Now summarize.' },
+      ],
+      { stream: true },
+    ),
+  );
+  expect(upstreamPaths).toHaveLength(1);
+}, 15000);
 it('adopts automatic prefix compaction and resumes the pending request without a second trigger', async () => {
   const { send, setReply, upstreamPaths } = await fixture(true);
   const config = getServerConfig();

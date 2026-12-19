@@ -170,6 +170,7 @@ const tr = {
   'image-send-window': imageSendWindowEnglish,
   'error-diagnostics': errorDiagnosticsEnglish,
   'account-evidence': {
+    'flagship-models': 'Amiral gemisi modeller: {{models}}',
     'subscription-unavailable': 'Abonelik yenilenemedi; önceden doğrulanmış bir düzey yok.',
     'observed-at': 'Son gözlem: {{time}}',
     'checked-at': 'Son kontrol: {{time}}',
@@ -263,7 +264,7 @@ const tr = {
     'configured-executable-missing':
       'Yapılandırılan Antigravity çalıştırılabilir dosyası bulunamadı. Ayarlar bölümünde İstemci konumu ve başlatma ayarları altında dosyayı yeniden seçin.',
     'switched-identity-unconfirmed':
-      'Kimlik bilgileri güncellendi ancak yeniden başlatılan IDE Agent seçilen hesabı doğrulamadı. Yeniden denemeden önce IDE hesabını kontrol edin. Geri yüklemeden önce tüm Antigravity istemcilerini kapatın.',
+      'Seçilen hesap doğrulanamadı. Uygulamadaki hesabı kontrol edin ve oturum açtıktan sonra tekrar deneyin. Önceki oturumu geri yüklemeden önce tüm Antigravity uygulamalarını kapatın.',
     'update-in-progress': 'Antigravity güncelleniyor. Güncellemeyi tamamlayıp tekrar deneyin.',
     'close-failed':
       'Antigravity kapatılamadı. Sohbetlerinizi ve dosyalarınızı kaydedin, uygulamayı elle kapatıp tekrar deneyin.',
@@ -359,6 +360,41 @@ const tr = {
       description: '{{version}} sürümü indirildi.',
       restart: 'Yeniden başlat',
     },
+  },
+  diagnosis: {
+    prompt: '“{{path}}” dosyasını oku ve Antigravity Manager sorunlarını otomatik olarak gider.',
+    paste: 'Talimatlar kopyalandı. Yapay zekâ asistanınıza yapıştırın.',
+    title: 'Sorun giderme',
+    describe:
+      'Yapay zekâ asistanınız için yerel bir paket hazırlayın. Parola veya özel bilgi girmeyin.',
+    review:
+      'Bilgileri inceleyip paylaşmak istemediklerinizin işaretini kaldırın. Hiçbir şey yüklenmez.',
+    ready:
+      'Talimatları bu bilgisayardaki yapay zekâ asistanına yapıştırın ve erişim izinlerini kontrol edin.',
+    history: 'Devam etmek için bir paket seçin. Paketler 7 gün saklanır.',
+    remove: 'Bu yerel paket silinsin mi? Dışa aktarılan kopyalar kalır.',
+    description: 'Ne oldu? (isteğe bağlı)',
+    preview: 'Önizleme',
+    error: 'Sorun ayrıntıları',
+    environment: 'Sistem ve sürümler',
+    logs: 'İlgili günlükler',
+    status: 'Uygulama durumu',
+    hidden: 'Gizlenen bilgiler:',
+    credentials: 'Oturum açma bilgileri',
+    paths: 'Dosya yolları',
+    email: 'E-posta adresleri',
+    links: 'Bağlantılar',
+    create: 'Yerel paket oluştur',
+    copy: 'Talimatları kopyala',
+    open: 'Klasörü aç',
+    export: 'ZIP olarak dışa aktar',
+    delete: 'Sil',
+    empty: 'Kayıtlı paket yok.',
+    new: 'Baştan başla',
+    saved: 'Kayıtlı paketler',
+    failed: 'Bu adım tamamlanamadı. Tekrar deneyin veya sorun gidermeyi yeniden açın.',
+    copied: 'Talimatlar kopyalandı.',
+    exported: 'ZIP kaydedildi.',
   },
   error: {
     toast: {
@@ -786,6 +822,8 @@ const tr = {
         unavailable: 'Güvenli değişiklik önizlemesi yok. Değişiklik uygulanmadı.',
       },
     },
+    'service-conflict':
+      'Bu ayarlar başka bir pencerede değişti. Taslak kaydedilmedi. Ayarları yeniden açıp değerleri kontrol edin.',
     'service-unavailable':
       "Ayarlar şu anda açılamıyor veya kaydedilemiyor. Tekrar deneyin. Sorun sürerse Antigravity Manager'ı kapatıp yeniden açın.",
     'service-retry': 'Tekrar dene',
@@ -907,6 +945,17 @@ const tr = {
       antigravity_executable_desc:
         'Portable mode verilerini bulmak ve Antigravity uygulamasını başlatmak için isteğe bağlı yol.',
       antigravity_executable_placeholder: 'Örnek: C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'WSL içinde bağımsız ACP',
+      'wsl-acp-help':
+        'WSL dağıtımını başlatın ve ACP için ayrı bir kullanıcı girin, örneğin Ubuntu:alex. root kullanmayın. Hesabı değiştirdikten sonra agy acp --app-data-dir antigravity-acp ile yeni bir oturum başlatın. Yerel geçişe dönmek için alanı temizleyip kaydedin. Linux oturumunuz açık kalır.',
+      'wsl-acp-save': 'Kaydet',
+      'wsl-acp-invalid': 'Ubuntu:alex biçiminde tek bir kullanıcı girin. root kullanmayın.',
+      'wsl-title': 'WSL hesap eşitleme',
+      'wsl-help':
+        'Yalnızca güvendiğiniz Linux kullanıcılarını Ubuntu:alex biçiminde, virgülle ayırarak girin. Hesap değiştiğinde oturum bilgileri çalışan WSL dağıtımlarına kopyalanır ve bu dağıtımlardaki ilgili uygulamalar kapanır. Python 3 gerekir. Eşitlemeyi durdurmak için alanı temizleyip kaydedin.',
+      'wsl-save': 'Kaydet',
+      'wsl-invalid': 'En çok 16 farklı hedef girin. Örnek Ubuntu:alex.',
+      'wsl-error': 'WSL ayarları okunamadı veya kaydedilemedi. Tekrar deneyin.',
       antigravity_cli_executable: 'Antigravity CLI çalıştırılabilir dosyası',
       antigravity_cli_executable_desc:
         'agy CLI yolu. Uygunluk yaması yalnızca bu dosyaya uygulanır.',
@@ -1316,6 +1365,43 @@ const tr = {
     card: {
       'client-app': 'App',
       'client-ide': 'IDE',
+      'boost-title': 'Haftalık kota yakında yenilenecek',
+      'boost-description':
+        'Kota tükenene veya yenilenene kadar seçili hesaplara öncelik verilir. Diğer hesaplar kullanılabilir.',
+      'boost-all': 'Tümünü seç',
+      'boost-later': '2 saat sonra',
+      'boost-mute': 'Bu seri için şimdilik hatırlatma',
+      'boost-start': 'Seçilenlere öncelik ver',
+      'routing-title': 'Model erişimi',
+      'routing-hint':
+        'Kuralı olmayan hesaplar tüm modelleri kullanabilir. Adları virgülle ayırın. Herhangi bir metin için *, tek karakter için ? kullanın. Örnek: gemini-*.',
+      'routing-access': 'Hesap kuralları',
+      'routing-account': 'Hesap',
+      'routing-missing': 'Hesap bulunamadı',
+      'routing-allow': 'Yalnızca izin ver',
+      'routing-deny': 'Engelle',
+      'routing-patterns': 'Model adları',
+      'routing-remove': 'Kuralı kaldır',
+      'routing-add-access': 'Kural ekle',
+      'routing-bindings': 'Modele göre hesaplar',
+      'routing-policy-hint':
+        '“Önce kullan” seçili hesaplar kullanılamıyorsa diğerlerini dener. “Yalnızca seçilenler” diğer hesapları kullanmaz. En ayrıntılı kural uygulanır. Eşitlikte “Yalnızca seçilenler” geçerlidir.',
+      'routing-enabled': 'Bağı etkinleştir',
+      'routing-pattern': 'Model adı',
+      'routing-priority': 'Önce kullan',
+      'routing-exclusive': 'Yalnızca seçilenler',
+      'routing-add-binding': 'Bağ ekle',
+      'routing-invalid': 'Her kural için bir model adı girin ve en az bir hesap seçin.',
+      'routing-save': 'Kuralları kaydet',
+      'boost-active': 'Öncelikli',
+      'boost-stop': 'Önceliği kaldır',
+      'priority-model': 'Model veya seri kimliği',
+      'priority-add': 'Kural ekle',
+      'priority-remove': 'Kuralı sil',
+      'client-acp': 'ACP',
+      'switch-target': 'İstemci seç',
+      'switch-to-agy': 'Antigravity CLI’ye geç',
+      'switch-to-acp': 'Antigravity IDE eklentisine geç (ACP)',
       'client-cli': 'CLI',
       'client-usage': 'İstemci kullanımı',
       'client-in-use': '{{client}} tarafından kullanılıyor',
@@ -1324,6 +1410,12 @@ const tr = {
       use: 'Kullan',
       rateLimited: 'Hız Sınırına Takıldı',
       accountDisabledToS: 'Devre Dışı (ToS)',
+      'warm-now': 'Şimdi ısıt',
+      'warm-cost':
+        'Kullanılabilir her aileye (Claude Sonnet ve Gemini Flash) bir istek gönderilir. Bu işlem kota kullanır.',
+      'warm-none': 'Bu hesap için uygun model yok.',
+      'warm-result': 'Başarılı {{succeeded}} · Başarısız {{failed}}',
+      'warm-error': 'Isıtma kesildi. Tekrar denemeden önce kotayı kontrol edin.',
       submitAppeal: 'İtiraz Et',
       'clear-disabled': 'Karantinayı kaldır',
       'clear-disabled-title': 'Hesap karantinası kaldırılsın mı?',
@@ -1336,6 +1428,20 @@ const tr = {
       validationRiskControlled: 'Risk / Hız Sınırı',
       validationOAuthReauthRequired: 'Google hesabına yeniden giriş yapın',
       validationRequired: 'Doğrulama Gerekiyor',
+      'client-verification': {
+        title: 'Uygulama girişini doğrulayın',
+        details:
+          'Google bu hesabı doğrulamanızı istiyor. Doğrulamayı tamamlayıp bu hesapla Antigravity’de oturum açın ve tekrar kontrol edin. Proxy ayarları değişmez.',
+        copy: 'Doğrulama bağlantısını kopyala',
+        copied: 'Doğrulama bağlantısı kopyalandı',
+        help: 'Resmî giriş yardımı',
+        check: 'Hesabımı doğruladım. Tekrar kontrol et',
+        checking: 'Oturum kontrol ediliyor…',
+        confirmed: 'Oturum doğrulandı',
+        pending:
+          'Bu hesapla henüz oturum açılmadı. Antigravity hesabını kontrol edin veya tekrar geçiş yapın.',
+        failed: 'Oturum kontrol edilemedi. Daha sonra tekrar deneyin.',
+      },
       completeValidation: 'Doğrulamayı tamamla',
       left: 'kaldı',
       used: 'Kullanılan',
@@ -1390,6 +1496,11 @@ const tr = {
       proxyPlaceholder: 'örn. http://127.0.0.1:7890',
       proxySaved: 'Proxy kaydedildi',
       'network-proxy': 'Ağ proxy’si',
+      'import-proxy-help':
+        'Doğrulama ve yeni hesaplar için isteğe bağlı HTTP(S) proxy. Hata durumunda doğrudan bağlantı kurulmaz.',
+      'import-proxy-invalid': 'Geçerli bir HTTP veya HTTPS proxy adresi girin.',
+      'import-proxy-conflict':
+        'Kayıtlı hesabın proxy ayarları farklı. Tekrar denemeden önce ayarları kontrol edin.',
       'network-proxy-description':
         'İsteğe bağlı: bu hesap için bir ağ proxy’si kullanın. Kaydetmek için Enter tuşuna basın veya adres alanından çıkın.',
       'proxy-replace-placeholder': 'Yeni proxy adresi girin',
@@ -1483,7 +1594,8 @@ const tr = {
           'authorization-denied': 'Google erişimine izin verilmedi. Tekrar deneyin.',
           'login-active': 'Google girişi zaten devam ediyor.',
           'login-cancelled': 'Giriş iptal edildi.',
-          'login-timeout': 'Giriş süresi doldu. Yeniden başlayın.',
+          'login-timeout':
+            'Giriş bağlantısının 10 dakikalık süresi doldu. Giriş sayfasını açın veya yeni bir bağlantı kopyalayın.',
           'duplicate-account': 'Bu Google hesabı zaten ekli.',
           'browser-open-failed': 'Tarayıcı açılamadı. Varsayılan tarayıcınızı kontrol edin.',
           'login-failed': 'Hesap eklenemedi. Tekrar deneyin.',
@@ -1509,6 +1621,10 @@ const tr = {
           'Antigravity uygulamasının kapandığı doğrulanamadı. Çalışmanızı kaydedin, onay pencerelerini yanıtlayın ve hesabı yeniden değiştirmeden önce Antigravity uygulamasını kapatın.',
         'process-control-failed':
           'Antigravity kapatılamadı veya yeniden başlatılamadı. Tekrar deneyin.',
+        'account-verification-required':
+          'Google bu hesabı doğrulamanızı istiyor. Google’ın talimatlarını izleyerek doğrulamayı tamamlayın ve tekrar deneyin veya başka bir hesap seçin.',
+        'acp-shared-login':
+          'ACP, agy CLI ile aynı hesabı kullanıyor. Hesabı bağımsız olarak değiştirmek için IDE içinde agy_acp_server başlatın.',
         'target-write-failed': "Seçilen hesap Antigravity'de kullanılamadı. Tekrar deneyin.",
         'switch-failed': 'Hesap değiştirilemedi. Tekrar deneyin.',
       },
@@ -1563,7 +1679,7 @@ const tr = {
       },
     },
     search: {
-      email: 'E-posta ile ara',
+      email: 'E-posta, ad veya takma ad ara',
       health: 'Hesap durumu',
       all: 'Tüm durumlar',
       'enabled-normal': 'Etkin ve sağlıklı',
@@ -1607,6 +1723,7 @@ const tr = {
       quotaFlash: 'Flash Kotası',
     },
     organization: {
+      alias: 'Yerel takma ad',
       'group-filter': 'Gruplar',
       'tag-filter': 'Etiketler',
       'all-groups': 'Tüm gruplar',
@@ -1737,6 +1854,23 @@ const tr = {
     },
   },
   proxy: {
+    'user-tokens': {
+      'invalid-models':
+        'Her listeye en fazla 16 öğe girin. Her öğe en fazla 100 karakter olabilir.',
+      'patterns-active': 'Model kısıtlamaları etkin',
+      'pattern-allow': 'İzin verilen modeller',
+      'pattern-deny': 'Engellenen modeller',
+      'pattern-help':
+        'Adları virgülle ayırın. Herhangi bir metin için *, tek karakter için ? kullanın. İzin listesi seçtiğiniz modelleri daraltır. Engellenen modeller başka bir adla da kullanılamaz.',
+    },
+    'upload-budget': {
+      bandwidth: 'En düşük yükleme hızı (Mbps)',
+      help: 'Yükleme yavaşsa bu değeri düşürün. Böylece 4 MiB ve üzeri istekler için daha fazla süre ayrılır. Gerekirse uygulama, isteğin toplam süresini aşmadan daha uzun bekler.',
+      invalid: '0,1 ile 1000 Mbps arasında bir değer girin.',
+      'example-size': 'Örnek istek boyutu (MiB)',
+      'example-result': 'Tahmini ek yükleme süresi: {{seconds}} sn',
+      'example-unavailable': 'Tahmin için geçerli bir bant genişliği ve boyut girin.',
+    },
     'advanced-options': 'Diğer hizmet ayarları',
     'advanced-description': 'Hesap seçimi, ortak talimatlar ve araç uyumluluğu.',
     tabs: { tools: 'Araçlar', models: 'Modeller', records: 'Kayıtlar', examples: 'Örnekler' },
@@ -1794,6 +1928,8 @@ const tr = {
         '{{port}} portu başka bir işlem tarafından kullanılıyor. Bu işlemi kapatın veya Ayarlar bölümünden API proxy dinleme portunu değiştirip tekrar deneyin.',
     },
     config: {
+      'extended-first-output':
+        'İlk yanıt için 180 saniyeden uzun bekle (yanıt oluşturma süresi dolana kadar)',
       port: 'Dinleme Portu',
       timeout: 'İstek Zaman Aşımı',
       api_key: 'API Anahtarı',
@@ -1864,6 +2000,9 @@ const tr = {
         'Eski Cloud Code araçlarının ihtiyaç duyduğu ek yanıt bilgilerini ekler. Diğer araçlar bu bilgileri kabul etmeyebilir; yalnızca gerektiğinde açın.',
     },
     mapping: {
+      'auto-background': 'Arka plan görevleri',
+      'auto-background-description':
+        'Önce Flash Lite, ardından düşük düşünme düzeyli Flash veya Flash Agent seçilir.',
       'alias-rules': 'Model takma adları',
       'alias-rules-description':
         'İstenen her ad için hedef seçin. Gizli takma adlar istekleri kabul eder. Otomatik hedefler hesap havuzundaki uygun modelleri kullanır.',

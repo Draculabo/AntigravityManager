@@ -1,5 +1,5 @@
 import { logger } from '@/shared/logging/logger';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import { reserveSwitch } from '../operation';
 import { processError } from '../processErrors';
 
@@ -10,20 +10,20 @@ let activeSwitchOwner: SwitchOwner | null = null;
 export async function runWithSwitchGuard<T>(
   owner: SwitchOwner,
   action: () => Promise<T>,
-  target?: AntigravityAppTarget,
+  target?: CloudSwitchTarget,
 ): Promise<T> {
   // Targets can share OS credentials and CLI files, so switches also need a global owner.
   if (activeSwitchOwner !== null) {
     throw processError('busy');
   }
-  const release = reserveSwitch(target);
+  const release = target === 'acp' ? undefined : reserveSwitch(target);
   activeSwitchOwner = owner;
   try {
     logger.info(`Acquired switch guard: ${owner}`);
     return await action();
   } finally {
     activeSwitchOwner = null;
-    release();
+    release?.();
     logger.info(`Released switch guard: ${owner}`);
   }
 }

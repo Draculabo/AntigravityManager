@@ -225,3 +225,38 @@ it('Codex configuration leaves the original auth file untouched', async () => {
     approval_policy: 'on-request',
   });
 });
+
+it('sets known Codex model limits and keeps personal limits through disconnection', async () => {
+  const path = configPath('codex');
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, 'model_auto_compact_token_limit = 70000\n');
+  await service.configure({ tool: 'codex', model: 'gemini-3-flash', baseUrl });
+  expect(readCodexSettings(await readFile(path, 'utf8'))).toMatchObject({
+    model_context_window: 1048576,
+    model_auto_compact_token_limit: 70000,
+  });
+  await service.remove('codex');
+  const restored = readCodexSettings(await readFile(path, 'utf8'));
+  expect(restored).not.toHaveProperty('model_context_window');
+  expect(restored.model_auto_compact_token_limit).toBe(70000);
+});
+
+it('replaces stale Claude provider model overrides for the connection and restores them on removal', async () => {
+  const path = configPath('claude');
+  await mkdir(dirname(path), { recursive: true });
+  const env = {
+    ANTHROPIC_MODEL: 'old-provider-model',
+    ANTHROPIC_DEFAULT_OPUS_MODEL: 'old-opus',
+    ANTHROPIC_DEFAULT_SONNET_MODEL: 'old-sonnet',
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: 'old-haiku',
+    OTHER: 'personal',
+  };
+  await writeFile(path, JSON.stringify({ model: 'old', env }));
+  await service.configure({ tool: 'claude', model, baseUrl });
+  expect(readClaudeSettings(await readFile(path, 'utf8'))).toEqual({
+    model,
+    env: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:8045', ANTHROPIC_API_KEY: key, OTHER: 'personal' },
+  });
+  await service.remove('claude');
+  expect(readClaudeSettings(await readFile(path, 'utf8'))).toEqual({ model: 'old', env });
+});

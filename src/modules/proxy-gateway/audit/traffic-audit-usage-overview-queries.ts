@@ -103,7 +103,7 @@ export function usageOverviewQueries(
         attemptIndex: attempt.attemptIndex,
         timing: attempt.timingJson,
         duration: attempt.durationMs,
-        client: observedAuditClient(request.requestHeaders).as('client'),
+        client: observedAuditClient(request.requestHeaders, request.url).as('client'),
         completedAt: request.completedAt,
         outcome: request.outcome,
         failed: sql<number>`case when ${failed} then 1 else 0 end`.as('failed'),

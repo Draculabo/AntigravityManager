@@ -307,9 +307,13 @@ export class GenerationConstraintsService {
     });
     config.maxOutputTokens = plan.maxOutputTokens;
     if (plan.thinking.kind === 'level') {
+      const physical = this.normalizeModelIdentifier(model).toLowerCase();
+      const tier = physical.startsWith('gemini-4-')
+        ? /-(xhigh|minimal)$/u.exec(physical)?.[1]
+        : undefined;
       config.thinkingConfig = {
         includeThoughts: plan.includeThoughts,
-        thinkingLevel: plan.thinking.level.toUpperCase(),
+        thinkingLevel: (tier ?? plan.thinking.level).toUpperCase(),
       };
     } else if (plan.thinking.kind === 'disabled') {
       delete config.thinkingConfig;

@@ -14,12 +14,28 @@ function createAccountStore(): AccountLeaseAccountStore {
       email: 'lease@example.com',
       created_at: 1,
       last_used: 1,
+      quota: {
+        models: {},
+        subscription: {
+          refresh_status: 'succeeded' as const,
+          checked_at: 100,
+          observation: {
+            status: 'known' as const,
+            tier: 'enterprise' as const,
+            source: 'paid-tier-id' as const,
+            raw_value: 'GCP_GE_PAYGO_TIER',
+            observed_at: 100,
+          },
+        },
+      },
       token: {
         access_token: 'access-token',
         refresh_token: 'refresh-token',
         expires_in: 3600,
         expiry_timestamp: 3600,
         token_type: 'Bearer',
+        is_gcp_tos: true,
+        project_id: 'resolved-project',
       },
     })),
     updateToken: vi.fn(),
@@ -86,7 +102,13 @@ describe('AccountLeaseFulfillmentPolicy', () => {
         id: 'acc-1',
         provider: 'google',
         email: 'lease@example.com',
+        quota: expect.objectContaining({
+          subscription: expect.objectContaining({
+            observation: expect.objectContaining({ raw_value: 'GCP_GE_PAYGO_TIER' }),
+          }),
+        }),
         token: expect.objectContaining({
+          is_gcp_tos: true,
           access_token: 'access-token',
           project_id: 'resolved-project',
           session_id: 'session-1',
@@ -95,6 +117,24 @@ describe('AccountLeaseFulfillmentPolicy', () => {
     );
   });
 
+  it('does not transfer GCP terms to a gateway fallback project', async () => {
+    const policy = new AccountLeaseFulfillmentPolicy({
+      accountStore: createAccountStore(),
+      isStillEligible: () => true,
+      hydrationPolicy: {
+        hydrateSelectedToken: vi.fn().mockResolvedValue('fallback-project'),
+      } as unknown as AccountLeaseHydrationPolicy,
+      resolveFallbackProjectId: () => 'fallback-project',
+      logger: { error: vi.fn() },
+    });
+    const lease = await policy.finalizeSelectedToken({
+      accountId: 'acc-1',
+      tokenData: createToken(),
+      nowSeconds: 100,
+    });
+    expect(lease?.token.project_id).toBe('fallback-project');
+    expect(lease?.token.is_gcp_tos).toBeUndefined();
+  });
   it('throws and logs when fulfillment fails', async () => {
     const hydrationPolicy = {
       hydrateSelectedToken: vi.fn().mockRejectedValue(new Error('hydrate failed')),

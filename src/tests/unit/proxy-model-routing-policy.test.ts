@@ -29,6 +29,22 @@ describe('getAnthropicFamilyMappingKey', () => {
 });
 
 describe('ModelRoutingService', () => {
+  it('prioritizes an exact online alias and leaves unknown and unsupported suffixes unchanged', () => {
+    const policy = new ModelRoutingService();
+    const config = createProxyConfig({
+      custom_mapping: {
+        search: 'gemini-3.1-pro-low',
+        'search-online': 'gemini-3.5-flash-high',
+        other: 'unlisted-model',
+      },
+    });
+    expect(policy.resolveModelRoute('search-online', config).resolvedModel).toBe(
+      'gemini-3.5-flash-high',
+    );
+    for (const id of ['other-online', 'unknown-online', 'search-online-online']) {
+      expect(policy.resolveModelRoute(id, config).resolvedModel).toBe(id);
+    }
+  });
   afterEach(() => {
     setServerConfig(DEFAULT_APP_CONFIG.proxy);
   });
@@ -58,6 +74,15 @@ describe('ModelRoutingService', () => {
       ]) {
         expect(policy.resolveTargetModel(model)).toBe('gemini-3-flash');
       }
+    });
+
+    it('keeps online search when redirecting an alias to Gemini', () => {
+      const config = createProxyConfig({ gemini_quota_only: true, model_aliases });
+      expect(policy.resolveModelRoute('exact-online', config)).toMatchObject({
+        requestedModel: 'exact-online',
+        resolvedModel: 'gemini-3-flash',
+        onlineSearch: true,
+      });
     });
 
     it('allows rewritten routes to bind to the advertised Flash agent', () => {

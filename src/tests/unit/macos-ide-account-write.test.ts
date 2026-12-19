@@ -1,3 +1,4 @@
+import { KeychainReplacementError } from '@/modules/antigravity-runtime/credentials/macosKeychainReplace';
 import { credentials, state } from '../support/client-account-write-fixture';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareClientAccountWrite } from '@/modules/antigravity-runtime/credentials/clientAccountWrite';
@@ -32,7 +33,7 @@ describe('macOS IDE 2.6 account write', () => {
     state.backups.mockImplementationOnce(async () => {
       events.push('sqlite-backup');
     });
-    state.writeMacPayload.mockImplementationOnce(() => {
+    state.writeMacPayload.mockImplementationOnce(async () => {
       events.push('keychain');
     });
     state.writeStandalonePayload.mockImplementationOnce(() => {
@@ -77,8 +78,15 @@ describe('macOS IDE 2.6 account write', () => {
     expect(state.writeMacPayload).not.toHaveBeenCalled();
     expect(state.writeStandalonePayload).not.toHaveBeenCalled();
   });
+  it('stops IDE mirrors after restoring the previous login', async () => {
+    const failure = new KeychainReplacementError('restored');
+    state.writeMacPayload.mockRejectedValueOnce(failure);
+    const prepared = await prepareClientAccountWrite(credentials, 'ide');
+    await expect(prepared.write()).rejects.toBe(failure);
+    expect(state.writeStandalonePayload).not.toHaveBeenCalled();
+  });
   it('attempts file fallback after a failed Keychain write', async () => {
-    state.writeMacPayload.mockImplementationOnce(() => {
+    state.writeMacPayload.mockImplementationOnce(async () => {
       throw new Error('keychain failed');
     });
     const prepared = await prepareClientAccountWrite(credentials, 'ide');

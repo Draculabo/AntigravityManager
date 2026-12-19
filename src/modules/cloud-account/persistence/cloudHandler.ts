@@ -1,3 +1,4 @@
+import { recoverSubscriptionTier } from '../utils/subscription-tier';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { mergeQuotaWindows } from '../utils/quota-windows';
 import { logger } from '@/shared/logging/logger';
@@ -19,10 +20,11 @@ import { CloudAccountSettingsStore } from './cloud-account-settings-store';
 import { removeCloudAccountOrganization } from './cloud-account-organization';
 import {
   CloudAccountProxyPrioritySchema,
+  ModelPrioritiesSchema,
   SetCloudAccountRoutingInputSchema,
   type SetCloudAccountRoutingInput,
 } from '../services/cloud-account-routing.schema';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import {
   assertImportPlanCurrent,
   cloudAccountImportUpdateValues,
@@ -59,6 +61,7 @@ function parseCloudQuota(
 
   try {
     const parsed = CloudQuotaDataSchema.parse(JSON.parse(value));
+    recoverSubscriptionTier(parsed);
     populateSyntheticArgonModels(parsed.models, parsed.quota_groups);
     return parsed;
   } catch (error) {
@@ -93,6 +96,9 @@ function assertPlainAccountFields(row: AccountRow): void {
 
 function parseAccountRow(row: AccountRow): CloudAccount {
   const token = parseCloudToken(row.id, row.tokenJson);
+  const models = row.proxyModelPrioritiesJson
+    ? ModelPrioritiesSchema.parse(JSON.parse(row.proxyModelPrioritiesJson))
+    : undefined;
   const geminiPriority = CloudAccountProxyPrioritySchema.safeParse(row.proxyGeminiPriority).data;
   const claudePriority = CloudAccountProxyPrioritySchema.safeParse(row.proxyClaudePriority).data;
   return {
@@ -116,9 +122,10 @@ function parseAccountRow(row: AccountRow): CloudAccount {
     is_active: Boolean(row.isActive),
     proxy_url: row.proxyUrl ?? undefined,
     proxy_priority: row.proxyPriority ?? 50,
-    ...(geminiPriority !== undefined || claudePriority !== undefined
+    ...(models || geminiPriority !== undefined || claudePriority !== undefined
       ? {
           proxy_priority_overrides: {
+            ...(models && { models }),
             ...(geminiPriority !== undefined ? { gemini: geminiPriority } : {}),
             ...(claudePriority !== undefined ? { claude: claudePriority } : {}),
           },
@@ -532,15 +539,17 @@ export class CloudAccountRepo {
   /** Called after confirmed client write; all Manager finalization fields commit together. */
   static finalizeSwitch(
     id: string,
-    target: AntigravityAppTarget | undefined,
+    target: CloudSwitchTarget | undefined,
     guard: CloudAccountWriteGuard,
   ): void {
     writeAccount(id, guard, (transaction) => {
-      transaction.update(accounts).set({ isActive: 0 }).run();
+      if (target !== 'acp') {
+        transaction.update(accounts).set({ isActive: 0 }).run();
+      }
       transaction
         .update(accounts)
         .set({
-          isActive: 1,
+          ...(target === 'acp' ? {} : { isActive: 1 }),
           lastUsed: Math.floor(Date.now() / 1000),
           status: 'active',
           statusReason: null,
@@ -594,6 +603,9 @@ export class CloudAccountRepo {
             ...(proxyPriority !== undefined && { proxyPriority }),
             ...(proxyPriorityOverrides && {
               proxyGeminiPriority: proxyPriorityOverrides.gemini ?? null,
+              proxyModelPrioritiesJson: proxyPriorityOverrides.models
+                ? JSON.stringify(proxyPriorityOverrides.models)
+                : null,
               proxyClaudePriority: proxyPriorityOverrides.claude ?? null,
             }),
           })

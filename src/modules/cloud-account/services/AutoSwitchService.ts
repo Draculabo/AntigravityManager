@@ -1,3 +1,5 @@
+import { subscriptionTierRank } from '../utils/subscription-tier';
+import { activeAcpAccountId } from './acp-client';
 import { z } from 'zod';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
 import { isAccountOAuthRecoveryBlocked } from '@/modules/cloud-account/persistence/oauth-recovery-service';
@@ -10,7 +12,7 @@ import {
 } from '@/modules/cloud-account/types';
 import { switchCloudAccountCore } from './cloud-account-switch.service';
 import { logger } from '@/shared/logging/logger';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import {
   applyQuotaLowerBound,
   collectQuotaGroupBucketPercentages,
@@ -25,6 +27,31 @@ interface AccountSelectionScore {
   fallbackScore: number;
 }
 
+interface AccountRank {
+  score: AccountSelectionScore;
+  tierRank: number;
+  index: number;
+}
+
+function compareAccountRank(a: AccountRank, b: AccountRank): number {
+  const left = a.score.priorityScore;
+  const right = b.score.priorityScore;
+  if (left !== right) {
+    if (left === null) {
+      return 1;
+    }
+    if (right === null) {
+      return -1;
+    }
+    return right - left;
+  }
+  if (a.tierRank !== b.tierRank) {
+    return b.tierRank - a.tierRank;
+  }
+  const difference = b.score.fallbackScore - a.score.fallbackScore;
+  return difference !== 0 ? difference : a.index - b.index;
+}
+
 type QuotaModelEntry = [string, NonNullable<CloudAccount['quota']>['models'][string]];
 
 const BooleanSettingSchema = z.boolean();
@@ -34,28 +61,35 @@ export class AutoSwitchService {
   private static effects = {
     switchAccount: (
       accountId: string,
-      target: AntigravityAppTarget | undefined,
+      target: CloudSwitchTarget | undefined,
       trigger: CloudAccountAutoSwitchTrigger,
-    ) => switchCloudAccountCore(accountId, target, { presentationReason: 'auto', trigger }),
-    onSwitched: (_accountId: string, _email: string, _target?: AntigravityAppTarget): void => {},
+      expectedAcpRefresh?: string,
+    ) =>
+      switchCloudAccountCore(accountId, target, {
+        presentationReason: 'auto',
+        trigger,
+        expectedAcpRefresh,
+      }),
+    onSwitched: (_accountId: string, _email: string, _target?: CloudSwitchTarget): void => {},
   };
   static configureEffects(effects: {
     switchAccount(
       accountId: string,
-      target: AntigravityAppTarget | undefined,
+      target: CloudSwitchTarget | undefined,
       trigger: CloudAccountAutoSwitchTrigger,
+      expectedAcpRefresh?: string,
     ): Promise<void>;
-    onSwitched(accountId: string, email: string, target?: AntigravityAppTarget): void;
+    onSwitched(accountId: string, email: string, target?: CloudSwitchTarget): void;
   }): void {
     this.effects = effects;
   }
   /**
    * Finds the best cloud account to switch to.
    * Criteria:
-   * 1. Not the current account (unless it's the only one).
+   * 1. Exclude the current account.
    * 2. Status is 'active'.
    * 3. Has quota > 5% in the best available model of every enabled quota group.
-   * 4. Sorted by priority models quota first, falling back to enabled models.
+   * 4. Rank by priority model quota, subscription, then other enabled model quota.
    */
   static async findBestAccount(
     currentAccountId: string,
@@ -90,24 +124,10 @@ export class AutoSwitchService {
       account,
       index,
       score: this.calculateAccountScore(account, config),
+      tierRank: subscriptionTierRank(account.quota?.subscription_tier) ?? 0,
     }));
 
-    // Preserve the repository order when all configured scoring inputs tie.
-    rankedCandidates.sort((a, b) => {
-      const scoreA = a.score;
-      const scoreB = b.score;
-
-      if (scoreA.priorityScore !== null || scoreB.priorityScore !== null) {
-        if (scoreA.priorityScore === null) return 1;
-        if (scoreB.priorityScore === null) return -1;
-        if (scoreA.priorityScore !== scoreB.priorityScore) {
-          return scoreB.priorityScore - scoreA.priorityScore;
-        }
-      }
-
-      const fallbackDifference = scoreB.fallbackScore - scoreA.fallbackScore;
-      return fallbackDifference !== 0 ? fallbackDifference : a.index - b.index;
-    });
+    rankedCandidates.sort(compareAccountRank);
 
     return rankedCandidates[0].account;
   }
@@ -196,9 +216,7 @@ export class AutoSwitchService {
    * Triggered by Monitor Service or UI.
    * Checks if we need to switch from the current account.
    */
-  static async checkAndSwitchIfNeeded(
-    appTarget?: AntigravityAppTarget | undefined,
-  ): Promise<boolean> {
+  static async checkAndSwitchIfNeeded(appTarget?: CloudSwitchTarget | undefined): Promise<boolean> {
     const enabled = CloudAccountSettingsStore.getSetting(
       'auto_switch_enabled',
       false,
@@ -208,7 +226,10 @@ export class AutoSwitchService {
 
     // Get current active account for the target
     const accounts = await CloudAccountRepo.getAccounts();
-    const activeAccountId = CloudAccountSettingsStore.getActiveAccountIdForTarget(appTarget);
+    const activeAccountId =
+      appTarget === 'acp'
+        ? await activeAcpAccountId(accounts)
+        : CloudAccountSettingsStore.getActiveAccountIdForTarget(appTarget);
     const targetAccount = activeAccountId
       ? accounts.find((account) => account.id === activeAccountId)
       : undefined;
@@ -219,7 +240,9 @@ export class AutoSwitchService {
       );
     }
 
-    const currentAccount = targetAccount ?? accounts.find((account) => account.is_active);
+    const currentAccount =
+      targetAccount ??
+      (appTarget === 'acp' ? undefined : accounts.find((account) => account.is_active));
 
     // If no active account, maybe we should pick one?
     if (!currentAccount) return false;
@@ -256,7 +279,22 @@ export class AutoSwitchService {
             ? 'quota-and-rate-limited'
             : 'rate-limited'
           : 'quota';
-        await this.effects.switchAccount(nextAccount.id, appTarget, trigger);
+        if (appTarget === 'acp') {
+          if (
+            !currentAccount.token.refresh_token ||
+            (await activeAcpAccountId(accounts)) !== currentAccount.id
+          ) {
+            return false;
+          }
+          await this.effects.switchAccount(
+            nextAccount.id,
+            appTarget,
+            trigger,
+            currentAccount.token.refresh_token,
+          );
+        } else {
+          await this.effects.switchAccount(nextAccount.id, appTarget, trigger);
+        }
 
         // Show Desktop Notification to alert the user of the switch
         try {

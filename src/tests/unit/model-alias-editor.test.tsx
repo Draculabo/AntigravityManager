@@ -84,6 +84,16 @@ describe('model alias settings', () => {
     expect(screen.getByRole('status').textContent).toBe(copy['rules-saved']);
   });
 
+  it.each(catalogs)('describes the hidden background route in $language', async (entry) => {
+    const { copy } = await mount(
+      [{ alias: 'gemini-3.1-flash-lite-preview', target: 'auto:background', enabled: true }],
+      entry,
+    );
+    expect(screen.getByText(copy['auto-background-description'])).toBeTruthy();
+    expect(
+      screen.getByRole('checkbox', { name: copy.published }).getAttribute('aria-checked'),
+    ).toBe('false');
+  });
   it('uses automatic-target hidden default when a target is typed and allows explicit publication', async () => {
     const { copy, onSave } = await mount();
     fireEvent.change(screen.getByLabelText(copy['target-model']), {

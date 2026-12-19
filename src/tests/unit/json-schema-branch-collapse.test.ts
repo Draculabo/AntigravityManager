@@ -185,6 +185,24 @@ describe('JSON schema branch collapse', () => {
     });
   });
 
+  it('keeps both dimensions of a matrix tool parameter after collapsing item alternatives', () => {
+    const schema: JsonSchemaMap = {
+      type: 'object',
+      properties: {
+        matrix: {
+          type: 'array',
+          items: { type: 'array', items: { anyOf: [{ type: 'number' }, { type: 'null' }] } },
+        },
+      },
+    };
+    cleanJsonSchema(schema);
+    expect(schema).toMatchObject({
+      type: 'object',
+      properties: {
+        matrix: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+      },
+    });
+  });
   it('leaves a schema without branches untouched', () => {
     const schema: JsonSchemaMap = { type: 'object', properties: { city: { type: 'string' } } };
 

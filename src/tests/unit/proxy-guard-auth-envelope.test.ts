@@ -46,6 +46,16 @@ describe('ProxyGuard auth rejection envelope', () => {
     credentialMocks.matches.mockReturnValue(false);
   });
 
+  it('requires authentication on protected API paths regardless of file extension', () => {
+    const expected = rejectionBody(createContext('/v1/chat/completions'));
+    for (const path of [
+      '/v1/models/fixture.js',
+      '/v1/models/fixture.css',
+      '/v1/models/fixture.png',
+    ]) {
+      expect(rejectionBody(createContext(path))).toEqual(expected);
+    }
+  });
   it('answers an OpenAI caller in the shape its SDK parses', () => {
     expect(rejectionBody(createContext('/v1/chat/completions'))).toEqual({
       error: {

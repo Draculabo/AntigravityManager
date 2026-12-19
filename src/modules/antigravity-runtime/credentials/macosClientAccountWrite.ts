@@ -1,9 +1,12 @@
+import { KeychainReplacementError } from './macosKeychainReplace';
 import fs from 'node:fs';
 import { logger } from '@/shared/logging/logger';
 import { getAntigravityDbPaths, type PathResolutionOptions } from '@/shared/platform/paths';
 import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
 import type { ClientAccountCredentials } from './clientAccount';
 import { CredentialReadbackError } from '@/shared/auth/credentialReadbackError';
+import { readMacCliIdentity } from './macCliIdentity';
+import { processError } from '../processErrors';
 import type { ClientAccountStorage, PreparedClientAccountWrite } from './clientAccountWrite';
 import {
   readMacOSCredentialStore,
@@ -16,6 +19,25 @@ import {
   writeMacOSServiceMachineId,
 } from './macosClientSqlite';
 
+function syncMachineId(file: string, credentials: ClientAccountCredentials) {
+  if (credentials.serviceMachineId !== undefined) {
+    try {
+      writeMacOSServiceMachineId(file, credentials.serviceMachineId);
+    } catch {
+      // Machine-ID synchronization does not change the token-write result.
+    }
+  }
+}
+
+async function writeSystemCredentials(credentials: ClientAccountCredentials) {
+  await writeMacOSCredentialStore(credentials.token);
+  try {
+    syncMacOSCredentialFiles(credentials);
+  } catch {
+    logger.warn('File credential sync warning');
+  }
+}
+
 export function prepareMacOSClientAccountWrite(
   input: ClientAccountCredentials,
   target: AntigravityAppTarget,
@@ -25,29 +47,12 @@ export function prepareMacOSClientAccountWrite(
   const credentials = structuredClone(input);
   const paths = getAntigravityDbPaths(target, pathOptions);
   const dbPath = paths.find((file) => fs.existsSync(file)) ?? paths[0];
-  const syncMachineId = (file: string) => {
-    if (credentials.serviceMachineId !== undefined) {
-      try {
-        writeMacOSServiceMachineId(file, credentials.serviceMachineId);
-      } catch {
-        // Machine-ID synchronization does not change the token-write result.
-      }
-    }
-  };
-  const writeSystemCredentials = () => {
-    writeMacOSCredentialStore(credentials.token);
-    try {
-      syncMacOSCredentialFiles(credentials);
-    } catch {
-      logger.warn('File credential sync warning');
-    }
-  };
   return {
     storage,
     write: async () => {
       if (target === 'agy') {
-        writeSystemCredentials();
-        const stored = readMacOSCredentialStore(false);
+        await writeSystemCredentials(credentials);
+        const stored = await readMacOSCredentialStore(false, true);
         if (
           !credentials.token.refresh_token ||
           stored.refreshToken !== credentials.token.refresh_token
@@ -61,13 +66,17 @@ export function prepareMacOSClientAccountWrite(
             },
           );
         }
+        const signedIn = await readMacCliIdentity();
+        if (signedIn !== credentials.email.trim().toLowerCase()) {
+          throw processError('switched-identity-unconfirmed');
+        }
         return;
       }
       if (storage === 'credential-store') {
         try {
-          writeSystemCredentials();
+          await writeSystemCredentials(credentials);
         } catch (error) {
-          if (!dbPath || !fs.existsSync(dbPath)) {
+          if (error instanceof KeychainReplacementError || !dbPath || !fs.existsSync(dbPath)) {
             throw error;
           }
           logger.warn('Keychain write failed; using the existing client state database');
@@ -77,7 +86,7 @@ export function prepareMacOSClientAccountWrite(
           } catch {
             // An existing database makes this fallback non-fatal.
           }
-          syncMachineId(dbPath);
+          syncMachineId(dbPath, credentials);
         }
         return;
       }
@@ -86,7 +95,7 @@ export function prepareMacOSClientAccountWrite(
       }
       backupMacOSClientDatabase(dbPath);
       writeMacOSClientDatabase(dbPath, credentials);
-      syncMachineId(dbPath);
+      syncMachineId(dbPath, credentials);
     },
   };
 }

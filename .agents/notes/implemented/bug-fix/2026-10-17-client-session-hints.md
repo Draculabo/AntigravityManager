@@ -75,7 +75,7 @@ remain significant; image processing detail other than omitted/auto, remote refe
 other media, built-in tools and unknown extensions remain protocol scoped. Initial
 instruction parsing remains text-only; media-bearing instructions are not guessed equal.
 Native Gemini carries its scoped affinity through unary/streaming text/image selection;
-D01 continues to own success-only binding. Responses HTTP and WebSocket carry the
+The account scheduler owns success-only binding. Responses HTTP and WebSocket carry the
 original transport context through admission/execution. Responses retains the initial task
 fingerprint and client/content origin, preserving them through media bounding and restart.
 Generated response IDs do not substitute for client hints. Long or invalid roots are not accepted as
@@ -83,10 +83,9 @@ unbounded hints. Persisted-history tenant
 authorization has its own [implemented ownership decision](../security/2026-10-17-responses-history-tenant-ownership.md):
 a credential-scoped account key does not authorize access to another tenant's response ID.
 
-This is a D03 slice, not whole-domain completion. Broader media equivalence,
-upstream identity coverage for auxiliary paths and joint
-session/global lifecycle cleanup remain open. Product-specific
-JeikCode/AtomCode handling is not introduced; pre-existing generic matching remains.
+Broader media equivalence, upstream identity coverage for auxiliary paths and joint
+session/global lifecycle cleanup remain open. Session hints use the same matching
+rules across clients.
 
 Older in-memory signatures/affinities can cold-miss after upgrade. Request-local
 explicit signatures retain their existing provenance rules. Public Responses cursor
@@ -139,8 +138,5 @@ by SHA-256. Type, focused lint/formatting, runtime/type boundaries and Agent
 contracts passed for that earlier slice.
 
 These are retained summaries of historical controlled checks, not checks rerun for
-this documentation correction. Local reports named `D03-session-hints-implementation.md`
-and `D03-inline-image-anchor-implementation.md` under the ignored `artifacts/` directory
-contain additional logs and detail; they are not required repository links or proof
-of a passing current workspace. Broader media, auxiliary callers, D16 cleanup and
+this documentation correction. Broader media, auxiliary callers, history cleanup and
 final real-provider/installed-client acceptance remain unverified by these checks.

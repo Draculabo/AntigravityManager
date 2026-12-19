@@ -36,7 +36,7 @@ const openclaw = z.strictObject({
   action: z.literal('sync'),
   ...common,
   version: z.enum(['v1', 'v2']),
-  modelsMode: z.enum(['preserve', 'merge']).default('preserve'),
+  modelsMode: z.enum(['preserve', 'merge']).default('merge'),
 });
 const remove = z.strictObject({ client, action: z.literal('remove') });
 export const ClientConfigPreviewInputSchema = z

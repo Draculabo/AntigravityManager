@@ -38,6 +38,15 @@ Linux RPM builds run the target runner's `strip` against staged ELF binaries. Th
 package carries both x64 and ARM64 prebuilds, so the desktop copy retains only the target glibc
 binary before making installers. The dependency installation remains available to other targets.
 
+## Desktop archive boundary
+
+A Windows package built in a used workspace included a second semantic-conventions
+tree under a local acceptance tool. A version override cannot deduplicate that copy.
+Exclude the top-level dist directory from Electron. The desktop loads Vite bundles
+and the standalone entry is staged by extraResource. Keep nested dependency dist
+directories intact. If a future runtime needs a new bundle, stage it explicitly and
+verify its contents instead of reopening the workspace output directory.
+
 ## Verification
 
 The [delivery procedure](../../../../docs/testing/delivery.md#native-installed-runtime) covers

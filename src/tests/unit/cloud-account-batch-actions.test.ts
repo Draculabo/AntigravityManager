@@ -7,10 +7,7 @@ import {
   useAccountSelectionStore,
 } from '@/modules/cloud-account/stores/AccountSelectionProvider';
 import { useCloudAccountBatchActions } from '@/modules/cloud-account/hooks/useCloudAccountBatchActions';
-import {
-  useRefreshQuota,
-  useDeleteCloudAccount,
-} from '@/modules/cloud-account/hooks/useCloudAccounts';
+import { useDeleteCloudAccount } from '@/modules/cloud-account/hooks/useCloudAccounts';
 
 const mocks = vi.hoisted(() => ({
   refreshAccountQuota: vi.fn(),
@@ -46,25 +43,79 @@ function renderBatchActions() {
       createElement(AccountSelectionProvider, null, children),
     );
   }
-  return renderHook(
+  const rendered = renderHook(
     () => {
       const store = useAccountSelectionStore();
-      const refreshMutation = useRefreshQuota();
       const deleteMutation = useDeleteCloudAccount();
       return {
         store,
         ...useCloudAccountBatchActions({
           visibleAccountIds: ['visible-1', 'visible-2'],
-          refreshMutation,
           deleteMutation,
         }),
       };
     },
     { wrapper: Wrapper },
   );
+  return { ...rendered, client };
 }
 
 describe('batch account actions', () => {
+  it('invalidates once after the whole refresh without replacing newer or deleted records', async () => {
+    let finishRefresh!: (value: { id: string }) => void;
+    mocks.refreshAccountQuota
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishRefresh = resolve;
+        }),
+      )
+      .mockRejectedValueOnce(new Error('Request failed'));
+    const { result, client } = renderBatchActions();
+    const key = ['cloudAccounts'];
+    client.setQueryData(key, [{ id: 'visible-1' }, { id: 'visible-2' }]);
+    const invalidations: string[] = [];
+    const unsubscribe = client.getQueryCache().subscribe((event) => {
+      if (event.type === 'updated' && event.action.type === 'invalidate') {
+        invalidations.push(event.query.queryHash);
+      }
+    });
+    try {
+      act(() => {
+        result.current.store.getState().setSelected('visible-1', true);
+        result.current.store.getState().setSelected('visible-2', true);
+      });
+      const pending = result.current.refreshSelectedAccounts();
+      const latest = [{ id: 'visible-2', is_active_ide: true }];
+      client.setQueryData(key, latest);
+      expect(invalidations).toEqual([]);
+      await act(async () => {
+        finishRefresh({ id: 'visible-1' });
+        await pending;
+      });
+      expect(invalidations).toHaveLength(1);
+      expect(client.getQueryData(key)).toEqual(latest);
+      expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'warning' }));
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('reports an entirely failed refresh after the batch completes', async () => {
+    mocks.refreshAccountQuota.mockRejectedValue(new Error('Request failed'));
+    const { result } = renderBatchActions();
+    act(() => {
+      result.current.store.getState().setSelected('visible-1', true);
+      result.current.store.getState().setSelected('visible-2', true);
+    });
+    await act(async () => result.current.refreshSelectedAccounts());
+    expect(mocks.toast).toHaveBeenCalledWith({
+      title: 'cloud.toast.batchRefreshPartial.title',
+      description:
+        'cloud.toast.batchRefreshPartial.description:{"successful":0,"failed":2} Request failed',
+      variant: 'destructive',
+    });
+  });
+
   it('reads the latest visible selection at click time and reports refresh failures', async () => {
     mocks.refreshAccountQuota
       .mockRejectedValueOnce(new Error('Request failed'))

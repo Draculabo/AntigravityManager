@@ -1,3 +1,4 @@
+import { pick } from 'lodash-es';
 import { z } from 'zod';
 import { AppConfigSchema, ProxyConfigSchema, ThinkingBudgetConfigSchema } from './types';
 import type { CloudAccountAlertPolicy } from '@/modules/cloud-account/services/cloud-account-alert-policy.schema';
@@ -10,9 +11,9 @@ import {
 
 export const SERVICE_CONFIG_MAX_BYTES = 128 * 1024;
 export const ServiceConfigErrorCodeSchema = z.enum(['unavailable', 'invalid-input', 'conflict']);
-export class AuditConfigConflictError extends Error {
+export class ServiceConfigConflictError extends Error {
   constructor() {
-    super('Audit settings changed. Refresh before retrying.');
+    super('Service settings changed. Refresh before retrying.');
   }
 }
 export class InvalidGatewayThinkingBudgetError extends Error {
@@ -52,6 +53,7 @@ export const ServiceProxySchema = ProxyConfigSchema.omit({ api_key: true, upstre
     preferred_account_id: z.string().max(256),
     request_timeout: z.number().finite().min(1).max(3600),
     generation_timeout: ProxyConfigSchema.shape.generation_timeout.removeDefault(),
+    min_upload_mbps: ProxyConfigSchema.shape.min_upload_mbps.removeDefault(),
     max_wait_seconds: z.number().finite().min(0).max(3600),
     parity_no_go_mismatch_rate: z.number().finite().min(0).max(1),
     parity_no_go_error_rate: z.number().finite().min(0).max(1),
@@ -153,6 +155,19 @@ const ThinkingBudgetPatchSchema = z
   })
   .partial();
 
+// Defaults belong to a complete network policy. An omitted patch field must survive unchanged.
+const networkFields = ProxyConfigSchema.shape.network.unwrap().shape;
+const NetworkPatchSchema = z
+  .object({
+    lan_access: networkFields.lan_access.removeDefault(),
+    ip_filter_mode: networkFields.ip_filter_mode.removeDefault(),
+    ip_allowlist: networkFields.ip_allowlist.removeDefault(),
+    ip_blocklist: networkFields.ip_blocklist.removeDefault(),
+    allowlist_takes_precedence: networkFields.allowlist_takes_precedence.removeDefault(),
+    trusted_proxy_cidrs: networkFields.trusted_proxy_cidrs.removeDefault(),
+  })
+  .partial();
+
 const ServiceProxyUpdateSchema = ServiceProxySchema.partial().extend({
   global_system_prompt: ServiceProxySchema.shape.global_system_prompt.partial().optional(),
   upstream_proxy: ServiceProxySchema.shape.upstream_proxy.partial().optional(),
@@ -162,7 +177,7 @@ const ServiceProxyUpdateSchema = ServiceProxySchema.partial().extend({
   image_scheduler: ServiceProxySchema.shape.image_scheduler.partial().optional(),
   cowork_compaction: CoworkCompactionPatchSchema.optional(),
   thinking_budget: ThinkingBudgetPatchSchema.optional(),
-  network: ProxyConfigSchema.shape.network.unwrap().partial().optional(),
+  network: NetworkPatchSchema.optional(),
 });
 
 /** Write-only validation preserves readable legacy configuration without accepting new zero budgets. */
@@ -183,6 +198,7 @@ export const GatewayThinkingBudgetPatchSchema = ThinkingBudgetPatchSchema.superR
 export const ServiceConfigUpdateSchema = ServiceRuntimeSchema.partial()
   .extend({ proxy: ServiceProxyUpdateSchema.optional() })
   .extend({
+    expectedProxy: ServiceProxyUpdateSchema.optional(),
     expectedAuditRevision: z
       .string()
       .regex(/^[a-f0-9]{64}$/u)
@@ -253,6 +269,41 @@ export const DesktopPreferencesUpdateSchema = DesktopPreferencesSchema.extend({
   provider_groupings_enabled: z.boolean(),
   grid_layout: AppConfigSchema.shape.grid_layout.removeDefault(),
   account_sort: AppConfigSchema.shape.account_sort.removeDefault(),
+  account_sort_model: AppConfigSchema.shape.account_sort_model,
 }).partial();
 export type DesktopPreferencesUpdate = z.infer<typeof DesktopPreferencesUpdateSchema>;
 export type SettingsConfig = DesktopPreferences & ServiceConfigSnapshot & CloudAccountAlertPolicy;
+
+export const nestedProxyFields = [
+  'global_system_prompt',
+  'upstream_proxy',
+  'experimental',
+  'traffic_audit',
+  'thought_store',
+  'image_scheduler',
+  'cowork_compaction',
+  'thinking_budget',
+  'network',
+] as const;
+
+type ProxyPatch = z.infer<typeof ServiceProxyUpdateSchema>;
+
+/** Compare only fields the editor touched. Collections are replaced as a whole. */
+export function proxyBaseline(source: ProxyPatch, mask: ProxyPatch): ProxyPatch {
+  const values = pick(source, Object.keys(mask));
+  for (const key of nestedProxyFields) {
+    if (mask[key] && source[key]) {
+      Reflect.set(values, key, pick(source[key], Object.keys(mask[key])));
+    }
+  }
+  if (mask.weekly_boost !== undefined && source.weekly_boost === undefined) {
+    Reflect.set(values, 'weekly_boost', null);
+  }
+  if (mask.text_scheduler && !source.text_scheduler) {
+    Reflect.set(values, 'text_scheduler', {});
+  }
+  if (mask.model_routing_rules && !source.model_routing_rules) {
+    Reflect.set(values, 'model_routing_rules', { accounts: [], bindings: [] });
+  }
+  return ServiceProxyUpdateSchema.parse(values);
+}

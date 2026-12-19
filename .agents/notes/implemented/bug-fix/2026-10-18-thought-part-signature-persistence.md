@@ -10,7 +10,7 @@ prove which tool or thinking block supplied an opaque signature.
 
 ## Decision
 
-The subsequent [D16 round ownership decision](2026-10-10-audit-reclamation-thought-decode.md)
+The subsequent [history round ownership decision](2026-10-10-audit-reclamation-thought-decode.md)
 adds schema-3 operation/causal/completion provenance and bounded tool references,
 preserving schema-2 entities transactionally. It supersedes the format version below,
 not this note's explicit schema-0/1 replacement authority or per-part ownership rules.
@@ -52,7 +52,7 @@ No encryption, raw API-key storage, tool execution or provider retry is added.
 The [upgrade guide](../../../../docs/upgrade-guides/next/replace-thought-store-history.md)
 states irreversible cache loss and the empty-store downgrade procedure.
 
-## D16 recovery permission follow-up
+## History recovery permission follow-up
 
 Durable tool references govern recovery after capacity eviction as well as expiry.
 Recent/older reads batch the exact session/operation query; warm replay requests a
@@ -62,7 +62,7 @@ unbounded operation index. Unavailable snapshots deny durable tool recovery and
 report the owning read failure, while unacknowledged current captures keep their
 existing finite fallback. Deletion and cancellation leases still guard publication.
 Diagnostic detail reads retain original signatures. No format migration is needed.
-The earlier legacy and D04 ownership obligations remain active; this closes the
+The earlier legacy and signature ownership obligations remain active; this closes the
 warm durable-eviction gap. Unproven legacy/history/partial tool signatures remain
 diagnostic only, because their original completion and expiry cannot be established.
 Enrichment follows unique tool identity across layout changes and cannot recreate
@@ -104,8 +104,6 @@ merging, native save/load/reopen, version-one reset, transaction rollback, unrel
 database refusal and metadata byte limits. The production worker has separate save/ingest
 and restart checks; the private detail transport has large-metadata chunk coverage.
 
-Exact commands, pass/failure receipts and limitations are retained in the
-implementation evidence (local artifact `D04-part-signature-persistence-implementation.md` in the 2026-10-11 review collection).
 The original combined suite and native worker receipt used Node 24.19.0. A 9-file focused
 suite (115 passed), TypeScript, focused ESLint, Prettier and Agent Contracts (28 passed) were
 rerun under the pinned Node 24.22.0. Real provider/client, actual user profile, packaging and

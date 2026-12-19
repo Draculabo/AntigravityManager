@@ -33,7 +33,7 @@ memory are separate policies, with all current images protected and remote bytes
 estimated from URLs. Settings exposes the existing owner through partial updates that
 preserve image scheduler concurrency. Configuration without the new strategy resolves
 to count; the earlier controlled combined-budget behavior is replaced as required by
-the confirmed D07 policy. See the [upgrade guide](../../../../docs/upgrade-guides/next/strict-inline-images.md).
+the confirmed media policy. See the [upgrade guide](../../../../docs/upgrade-guides/next/strict-inline-images.md).
 
 Require meaningful thought text or a real signature for captured thought records. Keep
 signature-only records and existing restoration behavior. Retain the model generation
@@ -104,7 +104,7 @@ and native checks.
 The running Electron instance is not rebuilt or restarted by this change; native acceptance
 uses the independently built core. Packaging and cross-platform acceptance are not run.
 
-The 2026-11-05 D07 follow-up adds ten protocol-boundary regression checks, which all fail
+The 2026-11-05 media follow-up adds ten protocol-boundary regression checks, which all fail
 before the image admission changes. An isolated disk-backed cold-read regression also fails
 before shared initialization. A separate Responses session/private-content close/reopen check
 requires both original images in the actual mapped send and refuses a different history owner.

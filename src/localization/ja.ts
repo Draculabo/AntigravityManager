@@ -1,4 +1,7 @@
 const ja = {
+  'account-evidence': {
+    'flagship-models': 'フラッグシップモデル：{{models}}',
+  },
   'session-activity': {
     'reference-cost': 'API 参考費用',
     'combined-tokens': '合計トークン',
@@ -353,7 +356,7 @@ const ja = {
     'configured-executable-missing':
       '設定された Antigravity の実行ファイルが見つかりません。設定の「クライアントの場所と起動オプション」でファイルを選び直してください。',
     'switched-identity-unconfirmed':
-      '認証情報は更新されましたが、再起動された IDE Agent が選択されたアカウントを確認していません。再試行する前に IDE のアカウントを確認してください。復旧には、すべての Antigravity クライアントを閉じる必要があります。',
+      '選択したアカウントを確認できませんでした。アプリでアカウントを確認し、ログインを完了してからもう一度お試しください。以前のログイン状態に戻す前に、すべての Antigravity アプリを閉じてください。',
     'update-in-progress': 'Antigravity を更新中です。更新を完了してから再試行してください。',
     'close-failed':
       'Antigravity を閉じられませんでした。チャットとファイルを保存し、アプリを手動で閉じてから再試行してください。',
@@ -464,6 +467,39 @@ const ja = {
       description: 'バージョン {{version}} をダウンロードしました。',
       restart: '再起動',
     },
+  },
+  diagnosis: {
+    prompt: '「{{path}}」を読み、Antigravity Manager の問題を自動で調査して解決してください。',
+    paste: '手順をコピーしました。AI アシスタントに貼り付けてください。',
+    title: 'トラブルシューティング',
+    describe:
+      'AI アシスタント用の資料をこの端末で作成します。パスワードや個人情報は入力しないでください。',
+    review: '内容を確認し、共有したくない項目のチェックを外してください。外部に送信されません。',
+    ready: 'この端末の AI アシスタントに指示を貼り付け、アクセス範囲を確認してください。',
+    history: '続行する資料を選んでください。保存期間は 7 日間です。',
+    remove: 'この資料を削除しますか？エクスポートしたファイルは残ります。',
+    description: '何が起きましたか？（任意）',
+    preview: 'プレビュー',
+    error: '問題の詳細',
+    environment: 'システムとバージョン',
+    logs: '関連ログ',
+    status: 'アプリの状態',
+    hidden: '非表示の情報：',
+    credentials: 'ログイン情報',
+    paths: 'ファイルパス',
+    email: 'メールアドレス',
+    links: 'リンク',
+    create: '資料を作成',
+    copy: '指示をコピー',
+    open: 'フォルダを開く',
+    export: 'ZIP で保存',
+    delete: '削除',
+    empty: '保存済みの資料はありません。',
+    new: '最初からやり直す',
+    saved: '保存済みの資料',
+    failed: '操作に失敗しました。もう一度試すか、画面を開き直してください。',
+    copied: '指示をコピーしました。',
+    exported: 'ZIP を保存しました。',
   },
   error: {
     logs: {
@@ -896,6 +932,8 @@ const ja = {
     },
   },
   settings: {
+    'service-conflict':
+      '別の画面で同じ設定が変更されました。下書きは未保存です。設定を開き直し、最新の値を確認してください。',
     'service-unavailable':
       '設定を現在読み込みまたは保存できません。再試行してください。問題が続く場合は、Antigravity Manager を閉じて開き直してください。',
     'service-retry': '再試行',
@@ -1000,6 +1038,17 @@ const ja = {
       antigravity_executable_desc:
         'ポータブルモードデータの検索と Antigravity の起動に使用されるオプションのパス。',
       antigravity_executable_placeholder: '例: C:\\Program Files\\Antigravity\\Antigravity.exe',
+      'wsl-acp-title': 'WSL の独立 ACP',
+      'wsl-acp-help':
+        'WSL を起動し、ACP 専用のユーザーを Ubuntu:alex の形式で指定します。root は使えません。アカウントの切り替え後に agy acp --app-data-dir antigravity-acp で新しいセッションを開始します。空欄で保存すると、Linux にログインしたまま、この PC での切り替えに戻ります。',
+      'wsl-acp-save': '保存',
+      'wsl-acp-invalid': 'Ubuntu:alex の形式でユーザーを 1 人指定してください。root は使えません。',
+      'wsl-title': 'WSL アカウント同期',
+      'wsl-help':
+        '信頼できる Linux ユーザーだけを Ubuntu:alex の形式で入力し、複数の場合は半角カンマで区切ります。アカウントを切り替えると、起動中の WSL にログイン情報がコピーされ、対象のアプリが終了します。Python 3 が必要です。空欄で保存すると同期を停止します。',
+      'wsl-save': '保存',
+      'wsl-invalid': 'Ubuntu:alex のように重複なしで最大 16 件指定してください。',
+      'wsl-error': 'WSL の設定を読み込めないか、保存できません。もう一度お試しください。',
       antigravity_cli_executable: 'Antigravity CLI 実行ファイル',
       antigravity_cli_executable_desc:
         'agy CLI 実行ファイルへのパス。適格性パッチはこのファイルのみに限定されます。',
@@ -1365,6 +1414,43 @@ const ja = {
     card: {
       'client-app': 'アプリ',
       'client-ide': 'IDE',
+      'boost-title': '週間割り当てのリセットが近づいています',
+      'boost-description':
+        '使い切るかリセットされるまで選択したアカウントを優先します。他のアカウントも利用できます。',
+      'boost-all': 'すべて選択',
+      'boost-later': '2 時間後',
+      'boost-mute': '今回はこのシリーズの通知をオフ',
+      'boost-start': '選んだアカウントを優先',
+      'routing-title': 'モデルアクセス',
+      'routing-hint':
+        'ルールがないアカウントではすべてのモデルを使えます。モデル名は半角カンマで区切ります。* は任意の文字列、? は 1 文字を表します。例：gemini-*',
+      'routing-access': 'アカウントルール',
+      'routing-account': 'アカウント',
+      'routing-missing': '存在しないアカウント',
+      'routing-allow': '指定のみ許可',
+      'routing-deny': '拒否',
+      'routing-patterns': 'モデル名（複数可）',
+      'routing-remove': 'ルールを削除',
+      'routing-add-access': 'ルールを追加',
+      'routing-bindings': 'モデルごとに使うアカウント',
+      'routing-policy-hint':
+        '「優先して使う」では、選択したアカウントが使えないときに他のアカウントも試します。「この中からのみ」では試しません。より具体的なルールが優先され、同じ条件なら「この中からのみ」が優先されます。',
+      'routing-enabled': '割り当てを有効化',
+      'routing-pattern': 'モデル名',
+      'routing-priority': '優先して使う',
+      'routing-exclusive': 'この中からのみ',
+      'routing-add-binding': '割り当てを追加',
+      'routing-invalid': '各ルールにモデル名を入力し、アカウントを少なくとも 1 つ選んでください。',
+      'routing-save': 'ルールを保存',
+      'boost-active': '優先使用中',
+      'boost-stop': '優先を解除',
+      'priority-model': 'モデルまたはシリーズ ID',
+      'priority-add': '優先度を追加',
+      'priority-remove': '優先度を削除',
+      'client-acp': 'ACP',
+      'switch-target': 'クライアントを選択',
+      'switch-to-agy': 'Antigravity CLI に切り替え',
+      'switch-to-acp': 'Antigravity IDE プラグイン（ACP）に切り替える',
       'client-cli': 'CLI',
       'client-usage': 'クライアント使用状況',
       'client-in-use': '{{client}} が使用中',
@@ -1373,6 +1459,12 @@ const ja = {
       use: '使用',
       rateLimited: 'レート制限',
       accountDisabledToS: '無効化 (ToS)',
+      'warm-now': '今すぐウォームアップ',
+      'warm-cost':
+        '利用可能な Claude Sonnet と Gemini Flash に各 1 件のリクエストを送信します。利用枠を消費します。',
+      'warm-none': '対象モデルがありません。',
+      'warm-result': '成功 {{succeeded}} 件、失敗 {{failed}} 件',
+      'warm-error': '処理が中断されました。再試行前に利用枠を確認してください。',
       submitAppeal: '異議申し立てを送信',
       'clear-disabled': '隔離を解除',
       'clear-disabled-title': 'アカウントの隔離を解除しますか?',
@@ -1385,6 +1477,20 @@ const ja = {
       validationRiskControlled: 'リスク / レート制限',
       validationOAuthReauthRequired: 'Google に再度サインインしてください',
       validationRequired: '検証が必要',
+      'client-verification': {
+        title: 'ログインに確認が必要です',
+        details:
+          'Google の案内に従って確認を完了し、このアカウントで Antigravity にログインしてから再確認してください。プロキシ設定は変更されません。',
+        copy: '確認リンクをコピー',
+        copied: '確認リンクをコピーしました',
+        help: '公式のログインヘルプを見る',
+        check: '確認が完了したので再確認する',
+        checking: 'ログインを確認中…',
+        confirmed: 'ログインを確認しました',
+        pending:
+          'このアカウントでのログインを確認できません。Antigravity のアカウントを確認するか、もう一度切り替えてください。',
+        failed: '確認できませんでした。後でもう一度お試しください。',
+      },
       completeValidation: '検証',
       left: '残り',
       used: '使用済み',
@@ -1420,6 +1526,11 @@ const ja = {
       proxyPlaceholder: '例: http://127.0.0.1:7890',
       proxySaved: 'プロキシを保存しました',
       'network-proxy': 'ネットワークプロキシ',
+      'import-proxy-help':
+        '確認と新規アカウントに使用する HTTP(S) プロキシ（任意）。失敗しても直接接続しません。',
+      'import-proxy-invalid': '有効な HTTP または HTTPS プロキシのアドレスを入力してください。',
+      'import-proxy-conflict':
+        '既存のアカウントとプロキシ設定が異なります。設定を確認してから再試行してください。',
       'network-proxy-description':
         'オプション: このアカウント用のネットワークプロキシを使用します。Enter を押すかアドレスフィールドを離れると保存されます。',
       'proxy-replace-placeholder': '新しいプロキシアドレスを入力',
@@ -1527,7 +1638,8 @@ const ja = {
             'Google 認可が拒否されました。アカウントを追加するには再試行してください。',
           'login-active': 'Google サインインがすでに進行中です。',
           'login-cancelled': 'サインインがキャンセルされました。',
-          'login-timeout': 'サインインがタイムアウトしました。準備ができたら再度開始してください。',
+          'login-timeout':
+            'ログインリンクは10分で期限切れになります。ログインページを開くか、新しいリンクをコピーしてください。',
           'duplicate-account': 'この Google アカウントはすでに追加されています。',
           'browser-open-failed':
             'ブラウザを開けませんでした。デフォルトブラウザを確認して再試行してください。',
@@ -1552,6 +1664,10 @@ const ja = {
           'Antigravity の終了を確認できませんでした。作業を保存し、確認ダイアログを解決し、Antigravity を閉じてから再度切り替えてください。',
         'process-control-failed':
           'Antigravity を閉じるまたは再起動できませんでした。再試行してください。',
+        'account-verification-required':
+          'このアカウントには Google の確認が必要です。Google の案内に従って確認を完了してからもう一度お試しいただくか、別のアカウントを選択してください。',
+        'acp-shared-login':
+          'ACP は agy CLI とログインを共有しています。個別にアカウントを切り替えるには、IDE で agy_acp_server を起動してください。',
         'target-write-failed':
           'Antigravity で選択されたアカウントを使用できませんでした。再試行してください。',
         'switch-failed': 'アカウントを切り替えできませんでした。再試行してください。',
@@ -1607,7 +1723,7 @@ const ja = {
       },
     },
     search: {
-      email: 'メールアドレスで検索',
+      email: 'メール、名前、別名で検索',
       health: 'アカウントの状態',
       all: 'すべての状態',
       'enabled-normal': '有効で正常',
@@ -1653,6 +1769,7 @@ const ja = {
       quotaFlash: 'Flash クォータ',
     },
     organization: {
+      alias: 'ローカル別名',
       'group-filter': 'グループ',
       'tag-filter': 'タグ',
       'all-groups': 'すべてのグループ',
@@ -1746,6 +1863,22 @@ const ja = {
     },
   },
   proxy: {
+    'user-tokens': {
+      'invalid-models': '各リストには 100 文字以内の項目を 16 件まで入力できます。',
+      'patterns-active': 'モデルの制限あり',
+      'pattern-allow': '許可するモデル',
+      'pattern-deny': 'ブロックするモデル',
+      'pattern-help':
+        '名前は半角カンマで区切ります。* は任意の文字列、? は 1 文字を表します。許可リストは選択済みのモデルをさらに絞り込みます。ブロックしたモデルは別名でも使えません。',
+    },
+    'upload-budget': {
+      bandwidth: '最低アップロード速度（Mbps）',
+      help: 'アップロードが遅い場合は、この値を下げると 4 MiB 以上のリクエストで待ち時間が長くなります。実際の速度がさらに遅い場合も、リクエスト全体の制限時間内で待ち時間を延長します。',
+      invalid: '0.1～1000 Mbps の帯域幅を入力してください。',
+      'example-size': 'リクエストサイズの例（MiB）',
+      'example-result': '追加アップロード時間の見積もり：{{seconds}} 秒',
+      'example-unavailable': '有効な帯域幅とサイズを入力すると見積もりが表示されます。',
+    },
     'advanced-options': 'サービス設定の詳細',
     'advanced-description': 'アカウント選択、共有指示、ツール互換性。',
     tabs: {
@@ -1800,6 +1933,7 @@ const ja = {
         'ポート {{port}} は別のプロセスによってすでに使用されています。そのプロセスを閉じるか、設定で API プロキシのリッスンポートを変更して再試行してください。',
     },
     config: {
+      'extended-first-output': '最初の応答を 180 秒より長く待つ（生成の制限時間まで）',
       port: 'リッスンポート',
       timeout: 'リクエストタイムアウト',
       api_key: 'API キー',
@@ -1829,6 +1963,9 @@ const ja = {
       hide_key: '非表示',
     },
     mapping: {
+      'auto-background': 'バックグラウンド処理',
+      'auto-background-description':
+        '利用可能な Flash Lite、思考量の少ない Flash、Flash Agent の順に選択します。',
       title: 'モデルマッピング',
       description: '各 Claude モデルリクエストを処理する Gemini モデルを選択します。',
       maps_to: 'マッピング先',

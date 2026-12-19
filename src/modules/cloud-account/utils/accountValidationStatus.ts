@@ -32,6 +32,18 @@ export function getCloudAccountHealthBlockKind(
   return null;
 }
 
+const blockingReasons = new Set(['validation_required', 'service_disabled', 'oauth_reauth']);
+
+export function hasAccountAccessBlock(account: {
+  status_reason?: string;
+  health?: AccountHealthForDisplay;
+}): boolean {
+  return (
+    blockingReasons.has(account.status_reason ?? '') ||
+    getCloudAccountHealthBlockKind(account.health) !== null
+  );
+}
+
 export function getValidationBlockedStatusLabel(
   status: 'active' | 'rate_limited' | 'expired' | undefined,
   reason: string | undefined,

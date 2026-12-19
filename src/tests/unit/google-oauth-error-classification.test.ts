@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GoogleAPIService,
@@ -8,7 +9,14 @@ import { OAuthClientRegistryService } from '@/modules/cloud-account/services/OAu
 import { ConfigManager } from '@/modules/config/ipc/manager';
 import { mockAxiosRequests, type MockHttpRequestOptions } from '../helpers/mock-axios-request';
 
+vi.mock('node:timers/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:timers/promises')>();
+  const setTimeout = vi.fn(original.setTimeout);
+  return { ...original, default: { ...original, setTimeout }, setTimeout };
+});
+
 afterEach(() => {
+  vi.mocked(delay).mockReset();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -101,6 +109,41 @@ describe('Google OAuth client error classification', () => {
     await rejection;
 
     expect(proxyHrefs).toEqual(['http://127.0.0.1:8080/', 'http://127.0.0.1:8080/']);
+  });
+
+  it.each([
+    { statuses: [429, 503, 400], calls: 3 },
+    { statuses: [502, 502, 502], calls: 3 },
+    { statuses: [400], calls: 1 },
+    { statuses: [403], calls: 1 },
+    { statuses: [0, 400], calls: 2 },
+  ])('bounds transient authorization exchanges for $statuses', async ({ statuses, calls }) => {
+    vi.spyOn(OAuthClientRegistryService, 'getCandidateClients').mockReturnValue([
+      {
+        key: 'fixture',
+        client_id: 'id',
+        client_secret: 'synthetic',
+        label: 'Fixture',
+        is_builtin: false,
+      },
+    ]);
+    vi.mocked(delay).mockResolvedValue(undefined);
+    let attempts = 0;
+    const transport = vi.fn(async () => {
+      const status = statuses[attempts];
+      attempts++;
+      if (status === 0) {
+        throw Object.assign(new Error('connection reset'), { code: 'ECONNRESET' });
+      }
+      return new Response('{}', { status });
+    });
+    mockAxiosRequests(transport);
+    const rejected = expect(
+      GoogleAPIService.exchangeCode('fixture', undefined, 'fixture', 'fixture'),
+    ).rejects.toThrow('Token exchange');
+    await rejected;
+    expect(attempts).toBe(calls);
+    expect(vi.mocked(delay).mock.calls.map(([ms]) => ms)).toEqual([500, 1000].slice(0, calls - 1));
   });
 
   it('keeps one proxy snapshot while authorization exchange tries another OAuth client', async () => {

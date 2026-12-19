@@ -23,9 +23,17 @@ vi.mock('@/server/gateway/common/utils/request-user-agent', async (original) => 
 const previous = getServerConfig() ?? DEFAULT_APP_CONFIG.proxy;
 const services: AccountLeaseService[] = [];
 const model = 'claude-sonnet-4-6-thinking';
-async function fixture() {
+async function fixture(paidPool = false) {
   setServerConfig({ ...DEFAULT_APP_CONFIG.proxy, quota_aware_scheduling_enabled: false });
   const accounts = ['cap-a', 'cap-b'].map((id) => createAccount(id));
+  if (paidPool) {
+    for (const account of accounts) {
+      account.quota = {
+        subscription_tier: account.id === 'cap-a' ? 'plus' : 'pro',
+        models: { [model]: { percentage: 80, resetTime: '' } },
+      };
+    }
+  }
   const store: AccountLeaseAccountStore = {
     getAccounts: vi.fn(async () => structuredClone(accounts)),
     getAccount: vi.fn(async (id) => structuredClone(accounts.find((a) => a.id === id))),
@@ -199,6 +207,15 @@ describe('account-specific model incapability through the real lease', () => {
       expect([(await select())?.id, (await select())?.id]).toContain('cap-a');
     },
   );
+
+  it('leases a supported Plus account but honors its explicit denial in a mixed paid pool', async () => {
+    const { fail, lease, select } = await fixture(true);
+    const onlyPlus = () => lease.getNextToken({ model, excludeAccountIds: ['cap-b'] });
+    expect((await onlyPlus())?.id).toBe('cap-a');
+    await fail(403, `Access to model ${model} is denied for this account`);
+    expect(await onlyPlus()).toBeNull();
+    expect((await select())?.id).toBe('cap-b');
+  });
 
   it('does not let an unknown catalog fall back into a recorded denial', async () => {
     const { fail, lease } = await fixture();

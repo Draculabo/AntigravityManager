@@ -299,6 +299,12 @@ Home Manager 用户请使用 `home.packages`，并在对应的 nixpkgs 实例上
 
 ## 排错与问题反馈
 
+即使应用打不开，也可以把这句话发给本机的 AI 助手。
+
+```text
+请找到本机 Antigravity Manager 内置的 diagnosis/SKILL.md，按指引自动排查并解决问题。
+```
+
 ### 安装后的应用无法启动
 
 确认安装包与操作系统、CPU 架构匹配，并记录应用版本和具体错误。源码运行请检查[开发前置要求](docs/development.md#prerequisites)。安装包用户反馈时，请说明安装包类型，以及错误发生在安装阶段还是启动阶段。

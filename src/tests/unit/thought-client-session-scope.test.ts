@@ -23,7 +23,7 @@ it('preserves distinct Unicode/case/punctuation client identities and normalizes
   );
 });
 
-it('uses D03 hint priority and never promotes an unverified response cursor', () => {
+it('uses session hint priority and never promotes an unverified response cursor', () => {
   const request = {
     headers: { 'x-claude-code-session-id': 'winner', 'x-session-id': 'loser' },
     url: '/v1/responses?session_id=query',

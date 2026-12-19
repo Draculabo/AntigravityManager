@@ -15,6 +15,12 @@ directly to the selected account owner. Desktop IPC audit skips this operation, 
 rejects capture headers for it, and errors expose stable codes. The account owner verifies the
 Google identity and writes the account through the existing credential store.
 
+The optional HTTP(S) proxy travels in the same capture-excluded operation. Verification
+uses that route before insertion and the new account stores it in the existing proxy field
+in the insertion transaction. Attaching it after import would expose the first verification
+and quota request to a different route. An explicit proxy failure never authorizes direct
+fallback. Existing accounts with conflicting routes require a separate explicit edit.
+
 ## Alternatives considered
 
 - Encrypting each request would add key management to both owners. The account owner already

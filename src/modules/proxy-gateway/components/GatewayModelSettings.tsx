@@ -220,9 +220,7 @@ export function GatewayModelSettings({
             <div className="flex items-center justify-between rounded-lg border p-4">
               <div className="space-y-1">
                 <Label htmlFor="gemini-quota-only">{t('proxy.mapping.gemini-quota-only')}</Label>
-                <p className="text-xs text-gray-500">
-                  {t('proxy.mapping.gemini-quota-only-desc')}
-                </p>
+                <p className="text-xs text-gray-500">{t('proxy.mapping.gemini-quota-only-desc')}</p>
               </div>
               <Switch
                 id="gemini-quota-only"

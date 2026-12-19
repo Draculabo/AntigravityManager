@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ConnectionProfileClientSchema } from '../connection-profiles/connection-profiles.schema';
+import { builtinCodingTools } from '../connection-profiles/builtin-coding-tools';
 import { GatewayToolRow } from './GatewayToolRow';
 
 export function GatewayTools({
@@ -35,10 +35,10 @@ export function GatewayTools({
         )}
       </CardHeader>
       <CardContent className="divide-border divide-y p-0">
-        {ConnectionProfileClientSchema.options.map((tool) => (
+        {builtinCodingTools.map(({ id }) => (
           <GatewayToolRow
-            key={tool}
-            tool={tool}
+            key={id}
+            tool={id}
             baseUrl={baseUrl}
             models={quickModels}
             hasGatewayKey={hasGatewayKey}

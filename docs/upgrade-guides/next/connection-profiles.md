@@ -23,6 +23,11 @@ introduced in owner compatibility 17. Upgrade desktop and standalone Core to the
 
 ## Data and recovery
 
+Existing Antigravity CLI launchers still contain the credential from their last apply. Disconnect
+the old connection before using the new managed launcher. Provision the owner-local approved
+account and connect again to issue a token bound to that account. See
+[Antigravity CLI gateway configuration](../../modules/proxy-gateway/agent-tools.md#antigravity-cli-gateway-configuration).
+
 The bounded catalog stores non-secret connection metadata and encrypted receipts, first backups
 and a pending write journal. Credential snapshots and the random recovery encryption key remain
 in the owning user's native keyring. Native client files retain credentials required by their
@@ -46,9 +51,9 @@ do not remove unrelated provider nodes. This is a proposed recovery procedure, n
 
 Older owners cannot manage the new profile library. Do not pair an older Core with this desktop.
 An owner that predates a client rejects a catalog containing that client's profile. This applies
-to Kimi Code, Qwen Code, Gemini CLI and Pi. Finish any pending native write, review and remove the
-native connection, then delete the affected saved profile
-before returning to an owner that supports the catalog but predates this client.
+to Kimi Code, Qwen Code, Gemini CLI, Pi, Grok Build, Factory Droid and Antigravity CLI. Finish any pending native write, review and
+remove the native connection, then delete the affected saved profile before returning to an owner
+that supports the catalog but predates this client.
 Keep the catalog and original keyring intact when downgrading. Native client changes remain until
 explicitly removed or restored; an application downgrade does not undo them. Automatic recovery or
 cross-machine portability without the original keyring is unsupported.
@@ -61,4 +66,4 @@ The Windows live check exercises Kimi Code 2.7.0 against an isolated Core and ch
 restoration after a real tool call. Native keyring migration, cross-machine recovery and downgrade
 remain outside these checks. Follow the current [client configuration reference](../../modules/proxy-gateway/agent-tools.md)
 and [ownership decision](../../../.agents/notes/implemented/feature/2026-10-04-coding-tool-configuration.md)
-when preparing the original D21 acceptance evidence.
+when preparing the original connection profile acceptance evidence.

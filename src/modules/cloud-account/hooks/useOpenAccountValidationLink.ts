@@ -9,13 +9,20 @@ export function useOpenAccountValidationLink() {
   const { toast } = useToast();
   const [isPending, setPending] = useState(false);
 
-  const open = async (accountId: string): Promise<void> => {
+  async function open(
+    accountId: string,
+    action: 'open' | 'copy' = 'open',
+    scope: 'client' | 'proxy' = 'proxy',
+  ): Promise<void> {
     if (isPending) {
       return;
     }
     setPending(true);
     try {
-      await openAccountValidationLink({ accountId });
+      await openAccountValidationLink({ accountId, action, scope });
+      if (action === 'copy') {
+        toast({ title: t('cloud.card.client-verification.copied'), variant: 'success' });
+      }
     } catch (error) {
       const validationCode = readAccountValidationLinkErrorCode(error) ?? 'validation-link-failed';
       toast({
@@ -27,7 +34,7 @@ export function useOpenAccountValidationLink() {
     } finally {
       setPending(false);
     }
-  };
+  }
 
   return { open, isPending };
 }

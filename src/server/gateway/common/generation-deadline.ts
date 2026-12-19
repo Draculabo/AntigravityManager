@@ -2,6 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { Readable } from 'node:stream';
 import { Observable } from 'rxjs';
 import { logger } from '@/shared/logging/logger';
+import { LARGE_GENERATION_SEND_BYTES } from '@/shared/network/upload-budget';
 import type { GenerationStreamPhase } from '../../../modules/proxy-gateway/antigravity/GenerationOutputState';
 import { getTrafficAuditRequestContext } from '../../../modules/proxy-gateway/audit/traffic-audit-context';
 import { FlowControlledSseStream } from './flow-controlled-sse-stream';
@@ -9,14 +10,14 @@ import { inheritObservableFlowControl } from './observable-flow-control';
 import { awaitRequestOperation, throwIfRequestAborted } from './request-cancellation';
 import { GenerationDeadlineExceededError } from './exceptions/generation-deadline.exception';
 import { GenerationReplayLimitError } from './exceptions/generation-replay-limit.exception';
-import { GENERATION_STREAM_TIMEOUTS } from './generation-timeout-policy';
+import { GENERATION_STREAM_TIMEOUTS, generationStreamTimeouts } from './generation-timeout-policy';
 import {
   GenerationStreamTimeout,
   type GenerationStreamTimeouts,
 } from './generation-stream-timeout';
 
 const scopes = new WeakMap<AbortSignal, GenerationDeadlineScope>();
-export const LARGE_GENERATION_SEND_BYTES = 4 * 1024 * 1024;
+export { LARGE_GENERATION_SEND_BYTES };
 const LARGE_GENERATION_SEND_LIMIT = 3;
 const streamProgressOrder: Record<GenerationStreamPhase, number> = {
   waiting_for_output: 0,
@@ -41,7 +42,7 @@ export class GenerationDeadlineScope {
   constructor(
     timeoutMs: number,
     private readonly parent?: AbortSignal,
-    streamTimeouts: GenerationStreamTimeouts = GENERATION_STREAM_TIMEOUTS,
+    readonly streamTimeouts: GenerationStreamTimeouts = generationStreamTimeouts(timeoutMs),
   ) {
     this.signal = this.controller.signal;
     this.deadlineAt = performance.now() + timeoutMs;
@@ -65,9 +66,9 @@ export class GenerationDeadlineScope {
     this.controller.abort(this.parent?.reason);
   };
 
-  startStreamAttempt(): void {
+  startStreamAttempt(uploadMs = 0): (() => void) | undefined {
     this.streamPhase = 'waiting_for_output';
-    this.streamTimeout?.startAttempt();
+    return this.streamTimeout?.startAttempt(uploadMs);
   }
 
   observeStreamProgress(phase: GenerationStreamPhase): void {
@@ -209,6 +210,10 @@ export class GenerationDeadlineScope {
   }
 }
 
+export function generationInitialTimeoutMs(signal: AbortSignal): number {
+  return scopes.get(signal)?.streamTimeouts.initialMs ?? GENERATION_STREAM_TIMEOUTS.initialMs;
+}
+
 export function generationDeadlineAt(signal?: AbortSignal): number | undefined {
   return signal ? scopes.get(signal)?.deadlineAt : undefined;
 }
@@ -237,9 +242,12 @@ export function observeGenerationStreamProgress(
   }
 }
 
-export function startGenerationStreamAttempt(signal?: AbortSignal): void {
+export function startGenerationStreamAttempt(
+  signal?: AbortSignal,
+  uploadMs = 0,
+): (() => void) | undefined {
   if (signal && !signal.aborted) {
-    scopes.get(signal)?.startStreamAttempt();
+    return scopes.get(signal)?.startStreamAttempt(uploadMs);
   }
 }
 

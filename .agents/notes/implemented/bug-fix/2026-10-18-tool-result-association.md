@@ -6,7 +6,7 @@ Status: implemented
 
 Claude conversion retained a global ID-to-name map without consuming completed calls.
 An uncompleted duplicate ID could overwrite the preceding name, and an orphan result
-used its ID as an invented function name. That contradicted confirmed D04 R3.
+used its ID as an invented function name.
 
 ## Decision
 
@@ -68,7 +68,7 @@ credential handling, dependency, encryption or retry.
 
 This implements Claude-history association, Responses chronological repair and native
 Gemini pending-call name binding. Deterministic ID generation already belongs to the
-respective protocol normalizers; signature-cache turn identity remains a separate D04
+respective protocol normalizers; signature-cache turn identity remains a separate signature
 obligation and is not established by pending-call admission alone.
 
 ## Verification
@@ -76,10 +76,8 @@ obligation and is not established by pending-call admission alone.
 The latest selection passes 29 Vitest files / 363 checks, including mapper and real production
 service/controller paths with a fake upstream and lease boundary, WebSocket, session storage
 and upgrade fixtures. TypeScript and focused ESLint pass.
-The slice report (local artifact `D04-tool-result-association-implementation.md` in the 2026-10-11 review collection)
-records exact evidence and environment limitations. Live-provider acceptance remains deferred.
-The Responses repair follow-up (local artifact `D04-responses-history-repair-implementation.md` in the 2026-10-11 review collection)
-records the chronological cache, replay and no-lease rejection evidence.
+Live-provider acceptance remains deferred.
+The Responses repair tests cover the chronological cache, replay and no-lease rejection evidence.
 
 The 2026-11-05 native-name regression fails for both explicit and inherited result IDs
 before this change, with four neighboring tests preserved. The repaired selection also

@@ -47,6 +47,12 @@ The existing narrow preload bridge remains the only renderer-to-main surface.
 - Falling back on every listen error hides port conflicts and permission
   failures.
 
+Network updates remove field defaults before deriving the partial RPC schema.
+Otherwise parsing a single list edit can reset filter mode, peer trust and the
+other list before the service merges the update. An explicit empty list still
+clears the selected list. Previously overwritten values require a trusted backup
+or re-entry because the current configuration cannot distinguish their origin.
+
 ## Consequences
 
 Existing configurations with a key remain local-only until the user enables LAN
@@ -56,7 +62,7 @@ plaintext configuration and use the existing config backup/recovery policy.
 
 ## Verification
 
-The focused D23 matrix passed 55 tests across five files, plus the existing D23
+The focused network policy matrix passed 55 tests across five files, plus the existing network
 auth and lifecycle matrix (38 tests across seven files). TypeScript type-check
 passed. Real LAN/IPv6, proxy-chain traffic and Electron window isolation remain
 deferred to the final per-domain real acceptance stage.

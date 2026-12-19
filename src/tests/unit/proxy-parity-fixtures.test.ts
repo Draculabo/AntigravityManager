@@ -10,6 +10,7 @@ import type { GeminiResponse } from '@/modules/proxy-gateway/antigravity/types';
 import type { OpenAIChatRequest } from '@/server/gateway/common/interfaces/request-interfaces';
 import { toOpenAIGenerationInput } from '@/server/gateway/modules/openai/chat/openai-claude-conversion';
 import { toOpenAIChatResponse } from '@/server/gateway/modules/openai/chat/openai-chat-response';
+import { buildGenerationConfig } from '@/modules/proxy-gateway/antigravity/AntigravityModelRequest';
 
 const mockAccountLeaseService = {
   getNextToken: vi.fn(),
@@ -44,6 +45,22 @@ function readFixture<T>(relativePath: string): T {
 }
 
 describe('Proxy Parity Fixtures', () => {
+  it.each([
+    { controls: {}, expected: {} },
+    { controls: { temperature: 0, top_p: 0.6 }, expected: { temperature: 0, topP: 0.6 } },
+  ])('maps only the sampling controls the OpenAI client sends', ({ controls, expected }) => {
+    const model = 'gemini-4-hydrogen-low';
+    const input = toOpenAIGenerationInput({
+      model,
+      messages: [{ role: 'user', content: 'Reply with one word.' }],
+      ...controls,
+    });
+    const wireConfig = JSON.parse(
+      JSON.stringify(buildGenerationConfig(input, false, model, false, false)),
+    );
+    expect(wireConfig).toEqual(expected);
+  });
+
   it('maps the OpenAI request fixture to expected generation semantics', () => {
     const input = readFixture<OpenAIChatRequest>('request/openai.chat-tools.input.json');
     const expected = readFixture<any>('request/openai.chat-tools.expected.json');

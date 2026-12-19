@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { executeSwitchFlow } from '@/modules/antigravity-runtime/switch/switchFlow';
 
 const {
@@ -45,7 +45,16 @@ vi.mock('@/modules/antigravity-runtime/switch/switchMetrics', () => ({
   recordSwitchFailure,
 }));
 
+const hostPlatform = process.platform;
+
+function usePlatform(platform: NodeJS.Platform) {
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+}
+
 describe('executeSwitchFlow for agy CLI', () => {
+  afterEach(() => {
+    usePlatform(hostPlatform);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     applyDeviceProfile.mockImplementation(() => undefined);
@@ -78,6 +87,7 @@ describe('executeSwitchFlow for agy CLI', () => {
   });
 
   it('fails when device profile apply fails for credential-store-backed GUI targets', async () => {
+    usePlatform('win32');
     const performSwitch = vi.fn(async () => undefined);
     const afterSwitchSuccess = vi.fn(async () => undefined);
     const targetProfile = {
@@ -127,6 +137,7 @@ describe('executeSwitchFlow for agy CLI', () => {
   });
 
   it('fails before starting a credential-store-backed GUI target without an identity profile', async () => {
+    usePlatform('win32');
     const performSwitch = vi.fn(async () => undefined);
 
     await expect(
@@ -191,7 +202,46 @@ describe('executeSwitchFlow for agy CLI', () => {
     expect(recordSwitchFailure).not.toHaveBeenCalled();
   });
 
+  it.each(['classic', 'ide'] as const)(
+    'uses the native Mac profile sequence for %s',
+    async (appTarget) => {
+      usePlatform('darwin');
+      const performSwitch = vi.fn(async () => {});
+      const targetProfile = {
+        machineId: 'machine-id',
+        macMachineId: 'mac-machine-id',
+        devDeviceId: 'dev-device-id',
+        sqmId: 'sqm-id',
+      };
+      if (appTarget === 'classic') {
+        applyDeviceProfile.mockImplementationOnce(() => {
+          throw new Error('storage unavailable');
+        });
+      }
+      await executeSwitchFlow({
+        scope: 'cloud',
+        appTarget,
+        targetProfile,
+        applyFingerprint: true,
+        useCredentialStore: appTarget === 'classic',
+        processExitTimeoutMs: 10000,
+        performSwitch,
+      });
+      expect(performSwitch).toHaveBeenCalledOnce();
+      expect(applyDeviceProfile).toHaveBeenCalledOnce();
+      if (appTarget === 'classic') {
+        expect(performSwitch).toHaveBeenCalledBefore(applyDeviceProfile);
+      } else {
+        expect(applyDeviceProfile).toHaveBeenCalledBefore(performSwitch);
+      }
+      expect(syncTelemetryServiceMachineIdValue).not.toHaveBeenCalled();
+      expect(startAntigravity).toHaveBeenCalledOnce();
+      expect(recordSwitchSuccess).toHaveBeenCalledWith('cloud');
+    },
+  );
+
   it('syncs telemetry serviceMachineId after SQLite token switching', async () => {
+    usePlatform('win32');
     const performSwitch = vi.fn(async () => undefined);
     const afterSwitchSuccess = vi.fn(async () => undefined);
     const targetProfile = {

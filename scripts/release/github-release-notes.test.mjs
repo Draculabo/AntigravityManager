@@ -134,6 +134,44 @@ test('additional source changes are included automatically on regeneration', asy
   assert.match(notes, new RegExp(`commit/${head}`));
 });
 
+test('release notes list each original commit from a shared pull request', async (t) => {
+  const f = await fixture(t);
+  git(f.cwd, ['switch', '-c', 'release-dev']);
+  const proxy = await commit(f.cwd, 'src/proxy.txt', 'feat(proxy): support streaming tools');
+  git(f.cwd, ['switch', '-c', 'release-main', 'v0.24.0']);
+  git(f.cwd, ['merge', '--no-ff', '-m', 'Merge dev into main', 'release-dev']);
+  const gitHead = resolveHead(f.cwd, 'HEAD');
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    String(url).includes('/pulls?')
+      ? Response.json([pull(488, { title: 'Merge dev into main' })])
+      : Response.json({
+          sha: String(url).split('/').at(-1),
+          author: { login: 'fixture-author', type: 'User' },
+        }),
+  );
+
+  const notes = await generateNotes(
+    {},
+    { ...f.context, nextRelease: { ...f.context.nextRelease, gitHead } },
+  );
+  const changeSections = notes.split('## 👥 Contributors')[0];
+  assert.match(notes, /2 commits · 1 merged PR/);
+  assert.doesNotMatch(changeSections, /Merge dev into main/);
+  assert.match(
+    changeSections,
+    new RegExp(
+      `Desktop & User Experience[^\\n]*\\n+[^\\n]*restore updates[^\\n]*/commit/${f.data.headSha}`,
+    ),
+  );
+  assert.match(
+    changeSections,
+    new RegExp(
+      `Proxy Gateway & Models[^\\n]*\\n+[^\\n]*support streaming tools[^\\n]*/commit/${proxy}`,
+    ),
+  );
+  assert.match(notes, /Merge dev into main by @fixture-author \(\[#488\]/);
+});
+
 test('a release-shaped commit changing source is retained in the source range', async (t) => {
   const f = await fixture(t);
   const head = await commit(f.cwd, 'src/new.txt', 'chore(release): 0.24.1');
@@ -378,7 +416,7 @@ test('GitHub repository transports normalize without reflecting credentials', ()
   });
 });
 
-test('automatic story groups PR commits, ranks highlights and covers maintenance changes', async (t) => {
+test('automatic story ranks individual commits and covers maintenance changes', async (t) => {
   const { data } = await fixture(t);
   data.commits.push(
     { ...data.commits[0], hash: 'a'.repeat(40), subject: 'fix(update): retry download' },
@@ -397,8 +435,13 @@ test('automatic story groups PR commits, ranks highlights and covers maintenance
   );
   const fix = {
     title: 'Fix',
-    text: 'Restore desktop updates',
-    references: [`commit:${data.headSha}`, `commit:${'a'.repeat(40)}`],
+    text: 'restore updates',
+    references: [`commit:${data.headSha}`],
+  };
+  const retry = {
+    title: 'Fix',
+    text: 'retry download',
+    references: [`commit:${'a'.repeat(40)}`],
   };
   const breaking = {
     title: 'Breaking change',
@@ -416,22 +459,15 @@ test('automatic story groups PR commits, ranks highlights and covers maintenance
     source: { baseTag: data.baseTag, headSha: data.headSha },
     overview:
       'This release includes updates in Desktop & User Experience, Security & Reliability, Tooling & Maintenance.',
-    highlights: [breaking, fix, maintenance],
+    highlights: [breaking, fix, retry, maintenance],
     sections: [
-      { area: 'desktop', items: [fix] },
+      { area: 'desktop', items: [fix, retry] },
       { area: 'security', items: [breaking] },
       { area: 'tooling', items: [maintenance] },
     ],
     upgradeNotes: [],
   });
   const notes = renderReleaseDocument(createAutomaticStory('0.25.0', data), data);
-  assert.equal(
-    notes
-      .split('## 🖥️ Desktop & User Experience')[1]
-      .split('---')[0]
-      .match(/Restore desktop updates/g).length,
-    1,
-  );
   assert.doesNotMatch(notes, /#999/);
   assert.throws(
     () => createAutomaticStory('0.25.0', { ...data, commits: [] }),

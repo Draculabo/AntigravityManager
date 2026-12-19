@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  hideWindowToTray,
   restoreExistingWindow,
   restoreHiddenStartupWindow,
   type ActivatableWindow,
@@ -99,6 +100,54 @@ describe('restoreExistingWindow utility', () => {
   });
 });
 
+describe('tray window presentation', () => {
+  it('restores full screen only when the window was full screen at close', () => {
+    const window = {
+      isDestroyed: () => false,
+      isMinimized: () => false,
+      isVisible: () => false,
+      isFullScreen: vi.fn().mockReturnValue(true),
+      isMaximized: () => false,
+      setFullScreen: vi.fn(),
+      maximize: vi.fn(),
+      hide: vi.fn(),
+      restore: vi.fn(),
+      show: vi.fn(),
+      focus: vi.fn(),
+    };
+    hideWindowToTray(window);
+    expect(window.setFullScreen.mock.calls).toEqual([[false]]);
+    restoreExistingWindow(window);
+    restoreExistingWindow(window);
+    expect(window.setFullScreen.mock.calls).toEqual([[false], [true]]);
+
+    window.isFullScreen.mockReturnValue(false);
+    hideWindowToTray(window);
+    restoreExistingWindow(window);
+    expect(window.setFullScreen.mock.calls).toEqual([[false], [true]]);
+  });
+
+  it('restores a maximized window only if the platform lost that state', () => {
+    const window = {
+      isDestroyed: () => false,
+      isMinimized: () => false,
+      isVisible: () => false,
+      isFullScreen: () => false,
+      isMaximized: vi.fn().mockReturnValueOnce(true).mockReturnValue(false),
+      setFullScreen: vi.fn(),
+      maximize: vi.fn(),
+      hide: vi.fn(),
+      restore: vi.fn(),
+      show: vi.fn(),
+      focus: vi.fn(),
+    };
+    hideWindowToTray(window);
+    restoreExistingWindow(window);
+    expect(window.maximize).toHaveBeenCalledTimes(1);
+    expect(window.setFullScreen).not.toHaveBeenCalled();
+  });
+});
+
 describe('hidden startup with a native tray', () => {
   it.each([
     { trayReady: false, visible: false, destroyed: false, shouldShow: true },
@@ -137,9 +186,7 @@ describe('macOS dock reactivation lifecycle contracts in main.ts', () => {
   });
 
   it('exits full screen before hiding window on close interception', () => {
-    expect(mainSource).toContain('if (mainWindow.isFullScreen())');
-    expect(mainSource).toContain('mainWindow.setFullScreen(false)');
-    expect(mainSource).toContain('mainWindow.hide()');
+    expect(mainSource).toContain('hideWindowToTray(mainWindow)');
   });
 
   it('synchronizes tray window reference across lifecycle events', () => {

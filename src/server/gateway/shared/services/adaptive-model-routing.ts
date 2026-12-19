@@ -16,6 +16,31 @@ export class NoAvailableAdaptiveModelError extends Error {
   }
 }
 
+const OPUS_SUFFIXES = new Set(['-thinking', '-extra-low', '-low', '-medium', '-high', '-tiered']);
+
+function matchesOpusVersion(model: string, version: string) {
+  const base = 'claude-opus-' + version;
+  return model === base || (model.startsWith(base) && OPUS_SUFFIXES.has(model.slice(base.length)));
+}
+
+function backgroundModel(candidates: string[]): string | undefined {
+  let low: string | undefined;
+  for (const model of candidates) {
+    const prefix = /^gemini-\d+(?:\.\d+)?-flash-/.exec(model);
+    if (!prefix) {
+      continue;
+    }
+    const variant = model.slice(prefix[0].length);
+    if (variant === 'lite') {
+      return model;
+    }
+    if (variant === 'low' || variant === 'extra-low') {
+      low ??= model;
+    }
+  }
+  return low ?? candidates.find((model) => model === 'gemini-3-flash-agent');
+}
+
 /** An auto target is configuration syntax, never an upstream model or a recursive alias. */
 export function resolveAdaptiveModel(
   target: string,
@@ -29,7 +54,12 @@ export function resolveAdaptiveModel(
     resolveModelVariant({ model: requestedModel, effort: context?.effort })?.tier ??
     parseTieredModel(requestedModel)?.tier ??
     parseModelEffort(context?.effort);
-  if (target === 'auto:gemini-flash-low') {
+  if (target === 'auto:background') {
+    const selected = backgroundModel(candidates);
+    if (selected) {
+      return selected;
+    }
+  } else if (target === 'auto:gemini-flash-low') {
     const tier = requestedTier ?? 'low';
     const selected = candidates.find((model) => {
       if (!/^gemini-.*flash/.test(model) || model.includes('image')) {
@@ -46,11 +76,7 @@ export function resolveAdaptiveModel(
     for (const version of versions) {
       const selected = candidates.find((model) => {
         const normalized = model.replaceAll('.', '-');
-        if (
-          !new RegExp(
-            `^claude-opus-${version}(?:-(?:thinking|extra-low|low|medium|high|tiered))?$`,
-          ).test(normalized)
-        ) {
+        if (!matchesOpusVersion(normalized, version)) {
           return false;
         }
         const tier = parseTieredModel(normalized)?.tier;

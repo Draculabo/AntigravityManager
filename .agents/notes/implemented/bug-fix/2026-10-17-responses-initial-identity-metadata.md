@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-Two controlled diagnostic probes isolate remaining D03 R5/R7/R8 gaps:
+Two controlled diagnostic probes isolate remaining session identity gaps:
 
 - Without a client session hint, new Responses operations use their random response ID
   as the routing root. Equivalent initial text under one caller therefore has different
@@ -43,9 +43,9 @@ The durable codec validates a bounded metadata version, closed origin and fixed-
 digests. Missing origin/task metadata in the new file is rejected without guessing
 from an ID's prefix or assigning omitted media a fabricated fingerprint. Old records are
 not imported or searched. Explicit hints and later instruction/tool
-changes follow the confirmed D03 rules rather than freezing the entire conversation
+changes follow the confirmed session identity rules rather than freezing the entire conversation
 under an obsolete context digest. A controlled compaction/reset case preserves the initial
-task digest; complete compaction behavior remains owned by the D13 contract.
+task digest; complete compaction behavior remains owned by the compaction contract.
 
 Implementation reuses `openai-responses-sessions.json`. The strict current decoder rejects
 old entries that lack caller ownership or initial identity metadata; first hydration drops
@@ -114,11 +114,11 @@ This decision does not add encryption, a new API key, an automatic model retry o
 
 The earlier fresh-v3 matrix passed 530 tests in 42 files. Those results predate the
 approved in-place reset and do not verify this cutover. The current 2026-10-18 focused
-D03/D05 run passes 180 tests across 16 files under Node 24.22.0 on Windows, including
+session identity and tool compatibility run passes 180 tests across 16 files under Node 24.22.0 on Windows, including
 active-file replacement, ignored older filenames, restart, caller admission and tool
 compatibility. The Agent contract check passes 28 checks; focused ESLint and Prettier
 also pass. The HTTP/WebSocket fixture logs that the source-mode audit worker JavaScript
 entry is absent, while its assertions pass; those runs do not establish built-worker
 behavior. Real profile/provider acceptance remains deferred.
-Broader media equivalence, D12 wrappers, D13 compaction and D16 joint cleanup
-remain separate obligations; this slice does not complete D03.
+Broader media equivalence, prompt wrappers, context compaction and shared history cleanup
+remain separate verification tasks.

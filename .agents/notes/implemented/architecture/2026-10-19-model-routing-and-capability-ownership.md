@@ -33,7 +33,7 @@ consume the same resolved target and admitted thinking level.
 
 Explicit configured replacements precede runtime retirement forwarding, with
 retirement still ahead of wildcard rules. This partially replaces the prior R2
-ordering recorded in the original D08 plan. Discovery uses the same route policy
+route ordering. Discovery uses the same route policy
 and publishes provider capabilities only when eligible account evidence agrees.
 The retired Pro High and legacy agent IDs are rejected at route resolution. Stale
 account catalogs cannot reintroduce them into discovery or account binding. The
@@ -89,23 +89,21 @@ not withdraw a route the catalog otherwise supports.
 
 ## Verification
 
-Focused routing, capability, model-variant and protocol-path tests passed. The
-stage report is D08 routing and availability implementation (local artifact `D08-routing-availability-implementation.md` in the 2026-10-11 review collection).
+Focused routing, capability, model-variant and protocol-path tests passed.
 
-Live-provider and packaged-client checks remain deferred until the full D01–D29
-stage is complete.
-The 2026-11-07 provenance and tier-binding changes were independently source-reviewed. That review fixed legacy public recipe fallthrough on physical targets and a Gemini count effort mismatch. Earlier passing evidence above predates this snapshot. Tests, test edits, type checks, lint, builds, formatting, check scripts and live operations are explicitly deferred by the user. See the current source implementation report (local artifact `D08-explicit-tier-binding-implementation.md` in the 2026-10-11 review collection).
+Live-provider and packaged-client checks remain deferred.
+The 2026-11-07 provenance and tier-binding changes were independently source-reviewed. That review fixed legacy public recipe fallthrough on physical targets and a Gemini count effort mismatch. Earlier passing evidence above predates this snapshot. Tests, test edits, type checks, lint, builds, formatting, check scripts and live operations are explicitly deferred by the user.
 
-The user subsequently requested tests and approved the 2026-11-10 D08 grouped
+The user subsequently requested tests and approved the 2026-11-10 grouped
 implementation. The earlier test deferral describes that historical stage.
 Current checks cover route precedence, account-specific High IDs, directory
 agreement, supported Claude suffixes and headers, plus preserved image options
-through physical model binding. See the current task record (local artifact `scope-decisions.md` in the 2026-11-07 review collection).
+through physical model binding.
 
-D22 checks cover publication migration, saved Core RPC readback, shared list/detail/probe
+Alias publication checks cover publication migration, saved Core RPC readback, shared list/detail/probe
 visibility, empty-pool failure, account-local eligibility, physical-target freezing on retry and
 model-specific headers through all three generation protocols. An isolated Windows Electron
 renderer verifies the actual mapping controls with injected IPC; provider responses remain
 substituted in the protocol suite. OAuth regression uses a real loopback listener and an
-injected enrollment failure. See the D22 evidence record (local artifact `d22-implementation.md` in the 2026-11-07 review collection).
+injected enrollment failure.
 Credential-backed provider and Google login acceptance remain unverified.

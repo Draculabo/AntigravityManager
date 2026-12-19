@@ -24,10 +24,15 @@ are preserved; a disabled route fails setup. Shutdown drains admitted tool work 
 the configuration queue needed by that route.
 
 Hermes YAML and OpenClaw JSONC operations own fields and restore only unchanged owned values.
-Default activation is explicit. OpenClaw allow tokens retain unrelated additions; cleanup does
-not replace a whole personal array. DSH uses the uniquely identified profile adapter, its native
-version-1 credential-reference contract and native writer locks. Unknown/custom native stores
-are refused rather than guessed. Preview results never contain raw client files or credentials.
+Default activation is explicit. OpenClaw always sets `models.mode` to `merge` while connected and
+restores the prior value on removal. Its v2 profile adds `antigravity-manager/*` when the allow list
+is absent or empty; unrelated entries remain user-owned. The provider infers model metadata from
+model names and uses defaults for unknown IDs. DSH uses the uniquely identified profile
+adapter, its native version-1 credential-reference contract and native writer locks. Manager accepts the packaged
+profile's explicit `dsh-base` dependency because the native credentials plugin is inherited from
+that bundle and may be absent in both user patch files. Preview binds that declaration and the
+root patch alongside the profile and credential snapshots. Unknown or redirected stores fail
+closed. Preview results never contain raw client files or credentials.
 
 Independent connection profiles keep configuration metadata in a version-1 catalog under the
 selected owner's data directory. Credential snapshots use per-profile OS keyring entries.
@@ -44,7 +49,35 @@ where supported. Single-active clients require explicit activation while saved p
 independent. Global selection ownership prevents one profile's removal from replacing another's
 current default. Shutdown closes and drains both the profile owner and individual client owners.
 
+Grok Build stores gateway models under profile-specific aliases. Each alias sends the original
+gateway model ID over Responses. A single active profile owns the shared default model for the
+user's config file, so switching connections can restore the previous default with the same receipt
+as the managed model entries.
+
+Droid owns only the custom-model entries for its connection profile, preserving unrelated entries.
+Antigravity CLI uses Google's documented Gemini-compatible endpoint configuration. Manager owns the
+JSON provider selection, including `security.auth.selectedType: gemini-api-key`, and a private Node
+launcher for the gateway connection. Both edits use
+the connection profile journal. The launcher applies the endpoint and key only to its child
+process. The regular installation and the account sign-in remain available for ordinary use.
+The CLI requires a registered custom model alias to resolve gateway model IDs. The settings file
+holds the model entries, and the launcher selects the connection's alias without changing the
+user's saved model selection. Disconnect restores owned leaves and removes only empty parent maps
+created by the connection; legacy receipts default that parent list to empty. The endpoint comes
+from the launcher's environment.
+
+OpenCode's optional account export retains a private first backup or records that the account
+file did not exist. Disconnect restores the recorded baseline. A gateway-only connection can
+leave an existing, unowned account file in place.
+
 ## Alternatives considered
+
+- Giving each coding tool its own HTTP controller duplicates gateway policies. The URL prefix
+  instead resolves to the standard Chat and model controllers before route dispatch. The client
+  prefix is useful for traffic attribution and can be chosen by any caller. The authentication
+  guard continues to make credential, model and budget decisions.
+- Desktop and Core require a matching owner contract before configuring a scoped address. The
+  older Core can still receive a verified shutdown request during owner replacement.
 
 - Hand-written TOML editing requires owning TOML syntax and table placement. Rejected in favor
   of the dependency requested by the user.

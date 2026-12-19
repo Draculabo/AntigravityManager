@@ -134,14 +134,56 @@ describe('account dialog state ownership', () => {
     return open;
   }
 
-  it('prepares without opening a browser and copies the prepared link', async () => {
+  it('waits for copy before preparing and reuses the same session when opening', async () => {
     renderDialogs();
-    await openLogin();
-    expect(actions.prepareOAuthSession).toHaveBeenCalledExactlyOnceWith('active-client');
+    const open = await openLogin();
+    expect(actions.prepareOAuthSession).not.toHaveBeenCalled();
     expect(actions.openOAuthSession).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'cloud.add-flow.copy-link' }));
     expect(actions.copyOAuthSessionLink).toHaveBeenCalledExactlyOnceWith('session-1');
     expect(await screen.findByText('cloud.add-flow.link-copied')).toBeTruthy();
+    await userEvent.click(open);
+    expect(actions.prepareOAuthSession).toHaveBeenCalledExactlyOnceWith('active-client');
+    expect(actions.openOAuthSession).toHaveBeenCalledExactlyOnceWith('session-1');
+  });
+
+  it('discards an expired link and stale manual input before copying a fresh link', async () => {
+    const login = Promise.withResolvers<void>();
+    actions.waitForOAuthSession.mockReturnValueOnce(login.promise);
+    renderDialogs();
+    const open = await openLogin();
+    expect(actions.prepareOAuthSession).not.toHaveBeenCalled();
+    await userEvent.click(open);
+    await userEvent.click(screen.getByText('cloud.authDialog.manual-sign-in'));
+    const input = screen.getByLabelText<HTMLInputElement>('cloud.add-flow.callback-label');
+    fireEvent.change(input, { target: { value: 'stale' } });
+    await act(async () => login.reject({ data: { loginCode: 'login-timeout' } }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'cloud.toast.addFailed.codes.login-timeout',
+    );
+    expect(input.value).toBe('');
+    expect(input.disabled).toBe(true);
+    expect(actions.prepareOAuthSession).toHaveBeenCalledTimes(1);
+    actions.prepareOAuthSession.mockResolvedValueOnce({ sessionId: 'session-2' });
+    await userEvent.click(screen.getByRole('button', { name: 'cloud.add-flow.copy-link' }));
+    expect(actions.copyOAuthSessionLink).toHaveBeenCalledExactlyOnceWith('session-2');
+    expect(actions.submitOAuthSessionCallback).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('cancels a late preparation without opening a browser after leaving the tab', async () => {
+    const pending = Promise.withResolvers<{ sessionId: string }>();
+    actions.prepareOAuthSession.mockReturnValueOnce(pending.promise);
+    renderDialogs();
+    await userEvent.click(await openLogin());
+    await waitFor(() => expect(actions.prepareOAuthSession).toHaveBeenCalledOnce());
+    await userEvent.click(screen.getByRole('tab', { name: 'cloud.add-flow.tabs.local' }));
+    await act(async () => pending.resolve({ sessionId: 'late-session' }));
+    await waitFor(() =>
+      expect(actions.cancelOAuthSession).toHaveBeenCalledExactlyOnceWith('late-session'),
+    );
+    expect(actions.openOAuthSession).not.toHaveBeenCalled();
+    expect(actions.waitForOAuthSession).not.toHaveBeenCalled();
   });
 
   it('keeps a rejected callback address and submits its state unchanged on retry', async () => {
@@ -186,7 +228,7 @@ describe('account dialog state ownership', () => {
 
   it('cancels when leaving the authorization tab and clears the callback on return', async () => {
     renderDialogs();
-    await openLogin();
+    await userEvent.click(await openLogin());
     await userEvent.click(screen.getByText('cloud.authDialog.manual-sign-in'));
     fireEvent.change(screen.getByLabelText('cloud.add-flow.callback-label'), {
       target: { value: 'synthetic-code' },
@@ -226,6 +268,35 @@ describe('account dialog state ownership', () => {
       });
     },
   );
+
+  it('validates the selected proxy and retains it when retrying failed imports', async () => {
+    actions.importCloudAccountRefreshToken
+      .mockResolvedValueOnce({ status: 'failed', reason: 'verification-failed' })
+      .mockResolvedValueOnce({ status: 'added', email: 'test@example.test' });
+    renderDialogs();
+    await openLogin();
+    await userEvent.click(screen.getByRole('tab', { name: 'cloud.add-flow.tabs.credentials' }));
+    const route = screen.getByLabelText('cloud.card.network-proxy');
+    const button = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'cloud.add-flow.credentials.import',
+    });
+    fireEvent.change(screen.getByLabelText('cloud.add-flow.credentials.label'), {
+      target: { value: 'synthetic-grant' },
+    });
+    fireEvent.change(route, { target: { value: 'invalid' } });
+    expect(button.disabled).toBe(true);
+    const proxy = 'http://127.0.0.1:18082';
+    fireEvent.change(route, { target: { value: proxy } });
+    await userEvent.click(button);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'cloud.add-flow.credentials.retry' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(actions.importCloudAccountRefreshToken.mock.calls).toEqual([
+      ['synthetic-grant', undefined, proxy],
+      ['synthetic-grant', undefined, proxy],
+    ]);
+  });
 
   it('keeps partial results open and closes after retrying only failed rows', async () => {
     actions.importCloudAccountRefreshToken

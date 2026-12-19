@@ -15,6 +15,7 @@ import { normalizeObjectJsonSchema } from '@/modules/proxy-gateway/antigravity/J
 import { isGoogleSearchToolType } from '@/modules/proxy-gateway/antigravity/ToolChoiceCompat';
 import { SchemaConversionBatch } from '@/modules/proxy-gateway/antigravity/schema/SchemaConversion';
 import { InvalidToolResultAssociationError } from '@/modules/proxy-gateway/antigravity/ClaudeToolResultAssociation';
+import { normalizeAntigravityToolCallId } from '@/modules/proxy-gateway/antigravity/tool-call-id';
 import {
   flattenOpenAITools,
   getOpenAIToolName,
@@ -107,15 +108,15 @@ export function normalizeOpenAIChatToolCallIds(request: OpenAIChatRequest): Open
         }
 
         const suppliedId = toolCall.call_id || toolCall.id;
-        const id =
-          suppliedId ||
-          `call_${hashSessionAnchor([
-            messageAnchor,
-            'tool-call',
-            callIndex,
-            identity.name,
-            identity.arguments,
-          ]).slice(0, 32)}`;
+        const id = suppliedId
+          ? normalizeAntigravityToolCallId(suppliedId)
+          : `call_${hashSessionAnchor([
+              messageAnchor,
+              'tool-call',
+              callIndex,
+              identity.name,
+              identity.arguments,
+            ]).slice(0, 32)}`;
         if (pending.has(id)) {
           throw new InvalidToolResultAssociationError(
             `messages[${messageIndex}].tool_calls[${callIndex}]`,
@@ -125,7 +126,11 @@ export function normalizeOpenAIChatToolCallIds(request: OpenAIChatRequest): Open
         pending.add(id);
 
         if (suppliedId) {
-          return toolCall;
+          if (id === suppliedId) {
+            return toolCall;
+          }
+          messageChanged = true;
+          return toolCall.call_id ? { ...toolCall, call_id: id } : { ...toolCall, id };
         }
         messageChanged = true;
         return { ...toolCall, id };
@@ -146,7 +151,14 @@ export function normalizeOpenAIChatToolCallIds(request: OpenAIChatRequest): Open
         toolCallId = [...pending][0];
         normalizedMessage = { ...message, tool_call_id: toolCallId };
         changed = true;
-      } else if (!pending.has(toolCallId)) {
+      } else {
+        toolCallId = normalizeAntigravityToolCallId(toolCallId);
+        if (toolCallId !== message.tool_call_id) {
+          normalizedMessage = { ...message, tool_call_id: toolCallId };
+          changed = true;
+        }
+      }
+      if (!pending.has(toolCallId)) {
         throw new InvalidToolResultAssociationError(
           `messages[${messageIndex}]`,
           'missing-pending-call',
@@ -324,8 +336,8 @@ export function toOpenAIGenerationInput(
             }
           : undefined,
     parameters: {
-      temperature: request.temperature ?? 1.0,
-      topP: request.top_p ?? 0.95,
+      ...(request.temperature == null ? {} : { temperature: request.temperature }),
+      ...(request.top_p == null ? {} : { topP: request.top_p }),
       presencePenalty: request.presence_penalty,
       frequencyPenalty: request.frequency_penalty,
       seed: request.seed,

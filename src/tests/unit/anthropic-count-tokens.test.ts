@@ -1,3 +1,4 @@
+import { thoughtStoreService } from '@/modules/proxy-gateway/thought-store/thought-store.service';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AnthropicController } from '@/server/gateway/modules/anthropic/anthropic.controller';
@@ -34,6 +35,36 @@ describe('Anthropic count_tokens', () => {
     proxyModelAvailabilityStore.clearAccount('acc-1');
   });
 
+  it('includes restored thinking in the local estimate without leasing an account', async () => {
+    const upstream = createUpstream({});
+    const lease = createLease([]);
+    const { anthropicService } = createGateway(upstream, lease);
+    const request = {
+      model: 'claude-sonnet-4-6-thinking',
+      messages: [
+        { role: 'user' as const, content: 'first' },
+        { role: 'assistant' as const, content: 'answer' },
+      ],
+      max_tokens: 100,
+    };
+    const baseline = await anthropicService.handleAnthropicCountTokensWithSource(request, 'count');
+    const restore = vi
+      .spyOn(thoughtStoreService, 'prepareInternalRequest')
+      .mockImplementationOnce(async (body, _model, _signal, purpose) => {
+        expect(purpose).toBe('count');
+        body.request.contents
+          .at(-1)
+          ?.parts.unshift({ thought: true, text: 'restored reasoning '.repeat(500) });
+      });
+    try {
+      const result = await anthropicService.handleAnthropicCountTokensWithSource(request, 'count');
+      expect(result.totalTokens).toBeGreaterThan(baseline.totalTokens);
+      expect(lease.getNextToken).not.toHaveBeenCalled();
+      expect(upstream.countTokensCalls).toEqual([]);
+    } finally {
+      restore.mockRestore();
+    }
+  });
   it('answers with input_tokens, the field the Anthropic contract defines', async () => {
     const upstream = createUpstream({ countTokens: { totalTokens: 2048 } });
     const lease = createLease([createAccount('acc-1')]);
@@ -50,6 +81,30 @@ describe('Anthropic count_tokens', () => {
     expect(reply.body).toEqual({ input_tokens: expect.any(Number) });
     expect(upstream.countTokensCalls).toEqual([]);
     expect(lease.getNextToken).not.toHaveBeenCalled();
+  });
+
+  it('counts the same user content after a mid-conversation system effort change', async () => {
+    const upstream = createUpstream({});
+    const lease = createLease([createAccount('acc-1')]);
+    const { anthropicService } = createGateway(upstream, lease);
+    const count = vi.spyOn(anthropicService, 'handleAnthropicCountTokensWithSource');
+    const controller = new AnthropicController(anthropicService);
+    const body = countTokensBody('count this');
+    const reply = createReply();
+    await controller.countTokens(
+      {
+        ...body,
+        output_config: { effort: 'low' },
+        messages: [...body.messages, { role: 'system', output_config: { effort: 'high' } }],
+      } as never,
+      reply as never,
+    );
+    expect(reply.status).toHaveBeenCalledWith(200);
+    expect(count).toHaveBeenCalledWith(
+      expect.objectContaining({ messages: body.messages, output_config: { effort: 'high' } }),
+      'count',
+    );
+    expect(upstream.calls).toEqual([]);
   });
 
   it('counts the conversation the Messages endpoint would have sent', async () => {

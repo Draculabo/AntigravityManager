@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { eq } from 'drizzle-orm';
+import { createClientItemTable } from '@/shared/persistence/database/client-item-table';
 import { openDrizzleConnection } from '@/shared/persistence/database/dbConnection';
 import { itemTable } from '@/shared/persistence/database/schema';
 import { ItemTableValueRowSchema } from '@/shared/persistence/database/types';
@@ -67,7 +68,12 @@ function writeCredentials(db: Executor, credentials: ClientAccountCredentials): 
   const oauth = existingOauth
     ? Buffer.from(
         ProtobufUtils.replaceUnifiedTopicEntry(
-          new Uint8Array(Buffer.from(existingOauth, 'base64')),
+          // The client owns the derived session context. Never carry its previous
+          // token and project into the replacement account or assert sign-in for it.
+          ProtobufUtils.removeUnifiedTopicEntry(
+            new Uint8Array(Buffer.from(existingOauth, 'base64')),
+            'authStateWithContextSentinelKey',
+          ),
           'oauthTokenInfoSentinelKey',
           oauthInfo,
         ),
@@ -146,7 +152,7 @@ export function createClientSqliteWriter(
       backupCompleted = true;
       // Fresh installations have no state database; existing malformed schemas fail unchanged.
       if (!existed) {
-        raw.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)');
+        createClientItemTable(orm);
       }
       orm.transaction((transaction) => writeCredentials(transaction, credentials));
     } finally {

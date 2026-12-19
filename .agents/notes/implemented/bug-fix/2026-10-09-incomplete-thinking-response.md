@@ -10,6 +10,11 @@ The anonymous before record preserves this shape without model text or account c
 
 ## Decision
 
+Native Gemini text SSE preserves the provider's explicit single-candidate
+thought-only STOP and usage if the frame reaches the adapter. It does not
+credit account success. The shared recovery budget and unary failure contract
+remain independent of that wire-level decision.
+
 The owning shared generation path recognizes a nonempty candidate consisting entirely of
 thought parts, without function/image output or a finish reason. It uses the existing single
 stream-aggregation fallback with the same request and account. The same incomplete aggregate

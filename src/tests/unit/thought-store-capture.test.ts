@@ -101,6 +101,27 @@ async function prepareCapture(model: string): Promise<void> {
 }
 
 describe('Thought Store placeholder capture', () => {
+  it('restores a known turn for counting without persisting a submitted turn', async () => {
+    const body = warmFixture();
+    body.request.contents.push({
+      role: 'model',
+      parts: [
+        { thought: true, text: 'uncommitted reasoning', thoughtSignature: 'new-signature' },
+        { text: 'new output' },
+      ],
+    });
+    await store.prepareInternalRequest(body, body.model, undefined, 'count');
+    expect(body.request.contents[0].parts).toContainEqual(
+      expect.objectContaining({ thought: true, text: 'original reasoning' }),
+    );
+    expect(state.writes).not.toHaveBeenCalled();
+    const probe = {
+      ...body,
+      request: { contents: [{ role: 'model', parts: [{ text: 'new output' }] }] },
+    };
+    await store.prepareInternalRequest(probe, body.model, undefined, 'count');
+    expect(probe.request.contents[0].parts).toEqual([{ text: 'new output' }]);
+  });
   it('captures and restores distinct parallel tool signatures through the service', async () => {
     await prepareCapture('gemini-pro-agent');
     const parts = [

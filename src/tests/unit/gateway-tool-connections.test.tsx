@@ -55,14 +55,14 @@ const settingsFieldLabels = [
   'client-config.tool-config-file',
 ];
 
-function mount(hasGatewayKey = true, trafficRecordingEnabled = true) {
+function mount(hasGatewayKey = true, trafficRecordingEnabled = true, quickModels = [model]) {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <GatewayTools
         baseUrl={baseUrl}
-        quickModels={[model]}
+        quickModels={quickModels}
         hasGatewayKey={hasGatewayKey}
         trafficRecordingEnabled={trafficRecordingEnabled}
       />
@@ -80,7 +80,7 @@ beforeEach(() => {
   gateway.openCodeStatus.mockResolvedValue({ isConfigured: false, models: [] });
   gateway.clientConfig.status.mockResolvedValue({ exists: false });
   gateway.clientConfig.preview.mockResolvedValue({ sourceHash: hash, changed: false });
-  gateway.dsh.status.mockResolvedValue({ exists: true });
+  gateway.dsh.status.mockImplementation(async ({ profile }) => ({ exists: profile === 'web' }));
   gateway.dsh.preview.mockResolvedValue({ sourceHash: hash, baseUrl: null });
   gateway.connectionProfiles.list.mockResolvedValue([]);
   gateway.connectionProfiles.save.mockResolvedValue({ id: 'test-profile' });
@@ -93,13 +93,16 @@ it('uses the same direct connection controls for every tool', async () => {
   const tools = [
     'Claude Code',
     'Codex',
+    'Grok Build',
     'OpenCode',
     'Hermes',
     'OpenClaw',
     'DSH',
     'Kimi Code',
     'Qwen Code',
+    'Factory Droid',
     'Gemini CLI',
+    'Antigravity CLI',
     'Pi',
   ];
   await waitFor(() => {
@@ -128,7 +131,7 @@ it('shows proposed settings for an unconnected tool without writing its configur
   mount();
   const settings = await openSettings('Qwen Code');
   await settings.findByText('client-config.tool-planned-config');
-  expect(settings.getByText(baseUrl)).toBeTruthy();
+  expect(settings.getByText(`${baseUrl}/agent/qwen-code/v1`)).toBeTruthy();
   expect(settings.getByText(model)).toBeTruthy();
   expect(settings.queryByText('client-config.tool-current-config')).toBeNull();
   expect(settings.getAllByRole('term').map((term) => term.textContent)).toEqual(
@@ -253,6 +256,34 @@ it('connects and disconnects OpenCode with the existing native owner', async () 
   await row('OpenCode').findByRole('button', { name: 'client-config.tool-connect' });
 });
 
+it('exports OpenCode plugin accounts only when selected in the tool row', async () => {
+  mount(false);
+  const checkbox = await row('OpenCode').findByRole('checkbox', {
+    name: 'proxy.open-code.sync-accounts',
+  });
+  expect(checkbox.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(checkbox);
+  await connect('OpenCode');
+  expect(gateway.syncOpenCode).toHaveBeenCalledExactlyOnceWith({
+    baseUrl,
+    models: [{ id: model }],
+    syncAccounts: true,
+  });
+});
+
+it('writes only the selected Factory Droid custom models', async () => {
+  const claude = 'claude-sonnet-4-6';
+  mount(true, true, [model, claude]);
+  const droid = row('Factory Droid');
+  fireEvent.click(droid.getByText('proxy.open-code.select-models'));
+  const checkbox = droid.getByRole('checkbox', { name: model });
+  fireEvent.click(checkbox);
+  await connect('Factory Droid');
+  expect(gateway.connectionProfiles.save).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ client: 'droid', models: [claude], activateModel: null }),
+  );
+});
+
 it('opens model requests for the configured tool starting after the write', async () => {
   let connected = false;
   let finishedAt = 0;
@@ -301,6 +332,14 @@ it('shows recent traffic without guessing a client that audit does not recognize
   expect(row('DSH').getByText('client-config.tool-traffic-client-unknown')).toBeTruthy();
 });
 
+it('filters recent traffic for a DSH connection saved with the tool address', async () => {
+  gateway.dsh.preview.mockResolvedValue({ sourceHash: hash, baseUrl: `${baseUrl}/agent/dsh/v1` });
+  mount();
+  const link = await row('DSH').findByRole('link', { name: 'client-config.tool-traffic-link' });
+  const params = new URL(link.getAttribute('href') ?? '', baseUrl).searchParams;
+  expect(params.get('client')).toBe('dsh');
+});
+
 it('directs a configured tool to Gateway settings when Traffic recording is off', async () => {
   gateway.openCodeStatus.mockResolvedValue({ isConfigured: true, models: [] });
   mount(true, false);
@@ -331,40 +370,52 @@ it('confirms before replacing a different Codex provider', async () => {
   );
 });
 
-it.each(['hermes', 'openclaw', 'dsh'] as const)(
-  'sets up %s with a checked native write',
-  async (tool) => {
-    mount();
-    const names = { hermes: 'Hermes', openclaw: 'OpenClaw', dsh: 'DSH' };
-    await connect(names[tool]);
-    await waitFor(() => {
-      if (tool === 'dsh') {
-        expect(gateway.dsh.sync).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({
-            profile: 'web',
-            baseUrl,
-            activateModel: model,
-            expectedSourceHash: hash,
-          }),
-        );
-      } else {
-        expect(gateway.clientConfig.mutate).toHaveBeenCalledExactlyOnceWith({
-          plan: {
-            action: 'sync',
-            client: tool,
-            baseUrl,
-            activateModel: model,
-            models: [model],
-            ...(tool === 'openclaw'
-              ? { version: 'v2', modelsMode: 'preserve' }
-              : { discoverModels: true }),
-          },
-          expectedSourceHash: hash,
-        });
-      }
+it.each([
+  { tool: 'hermes' },
+  { tool: 'openclaw', installedVersion: '2026.7.749', configVersion: 'v1' },
+  { tool: 'openclaw', installedVersion: '2026.8.1', configVersion: 'v2' },
+  { tool: 'openclaw', installedVersion: '2.0.0-beta.1', configVersion: 'v2' },
+  { tool: 'openclaw', installedVersion: null, configVersion: 'v2' },
+  { tool: 'dsh' },
+] as const)('sets up $tool ($installedVersion) with a checked native write', async (entry) => {
+  const { tool } = entry;
+  if (tool === 'openclaw') {
+    gateway.clientConfig.status.mockResolvedValue({
+      exists: false,
+      version: entry.installedVersion,
     });
-  },
-);
+  }
+  mount();
+  const names = { hermes: 'Hermes', openclaw: 'OpenClaw', dsh: 'DSH' };
+  await connect(names[tool]);
+  const scopedUrl = `${baseUrl}/agent/${tool}/v1`;
+  await waitFor(() => {
+    if (tool === 'dsh') {
+      expect(gateway.dsh.sync).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          profile: 'web',
+          baseUrl: scopedUrl,
+          activateModel: model,
+          expectedSourceHash: hash,
+        }),
+      );
+    } else {
+      expect(gateway.clientConfig.mutate).toHaveBeenCalledExactlyOnceWith({
+        plan: {
+          action: 'sync',
+          client: tool,
+          baseUrl: scopedUrl,
+          activateModel: model,
+          models: [model],
+          ...(tool === 'openclaw'
+            ? { version: entry.configVersion, modelsMode: 'merge' }
+            : { discoverModels: true }),
+        },
+        expectedSourceHash: hash,
+      });
+    }
+  });
+});
 
 it('reuses an existing default profile and disconnects through the same row', async () => {
   const id = 'test-profile';
@@ -390,6 +441,7 @@ it('reuses an existing default profile and disconnects through the same row', as
       id,
       expectedRevision: revision,
       client: 'pi',
+      baseUrl: `${baseUrl}/agent/pi/v1`,
       models: [model],
       credentialSource: 'manager-default',
     }),
@@ -401,6 +453,80 @@ it('reuses an existing default profile and disconnects through the same row', as
       [{ id, action: 'remove', expectedSourceHash: hash }],
     ]),
   );
+});
+
+it('connects Grok Build using the local gateway Responses profile', async () => {
+  mount();
+  await connect('Grok Build');
+  expect(gateway.connectionProfiles.save).toHaveBeenCalledExactlyOnceWith({
+    client: 'grok-build',
+    name: 'Local gateway (localhost:8045)',
+    baseUrl,
+    protocol: 'openai-responses',
+    sdk: null,
+    models: [model],
+    activateModel: model,
+    version: null,
+    discoverModels: false,
+    dshProfile: null,
+    credentialSource: 'manager-default',
+  });
+  await waitFor(() =>
+    expect(gateway.connectionProfiles.mutate).toHaveBeenCalledExactlyOnceWith({
+      id: 'test-profile',
+      action: 'apply',
+      expectedSourceHash: hash,
+    }),
+  );
+});
+
+it('connects both initialized DSH profiles through the scoped gateway', async () => {
+  gateway.dsh.status.mockResolvedValue({ exists: true });
+  mount();
+  await connect('DSH');
+  await waitFor(() => expect(gateway.dsh.sync).toHaveBeenCalledTimes(2));
+  expect(gateway.dsh.sync.mock.calls.map(([plan]) => [plan.profile, plan.baseUrl])).toEqual([
+    ['web', `${baseUrl}/agent/dsh/v1`],
+    ['desktop', `${baseUrl}/agent/dsh/v1`],
+  ]);
+});
+
+it('connects a remaining DSH profile without rewriting the existing connection', async () => {
+  gateway.dsh.status.mockResolvedValue({ exists: true });
+  gateway.dsh.preview.mockImplementation(async ({ profile, action }) => ({
+    sourceHash: hash,
+    baseUrl: action === 'remove' && profile === 'web' ? baseUrl : null,
+  }));
+  mount();
+  await row('DSH').findByRole('button', { name: 'client-config.tool-disconnect' });
+  fireEvent.keyDown(row('DSH').getByRole('button', { name: 'client-config.tool-more' }), {
+    key: 'Enter',
+  });
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: 'client-config.tool-connect-remaining' }),
+  );
+  await waitFor(() =>
+    expect(gateway.dsh.sync).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ profile: 'desktop' }),
+    ),
+  );
+  expect(gateway.dsh.remove).not.toHaveBeenCalled();
+});
+
+it('removes the newly connected DSH profile if the following profile fails', async () => {
+  gateway.dsh.status.mockResolvedValue({ exists: true });
+  gateway.dsh.sync.mockImplementation(async ({ profile }) => {
+    if (profile === 'desktop') {
+      throw { data: { dshCode: 'write-failed' } };
+    }
+  });
+  mount();
+  await connect('DSH');
+  expect(await row('DSH').findByText('client-config.config-write-failed')).toBeTruthy();
+  expect(gateway.dsh.remove).toHaveBeenCalledExactlyOnceWith({
+    profile: 'web',
+    expectedSourceHash: hash,
+  });
 });
 
 it('disconnects a previously applied custom connection without replacing its settings', async () => {

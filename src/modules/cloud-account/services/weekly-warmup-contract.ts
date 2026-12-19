@@ -28,3 +28,9 @@ export interface WeeklyWarmupRequest {
 export interface WeeklyWarmupExecutor {
   warmup(request: WeeklyWarmupRequest): Promise<void>;
 }
+
+export const ManualWarmupResultSchema = z.strictObject({
+  succeeded: z.number().int().min(0).max(2),
+  failed: z.number().int().min(0).max(2),
+});
+export type ManualWarmupResult = z.infer<typeof ManualWarmupResultSchema>;

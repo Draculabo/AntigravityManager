@@ -47,13 +47,13 @@ other existing fallback behavior is retained.
 
 ## Verification
 
-Controlled protocol-service tests cover Chat, Responses, Anthropic and Gemini,
+The [account rotation tests](../../../../src/tests/unit/proxy-account-rotation-budget.test.ts) cover Chat, Responses, Anthropic and Gemini,
 including stream establishment failure and successful streams, token counting,
 hint-bearing and hard-quota separation, cancellation, mixed failure diagnostics
 and independent operation budgets. Account-lease tests cover candidate snapshots
 and retain cache-first waits for non-excluded accounts. The excluded-affinity
 regression failed before its guard was applied.
 
-Checks use synthetic accounts and local upstream fixtures. The replication
-artifacts record results separately from deferred live-provider acceptance.
+Checks use synthetic accounts and local upstream fixtures.
+Live-provider acceptance remains deferred.
 See [current compatibility behavior](../../../../docs/modules/proxy-gateway/compatibility.md).

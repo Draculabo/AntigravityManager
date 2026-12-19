@@ -9,10 +9,10 @@ import { stripClaudeBillingMetadata } from '@/server/gateway/compatibility/clien
 
 const billing = 'x-anthropic-billing-header: cc_entrypoint=controlled;';
 const attributed = 'You are Example, an AI assistant created by Example Labs.';
-const neutral = 'You are an AI Agent.';
 const sdk = "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
 const code = "You are Claude Code, Anthropic's official CLI for Claude.";
-const codingAssistant = 'You are a coding assistant.';
+const antigravityIdentity =
+  'You are Antigravity, a powerful agentic AI coding assistant designed by the Google Deepmind team working on Advanced Agentic Coding.';
 
 beforeEach(() => setServerConfig(DEFAULT_APP_CONFIG.proxy));
 afterEach(() => setServerConfig(DEFAULT_APP_CONFIG.proxy));
@@ -49,14 +49,55 @@ function system(protocol: 'claude' | 'chat' | 'gemini', text: string): string {
 
 describe.each(['claude', 'chat', 'gemini'] as const)('%s system text ownership', (protocol) => {
   it.each([
-    [sdk, codingAssistant],
-    [code, codingAssistant],
-    [attributed + '\r\nKeep this exact rule.  ', neutral + '\r\nKeep this exact rule.  '],
-    ['You are an AI assistant created by Example Labs  ', neutral + '  '],
+    [sdk, antigravityIdentity],
+    [code, antigravityIdentity],
+    ...[', keep the next sentence.', '，保留后续正文。'].flatMap((suffix) =>
+      ['You are Qwen Code', 'You are Codex, a coding agent based on GPT-6.1'].map((prefix) => [
+        prefix + suffix,
+        antigravityIdentity.slice(0, -1) + suffix,
+      ]),
+    ),
+    ['YOU ARE OPENCLAW.', antigravityIdentity],
+    ['You are a personal assistant running inside OpenClaw.', antigravityIdentity],
+    ['You are DSH, an automated software development harness.', antigravityIdentity],
+    ['You are Pi.', antigravityIdentity],
+    [
+      'You are Qwen Code, an AI coding assistant.',
+      antigravityIdentity.slice(0, -1) + ', an AI coding assistant.',
+    ],
+    [
+      'You are Kimi Code, an AI coding assistant.',
+      antigravityIdentity.slice(0, -1) + ', an AI coding assistant.',
+    ],
+    [
+      attributed + '\r\nKeep this exact rule.  ',
+      antigravityIdentity + '\r\nKeep this exact rule.  ',
+    ],
+    ['You are an AI assistant created by Example Labs  ', antigravityIdentity + '  '],
     [
       'You are Codex, a coding agent based on GPT-6.1, keep the task unchanged.',
-      'You are an AI Agent, keep the task unchanged.',
+      antigravityIdentity.slice(0, -1) + ', keep the task unchanged.',
     ],
+    [
+      '## Identity\r\n- Identity: SampleCode AI coding Agent, provided by Example, running on your underlying model.\r\n- Language: English',
+      '## Identity\r\n- Identity: ' + antigravityIdentity + '\r\n- Language: English',
+    ],
+    [
+      '* Identity: OpenCode AI assistant, built by Example. Keep this.',
+      '* Identity: ' + antigravityIdentity + ' Keep this.',
+    ],
+    ...[
+      'Model identity: SampleCode AI coding Agent, provided by Example.',
+      'Identity: local database',
+      '~~~md\n- Identity: SampleCode AI coding Agent, provided by Example.\n~~~',
+      '> Identity: SampleCode AI coding Agent, provided by Example.',
+      '<example>\nIdentity: SampleCode AI coding Agent, provided by Example.\n</example>',
+    ].map((text) => [text, text]),
+    ...[
+      'OpenCode session moved. Keep `You are an AI agent running in OpenCode` as an example.',
+      'Pi codemode ' + '文🧪'.repeat(10001) + '\nTail remains intact.',
+      'Codex example: `' + attributed + '`. Keep the next sentence.',
+    ].map((text) => [text, text]),
     ['You are a helpful assistant.', 'You are a helpful assistant.'],
     [
       'You are a coding agent, and the config was created by Example.',
@@ -150,7 +191,7 @@ it('never normalizes ordinary user, tool, signed text or literal undefined paylo
       functionResponse: {
         id: 'controlled-call',
         name: 'read',
-        response: { result: attributed + '\n' + billing },
+        response: { output: attributed + '\n' + billing },
       },
     },
   ]);

@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-D02 needs a current provider-cycle view without conflating it with calendar-week
+Usage reporting needs a current provider-cycle view without conflating it with calendar-week
 statistics or authoritative quota. Assigning a parent's usage to its preferred
 attempt after retries can misattribute consumption. Account IDs alone cannot
 distinguish a deleted row from a later account that reuses that ID. A verified
@@ -84,7 +84,7 @@ passthrough. No diagnostic parser failure changes provider forwarding or retry p
 
 This implements verified logical-account continuity for attempts recorded with the
 new proof, plus a conservative current-incarnation/grant fallback. It does not
-complete D02 provider model-group membership or acceptance. Unknown historical
+complete provider model-group membership or acceptance. Unknown historical
 identity remains explicitly incomplete. The public query never promises
 complete history or all-channel provider consumption, including a zero subtotal.
 
@@ -122,11 +122,9 @@ These are historical controlled results for the earlier parent-based query, not
 validation of the schema-5/6 capture, identity proof, migration, recovery or aggregation. All test
 editing and executable validation for the current slice are deferred by the user.
 Existing typed fixtures still require the new private worker fields and result
-literals before the selected suites can establish current behavior. The local
-`D02-cycle-usage-query-implementation.md` report under ignored
-`artifacts/` contains detailed commands and logs; this note retains the conclusions
-and limits without requiring that local report in a checkout. No complete provider
-coverage or final D02 acceptance is inferred. Verified identity continuity, credential
+literals before the selected suites can establish current behavior.
+No complete provider
+coverage or final quota acceptance is inferred. Verified identity continuity, credential
 replacement isolation, refresh rebinding, schema-6 preservation, backup readback and
 offline recovery require focused executable evidence once validation resumes.
 

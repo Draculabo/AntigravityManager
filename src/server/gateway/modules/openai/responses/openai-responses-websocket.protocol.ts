@@ -5,6 +5,8 @@ import { mergeOpenAIResponsesInputItems } from './openai-responses-session.store
 import { parseResponsesInputItem } from './responses-input-item';
 import { rememberResponsesToolCall } from './responses-tool-call-repair';
 
+const MAX_SESSION_TOOL_CALLS = 512;
+
 export type OpenAIResponsesWebSocketEvent = Record<string, unknown> & {
   type: string;
 };
@@ -85,6 +87,12 @@ export class OpenAIResponsesWebSocketProtocol {
         continue;
       }
       rememberResponsesToolCall(this.toolCallItems, item);
+      if (this.toolCallItems.size > MAX_SESSION_TOOL_CALLS) {
+        const oldest = this.toolCallItems.keys().next().value;
+        if (oldest !== undefined) {
+          this.toolCallItems.delete(oldest);
+        }
+      }
       this.lastResponsePendingToolCallIds.add(callId);
     }
   }

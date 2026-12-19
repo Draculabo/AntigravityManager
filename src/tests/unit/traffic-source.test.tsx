@@ -12,6 +12,10 @@ import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '@/localization/en';
+import {
+  TrafficModelFamilies,
+  ModelCost,
+} from '@/modules/proxy-gateway/traffic-monitor/components/TrafficModelFamilies';
 import { Route as TrafficRoute } from '@/routes/traffic';
 import type { UsageOverviewInput } from '@/modules/proxy-gateway/audit/usage-overview.schema';
 
@@ -23,9 +27,6 @@ vi.mock('@/ipc/manager', () => ({
       gateway: { auditUsageOverview: transport.auditUsageOverview },
     },
   },
-}));
-vi.mock('@/modules/cloud-account/renderer', () => ({
-  useCloudAccounts: () => ({ data: [] }),
 }));
 vi.mock('@/modules/cloud-account/hooks/useCloudAccounts', () => ({
   useCloudAccounts: () => ({ data: [] }),
@@ -227,4 +228,61 @@ it('inspects local session details and compares Context and Requests for the sam
   fireEvent.change(screen.getByLabelText(en.traffic['usage-client']), { target: { value: 'cli' } });
   expect(await screen.findByText('1 total · page 1')).toBeVisible();
   expect(transport.nativeTraffic).toHaveBeenCalledTimes(1);
+});
+
+it('expands model variants with their original costs and separates local usage', async () => {
+  const i18n = createInstance();
+  await i18n.init({ lng: 'en', resources: { en: { translation: en } } });
+  const base = {
+    requests: 1,
+    attempts: 1,
+    retriedRequests: 0,
+    failedRequests: 0,
+    incompleteRequests: 0,
+    inputTokens: 12,
+    outputTokens: 3,
+    peakInputTokens: 12,
+    cacheReadTokens: 0,
+    cacheInputTokens: 12,
+    cacheMeasuredAttempts: 1,
+    reasoningTokens: 0,
+    reasoningMeasuredAttempts: 0,
+  };
+  const rows = [
+    { ...base, key: 'gemini-3.8-flash-high', pricedAttempts: 1, estimatedCostUsd: 0.12 },
+    { ...base, key: 'gemini-3.8-flash-low', pricedAttempts: 1, estimatedCostUsd: 0.03 },
+    { ...base, key: 'gemini-3.8-flash-medium', local: true as const },
+  ];
+  render(
+    <I18nextProvider i18n={i18n}>
+      <table>
+        <tbody>
+          <TrafficModelFamilies
+            rows={rows}
+            local={false}
+            renderRow={(row) => (
+              <tr key={row.key}>
+                <th>{row.key}</th>
+                <td>
+                  <ModelCost rows={[row]} />
+                </td>
+              </tr>
+            )}
+          />
+        </tbody>
+      </table>
+    </I18nextProvider>,
+  );
+  const button = screen.getByRole('button', { name: 'gemini-3.8-flash (2)' });
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByText('$0.15')).toBeVisible();
+  expect(screen.getByText('30')).toBeVisible();
+  expect(screen.getByText('gemini-3.8-flash-medium')).toBeVisible();
+  expect(screen.queryByText('gemini-3.8-flash-high')).not.toBeInTheDocument();
+  fireEvent.click(button);
+  expect(button).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('$0.12')).toBeVisible();
+  expect(screen.getByText('$0.03')).toBeVisible();
+  fireEvent.click(button);
+  expect(screen.queryByText('$0.12')).not.toBeInTheDocument();
 });

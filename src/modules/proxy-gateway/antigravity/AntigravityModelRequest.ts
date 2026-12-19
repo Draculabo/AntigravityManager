@@ -6,7 +6,7 @@ import {
   type ImageGenerationConfigInput,
 } from './ImageGenerationConfig';
 import { normalizeObjectJsonSchema } from './JsonSchemaUtils';
-import { normalizeGeminiModelAlias } from './ModelMapping';
+import { normalizeGeminiModelAlias, supportsWebSearchModel } from './ModelMapping';
 import { getThinkingBudget } from './ModelSpecs';
 import { isGeminiFlashModel } from './ThoughtSignatureCompat';
 import type { GenerationConfig, ImageConfig, Tool } from './types';
@@ -38,6 +38,7 @@ export function resolveRequestConfig(
   tools?: Tool[],
   imageRequest?: ImageGenerationConfigInput,
   preserveMappedImageModel = false,
+  onlineSearch = false,
 ): ResolvedRequestConfig {
   // 1. Image Generation Check
   if (isGeminiImageModel(mappedModel)) {
@@ -55,13 +56,8 @@ export function resolveRequestConfig(
 
   const hasNetworkingTool = detectsNetworkingTool(tools);
 
-  // Strip -online suffix
-  const isOnlineSuffix = originalModel.endsWith('-online');
-
-  const enableNetworking = isOnlineSuffix || hasNetworkingTool;
-
-  let finalModel = mappedModel.replace(/-online$/, '');
-  finalModel = normalizeGeminiModelAlias(finalModel);
+  const enableNetworking = onlineSearch || hasNetworkingTool;
+  let finalModel = normalizeGeminiModelAlias(mappedModel);
 
   if (enableNetworking && !supportsWebSearchModel(finalModel)) {
     finalModel = 'gemini-3-flash';
@@ -73,27 +69,6 @@ export function resolveRequestConfig(
     finalModel,
     imageConfig: null,
   };
-}
-
-function supportsWebSearchModel(modelName: string): boolean {
-  const normalized = modelName.toLowerCase();
-  return (
-    normalized === 'gemini-2.5-flash' ||
-    normalized === 'gemini-1.5-pro' ||
-    normalized.startsWith('gemini-1.5-pro-') ||
-    normalized.startsWith('gemini-2.5-flash-') ||
-    normalized.startsWith('gemini-2.0-flash') ||
-    normalized.startsWith('gemini-3-') ||
-    normalized.startsWith('gemini-3.') ||
-    normalized.startsWith('gemini-3.5-') ||
-    normalized.startsWith('gemini-pro-') ||
-    normalized.startsWith('agent') ||
-    normalized.includes('claude-3-5-sonnet') ||
-    normalized.includes('claude-3-opus') ||
-    normalized.includes('claude-sonnet') ||
-    normalized.includes('claude-opus') ||
-    normalized.includes('claude-4')
-  );
 }
 
 function isGeminiImageModel(modelName: string): boolean {

@@ -21,6 +21,8 @@ interface RecoveryAdmission {
 export interface UpstreamSessionRecoveryBudget {
   attempted: boolean;
   deadlineAt?: number;
+  forcedToolThinkingAttempted?: boolean;
+  forcedToolSchemaAttempted?: boolean;
   thinkingOnlyAttempted?: boolean;
   thinkingOnlyEnabled?: boolean;
 }

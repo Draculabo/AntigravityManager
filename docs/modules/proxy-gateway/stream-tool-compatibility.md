@@ -20,6 +20,12 @@ The thinking-recovery adapter may buffer upstream bytes before the protocol
 mapper asks for its next frame. An upstream failure while the client is blocked
 on the opening frame follows the adapter's normal stream failure path.
 
+Gemini internal streams can carry a safety metadata event with an empty `response`
+after the model has finished. The gateway retains the event in the upstream capture
+and excludes it from generation validation. Clients requesting usage can receive
+late usage and the normal completion marker. A generation error or malformed event
+still follows the adapter's failure path.
+
 Native Gemini forwards upstream SSE comments and generates no heartbeat frames of its own.
 
 Anthropic Messages uses the shared
@@ -29,6 +35,12 @@ output. Raw upstream data reschedules the next downstream ping. Cancellation cle
 timers and pending output, and a later drain cannot resume a closed stream.
 
 ## Public stream error messages
+
+OpenAI Responses keeps the same Unix `created_at` timestamp on the opening,
+in-progress and terminal response objects. When Responses emits usage, both token
+detail objects are present with zero for unreported cached and reasoning counts.
+Strict clients such as Grok Build validate these fields when they deserialize the
+response events.
 
 Generation SSE failures in Chat, Responses, Anthropic and Gemini use the
 [public message redaction and byte-limit policy](compatibility.md#public-http-error-messages).
@@ -50,6 +62,8 @@ the original cause for the owning diagnostic completion.
 If the Gemini generation deadline expires before response headers are sent,
 the gateway returns HTTP 504 with a JSON `DEADLINE_EXCEEDED` error. Once headers
 are sent, the gateway preserves the HTTP status and sends the error in the SSE stream.
+Traffic Monitor records a failure frame as an upstream error even when the HTTP status was
+already committed as 200. The exported HTTP status continues to show the actual wire status.
 
 Gemini retains data fragments until the existing event parser produces a complete
 payload. It inspects that payload before emitting a normalized SSE data event,
@@ -108,8 +122,11 @@ independently of the client-facing finish reason.
 
 The unary and SSE boundaries reject malformed generation containers, parts and
 interpreted usage counts. Error envelopes take precedence over candidate data.
-A normal `STOP` must accompany usable text, a tool call or inline media; signatures,
-usage and whitespace alone do not establish an answer. Explicit refusal,
+An answer requires usable text, a tool call or inline media. Signatures, usage
+and whitespace alone do not establish an answer. When a single thought-only
+candidate reaches native Gemini text SSE with an explicit `STOP`, the adapter
+forwards that frame and its usage without marking the account successful.
+Missing terminal events and failed continuations still fail. Explicit refusal,
 `MAX_TOKENS` and malformed-tool semantics remain distinct. Anthropic does not
 fabricate a period or token usage to make an empty answer appear successful.
 
@@ -228,6 +245,21 @@ error outcome and takes precedence in the attempt error field.
 
 ## Tool passthrough
 
+Responses accepts `additional_tools` input items over HTTP and WebSocket. Each item's
+`tools` array extends the explicit or inherited tool list in input order. A later
+declaration replaces a matching name within the same namespace, leaving sibling
+tools and the parent response unchanged. The gateway retains the merged declarations
+as tools and excludes them from the conversation. An explicit top-level `tools: []`
+clears inherited declarations before processing new additions.
+
+Each Responses WebSocket connection caches up to 512 distinct tool call IDs for
+transcript repair. The cache evicts the earliest inserted ID when it exceeds
+the limit and ignores calls without an ID. Conflicting calls with the same ID
+remain ambiguous until eviction. After compaction, the gateway cannot recover
+an evicted call from this cache. The client must include the call in its
+transcript if it sends the corresponding result. Closing the connection clears
+the cache.
+
 Ordinary tool names and argument objects are preserved across unary, streaming and
 unary-to-stream fallback responses. The gateway does not substitute shell tool aliases,
 rename `cmd`, `code` or `input` to `command`, add descriptions or metadata, or fabricate
@@ -250,14 +282,13 @@ cover clients that relied on the previous response shape or automatic repairs.
 ## Cloud Code content request identity
 
 The HTTP `User-Agent` for `generateContent` and `streamGenerateContent`, including warmup,
-uses the Hub client identity with the verified version/build pair `2.17.0` / `986210228`.
+uses the Hub client identity with the verified version/build pair `2.34.0` / `1026637980`.
 The IDE-version resolver continues to own discovery, noncontent requests and request-envelope
 `userAgent` values. The HTTP identity does not rewrite the envelope or change endpoint selection.
 
-Live comparison established that changing only this HTTP header changed the same Daily
-content request from 404 to 200. Endpoint switching alone did not resolve that comparison.
-A future Hub version/build update
-requires a live-provider check; model availability can change independently of local tests.
+Verify the app version and language server changelist in the same official Hub distribution.
+Before changing this pair, compare live content requests using the same account, model,
+endpoint and payload. Check the generated content as well as the HTTP status.
 
 ## Verification evidence
 

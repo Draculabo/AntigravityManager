@@ -27,6 +27,11 @@ import type {
 } from '@/shared/observability/operationDiagnostic';
 import { readHttpResponseEvidence } from './google-http-evidence';
 import { createUpstreamProxyAgent } from '@/modules/config/upstream-proxy-agent';
+import {
+  classifyForbiddenUpstreamError,
+  extractGoogleErrorDetails,
+} from '@/server/gateway/common/google-error-details';
+import { QuotaRestrictionError } from './quota-restriction';
 import { isGoogleProjectConsumerDenial } from '@/shared/auth/google-project-denial';
 import { populateSyntheticArgonModels } from '@/modules/cloud-account/utils/quota-groups';
 import type { CloudSubscriptionState } from '../types';
@@ -42,7 +47,7 @@ const URLS = {
     'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:loadCodeAssist',
   DAILY_LOAD_PROJECT: 'https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist',
   FETCH_CREDITS: 'https://cloudcode-pa.googleapis.com/v1internal:fetchCredits',
-};
+} as const;
 
 const PROJECT_CONTEXT_ENDPOINTS = [
   URLS.DAILY_LOAD_PROJECT,
@@ -263,6 +268,57 @@ async function requestGoogleApi(
   }
 }
 
+const transientOAuthCodes = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'EAI_AGAIN',
+  'ETIMEDOUT',
+  'EPIPE',
+  'ENETUNREACH',
+  'ERR_NETWORK',
+]);
+
+const MAX_OAUTH_RETRIES = 2;
+
+function isTransientOAuthFailure(error: unknown): boolean {
+  if (!(error instanceof Error) || !('code' in error)) {
+    return false;
+  }
+  return typeof error.code === 'string' && transientOAuthCodes.has(error.code);
+}
+
+function shouldRetryExchange(status: number): boolean {
+  return status === 429 || (status >= 500 && status < 600);
+}
+
+/** Keep the original request and deadline. Only exchange retries HTTP responses. */
+async function requestOAuthWithRetry(
+  url: typeof URLS.TOKEN | typeof URLS.USER_INFO,
+  options: GoogleApiRequestOptions,
+): Promise<GoogleApiHttpResponse> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await requestGoogleApi(url, options);
+      if (
+        url === URLS.USER_INFO ||
+        attempt >= MAX_OAUTH_RETRIES ||
+        !shouldRetryExchange(response.status)
+      ) {
+        return response;
+      }
+    } catch (error) {
+      if (
+        attempt >= MAX_OAUTH_RETRIES ||
+        options.signal?.aborted ||
+        !isTransientOAuthFailure(error)
+      ) {
+        throw error;
+      }
+    }
+    await waitForAbortableDelay(500 * (attempt + 1), options.signal);
+  }
+}
+
 async function waitForAbortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) {
     throw signal.reason ?? new DOMException('Aborted', 'AbortError');
@@ -313,6 +369,20 @@ export class GoogleUserInfoHttpError extends GoogleApiDiagnosticError {
       upstreamClassification(status, undefined, http),
     );
     this.name = 'GoogleUserInfoHttpError';
+  }
+}
+
+export interface GoogleApiRetryPolicy {
+  stopOn429?: boolean;
+}
+
+export class GoogleApiHttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'GoogleApiHttpError';
   }
 }
 
@@ -424,7 +494,7 @@ const ProviderThinkingLevelSchema = z
       case '3':
       case 'high':
       case '100':
-        // Discovery reports XHigh as 100. The current gateway level transport uses high.
+        // Keep the stored tier compatible. Named Gemini 4 routes restore XHigh on the wire.
         return 'high';
       default:
         return undefined;
@@ -433,6 +503,7 @@ const ProviderThinkingLevelSchema = z
   .catch(undefined);
 
 const ModelInfoRawSchema = z.object({
+  disabled: z.boolean().optional(),
   quotaInfo: z
     .object({
       remainingFraction: z.number().optional(),
@@ -550,7 +621,7 @@ function isTrackedModel(modelName: string): boolean {
 }
 
 function toModelQuotaInfo(modelName: string, info: ModelInfoRaw): ModelQuotaInfo | null {
-  if (!isTrackedModel(modelName) || !info.quotaInfo) {
+  if (info.disabled || !isTrackedModel(modelName) || !info.quotaInfo) {
     return null;
   }
 
@@ -791,7 +862,7 @@ export class GoogleAPIService {
       const requestSignal = createGoogleApiRequestSignal(REQUEST_TIMEOUT_MS);
       let response: GoogleApiHttpResponse;
       try {
-        response = await requestGoogleApi(URLS.TOKEN, {
+        response = await requestOAuthWithRetry(URLS.TOKEN, {
           data: params,
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           method: 'POST',
@@ -800,7 +871,7 @@ export class GoogleAPIService {
         });
       } catch (error) {
         logger.error(`[GoogleAPIService] Token exchange transport failed for client=${client.key}`);
-        if (isTimedOutHttpRequest(error, requestSignal.timeoutSignal)) {
+        if (requestSignal.timeoutSignal.aborted) {
           throw new GoogleApiDiagnosticError(
             'Token exchange timed out. Please check your network connection and try again.',
             { reason: 'timed-out' },
@@ -962,7 +1033,7 @@ export class GoogleAPIService {
     const requestAbort = createGoogleApiRequestSignal(REQUEST_TIMEOUT_MS, requestSignal);
     let response: GoogleApiHttpResponse;
     try {
-      response = await requestGoogleApi(URLS.USER_INFO, {
+      response = await requestOAuthWithRetry(URLS.USER_INFO, {
         headers: { Authorization: `Bearer ${accessToken}` },
         method: 'GET',
         signal: requestAbort.signal,
@@ -1014,6 +1085,7 @@ export class GoogleAPIService {
     signal?: AbortSignal,
     deadlineAt = Date.now() + REQUEST_TIMEOUT_MS,
     proxyOptions?: GoogleApiProxyOptions,
+    retryPolicy?: GoogleApiRetryPolicy,
   ): Promise<ProjectContext> {
     const body = {
       metadata: { ideType: 'ANTIGRAVITY' },
@@ -1053,6 +1125,10 @@ export class GoogleAPIService {
         }
       } catch (error) {
         signal?.throwIfAborted();
+        if (retryPolicy?.stopOn429 && axios.isAxiosError(error) && error.response?.status === 429) {
+          lastError = new GoogleApiHttpError(429, error.message);
+          break;
+        }
         lastError = error;
         if (hasNextEndpoint) {
           logger.warn(
@@ -1076,7 +1152,13 @@ export class GoogleAPIService {
         break;
       }
 
-      lastError = new Error(`HTTP ${response.status}: ${responseDataToText(response.data)}`);
+      lastError = new GoogleApiHttpError(
+        response.status,
+        `HTTP ${response.status}: ${responseDataToText(response.data)}`,
+      );
+      if (retryPolicy?.stopOn429 && response.status === 429) {
+        break;
+      }
       if (!hasNextEndpoint || !shouldFallbackProjectContextStatus(response.status)) {
         break;
       }
@@ -1101,10 +1183,25 @@ export class GoogleAPIService {
     accessToken: string,
     proxyUrl?: string,
     signal?: AbortSignal,
+    retryPolicy?: GoogleApiRetryPolicy,
   ): Promise<string | null> {
     const context = signal
-      ? await this.fetchProjectContext(accessToken, proxyUrl, signal)
-      : await this.fetchProjectContext(accessToken, proxyUrl);
+      ? await this.fetchProjectContext(
+          accessToken,
+          proxyUrl,
+          signal,
+          undefined,
+          undefined,
+          retryPolicy,
+        )
+      : await this.fetchProjectContext(
+          accessToken,
+          proxyUrl,
+          undefined,
+          undefined,
+          undefined,
+          retryPolicy,
+        );
     return context.projectId ?? null;
   }
 
@@ -1186,6 +1283,8 @@ export class GoogleAPIService {
     accessToken: string,
     proxyUrl?: string,
     signal?: AbortSignal,
+    retryPolicy?: GoogleApiRetryPolicy,
+    configuredProjectId?: string,
   ): Promise<QuotaData> {
     const deadlineAt = Date.now() + REQUEST_TIMEOUT_MS;
     const axiosOptions = this.getAxiosOptions(proxyUrl);
@@ -1197,21 +1296,24 @@ export class GoogleAPIService {
         signal,
         deadlineAt,
         axiosOptions,
+        retryPolicy,
       );
     } catch (error) {
       signal?.throwIfAborted();
+      if (retryPolicy?.stopOn429 && error instanceof GoogleApiHttpError && error.status === 429) {
+        throw error;
+      }
       projectContext = {
         subscription: { refresh_status: 'failed', checked_at: Date.now() },
       };
-      logger.warn(
-        '[GoogleAPIService] Project context unavailable; continuing quota lookup without project',
-        error,
-      );
+      logger.warn('[GoogleAPIService] Project context unavailable; continuing quota lookup', error);
     }
 
     const { projectId, subscriptionTier } = projectContext;
 
-    let currentPayload: { project?: string } = projectId ? { project: projectId } : {};
+    const explicitProjectId = configuredProjectId?.trim() || undefined;
+    const quotaProjectId = explicitProjectId || projectId;
+    let currentPayload: { project?: string } = quotaProjectId ? { project: quotaProjectId } : {};
     let lastError: Error | null = null;
 
     for (let endpointIndex = 0; endpointIndex < QUOTA_API_ENDPOINTS.length; endpointIndex++) {
@@ -1241,6 +1343,7 @@ export class GoogleAPIService {
 
             if (status === 403) {
               if (
+                !explicitProjectId &&
                 currentPayload.project &&
                 isGoogleProjectConsumerDenial(response.data, currentPayload.project)
               ) {
@@ -1252,6 +1355,16 @@ export class GoogleAPIService {
               }
 
               const text = responseDataToText(response.data);
+              const denial = classifyForbiddenUpstreamError({
+                details: extractGoogleErrorDetails(response.data),
+                body: text,
+              });
+              if (denial.kind === 'location_ineligible') {
+                throw new GoogleApiHttpError(
+                  403,
+                  'HTTP 403 - Gemini Code Assist is unavailable in this location',
+                );
+              }
               const error = new Error(text ? `FORBIDDEN: ${text}` : 'FORBIDDEN');
               Reflect.set(error, 'status', 403);
               Reflect.set(error, 'responseData', response.data);
@@ -1263,6 +1376,9 @@ export class GoogleAPIService {
 
             const text = responseDataToText(response.data);
             const errorMsg = `HTTP ${status} - ${text}`;
+            if (retryPolicy?.stopOn429 && status === 429) {
+              throw new GoogleApiHttpError(status, errorMsg);
+            }
             if (hasNextEndpoint && this.shouldFallbackQuotaEndpoint(status)) {
               logger.warn(
                 `[GoogleAPIService] Quota API ${endpoint} returned ${status}, falling back to next endpoint`,
@@ -1290,6 +1406,8 @@ export class GoogleAPIService {
             axiosOptions,
             signal,
             deadlineAt,
+            retryPolicy,
+            Boolean(explicitProjectId),
           );
           signal?.throwIfAborted();
           if (quotaGroups) {
@@ -1306,6 +1424,20 @@ export class GoogleAPIService {
           return result;
         } catch (error: unknown) {
           signal?.throwIfAborted();
+          if (
+            retryPolicy?.stopOn429 &&
+            error instanceof GoogleApiHttpError &&
+            error.status === 429
+          ) {
+            throw error;
+          }
+          if (
+            retryPolicy?.stopOn429 &&
+            axios.isAxiosError(error) &&
+            error.response?.status === 429
+          ) {
+            throw new GoogleApiHttpError(429, error.message);
+          }
           const errorMsg = error instanceof Error ? error.message : String(error);
           lastError = error instanceof Error ? error : new Error(String(error));
 
@@ -1343,6 +1475,8 @@ export class GoogleAPIService {
     axiosOptions: GoogleApiProxyOptions,
     signal: AbortSignal | undefined,
     deadlineAt: number,
+    retryPolicy?: GoogleApiRetryPolicy,
+    requireProject = false,
   ): Promise<QuotaGroup[] | undefined> {
     let currentPayload: { project?: string } = projectId ? { project: projectId } : {};
     // Model-specific groups such as Gemini 4 Argon are not returned to the bare client identity.
@@ -1372,11 +1506,21 @@ export class GoogleAPIService {
 
           signal?.throwIfAborted();
           if (!isSuccessfulHttpStatus(response.status)) {
+            if (retryPolicy?.stopOn429 && response.status === 429) {
+              throw new GoogleApiHttpError(429, `HTTP 429: ${responseDataToText(response.data)}`);
+            }
             logger.warn(
               `[GoogleAPIService] Quota summary API ${endpoint} returned ${response.status}`,
             );
+            if (response.status === 403) {
+              const restriction = QuotaRestrictionError.fromSummary(response.data);
+              if (restriction) {
+                throw restriction;
+              }
+            }
             if (
               response.status === 403 &&
+              !requireProject &&
               currentPayload.project &&
               isGoogleProjectConsumerDenial(response.data, currentPayload.project)
             ) {
@@ -1404,6 +1548,23 @@ export class GoogleAPIService {
           }
         } catch (error) {
           signal?.throwIfAborted();
+          if (error instanceof QuotaRestrictionError) {
+            throw error;
+          }
+          if (
+            retryPolicy?.stopOn429 &&
+            error instanceof GoogleApiHttpError &&
+            error.status === 429
+          ) {
+            throw error;
+          }
+          if (
+            retryPolicy?.stopOn429 &&
+            axios.isAxiosError(error) &&
+            error.response?.status === 429
+          ) {
+            throw new GoogleApiHttpError(429, error.message);
+          }
           logger.warn(`[GoogleAPIService] Quota summary API request failed at ${endpoint}`, error);
           break;
         }

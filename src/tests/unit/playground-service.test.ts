@@ -77,6 +77,39 @@ describe('PlaygroundService', () => {
     expect(forwardedSignal?.aborted).toBe(true);
   });
 
+  it.each(['claude-sonnet-4-6', 'gemini-3-flash'])(
+    'leaves automatic selection for %s to the gateway and retains every comparison failure',
+    async (model) => {
+      runningGateway();
+      const post = vi
+        .spyOn(axios, 'post')
+        .mockImplementation(async () =>
+          streamingResponse([sse({ choices: [{ delta: { content: 'Ready' } }] }), DONE]),
+        );
+      const client = createRouterClient(createPlaygroundRouter(new PlaygroundService()));
+      await client.execute({ model, prompt: 'Hi' });
+      expect(post.mock.calls[0][1]).toMatchObject({ model });
+      expect(post.mock.calls[0][2]?.headers).not.toHaveProperty('x-antigravity-account-id');
+
+      const accountIds = ['first', 'second'];
+      for (const message of ['Quota exhausted', 'Model unavailable']) {
+        post.mockResolvedValueOnce({
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers: {},
+          data: streamOf([JSON.stringify({ error: { message } })]),
+        });
+      }
+      const comparison = await client.compare({ model, prompt: 'Hi', accountIds });
+      expect(
+        comparison.results.map((row) => [row.request?.accountId, row.success, row.error]),
+      ).toEqual([
+        ['first', false, 'Quota exhausted'],
+        ['second', false, 'Model unavailable'],
+      ]);
+    },
+  );
+
   it.each([2, PLAYGROUND_MAX_COMPARE_ACCOUNTS])(
     'returns validated comparison results for %i accounts through the public router',
     async (count) => {

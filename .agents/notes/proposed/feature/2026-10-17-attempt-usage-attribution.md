@@ -2,14 +2,14 @@
 
 Status: proposed
 
-Scope decision (2026-10-17): deferred enhancement. The confirmed D02 priority is a
+Scope decision (2026-10-17): deferred enhancement. The confirmed quota priority is a
 current-provider-cycle view of retained local usage, with missing/ambiguous coverage
 visible. The existing compatibility scope does not require this schema extension. No migration or
 per-attempt capture implementation is authorized by this proposal's existence.
 
 ## Problem
 
-Confirmed D02 R9/R10 requires stable account attribution and non-duplicated local
+Usage accounting requires stable account attribution and non-duplicated local
 cycle usage. The existing audit database records tokens on the parent request and
 only account ID/model on upstream attempts. It does not record account lifecycle
 generation. `TrafficAuditRepository.completeParent` chooses a preferred attempt for
@@ -62,7 +62,7 @@ incarnations of the same provider account may contribute within one cycle; a reu
 local ID alone cannot prove that they belong together. Historical identity that
 cannot be verified stays incomplete rather than being guessed from today's row.
 The stable-identity capture/retention contract must be resolved before implementing
-this enhancement. D08 authoritative group membership remains a separate dependency;
+this enhancement. Authoritative group membership remains a separate dependency;
 these columns cannot create it.
 
 The migration backup belongs to this audit owner and must have a verified bounded

@@ -12,6 +12,8 @@ pause the business deadline.
 
 ## Decision
 
+The optional allow_extended_ttft_budget flag snapshots the first-output window at admission. The stream and physical HTTP send share that window and the original deadline. Omitting or disabling the flag restores the 180-second initial cap. Activity and transition limits are unchanged.
+
 Main HTTP Chat/Responses, Messages and native Gemini generation controllers create a
 monotonic deadline before file/history preparation. Direct generation service invocations
 create their own owner. Both use `generation_timeout`, whose default is 270 seconds.

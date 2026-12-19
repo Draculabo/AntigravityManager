@@ -2,8 +2,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 
 import { CloudAccountSettingsStore } from '@/modules/cloud-account/persistence/cloud-account-settings-store';
-import type { CloudAccount } from '@/modules/cloud-account/types';
+import { hasAccountAccessBlock } from '../utils/accountValidationStatus';
+import type { CloudAccount, CloudQuotaGroup, CloudQuotaData } from '@/modules/cloud-account/types';
 import {
+  type WeeklyQuotaItem,
   getDedicatedQuotaGroupFamilyId,
   selectWeeklyQuotaItems,
 } from '@/modules/cloud-account/utils/quota-groups';
@@ -64,7 +66,7 @@ function parseResetTimestamp(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-const REPRESENTATIVE_MODELS: Record<WeeklyWarmupGroup, WeeklyWarmupRequest['model']> = {
+export const REPRESENTATIVE_MODELS: Record<WeeklyWarmupGroup, WeeklyWarmupRequest['model']> = {
   claude: 'claude-sonnet-4-6',
   gemini: 'gemini-3-flash',
 };
@@ -82,6 +84,64 @@ function defaultHistory(): WeeklyWarmupHistory {
   return { version: HISTORY_VERSION, entries: {} };
 }
 
+export function canWarmAccount(account: CloudAccount): boolean {
+  if (account.provider !== 'google' || account.proxy_enabled === false) {
+    return false;
+  }
+  if (account.status && account.status !== 'active') {
+    return false;
+  }
+  if (hasAccountAccessBlock(account)) {
+    return false;
+  }
+  return !account.quota?.is_forbidden && !account.quota?.isForbidden;
+}
+
+async function isStillEligible(accountId: string, writeback: CloudAccountRefreshWriteback) {
+  const current = await CloudAccountRepo.getAccount(accountId);
+  writeback.guard(current);
+  return current && canWarmAccount(current);
+}
+
+function supportsRepresentativeModel(group: CloudQuotaGroup): boolean {
+  const family = getDedicatedQuotaGroupFamilyId(group);
+  if (family === undefined) {
+    return true;
+  }
+  const model = REPRESENTATIVE_MODELS[classifyGroup(group.display_name, '')];
+  return family === getQuotaModelFamilyId(model);
+}
+
+function availableWarmupModels(
+  models: CloudQuotaData['models'],
+  groups: CloudQuotaGroup[],
+  item: WeeklyQuotaItem,
+  group: WeeklyWarmupGroup,
+): string[] {
+  const bucketId = item.bucket.bucket_id;
+  const quotaGroup = groups.find(
+    (entry) =>
+      entry.display_name.replace(/\s+models?$/i, '').trim() === item.groupName &&
+      entry.buckets.some((bucket) => bucket.bucket_id === bucketId),
+  );
+  if (!quotaGroup) {
+    return [];
+  }
+
+  const quota = { models, quota_groups: [quotaGroup] };
+  const family = getQuotaModelFamilyId(REPRESENTATIVE_MODELS[group]);
+  const available: string[] = [];
+  for (const model of new Set(Object.keys(models).map(normalizeQuotaModelId))) {
+    if (getQuotaModelFamilyId(model) !== family) {
+      continue;
+    }
+    if (modelQuotaWindows(quota, model).some((bucket) => bucket.bucket_id === bucketId)) {
+      available.push(model);
+    }
+  }
+  return available.sort();
+}
+
 export function selectWeeklyWarmupCandidates(
   accounts: CloudAccount[],
   config: WeeklyWarmupConfig,
@@ -94,85 +154,57 @@ export function selectWeeklyWarmupCandidates(
 
   const enabledGroups = new Set(config.groups);
   const seen = new Set<string>();
-  return accounts.flatMap((account) => {
-    if (
-      account.provider !== 'google' ||
-      (account.status && account.status !== 'active') ||
-      account.quota?.is_forbidden ||
-      account.quota?.isForbidden
-    ) {
-      return [];
+  const candidates: WeeklyWarmupCandidate[] = [];
+  for (const account of accounts) {
+    if (!canWarmAccount(account) || !account.quota) {
+      continue;
     }
-
-    // A representative request consumes a group dedicated to one model family only when that
-    // family is its own, so groups such as Gemini 4 Argon are never warmed.
-    const warmableGroups = account.quota?.quota_groups?.filter((group) => {
-      const familyId = getDedicatedQuotaGroupFamilyId(group);
-      return (
-        familyId === undefined ||
-        familyId ===
-          getQuotaModelFamilyId(REPRESENTATIVE_MODELS[classifyGroup(group.display_name, '')])
-      );
-    });
-    return selectWeeklyQuotaItems(warmableGroups).flatMap((item) => {
+    const groups = (account.quota.quota_groups ?? []).filter(supportsRepresentativeModel);
+    for (const item of selectWeeklyQuotaItems(groups)) {
       const resetTimestamp = parseResetTimestamp(item.resetTime);
-      if (
-        item.bucket.remaining_fraction < 0.999 ||
-        resetTimestamp === null ||
-        now < resetTimestamp ||
-        now - resetTimestamp >= MAX_RESET_AGE_MS
-      ) {
-        return [];
+      if (item.bucket.remaining_fraction < 0.999 || resetTimestamp === null) {
+        continue;
+      }
+      const age = now - resetTimestamp;
+      if (age < 0 || age >= MAX_RESET_AGE_MS) {
+        continue;
       }
 
       const group = classifyGroup(item.groupName, item.bucket.bucket_id);
       if (!enabledGroups.has(group)) {
-        return [];
+        continue;
       }
-
-      const quotaGroup = warmableGroups?.find(
-        (entry) =>
-          entry.display_name.replace(/\s+models?$/i, '').trim() === item.groupName &&
-          entry.buckets.some((bucket) => bucket.bucket_id === item.bucket.bucket_id),
+      const availableModels = availableWarmupModels(
+        account.quota.models ?? {},
+        groups,
+        item,
+        group,
       );
-      const availableModels = [
-        ...new Set(Object.keys(account.quota?.models ?? {}).map(normalizeQuotaModelId)),
-      ]
-        .filter(
-          (model) =>
-            getQuotaModelFamilyId(model) === getQuotaModelFamilyId(REPRESENTATIVE_MODELS[group]) &&
-            modelQuotaWindows(
-              { models: account.quota?.models ?? {}, quota_groups: quotaGroup ? [quotaGroup] : [] },
-              model,
-            ).some((bucket) => bucket.bucket_id === item.bucket.bucket_id),
-        )
-        .sort();
       if (availableModels.length === 0) {
         logger.info(
           `Weekly warmup skipped: account=${account.id} bucket=${item.bucket.bucket_id} has no advertised model in the selected quota family`,
         );
-        return [];
+        continue;
       }
 
       const historyKey = createHistoryKey(account.id, item.bucket.bucket_id, resetTimestamp);
       if (history.entries[historyKey] !== undefined || seen.has(historyKey)) {
-        return [];
+        continue;
       }
       seen.add(historyKey);
 
-      return [
-        {
-          account,
-          bucketId: item.bucket.bucket_id,
-          group,
-          historyKey,
-          model: REPRESENTATIVE_MODELS[group],
-          availableModels,
-          resetTimestamp,
-        },
-      ];
-    });
-  });
+      candidates.push({
+        account,
+        bucketId: item.bucket.bucket_id,
+        group,
+        historyKey,
+        model: REPRESENTATIVE_MODELS[group],
+        availableModels,
+        resetTimestamp,
+      });
+    }
+  }
+  return candidates;
 }
 
 export class WeeklyWarmupService {
@@ -278,7 +310,9 @@ export class WeeklyWarmupService {
       let accepted = false;
       try {
         const writeback = new CloudAccountRefreshWriteback(candidate.account);
-        await writeback.assertCurrent();
+        if (!(await isStillEligible(candidate.account.id, writeback))) {
+          continue;
+        }
         if (signal.aborted || !this.isEnabled()) {
           break;
         }
@@ -301,7 +335,9 @@ export class WeeklyWarmupService {
         if (signal.aborted) {
           break;
         }
-        await writeback.assertCurrent();
+        if (!(await isStillEligible(candidate.account.id, writeback))) {
+          continue;
+        }
         if (signal.aborted || !this.isEnabled()) {
           break;
         }

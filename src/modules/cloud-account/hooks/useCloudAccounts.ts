@@ -1,3 +1,4 @@
+import { readCloudAccountSwitchErrorCode } from '../services/cloud-account-switch.schema';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   listCloudAccounts,
@@ -97,11 +98,25 @@ export function useRefreshQuota(accounts?: readonly CloudAccountView[]) {
   return mutation;
 }
 
+export function useRefreshAccountQuotas() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      Promise.allSettled(ids.map((accountId) => refreshAccountQuota({ accountId }))),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cloudAccounts }),
+  });
+}
+
 export function useSwitchCloudAccount() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: switchCloudAccount,
+    onError: (error) => {
+      if (readCloudAccountSwitchErrorCode(error) === 'account-verification-required') {
+        return queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cloudAccounts });
+      }
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cloudAccounts });
       queryClient.invalidateQueries({ queryKey: ['currentAccount'] });

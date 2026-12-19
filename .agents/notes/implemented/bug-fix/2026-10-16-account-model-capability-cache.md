@@ -38,7 +38,7 @@ field is introduced. Current behavior belongs in
 - Clearing on catalog refresh repeats rejected generation when a catalog advertises
   an ID that the generation service cannot serve.
 - Arbitrary suffix replacement can merge distinct model identities. Exact physical
-  keys are used until D08 defines known base-model and upstream-entry identities.
+  keys are used until the routing policy defines known base-model and upstream-entry identities.
 
 ## Consequences
 
@@ -48,7 +48,7 @@ requests. Incomplete model/error identity leaves the original error visible and
 does not create a speculative denial. Retry budgets, hard-quota protection, session
 success commit and image permits remain separate owners.
 
-This is the D01-owned R9 slice. D08 base-model entitlement sharing, entry scoping and
+Base-model entitlement sharing, entry scoping and
 positive-catalog semantics remain pending, as do complete R12 account deletion and
 in-flight lifecycle guarantees. Generic cache reload preserves current account-ID
 capability records; it is not treated as an entitlement change.
@@ -61,6 +61,5 @@ reload/restart, exact success cleanup, ambiguous 404, structured/mismatched mode
 evidence, credential failure and sibling image success. Four production protocol
 services rotate from a rejected A to successful B using synthetic upstream adapters.
 The catalog extraction retains output/metadata and routing regression checks.
-Executed commands and limits are recorded in
-D01 R9 evidence (local artifact `d01-r9-implementation.json` in the 2026-10-11 review collection).
+
 Live provider and packaged-client acceptance remain deferred by the rollout contract.

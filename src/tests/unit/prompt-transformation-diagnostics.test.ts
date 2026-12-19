@@ -1,3 +1,4 @@
+import { OFFICIAL_ANTIGRAVITY_IDENTITY } from '@/server/gateway/compatibility/antigravity-system-identity';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runWithTrafficAuditRequestContext } from '@/modules/proxy-gateway/audit/traffic-audit-context';
 import {
@@ -136,6 +137,34 @@ describe('bounded request-local transformation metadata', () => {
     });
   });
 
+  it('normalizes only complete identity fields inside the head and reports each change once', () => {
+    const field = '  + Identity: Example AI assistant, created by Test Labs。';
+    const prefix = 'x'.repeat(8192 - field.length - 1) + '\n';
+    const changes: string[] = [];
+    expect(
+      normalizeSystemPrompt(prefix + field + ' Keep this.', (kind) => changes.push(kind)),
+    ).toBe(prefix + '  + Identity: ' + OFFICIAL_ANTIGRAVITY_IDENTITY + ' Keep this.');
+    const overflow = 'x' + prefix + field;
+    expect(normalizeSystemPrompt(overflow, (kind) => changes.push(kind))).toBe(overflow);
+    expect(changes).toEqual(['identity-normalized']);
+  });
+
+  it('keeps invalid role and provider fields and preserves surrounding line endings', () => {
+    const invalid = [
+      'Identity: Sample design assistant built by Example.',
+      'Identity: Sample agent built by one two three four five six.',
+      'Identity: Sample agent built by Example!',
+    ].join('\r\n');
+    const text =
+      invalid +
+      "\r\nIdentity: Claude Code, Anthropic's official CLI for Claude\r\nIdentity: Sample AGENT built by Test";
+    const changes: string[] = [];
+    expect(normalizeSystemPrompt(text, (kind) => changes.push(kind))).toBe(
+      invalid + ('\r\nIdentity: ' + OFFICIAL_ANTIGRAVITY_IDENTITY).repeat(2),
+    );
+    expect(changes).toEqual(['identity-normalized', 'identity-normalized']);
+  });
+
   it('reports actual system transformations while protected and ordinary text remain unchanged', () => {
     const changes: string[] = [];
     const protectedText =
@@ -200,7 +229,12 @@ describe('bounded request-local transformation metadata', () => {
         },
       ).request;
 
-    const neutral = map('You are an AI Agent.' + instruction);
+    const identity = OFFICIAL_ANTIGRAVITY_IDENTITY.slice(0, -1);
+    const neutral = map(
+      identity +
+        ', an interactive CLI agent specializing in software engineering tasks.' +
+        instruction,
+    );
     const actual = map(opening + instruction);
     expect(actual.systemInstruction).toEqual(neutral.systemInstruction);
     expect(actual.contents).toEqual(neutral.contents);
@@ -213,13 +247,17 @@ describe('bounded request-local transformation metadata', () => {
     const opening =
       'You are OpenCode, an interactive CLI tool that helps users with software engineering tasks.';
     expect(normalizeSystemPrompt(opening + '\r\n\r\nKeep the exact instructions.')).toBe(
-      'You are an AI Agent.\r\n\r\nKeep the exact instructions.',
+      OFFICIAL_ANTIGRAVITY_IDENTITY.slice(0, -1) +
+        ', an interactive CLI tool that helps users with software engineering tasks.\r\n\r\nKeep the exact instructions.',
+    );
+    const role = ', a maintainer role whose name is OpenCode.';
+    expect(normalizeSystemPrompt('You are OpenCode' + role)).toBe(
+      OFFICIAL_ANTIGRAVITY_IDENTITY.slice(0, -1) + role,
     );
     for (const text of [
       '> ' + opening,
       '<example>\n' + opening + '\n</example>',
       'Explain this example.\n' + opening,
-      'You are OpenCode, a maintainer role whose name is OpenCode.',
     ]) {
       expect(normalizeSystemPrompt(text)).toBe(text);
     }

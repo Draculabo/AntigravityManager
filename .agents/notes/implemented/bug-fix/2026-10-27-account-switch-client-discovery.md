@@ -5,7 +5,7 @@ Status: implemented
 ## Problem
 
 Production switch diagnostics include missing executables, windowless clients and unconfirmed
-exit. Source comparison identifies missing engine-role exclusions, stale configured paths
+exit. Possible causes include missing engine-role exclusions, stale configured paths
 shadowing running binaries and Windows installation layouts absent from discovery. Those
 mechanisms are supported candidates, not proof of every reported incident. Local Windows and
 WSL acceptance already exists and does not establish coverage of all installations.

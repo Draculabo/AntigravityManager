@@ -94,6 +94,7 @@ export function createUpstream(options: {
         _signal?: AbortSignal,
         generationOptions?: InternalGenerationOptions,
       ): Promise<unknown> => {
+        generationOptions?.admitTextSend?.();
         calls.push({
           accessToken,
           body,
@@ -116,6 +117,7 @@ export function createUpstream(options: {
         _signal?: AbortSignal,
         generationOptions?: InternalGenerationOptions,
       ): Promise<Readable> => {
+        generationOptions?.admitTextSend?.();
         calls.push({
           accessToken,
           body,
@@ -175,14 +177,19 @@ export function createLease(accounts: CloudAccount[]) {
         (account) => !excluded.has(account.id) && !blockedAccountIds.has(account.id),
       ).length;
     }),
-    getNextToken: vi.fn(async (options?: { excludeAccountIds?: string[] }) => {
-      const excluded = new Set(options?.excludeAccountIds ?? []);
-      return (
-        accounts.find(
-          (candidate) => !excluded.has(candidate.id) && !blockedAccountIds.has(candidate.id),
-        ) ?? null
-      );
-    }),
+    getNextToken: vi.fn(
+      async (options?: { excludeAccountIds?: string[]; targetAccountId?: string }) => {
+        const excluded = new Set(options?.excludeAccountIds ?? []);
+        return (
+          accounts.find(
+            (candidate) =>
+              (!options?.targetAccountId || candidate.id === options.targetAccountId) &&
+              !excluded.has(candidate.id) &&
+              !blockedAccountIds.has(candidate.id),
+          ) ?? null
+        );
+      },
+    ),
     getRemainingRateLimitWait: vi.fn(() => 0),
     markAsForbidden: vi.fn((accountId: string) => {
       blockedAccountIds.add(accountId);

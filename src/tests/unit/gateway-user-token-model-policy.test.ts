@@ -1,10 +1,14 @@
 // @vitest-environment node
-import { Module } from '@nestjs/common';
+import { ForbiddenException, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APP_CONFIG } from '@/modules/config/types';
-import { runWithGatewayUserTokenRequest } from '@/server/gateway/guards/gateway-user-token-policy';
+import {
+  assertGatewayUserTokenModel,
+  assertGatewayUserTokenTarget,
+  runWithGatewayUserTokenRequest,
+} from '@/server/gateway/guards/gateway-user-token-policy';
 import { AccountLeaseService } from '@/server/gateway/modules/account-lease/account-lease.service';
 import { AnthropicController } from '@/server/gateway/modules/anthropic/anthropic.controller';
 import { AnthropicService } from '@/server/gateway/modules/anthropic/anthropic.service';
@@ -27,6 +31,35 @@ const mainKey = 'fixture-model-policy-main-key';
 const allowedModel = 'team-fast';
 const otherModel = 'private-fast';
 const routedModel = 'gemini-3.7-flash';
+it('applies explicit target denials on every attempt while permitting the public alias', () => {
+  runWithGatewayUserTokenRequest(
+    {
+      policy: {
+        id: '7d611c34-d8a0-432b-b8f2-714f5449f705',
+        credentialGeneration: 1,
+        name: 'Model policy fixture',
+        description: '',
+        enabled: true,
+        expiresAt: null,
+        models: [allowedModel],
+        modelRules: { allow: ['team-*'], deny: ['private-*'] },
+        allowedCidrs: [],
+        requestsPerMinute: null,
+        tokenBudget: null,
+      },
+      pendingAttempts: 0,
+    },
+    () => {
+      expect(() => assertGatewayUserTokenModel(allowedModel)).not.toThrow();
+      expect(() => assertGatewayUserTokenTarget(routedModel)).not.toThrow();
+      for (const target of [otherModel, 'models/private-alternate']) {
+        expect(() => assertGatewayUserTokenTarget(target)).toThrow(ForbiddenException);
+      }
+      expect(() => assertGatewayUserTokenModel(routedModel)).toThrow(ForbiddenException);
+    },
+  );
+});
+
 const legacyHeaders = { authorization: `Bearer ${mainKey}` };
 const limitedHeaders = { ...legacyHeaders, 'x-test-model-scope': 'limited' };
 const allModelsHeaders = { ...legacyHeaders, 'x-test-model-scope': 'all' };
@@ -101,7 +134,10 @@ describe('gateway user token model policy at protocol controllers', () => {
             description: '',
             enabled: true,
             expiresAt: null,
-            models: scope === 'all' ? null : [allowedModel],
+            models: scope === 'all' || scope === 'pattern' ? null : [allowedModel],
+            ...(scope === 'pattern'
+              ? { modelRules: { allow: ['*-fast'], deny: ['private-*'] } }
+              : {}),
             allowedCidrs: [],
             requestsPerMinute: null,
             tokenBudget: null,
@@ -191,6 +227,22 @@ describe('gateway user token model policy at protocol controllers', () => {
       expect(getModelDetailAvailability).toHaveBeenCalledExactlyOnceWith(routedModel, true);
     },
   );
+
+  it('uses the same wildcard scope for discovery and calls with deny taking precedence', async () => {
+    const headers = { ...legacyHeaders, 'x-test-model-scope': 'pattern' };
+    const list = await gateway().inject({ url: '/v1/models', headers });
+    expect(list.json()).toMatchObject({ data: [expect.objectContaining({ id: allowedModel })] });
+    const send = (model: string) =>
+      gateway().inject({
+        method: 'POST',
+        url: '/v1/chat/completions',
+        headers,
+        payload: { model, messages: [{ role: 'user', content: 'hello' }] },
+      });
+    expect((await send(allowedModel)).statusCode).toBe(200);
+    expect((await send(otherModel)).statusCode).toBe(403);
+    expect((await send(routedModel)).statusCode).toBe(403);
+  });
 
   it('authorizes the public alias and blocks denied OpenAI, Claude and Gemini calls', async () => {
     const messages = [{ role: 'user', content: 'Hello' }];

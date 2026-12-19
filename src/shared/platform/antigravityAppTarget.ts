@@ -12,3 +12,6 @@ export function resolveAntigravityAppTarget(
 
   return 'classic';
 }
+
+export const CloudSwitchTargetSchema = z.enum([...AntigravityAppTargetSchema.options, 'acp']);
+export type CloudSwitchTarget = z.infer<typeof CloudSwitchTargetSchema>;

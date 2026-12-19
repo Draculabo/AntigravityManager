@@ -592,18 +592,26 @@ describe('real request path, Responses input compatibility', () => {
         await collect(reply.body);
       }
 
-      const toolParts = upstream.calls[0]?.body.request.contents[2]?.parts;
-      expect(toolParts).toEqual([
-        expect.objectContaining({
-          functionResponse: {
-            name: 'view_image',
-            response: { result: 'image generated' },
-            id: 'call_image',
-          },
-        }),
-        { inlineData: { mimeType: 'image/gif', data: PIXEL_GIF.toString('base64') } },
+      const result = upstream.calls[0]?.body.request.contents.slice(2);
+      expect(result).toEqual([
+        {
+          role: 'model',
+          parts: [
+            {
+              functionResponse: {
+                name: 'view_image',
+                response: { output: 'image generated' },
+                id: 'call_image',
+              },
+            },
+          ],
+        },
+        {
+          role: 'user',
+          parts: [{ inlineData: { mimeType: 'image/gif', data: PIXEL_GIF.toString('base64') } }],
+        },
       ]);
-      expect(JSON.stringify(toolParts?.[0])).not.toContain('data:image/');
+      expect(JSON.stringify(result)).not.toContain('data:image/');
     },
   );
 
@@ -680,7 +688,7 @@ describe('real request path, Responses input compatibility', () => {
       expect.objectContaining({
         functionResponse: {
           name: 'inspect_audio',
-          response: { result: '[audio]' },
+          response: { output: '[audio]' },
           id: 'call_audio',
         },
       }),

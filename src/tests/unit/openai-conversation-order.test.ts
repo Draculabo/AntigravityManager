@@ -79,7 +79,7 @@ describe('OpenAI conversation order compatibility', () => {
     expect(instruction).not.toContain(billingLine);
   });
 
-  it('preserves a complete leading tool exchange without adding a turn', () => {
+  it('adds the leading model primer only when selected by the OpenAI mapper', () => {
     const input = toOpenAIGenerationInput({
       model: 'gemini-3-flash',
       messages: [
@@ -130,12 +130,22 @@ describe('OpenAI conversation order compatibility', () => {
         {
           functionResponse: {
             name: 'read_file',
-            response: { result: 'File contents' },
+            response: { output: 'File contents' },
             id: 'call_1',
           },
         },
       ],
     });
+
+    const primed = buildAntigravityGenerationRequest(input, {
+      projectId: 'project',
+      userAgent: 'agent',
+      injectOpenAiInitialTurnPrimer: true,
+    }).request.contents;
+    expect(primed).toEqual([
+      { role: 'user', parts: [{ text: 'Continue the task.' }] },
+      ...contents,
+    ]);
   });
 
   it('does not fabricate user input for system-only history', () => {
@@ -150,6 +160,12 @@ describe('OpenAI conversation order compatibility', () => {
     }).request.contents;
 
     expect(contents).toEqual([]);
+    const primed = buildAntigravityGenerationRequest(input, {
+      projectId: 'project',
+      userAgent: 'agent',
+      injectOpenAiInitialTurnPrimer: true,
+    }).request.contents;
+    expect(primed).toEqual([{ role: 'user', parts: [{ text: 'Continue' }] }]);
   });
 
   it('preserves explicit Codex identity in system instructions and user content', () => {

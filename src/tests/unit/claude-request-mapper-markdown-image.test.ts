@@ -87,7 +87,7 @@ describe('ClaudeRequestMapper Markdown image compatibility', () => {
       {
         functionResponse: {
           name: 'view_image',
-          response: { result: '' },
+          response: { output: '' },
           id: 'call_image',
         },
       },

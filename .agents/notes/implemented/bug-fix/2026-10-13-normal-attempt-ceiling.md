@@ -50,8 +50,7 @@ Before implementation, four unary protocol cases, two token-count cases and the
 twelve-account cap case failed against the fixed three-slot loop. Controlled
 coverage verifies fourth-candidate success for unary and streaming operations,
 pool ceilings at 0/1/2/3/6/20, a twelve-send cap, pre-aborted requests, no hydration
-during snapshots and unchanged image/generic-limit behavior. Logs and current
-source hashes belong to the D01 controlled slice report in the replication
-artifacts. Real model acceptance remains deferred.
+during snapshots and unchanged image/generic-limit behavior.
+See the [attempt budget tests](../../../../src/tests/unit/proxy-account-rotation-budget.test.ts). Real model acceptance remains deferred.
 
 See [current behavior](../../../../docs/modules/proxy-gateway/compatibility.md).

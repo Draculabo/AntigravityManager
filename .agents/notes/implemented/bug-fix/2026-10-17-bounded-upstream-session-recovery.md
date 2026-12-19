@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-Confirmed D03 R11 permits one additional generation send for a recognized input-token
+The session recovery policy permits one additional generation send for a recognized input-token
 limit HTTP 400, before downstream output and while the request and lease remain valid.
 R12 requires account/store isolation, bounded state and merged concurrent recovery.
 A process-wide generation map would make it difficult to bound state and isolate accounts.
@@ -56,7 +56,7 @@ original error or aggregating both. The durable deletion owner's existing partia
 report remains authoritative. A stopped gateway does not instantiate a new client cache.
 
 This slice does not claim the complete R12 lifecycle: targeted administrative
-session/global cleanup across Thoughts/Responses remains a D16 joint obligation.
+session/global cleanup across Thoughts/Responses remains a shared history cleanup obligation.
 The cache retains no conversation body or persisted history and cannot restore a
 deleted local record. No cross-restart generation persistence is proposed.
 
@@ -97,16 +97,12 @@ files. Type checking, focused lint/formatting, runtime/type boundaries and Agent
 contracts passed for each slice. Mutation controls detected disabled terminal-failure
 ownership, reset budgets, missing capacity eviction, lost record invalidation and
 omitted runtime cleanup; source restoration was verified by SHA-256.
-Local reports named `D03-session-recovery-implementation.md` and
-`D03-recovery-account-cleanup-implementation.md` under ignored `artifacts/` retain
-additional run details. The summary here is the repository-retained evidence;
-those local files are not prerequisites for understanding the validation limits.
 
 ## Consequences
 
 An oversized single input can still fail after recovery. Cache eviction/restart may
 require another bounded recovery of the generation-zero upstream identity. The one-
-hour/500-record cache is not a durable conversation store or a complete D16 lifecycle
+hour/500-record cache is not a durable conversation store or a complete history lifecycle
 solution. A provider response lost after dispatch has uncertain remote effects;
 this feature does not classify transport failures as recoverable context errors.
 Failed recovery does not run ordinary account punishment, including for a final 429;

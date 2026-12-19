@@ -35,7 +35,7 @@ describe('toOpenAIUsage', () => {
       input_tokens: 20,
       output_tokens: 12,
       total_tokens: 32,
-      input_tokens_details: undefined,
+      input_tokens_details: { cached_tokens: 0 },
       output_tokens_details: { reasoning_tokens: 7 },
     });
   });
@@ -136,7 +136,7 @@ describe('toOpenAIUsage', () => {
       output_tokens: 5,
       total_tokens: 25,
       input_tokens_details: { cached_tokens: 15 },
-      output_tokens_details: undefined,
+      output_tokens_details: { reasoning_tokens: 0 },
     });
   });
 

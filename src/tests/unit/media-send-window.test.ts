@@ -1,3 +1,4 @@
+import { applyGeminiMediaSendWindow } from '@/modules/proxy-gateway/antigravity/MediaSendWindowApply';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -25,6 +26,52 @@ const inline = (bytes: number, protectedItem = false) => ({
 const remote = (protectedItem = false) => ({ inline: false, bytes: 0, protected: protectedItem });
 
 describe('shared media send window', () => {
+  it('trims repeated tool results by position even when they share an attachment list', () => {
+    const image = { inlineData: { mimeType: 'image/png', data: 'AQ==' } };
+    const pdf = { inlineData: { mimeType: 'application/pdf', data: 'JVBERg==' } };
+    const result = { name: 'read', response: { ok: true } };
+    const part = { functionResponse: { ...result, parts: [image, pdf] } };
+    const contents = [
+      { role: 'user', parts: [part, part] },
+      { role: 'model', parts: [{ text: 'ok' }] },
+    ];
+    const sent = applyGeminiMediaSendWindow(contents, { ...config, send_window_count: 1 });
+    expect(sent[0].parts).toEqual([
+      { functionResponse: result },
+      { functionResponse: { ...result, parts: [pdf] } },
+    ]);
+    expect(part.functionResponse.parts).toEqual([image, pdf]);
+  });
+
+  it('windows PDFs and native function attachments without rewriting the result or current turn', () => {
+    const pdf = { inlineData: { mimeType: 'application/pdf', data: 'JVBERg==' } };
+    const image = { inlineData: { mimeType: 'image/png', data: 'AQ==' } };
+    const result = { name: 'read', id: 'tool-1', response: { metadata: pdf }, parts: [image, pdf] };
+    const contents = [
+      { role: 'user', parts: [pdf, { functionResponse: result }] },
+      { role: 'model', parts: [{ text: 'ok' }] },
+      { role: 'user', parts: [{ functionResponse: { ...result, id: 'tool-2', parts: [image] } }] },
+    ];
+    const sent = applyGeminiMediaSendWindow(structuredClone(contents), {
+      ...config,
+      send_window_count: 2,
+    });
+    expect(sent).toEqual([
+      {
+        role: 'user',
+        parts: [
+          { text: '[PDF omitted from this request by the configured history media window]' },
+          { functionResponse: { ...result, parts: [pdf] } },
+        ],
+      },
+      ...contents.slice(1),
+    ]);
+    expect(
+      applyGeminiMediaSendWindow(structuredClone(contents), { ...config, send_window_count: 1 })[0]
+        .parts[1],
+    ).toEqual({ functionResponse: { name: 'read', id: 'tool-1', response: result.response } });
+    expect(applyGeminiMediaSendWindow(structuredClone(contents), undefined)).toEqual(contents);
+  });
   it('is disabled by default and returns an empty omission set', () => {
     const plan = planMediaSendWindow([inline(1000), inline(1000)], undefined);
     expect(plan.omitted.size).toBe(0);

@@ -178,6 +178,41 @@ describe('GoogleAPIService user info parsing', () => {
     vi.resetModules();
   });
 
+  it('recovers from a user info connection reset within the original deadline', async () => {
+    const request = mockAxiosRequests(
+      vi
+        .fn()
+        .mockRejectedValueOnce(Object.assign(new Error('reset'), { code: 'ECONNRESET' }))
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            id: 'fixture',
+            email: 'fixture@example.com',
+            verified_email: true,
+            name: 'Fixture',
+            given_name: 'Fixture',
+            picture: 'https://example.com/avatar.png',
+          }),
+        }),
+    );
+    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+    const result = await GoogleAPIService.getUserInfo('fixture-token');
+    expect(result.id).toBe('fixture');
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1][0].signal).toBe(request.mock.calls[0][0].signal);
+  });
+
+  it('bounds repeated user info resets and preserves the transport failure', async () => {
+    const request = mockAxiosRequests(
+      vi.fn().mockRejectedValue(Object.assign(new Error('reset'), { code: 'ECONNRESET' })),
+    );
+    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
+    await expect(GoogleAPIService.getUserInfo('fixture-token')).rejects.toThrow(
+      'User info transport failed',
+    );
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
   it('accepts Google user info responses without family_name', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,

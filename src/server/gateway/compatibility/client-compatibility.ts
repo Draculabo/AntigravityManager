@@ -5,6 +5,23 @@ export { normalizeSystemPrompt } from './system-text-rules';
 
 export const HERMES_PROMPT_HEADER = 'x-antigravity-hermes-prompt';
 
+function isOpenCode(userAgent: string | string[] | undefined): boolean {
+  return typeof userAgent === 'string' && /\bopencode\b/iu.test(userAgent);
+}
+
+export function openCodeMaxAttempts(userAgent: string | string[] | undefined): number | undefined {
+  return isOpenCode(userAgent) ? 2 : undefined;
+}
+
+export function openCodeAnthropicBeta(
+  userAgent: string | string[] | undefined,
+  existing: string | string[] | undefined,
+): string | string[] | undefined {
+  return isOpenCode(userAgent)
+    ? [...(Array.isArray(existing) ? existing : [existing ?? '']), 'context-1m-2025-08-07']
+    : existing;
+}
+
 interface ChatCompatibilityOptions {
   compactHermesPrompt: boolean;
 }

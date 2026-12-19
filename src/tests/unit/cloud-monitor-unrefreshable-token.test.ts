@@ -49,6 +49,67 @@ describe('CloudMonitorService unrefreshable tokens', () => {
     vi.useRealTimers();
   });
 
+  it.each(['timeout', 'unknown response'])(
+    'keeps validation on %s and skips disabled accounts',
+    async (failure) => {
+      const now = Date.now();
+      const account: CloudAccount = {
+        id: 'pending',
+        provider: 'google',
+        email: 'pending@example.com',
+        created_at: 1,
+        last_used: 1,
+        token: {
+          access_token: 'fixture',
+          refresh_token: '',
+          expires_in: 3600,
+          expiry_timestamp: Math.floor(now / 1000) + 3600,
+          token_type: 'Bearer',
+        },
+        health: {
+          validation: {
+            status: 'requires_action',
+            reason: 'VALIDATION_REQUIRED',
+            detected_at_ms: now,
+            next_probe_at_ms: now + 600000,
+          },
+        },
+      };
+      vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
+        account,
+        {
+          ...account,
+          id: 'disabled',
+          health: {
+            service_disabled: {
+              status: 'disabled',
+              reason: 'TOS',
+              detected_at_ms: now,
+            },
+          },
+        },
+      ]);
+      vi.mocked(GoogleAPIService.fetchQuota).mockRejectedValueOnce(new Error(failure));
+      vi.setSystemTime(now + 599999);
+      const before = CloudMonitorService.poll();
+      await vi.advanceTimersByTimeAsync(2000);
+      await before;
+      expect(GoogleAPIService.fetchQuota).not.toHaveBeenCalled();
+      const due = CloudMonitorService.poll();
+      await vi.advanceTimersByTimeAsync(2000);
+      await due;
+      expect(GoogleAPIService.fetchQuota).toHaveBeenCalledTimes(1);
+      expect(CloudAccountRepo.updateHealth).not.toHaveBeenCalled();
+      expect(CloudAccountRepo.updateQuota).not.toHaveBeenCalled();
+      expect(CloudAccountRepo.setAccountStatus).not.toHaveBeenCalledWith(
+        'pending',
+        'active',
+        null,
+        expect.any(Function),
+      );
+    },
+  );
+
   it('marks an expired token without refresh token as expired without network refresh', async () => {
     const now = Math.floor(Date.now() / 1000);
     vi.mocked(CloudAccountRepo.getAccounts).mockResolvedValue([
@@ -93,7 +154,13 @@ describe('CloudMonitorService unrefreshable tokens', () => {
     await pollPromise;
 
     expect(GoogleAPIService.refreshAccessToken).not.toHaveBeenCalled();
-    expect(GoogleAPIService.fetchQuota).toHaveBeenCalledWith('still-valid-access-token', undefined);
+    expect(GoogleAPIService.fetchQuota).toHaveBeenCalledWith(
+      'still-valid-access-token',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    );
   });
 
   it('does not mark the account expired after the first confirmed invalid_grant', async () => {

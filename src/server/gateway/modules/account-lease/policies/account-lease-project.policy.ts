@@ -1,6 +1,11 @@
 import type { Logger } from '@nestjs/common';
 import type { AccountLeaseRefreshControl } from './account-lease-hydration.policy';
 import type { AccountLeaseUpstream } from '../interfaces/account-lease-adapters';
+import { GoogleApiHttpError } from '@/modules/cloud-account/services/GoogleAPIService';
+import {
+  getLocalAcceptanceConfiguration,
+  stopLocalAcceptanceAfter429,
+} from '@/server/gateway/common/local-acceptance-guard';
 import {
   type AccountLeaseTokenData,
   normalizeProjectId,
@@ -109,6 +114,14 @@ export class AccountLeaseProjectPolicy {
             ),
       );
     } catch (error) {
+      if (
+        getLocalAcceptanceConfiguration() &&
+        error instanceof GoogleApiHttpError &&
+        error.status === 429
+      ) {
+        stopLocalAcceptanceAfter429();
+        throw error;
+      }
       this.options.logger.warn(`Unable to resolve project ID for account ${accountId}`, error);
     }
     if (!state.isCurrent()) {

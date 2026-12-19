@@ -1,3 +1,4 @@
+import { hasAccountAccessBlock } from './accountValidationStatus';
 import { mean, sumBy } from 'lodash-es';
 import type { CloudAccountView } from '../services/cloud-account-view';
 import { aggregateVisibleQuotaModelFamilies, getQuotaModelFamilyId } from './quota-model-families';
@@ -50,10 +51,7 @@ export interface AccountPoolSummary {
 export function getAccountPoolState(account: CloudAccountView): AccountPoolState {
   if (
     account.status === 'expired' ||
-    account.health?.validation ||
-    account.health?.oauth?.refresh_blocked ||
-    account.status_reason === 'oauth_reauth' ||
-    account.status_reason === 'validation_required' ||
+    hasAccountAccessBlock(account) ||
     account.quota?.is_forbidden
   ) {
     return 'exception';

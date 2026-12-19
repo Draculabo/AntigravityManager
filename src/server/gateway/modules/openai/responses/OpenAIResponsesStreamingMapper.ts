@@ -1,3 +1,4 @@
+import { StructuredJsonStream } from '../openai-structured-output';
 import { randomUUID } from 'node:crypto';
 import { SignatureStore } from '@/modules/proxy-gateway/antigravity/SignatureStore';
 import { ResponseToolCallIdentity } from '@/modules/proxy-gateway/antigravity/ResponseToolCallIdentity';
@@ -53,6 +54,7 @@ export interface SerializedResponsesFrame {
   completedState?: { id: string; output: ResponsesOutputItem[] };
 }
 interface OpenAIResponsesStreamingMapperOptions {
+  structuredOutput?: boolean;
   toolCallIdentity?: ResponseToolCallIdentity;
   onSerializedFrame?: (frame: SerializedResponsesFrame) => void;
   clientTools?: OpenAITool[];
@@ -66,6 +68,8 @@ interface OpenAIResponsesStreamingMapperOptions {
 }
 /** Operations are single-use iterators: drain or close one before starting another. */
 export class OpenAIResponsesStreamingMapper {
+  private readonly json?: StructuredJsonStream;
+  private readonly createdAt = Math.floor(Date.now() / 1000);
   private readonly emittedToolCallIds = new Set<string>();
   private readonly itemIdPrefix = randomUUID().replaceAll('-', '').slice(0, 16);
   private readonly outputItems: ResponsesOutputItem[] = [];
@@ -82,6 +86,7 @@ export class OpenAIResponsesStreamingMapper {
   private readonly toolCallIdentity: ResponseToolCallIdentity;
 
   constructor(private readonly options: OpenAIResponsesStreamingMapperOptions) {
+    this.json = options.structuredOutput ? new StructuredJsonStream() : undefined;
     this.toolCallIdentity =
       options.toolCallIdentity ??
       new ResponseToolCallIdentity(() => hashSessionAnchor([options.model, options.responseId]));
@@ -89,6 +94,7 @@ export class OpenAIResponsesStreamingMapper {
   public createResponseCreatedEvent(): string {
     return this.serialize({
       response: {
+        created_at: this.createdAt,
         id: this.options.responseId,
         model: this.options.model,
         object: 'response',
@@ -101,6 +107,7 @@ export class OpenAIResponsesStreamingMapper {
   public createResponseInProgressEvent(): string {
     return this.serialize({
       response: {
+        created_at: this.createdAt,
         id: this.options.responseId,
         model: this.options.model,
         object: 'response',
@@ -117,6 +124,10 @@ export class OpenAIResponsesStreamingMapper {
 
     const { signature } = part;
     if (part.toolCall?.name) {
+      const pending = this.json?.finish(false);
+      if (pending) {
+        yield* this.processText(pending);
+      }
       yield* this.processFunctionCall(part.toolCall, signature);
       return;
     }
@@ -135,7 +146,10 @@ export class OpenAIResponsesStreamingMapper {
       return;
     }
     if (part.text) {
-      yield* this.processText(part.text);
+      const text = this.json?.push(part.text) ?? part.text;
+      if (text) {
+        yield* this.processText(text);
+      }
     }
   }
   public *processGrounding(grounding: GenerationStreamGrounding): Generator<string> {
@@ -162,6 +176,10 @@ export class OpenAIResponsesStreamingMapper {
     if (this.completed) {
       return;
     }
+    const pending = this.json?.finish(finishReason === 'STOP' && !this.hasToolCall);
+    if (pending) {
+      yield* this.processText(pending);
+    }
     if (isMalformedFunctionCallFinishReason(finishReason)) {
       yield* this.processText(
         `${this.hasSeenRegularText ? '\n\n' : ''}${MALFORMED_FUNCTION_CALL_RECOVERY_TEXT}`,
@@ -179,6 +197,7 @@ export class OpenAIResponsesStreamingMapper {
       {
         response: {
           completed_at: completedAt,
+          created_at: this.createdAt,
           id: this.options.responseId,
           incomplete_details: incompleteReason ? { reason: incompleteReason } : null,
           model: this.options.model,
@@ -196,11 +215,16 @@ export class OpenAIResponsesStreamingMapper {
     if (this.completed) {
       return;
     }
+    const pending = this.json?.finish(false);
+    if (pending) {
+      yield* this.processText(pending);
+    }
     this.completed = true;
     yield* this.closeThought('incomplete');
     yield* this.closeMessage(this.hasToolCall ? 'commentary' : 'final_answer', 'incomplete');
     yield this.serialize({
       response: {
+        created_at: this.createdAt,
         error: { code, message },
         id: this.options.responseId,
         incomplete_details: null,

@@ -8,6 +8,8 @@ The desktop IPC handler owned OAuth client discovery and active-client preferenc
 
 ## Decision
 
+A temporary exchange failure can retry twice within one client deadline, after 500 and 1000 milliseconds. Reuse the same redirect, OAuth client and proxy throughout. A consumed code may then be rejected as invalid. Stop on permanent rejection and start a new authorization if necessary. The retry adds no persisted state.
+
 The cloud-account OAuth settings service owns listing, reading and setting the active client alongside its existing hydration and legacy backfill logic. The account adapter exposes those three operations in embedded and remote modes. Core RPC and renderer ORPC use strict feature-owned schemas and expose only the public key, label, client ID and active/builtin flags. The existing registry validates selections; successful changes persist through `active_oauth_client_key`. Unknown selections and invalid stored values produce value-free errors and logs. Invalid registry environment entries are logged without the raw entry. Electron still selects embedded mode, and desktop authorization-code authentication remains there.
 
 ## Alternatives considered

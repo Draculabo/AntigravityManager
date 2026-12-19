@@ -1,3 +1,4 @@
+import type { ManualWarmupResult } from '@/modules/cloud-account/services/weekly-warmup-contract';
 import { getCloudAccountSwitchStatus } from '../services/cloud-account-switch-status.service';
 import type { SetCloudAccountRoutingInput } from '../services/cloud-account-routing.schema';
 import { setCloudAccountRouting } from '../services/cloud-account-routing.service';
@@ -44,7 +45,10 @@ import {
 } from '@/modules/cloud-account/services/cloud-account-oauth-settings.service';
 import type { OAuthClientDescriptor } from '@/modules/cloud-account/services/oauth-client-preference.schema';
 import { syncIdeAccountView } from '@/modules/cloud-account/services/ide-account-sync.service';
-import type { AntigravityAppTarget } from '@/shared/platform/antigravityAppTarget';
+import type {
+  AntigravityAppTarget,
+  CloudSwitchTarget,
+} from '@/shared/platform/antigravityAppTarget';
 import type { CloudAccountSecurityStatus } from '@/modules/cloud-account/services/cloud-account-security-status.schema';
 import { resolveTrustedAccountValidationUrl } from '@/modules/cloud-account/services/account-validation-link.service';
 import type { DeviceProfile, DeviceProfilesSnapshot } from '@/modules/identity-profile/types';
@@ -91,14 +95,15 @@ export interface CloudAccountAdapter extends CloudAccountProjectIdOperations {
   startLogin(oauthClientKey?: string): Promise<CloudAccountView>;
   submitLoginCode(code: string): Promise<void>;
   stopLogin(): Promise<void>;
-  switchAccount(accountId: string, appTarget?: AntigravityAppTarget): Promise<void>;
+  switchAccount(accountId: string, appTarget?: CloudSwitchTarget): Promise<void>;
   listViews(): Promise<OrganizedCloudAccountView[]>;
   updateOrganization?(input: UpdateCloudAccountOrganizationInput): Promise<void>;
   refreshQuota(accountId: string): Promise<CloudAccountView>;
+  manualWarmup(accountId: string): Promise<ManualWarmupResult>;
   clearServiceDisabled(accountId: string): Promise<void>;
   syncFromIde(appTarget?: AntigravityAppTarget): Promise<CloudAccountView | null>;
   getSecurityStatus(): Promise<CloudAccountSecurityStatus>;
-  openValidationLink(accountId: string): Promise<void>;
+  openValidationLink(accountId: string, action?: 'open' | 'copy'): Promise<void>;
   setProxy(accountId: string, proxyUrl: string | null): Promise<void>;
   setRouting?(input: SetCloudAccountRoutingInput): Promise<void>;
   delete(accountId: string): Promise<void>;
@@ -136,6 +141,7 @@ type StandaloneCoreCloudAccountClient = Pick<
   | 'getAccountFileImportProgress'
   | 'accountViews'
   | 'refreshAccountQuota'
+  | 'manualWarmup'
   | 'clearServiceDisabled'
   | 'syncFromIde'
   | 'switchCloudAccount'
@@ -212,6 +218,11 @@ function createDesktopEmbeddedAdapter(): CloudAccountAdapter {
       const { refreshAccountQuotaForDesktop } = await import('./quota-refresh-desktop');
       return projectCloudAccountView(await refreshAccountQuotaForDesktop(accountId));
     },
+    manualWarmup: async (accountId) => {
+      const { cloudAccountWeeklyWarmupRunner } =
+        await import('../services/cloud-account-weekly-warmup-runner');
+      return cloudAccountWeeklyWarmupRunner.runManual(accountId);
+    },
     clearServiceDisabled: async (accountId) => {
       const { clearServiceDisabledManually } =
         await import('../services/CloudAccountHealthService');
@@ -219,10 +230,10 @@ function createDesktopEmbeddedAdapter(): CloudAccountAdapter {
     },
     syncFromIde: (appTarget) => syncIdeAccountView(appTarget),
     getSecurityStatus: async () => ({ state: 'plaintext' }),
-    openValidationLink: async (accountId) => {
+    openValidationLink: async (accountId, action) => {
       const url = await resolveTrustedAccountValidationUrl(accountId);
       const { openTrustedAccountValidationUrl } = await import('./account-validation-link-desktop');
-      await openTrustedAccountValidationUrl(url);
+      await openTrustedAccountValidationUrl(url, action);
     },
     setProxy: async (accountId, proxyUrl) => CloudAccountRepo.setAccountProxy(accountId, proxyUrl),
     ...cloudAccountProjectId,
@@ -305,13 +316,14 @@ function createStandaloneCoreAdapter(
         .catch(() => logger.warn('Failed to load tray presentation after quota refresh'));
       return account;
     },
+    manualWarmup: (accountId) => client.manualWarmup(accountId),
     clearServiceDisabled: (accountId) => client.clearServiceDisabled(accountId),
     syncFromIde: (appTarget) => client.syncFromIde(appTarget),
     getSecurityStatus: () => client.accountSecurityStatus(),
-    openValidationLink: async (accountId) => {
+    openValidationLink: async (accountId, action) => {
       const url = await client.resolveAccountValidationUrl(accountId);
       const { openTrustedAccountValidationUrl } = await import('./account-validation-link-desktop');
-      await openTrustedAccountValidationUrl(url);
+      await openTrustedAccountValidationUrl(url, action);
     },
     setProxy: (accountId, proxyUrl) => client.setAccountProxy(accountId, proxyUrl),
     getAccountProjectId: (input) => client.getAccountProjectId(input),

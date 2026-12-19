@@ -2,13 +2,12 @@
 
 Status: implemented
 
-The shared rate-limit tracker uses the confirmed D01 transient cooldown rule;
-the rest of D01 remains in progress.
+The shared rate-limit tracker handles transient account cooldowns. Other scheduling policies remain separate.
 
 ## Problem
 
 Unhinted generic RESOURCE_EXHAUSTED HTTP 429 responses imposed a fixed 30-second
-model lock. The confirmed replication contract requires 5/15/30-second account-wide
+model lock. The retry policy requires 5/15/30-second account-wide
 escalation, while retaining model-scoped eligibility and independent quota/capacity
 histories. Reusing the existing model failure count would keep independent steps
 per model or accidentally couple generic limits to quota backoff.
@@ -45,22 +44,18 @@ formats, protocol envelopes, request budgets or image permits change.
 
 The first generic failure recovers sooner. Repeated generic failures across models
 can increase the next model's delay without locking unrelated models. Request
-budgets, short waits and success-time binding are separate remaining D01 slices;
-this change does not claim the whole domain is implemented.
+budgets, short waits and success-time binding remain separate scheduling concerns.
 
 ## Verification
 
-The new virtual-clock tracker tests observed the pre-change fixed delay and failed
+The [virtual-clock cooldown tests](../../../../src/tests/unit/rate-limit-resource-backoff.test.ts) observed the pre-change fixed delay and failed
 before implementation. They check complete lock objects, cross-model/account
 isolation, success and one-hour reset, hint/category separation, explicit quota
 precedence and lock cleanup/reset. The lease policy test additionally checks email
 to account-ID normalization through the production penalty and success owners.
 
-Focused tracker, model-scope, lease-limit and retry-policy suites, TypeScript and
-governance checks are recorded in the D01 slice report under the replication
-artifacts. They use synthetic tokens/errors and no external accounts, models or
-client tools. The initial test launch hit a sandbox temporary-cache rename error;
+Validation covered the tracker, model scope, lease limits, retry policy, TypeScript and governance.
+The tests used synthetic tokens and errors without external accounts, models or client tools.
+The initial test launch hit a sandbox temporary-cache rename error;
 the successful runner uses a workspace-local child-process TEMP/TMP directory.
-Live-provider acceptance remains deferred until all 28 in-scope domains have
-stage conclusions. See [current compatibility behavior](../../../../docs/modules/proxy-gateway/compatibility.md)
-and the replication scope (local artifact `replication-scope.zh-CN.md` in the 2026-10-11 review collection).
+Live-provider acceptance remains deferred. See [current compatibility behavior](../../../../docs/modules/proxy-gateway/compatibility.md).

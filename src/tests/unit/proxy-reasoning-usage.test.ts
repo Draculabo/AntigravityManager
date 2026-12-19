@@ -122,6 +122,7 @@ describe('modality reasoning usage through production protocol paths', () => {
         .parse(events(await collect(reply.body)).at(-1));
       expect(last.response.usage).toEqual({
         input_tokens: 20,
+        input_tokens_details: { cached_tokens: 0 },
         output_tokens: 12,
         total_tokens: 32,
         output_tokens_details: { reasoning_tokens: 7 },

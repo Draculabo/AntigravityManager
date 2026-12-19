@@ -44,10 +44,13 @@ describe('authoritative subscription identity', () => {
   });
 
   it.each([
+    [{ paidTier: { id: 'g1-plus-tier' } }, 'plus'],
+    [{ paidTier: { id: 'standard-tier', name: 'Google AI Pro' } }, 'enterprise'],
+    [{ currentTier: { id: 'GCP_GE_PAYGO_TIER' } }, 'enterprise'],
     [{ paidTier: { id: 'free-tier', name: 'Google AI Pro' } }, 'free'],
     [{ paidTier: { id: 'g1-pro-tier', name: 'Google AI Ultra' } }, 'pro'],
     [{ paidTier: { id: 'g1-ultra-tier' }, currentTier: { id: 'free-tier' } }, 'ultra'],
-    [{ paidTier: { id: 'standard-tier', name: 'Google AI Pro' } }, 'free'],
+    [{ paidTier: { id: 'unrecognized-future-tier', name: 'Google AI Pro' } }, 'free'],
     [{ paidTier: { id: 'future-pro-account', name: 'Pro' } }, 'free'],
     [{ paidTier: { name: 'Google AI Pro' } }, 'pro'],
     [{ paidTier: { id: ' ', name: 'Google AI Ultra' } }, 'ultra'],
@@ -83,7 +86,7 @@ describe('authoritative subscription identity', () => {
 
   it('records an unrecognized ID independently of names', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(200);
-    transport({ paidTier: { id: 'standard-tier', name: 'Google AI Pro' } });
+    transport({ paidTier: { id: 'unrecognized-future-tier', name: 'Google AI Pro' } });
 
     const context = await GoogleAPIService.fetchProjectContext('synthetic-subscription-access');
     expect(context).toEqual({
@@ -96,7 +99,7 @@ describe('authoritative subscription identity', () => {
           status: 'unrecognized',
           tier: 'free',
           source: 'paid-tier-id',
-          raw_value: 'standard-tier',
+          raw_value: 'unrecognized-future-tier',
           observed_at: 200,
         },
       },

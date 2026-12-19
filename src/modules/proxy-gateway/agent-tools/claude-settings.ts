@@ -45,13 +45,7 @@ export function configureClaude(
   let next = set(source, ['model'], model);
   for (const name of ownedEnv) {
     const value =
-      name === 'ANTHROPIC_BASE_URL'
-        ? baseUrl
-        : name === 'ANTHROPIC_API_KEY'
-          ? key
-          : name.includes('DEFAULT_')
-            ? model
-            : undefined;
+      name === 'ANTHROPIC_BASE_URL' ? baseUrl : name === 'ANTHROPIC_API_KEY' ? key : undefined;
     next = set(next, ['env', name], value);
   }
   readClaudeSettings(next);

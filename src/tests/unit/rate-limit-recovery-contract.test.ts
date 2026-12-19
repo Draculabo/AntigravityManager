@@ -41,7 +41,25 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('D01 recovery evidence and scoped success', () => {
+describe('Rate-limit recovery evidence and scoped success', () => {
+  it.each([
+    ['<html><title>Too Many Requests</title>WAF challenge</html>', 0],
+    ['Request blocked by web application firewall', 15],
+    ['', 15],
+  ] as const)(
+    'does not infer account exhaustion from a gateway 429: %s',
+    async (body, otherWait) => {
+      const { fail, refresh, cached, tracker } = fixture();
+      await fail(body, '15');
+      expect(refresh).not.toHaveBeenCalled();
+      expect(cached).not.toHaveBeenCalled();
+      expect(tracker.hasActiveQuotaLock('account', model)).toBe(false);
+      expect(tracker.getRemainingWaitSeconds('account', model)).toBe(15);
+      expect(tracker.getRemainingWaitSeconds('account', 'gemini-pro-agent')).toBe(otherWait);
+      vi.setSystemTime(now + 15001);
+      expect(tracker.getRemainingWaitSeconds('account', model)).toBe(0);
+    },
+  );
   it('redacts an unresolved email in limit diagnostics without changing account-ID resolution', async () => {
     const { policy, logger } = fixture();
     policy.markAsRateLimited('missing@example.test');

@@ -62,7 +62,7 @@ coerced to match a declaration.
 Existing local JSON Pointer resolution, conversion budgets, diagnostics, request-scoped
 preparation reuse, successful Schema caching and bounded degradation remain in force.
 This change does not establish live Google acceptance.
-The D05 follow-up recovers misplaced tool declaration keywords identified during schema review. Named type or reference declarations stored in an object's `items` can be
+The tool schema follow-up recovers misplaced tool declaration keywords identified during schema review. Named type or reference declarations stored in an object's `items` can be
 recovered into `properties`, with existing properties taking precedence. Array declarations
 keep `items` and drop misplaced `properties`. Array cleanup follows reference resolution and
 effective type selection so an explicit object sibling can retain its inherited properties.
@@ -97,4 +97,4 @@ provider acceptance. The domain's real acceptance remains scheduled with the oth
 in-scope domains.
 
 The 2026-10-18 focused run passes 122 tests across 9 files under Node 24.22.0 on Windows.
-The same combined D03/D05 run passes 180 tests across 16 files.
+The same combined session identity and tool compatibility run passes 180 tests across 16 files.

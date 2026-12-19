@@ -1,9 +1,11 @@
+import { resolveModelVariant } from '@/modules/proxy-gateway/antigravity/model-variant-registry';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { getServerConfig } from '../../../server-config';
 import {
   getAnthropicFamilyMappingKey,
   getDynamicForwardingTarget,
   lookupBuiltInModelMapping,
+  supportsWebSearchModel,
   lookupGeminiModelAlias,
   resolveGeminiQuotaOnlyModel,
   normalizeGeminiModelAlias,
@@ -56,6 +58,7 @@ export interface ModelRouteResolution {
   matchedRule?: ModelRouteRule;
   /** The configured policy; resolvedModel is its request-frozen physical selection. */
   adaptiveTarget?: string;
+  onlineSearch?: true;
 }
 
 function normalizeModelId(model: string): string {
@@ -94,7 +97,28 @@ export class ModelRoutingService {
     config = getServerConfig(),
     adaptive?: AdaptiveRoutingContext,
   ): ModelRouteResolution {
-    const route = this.resolveStaticModelRoute(model, config);
+    let route = this.resolveStaticModelRoute(model, config);
+    const suffix = '-online';
+    if (route.normalizedModel.endsWith(suffix)) {
+      const base = route.normalizedModel.slice(0, -suffix.length);
+      if (base && !base.endsWith(suffix)) {
+        const candidate =
+          route.source === 'miss' ? this.resolveStaticModelRoute(base, config) : route;
+        const target = candidate.resolvedModel;
+        if (
+          (candidate.source !== 'miss' || resolveModelVariant({ model: target })) &&
+          !target.includes('-image') &&
+          supportsWebSearchModel(target)
+        ) {
+          route = {
+            ...candidate,
+            requestedModel: model,
+            normalizedModel: route.normalizedModel,
+            onlineSearch: true,
+          };
+        }
+      }
+    }
     if (config?.gemini_quota_only) {
       const resolvedModel = resolveGeminiQuotaOnlyModel(route.resolvedModel);
       if (resolvedModel !== route.resolvedModel) {

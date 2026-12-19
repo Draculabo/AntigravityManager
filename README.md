@@ -324,6 +324,12 @@ The first desktop proxy start requires acknowledgment of the risk warning. Cance
 
 ## Troubleshooting and feedback
 
+Paste this into your local AI assistant, even if Manager won't open.
+
+```text
+Find the installed Antigravity Manager's diagnosis/SKILL.md and follow it to diagnose and resolve any problems.
+```
+
 ### The installed application does not start
 
 Confirm the downloaded package matches the OS and CPU architecture, and record the application version and exact error. For source builds, follow the [development prerequisites](docs/development.md#prerequisites). For packaged applications, include installer type and whether the failure occurs during installation or launch when reporting it.

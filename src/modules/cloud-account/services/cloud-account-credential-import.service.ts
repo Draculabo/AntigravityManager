@@ -7,17 +7,25 @@ import { googleUsageSubjectHash } from '../persistence/google-usage-identity';
 import type { CloudAccount, CloudTokenData } from '../types';
 import { CloudAccountRefreshService } from './CloudAccountRefreshService';
 import { GoogleAPIService, OAuthTokenRefreshError } from './GoogleAPIService';
-import type { CloudAccountCredentialImport } from './cloud-account-credential-import.schema';
+import type {
+  CloudAccountCredentialImportInput,
+  CloudAccountCredentialImportResult,
+} from './cloud-account-credential-import.schema';
 import { refreshAccountQuotaCore } from './cloud-account-quota-refresh.service';
 import { captureTokenWriteGuard } from './cloud-account-refresh-writeback';
 
-export const importCloudAccountRefreshToken: CloudAccountCredentialImport = async ({
+function containsCredential(value: string, credentials: readonly (string | undefined)[]): boolean {
+  return credentials.some((credential) => credential && value.includes(credential.toLowerCase()));
+}
+
+export async function importCloudAccountRefreshToken({
   refreshToken,
   oauthClientKey,
-}) => {
+  proxyUrl,
+}: CloudAccountCredentialImportInput): Promise<CloudAccountCredentialImportResult> {
   let response;
   try {
-    response = await GoogleAPIService.refreshAccessToken(refreshToken, undefined, oauthClientKey);
+    response = await GoogleAPIService.refreshAccessToken(refreshToken, proxyUrl, oauthClientKey);
   } catch (error) {
     return {
       status: 'failed',
@@ -30,7 +38,7 @@ export const importCloudAccountRefreshToken: CloudAccountCredentialImport = asyn
 
   let userInfo;
   try {
-    userInfo = await GoogleAPIService.getUserInfo(response.access_token);
+    userInfo = await GoogleAPIService.getUserInfo(response.access_token, proxyUrl);
   } catch {
     return { status: 'failed', reason: 'verification-failed' };
   }
@@ -41,9 +49,7 @@ export const importCloudAccountRefreshToken: CloudAccountCredentialImport = asyn
     response.access_token,
     response.id_token,
   ];
-  const containsCredential = (value: string) =>
-    credentials.some((credential) => credential && value.includes(credential.toLowerCase()));
-  if (!userInfo.verified_email || !email.success || containsCredential(email.data)) {
+  if (!userInfo.verified_email || !email.success || containsCredential(email.data, credentials)) {
     return { status: 'failed', reason: 'verification-failed' };
   }
 
@@ -84,6 +90,15 @@ export const importCloudAccountRefreshToken: CloudAccountCredentialImport = asyn
       const existingGrant = existing.token.refresh_token === refreshToken;
       if (existingSubject ? existingSubject !== subject : !existingGrant) {
         return { status: 'failed', reason: 'verification-failed' };
+      }
+
+      // Updating a grant must not silently change the route used by later refreshes.
+      if (
+        proxyUrl &&
+        (existing.proxy_url !== proxyUrl ||
+          (existing.token.upstream_proxy_url && existing.token.upstream_proxy_url !== proxyUrl))
+      ) {
+        return { status: 'failed', reason: 'proxy-conflict' };
       }
 
       if (
@@ -129,9 +144,12 @@ export const importCloudAccountRefreshToken: CloudAccountCredentialImport = asyn
           id: randomUUID(),
           provider: 'google',
           email: email.data,
-          name: name && !containsCredential(name.toLowerCase()) ? name : email.data,
-          ...(picture && !containsCredential(picture.toLowerCase()) ? { avatar_url: picture } : {}),
+          name: name && !containsCredential(name.toLowerCase(), credentials) ? name : email.data,
+          ...(picture && !containsCredential(picture.toLowerCase(), credentials)
+            ? { avatar_url: picture }
+            : {}),
           token: { ...verifiedToken, is_gcp_tos: false },
+          ...(proxyUrl ? { proxy_url: proxyUrl } : {}),
           created_at: now,
           last_used: now,
         },
@@ -158,4 +176,4 @@ export const importCloudAccountRefreshToken: CloudAccountCredentialImport = asyn
   }
 
   return { status, email: email.data };
-};
+}

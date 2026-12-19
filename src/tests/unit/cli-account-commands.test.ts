@@ -23,7 +23,41 @@ function setup() {
 }
 
 describe('CLI account commands', () => {
-  it.each(['classic', 'ide', 'agy'])(
+  it.each(['plugin', 'ide-plugin'])('normalizes %s before invoking Core', async (alias) => {
+    const { output, launcher, client } = setup();
+    expect(
+      await runCli(
+        ['account', 'switch', 'a', '--target', alias],
+        launcher,
+        output,
+        undefined,
+        client,
+      ),
+    ).toBe(0);
+    expect(client.switchCloudAccount).toHaveBeenCalledExactlyOnceWith('a', 'acp');
+  });
+  it('reports no managed ACP identity without falling back to Classic', async () => {
+    const { output, launcher, client } = setup();
+    expect(
+      await runCli(['account', 'current', '--target', 'acp'], launcher, output, undefined, client),
+    ).toBe(0);
+    expect(output.stdout).toHaveBeenCalledExactlyOnceWith('null\n');
+    expect(client.localAccounts.getCurrentAccountInfo).not.toHaveBeenCalled();
+  });
+  it('rejects local ACP before starting Core', async () => {
+    const { output, launcher, client } = setup();
+    expect(
+      await runCli(
+        ['account', 'switch', 'a', '--target', 'acp', '--source', 'local'],
+        launcher,
+        output,
+        undefined,
+        client,
+      ),
+    ).toBe(2);
+    expect(launcher.start).not.toHaveBeenCalled();
+  });
+  it.each(['classic', 'ide', 'agy', 'acp'])(
     'switches the selected cloud account in %s',
     async (target) => {
       const { output, launcher, client } = setup();
@@ -37,6 +71,7 @@ describe('CLI account commands', () => {
         ),
       ).toBe(0);
       expect(launcher.start).toHaveBeenCalledOnce();
+      expect(client.accountViews).not.toHaveBeenCalled();
       expect(client.switchCloudAccount).toHaveBeenCalledExactlyOnceWith('account-1', target);
       expect(output.stdout).toHaveBeenCalledExactlyOnceWith(
         `Account switched successfully: ${target}\n`,

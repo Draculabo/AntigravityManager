@@ -163,7 +163,7 @@ export async function readClientAccountToken(
   target?: AntigravityAppTarget | null,
 ): Promise<CredentialStoreToken | null> {
   if (process.platform === 'darwin' && target === 'ide') {
-    return parseCredentialStorePayload(readMacOSIdeCredentialPayload());
+    return parseCredentialStorePayload(await readMacOSIdeCredentialPayload());
   }
   if (process.platform === 'darwin') {
     return readMacOSCredentialStore(true);
@@ -387,7 +387,7 @@ export async function writeAntigravityCredentialStoreToken(
   options: CredentialStoreWriteOptions = {},
 ): Promise<void> {
   if (process.platform === 'darwin') {
-    writeMacOSCredentialStore(token);
+    await writeMacOSCredentialStore(token);
     return;
   }
   const payload = buildAntigravityCredentialPayload(token);

@@ -33,6 +33,11 @@ import {
 } from './connection-config-write';
 import { registeredAgentDefault } from './agent-connection-adapters';
 import {
+  createAntigravityCliCredential,
+  isAntigravityCliCredential,
+  requireAntigravityCliTarget,
+} from './antigravity-cli-credential';
+import {
   ConnectionProfileError,
   ConnectionProfileSaveInputSchema,
   ConnectionProfileViewSchema,
@@ -56,6 +61,10 @@ const receipt = z.strictObject({
   fields: z.array(field),
   allowToken: z.string().optional(),
   allowWasAbsent: z.boolean().optional(),
+  createdParents: z
+    .array(z.array(z.string().min(1).max(512)).min(1).max(8))
+    .max(64)
+    .default([]),
 });
 const slotsSchema = z.record(z.string(), receipt);
 const pendingSchema = nativeConfigFingerprintSchema.extend({
@@ -124,7 +133,7 @@ function decrypt(source: string | null): PrivateState {
     throw new ConnectionProfileError('read-failed', cause);
   }
 }
-export function createConnectionProfilesOwner() {
+export function createConnectionProfilesOwner({ homeDirectory }: { homeDirectory?: string } = {}) {
   let accepting = true;
   let pending = 0;
   let tail: Promise<unknown> = Promise.resolve();
@@ -244,12 +253,18 @@ export function createConnectionProfilesOwner() {
     const loaded = await load();
     const profile = find(loaded.catalog, input.id);
     const key = readKey(profile.id);
+    if (profile.client === 'antigravity-cli' && input.action === 'apply') {
+      const accountId = await requireAntigravityCliTarget(profile.baseUrl);
+      if (!isAntigravityCliCredential(key, accountId)) {
+        throw new ConnectionProfileError('account-lock-required');
+      }
+    }
     if (!key) {
       throw new ConnectionProfileError('key-missing');
     }
-    const configPath = await connectionNativePath(profile);
+    const configPath = await connectionNativePath(profile, homeDirectory);
     const source = await readConnectionFile(configPath);
-    const additionalConfigPath = companionConfigPath(profile);
+    const additionalConfigPath = companionConfigPath(profile, homeDirectory);
     const companionSource = additionalConfigPath
       ? await readConnectionFile(additionalConfigPath)
       : undefined;
@@ -331,6 +346,38 @@ export function createConnectionProfilesOwner() {
         }
         document.set(path, previous.allowWasAbsent && retained.length === 0 ? undefined : retained);
       }
+      for (const parent of [...previous.createdParents].sort(
+        (left, right) => right.length - left.length,
+      )) {
+        const value = document.get(parent);
+        if (
+          value !== null &&
+          !Array.isArray(value) &&
+          typeof value === 'object' &&
+          Object.keys(value).length === 0
+        ) {
+          document.set(parent, undefined);
+          continue;
+        }
+        if (value === undefined) {
+          continue;
+        }
+        const successor = Object.values(nextSlots).find(
+          (slot) =>
+            slot !== previous &&
+            slot.fields.some(
+              (item) =>
+                item.path.length > parent.length &&
+                parent.every((part, index) => item.path[index] === part),
+            ),
+        );
+        if (
+          successor &&
+          !successor.createdParents.some((item) => JSON.stringify(item) === JSON.stringify(parent))
+        ) {
+          successor.createdParents.push(parent);
+        }
+      }
     }
     if (input.action === 'remove' && old && old.profileId !== profile.id) {
       throw new ConnectionProfileError('conflict');
@@ -349,6 +396,8 @@ export function createConnectionProfilesOwner() {
     if (input.action === 'apply') {
       const fields: Receipt['fields'] = [];
       const selections: Receipt['fields'] = [];
+      const createdFieldParents = new Map<string, string[]>();
+      const createdSelectionParents = new Map<string, string[]>();
       for (const item of connectionFields(profile, key)) {
         const isSelection =
           connectionNativeMode(profile) === 'provider' &&
@@ -368,6 +417,19 @@ export function createConnectionProfilesOwner() {
           throw new ConnectionProfileError('conflict');
         }
         const target = isSelection ? selections : fields;
+        const createdParents = isSelection ? createdSelectionParents : createdFieldParents;
+        if (item.value !== undefined) {
+          for (let parentLength = 1; parentLength < item.path.length; parentLength += 1) {
+            const parent = item.path.slice(0, parentLength);
+            const isVirtualEnvironmentRoot =
+              parent.length === 1 &&
+              parent[0] === 'env' &&
+              (profile.client === 'gemini-cli' || profile.client === 'antigravity-cli');
+            if (!isVirtualEnvironmentRoot && document.get(parent) === undefined) {
+              createdParents.set(JSON.stringify(parent), parent);
+            }
+          }
+        }
         target.push({ path: item.path, previous: current, writtenHash: valueHash(item.value) });
         document.set(item.path, item.value);
       }
@@ -389,9 +451,19 @@ export function createConnectionProfilesOwner() {
           allowToken = token;
         }
       }
-      nextSlots[slotId] = { profileId: profile.id, fields, allowToken, allowWasAbsent };
+      nextSlots[slotId] = {
+        profileId: profile.id,
+        fields,
+        allowToken,
+        allowWasAbsent,
+        createdParents: [...createdFieldParents.values()],
+      };
       if (selections.length) {
-        nextSlots[selectionId] = { profileId: profile.id, fields: selections };
+        nextSlots[selectionId] = {
+          profileId: profile.id,
+          fields: selections,
+          createdParents: [...createdSelectionParents.values()],
+        };
       }
     }
     if (
@@ -404,7 +476,8 @@ export function createConnectionProfilesOwner() {
     verifyAgentDefault?.();
     const writes: NativeConfigWrite[] = [];
     const updated = document.render();
-    if (updated !== (source ?? (profile.client === 'gemini-cli' ? '' : '{}\n'))) {
+    const envFile = profile.client === 'gemini-cli' || profile.client === 'antigravity-cli';
+    if (updated !== (source ?? (envFile ? '' : '{}\n'))) {
       writes.push({ filename: configPath, source, updated });
     }
     const updatedCompanion = document.renderCompanion?.();
@@ -480,7 +553,11 @@ export function createConnectionProfilesOwner() {
           throw new ConnectionProfileError('conflict');
         }
         const profileId = input.id ?? randomUUID();
+        const previousKey = readKey(profileId);
         let key: string | null = null;
+        let newCliCredential:
+          | Awaited<ReturnType<typeof createAntigravityCliCredential>>
+          | undefined;
         const {
           id: _id,
           expectedRevision: _expectedRevision,
@@ -494,24 +571,35 @@ export function createConnectionProfilesOwner() {
           applied: false,
           revision: hash(randomUUID()),
         };
-        switch (input.credentialSource) {
-          case 'keep':
-            key = readKey(profileId);
-            break;
-          case 'manager-default':
-            key = (await serviceConfigService.revealSecret('api-key')).value;
-            break;
-          case 'opencode-dedicated':
-            key = new OpenCodeNativeCredentialStore().read();
-            break;
-          case 'client-configured':
-            key = await captureConnectionKey(provisional);
-            break;
+        if (input.client === 'antigravity-cli') {
+          const accountId = await requireAntigravityCliTarget(input.baseUrl);
+          if (isAntigravityCliCredential(previousKey, accountId)) {
+            key = previousKey;
+          } else if (input.credentialSource === 'manager-default') {
+            newCliCredential = await createAntigravityCliCredential(accountId);
+            key = newCliCredential.secret;
+          } else {
+            throw new ConnectionProfileError('account-lock-required');
+          }
+        } else {
+          switch (input.credentialSource) {
+            case 'keep':
+              key = previousKey;
+              break;
+            case 'manager-default':
+              key = (await serviceConfigService.revealSecret('api-key')).value;
+              break;
+            case 'opencode-dedicated':
+              key = new OpenCodeNativeCredentialStore().read();
+              break;
+            case 'client-configured':
+              key = await captureConnectionKey(provisional, homeDirectory);
+              break;
+          }
         }
         if (!key) {
           throw new ConnectionProfileError('key-missing');
         }
-        const previousKey = readKey(profileId);
         const credentialVersion = hash(key);
         const saved = {
           ...provisional,
@@ -519,14 +607,20 @@ export function createConnectionProfilesOwner() {
           credentialConfigured: true,
           credentialVersion,
         };
-        keyEntry(profileId).setPassword(key);
         loaded.catalog.profiles = [
           ...loaded.catalog.profiles.filter((item) => item.id !== profileId),
           saved,
         ];
         try {
+          keyEntry(profileId).setPassword(key);
           await persist(loaded.catalog, loaded.state, loaded.catalogSource);
         } catch (cause) {
+          const failures: unknown[] = [cause];
+          try {
+            await newCliCredential?.disable();
+          } catch (recovery) {
+            failures.push(recovery);
+          }
           try {
             if (previousKey === null) {
               keyEntry(profileId).deleteCredential();
@@ -534,10 +628,10 @@ export function createConnectionProfilesOwner() {
               keyEntry(profileId).setPassword(previousKey);
             }
           } catch (recovery) {
-            throw new ConnectionProfileError(
-              'receipt-failed',
-              new AggregateError([cause, recovery]),
-            );
+            failures.push(recovery);
+          }
+          if (failures.length > 1) {
+            throw new ConnectionProfileError('receipt-failed', new AggregateError(failures));
           }
           throw cause;
         }
@@ -631,7 +725,9 @@ export function createConnectionProfilesOwner() {
           throw new ConnectionProfileError('conflict');
         }
         if (profile.client === 'dsh') {
-          const source = await readConnectionFile(await connectionNativePath(profile));
+          const source = await readConnectionFile(
+            await connectionNativePath(profile, homeDirectory),
+          );
           const document = parseDocument(source ?? '[]', { stringKeys: true });
           if (document.errors.length || document.warnings.length) {
             throw new ConnectionProfileError('invalid-config');

@@ -1,3 +1,4 @@
+import { observeSubscription } from '@/modules/cloud-account/utils/subscription-tier';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Observable } from 'rxjs';
 
@@ -5,6 +6,7 @@ import { GeminiController } from '@/server/gateway/modules/gemini/gemini.control
 import { proxyModelAvailabilityStore } from '@/server/gateway/shared/services/model-availability.service';
 import { UpstreamRequestError } from '@/server/gateway/common/exceptions/upstream-request.exception';
 import { resolveGeminiSessionScope } from '@/server/gateway/common/signature-session-scope';
+import { runWithGatewayUserTokenRequest } from '@/server/gateway/guards/gateway-user-token-policy';
 import {
   collect,
   createAccount,
@@ -36,6 +38,60 @@ function geminiRequest(text: string) {
 }
 
 describe('real request path, Gemini surface', () => {
+  it.each(['generateContent', 'streamGenerateContent', 'countTokens'] as const)(
+    'keeps %s on the account bound to its token',
+    async (action) => {
+      const upstream = createUpstream({
+        generate: geminiTextResponse('bound account'),
+        streamFrames: [geminiStreamFrame(geminiTextResponse('bound account'))],
+        countTokens: { totalTokens: 3 },
+      });
+      const lease = createLease([createAccount('other', 'other-project'), createAccount('bound')]);
+      const service = createGateway(upstream, lease).geminiService;
+      const controller = new GeminiController(service);
+      const input = geminiRequest('Account-binding check');
+      const call = (accountId: string, reply: ReturnType<typeof createReply>) =>
+        runWithGatewayUserTokenRequest(
+          {
+            policy: {
+              accountId,
+              id: 'fixture-token',
+              credentialGeneration: 1,
+              name: 'Account binding fixture',
+              description: '',
+              enabled: true,
+              expiresAt: null,
+              models: null,
+              allowedCidrs: [],
+              requestsPerMinute: null,
+              tokenBudget: null,
+            },
+            pendingAttempts: 0,
+          },
+          () => controller.modelAction(`gemini-3-flash:${action}`, input, reply as never),
+        );
+
+      const rejected = createReply();
+      await call('missing', rejected);
+      expect(rejected.statusCode).toBeGreaterThanOrEqual(400);
+      expect(upstream.calls).toHaveLength(0);
+      expect(upstream.countTokensCalls).toHaveLength(0);
+
+      lease.getNextToken.mockClear();
+      const accepted = createReply();
+      await call('bound', accepted);
+      if (action !== 'streamGenerateContent') {
+        expect(accepted.statusCode).toBe(200);
+      }
+      expect(lease.getNextToken).toHaveBeenCalledWith(
+        expect.objectContaining({ targetAccountId: 'bound' }),
+      );
+      expect(
+        [...upstream.calls, ...upstream.countTokensCalls].map((call) => call.accessToken),
+      ).toEqual(['access-bound']);
+    },
+  );
+
   it.each(['generateContent', 'streamGenerateContent'] as const)(
     'rejects a known foreign signature family before selecting an account on %s',
     async (action) => {
@@ -170,6 +226,32 @@ describe('real request path, Gemini surface', () => {
     );
     expect(lease.commitSession).toHaveBeenCalledOnce();
   });
+  it.each([
+    ['GCP_GE_PAYGO_TIER', false, 'test-project', true],
+    ['standard-tier', false, 'enterprise-project', false],
+    ['standard-tier', true, 'enterprise-project', true],
+    ['standard-tier', true, 'aicode-consumers', false],
+    ['g1-plus-tier', false, 'test-project', false],
+  ] as const)(
+    'resolves credits for %s with GCP terms %s and project %s',
+    async (id, terms, project, enabled) => {
+      const account = createAccount('acc-paygo', project);
+      account.token.is_gcp_tos = terms;
+      account.quota = { models: {}, subscription: observeSubscription({ paidTier: { id } }, 100) };
+      const upstream = createUpstream({ generate: geminiTextResponse('ok') });
+      const service = createGateway(upstream, createLease([account])).geminiService;
+      await service.handleGeminiGenerateContent(
+        'gemini-3.1-flash-image',
+        geminiRequest('draw a fox'),
+        'image_gen',
+      );
+      expect(upstream.calls).toHaveLength(1);
+      expect(upstream.calls[0].body.enabledCreditTypes).toEqual(
+        enabled ? ['GOOGLE_ONE_AI'] : undefined,
+      );
+    },
+  );
+
   it('builds a true image-generation wire envelope when requested by the OpenAI fallback', async () => {
     const upstream = createUpstream({ generate: geminiTextResponse('ok') });
     const service = createGateway(upstream, createLease([createAccount('acc-1')])).geminiService;
@@ -428,7 +510,7 @@ describe('real request path, Gemini surface', () => {
   });
 
   it.each(['generateContent', 'streamGenerateContent'] as const)(
-    'replays unsigned Flash tool history with both signature fields on %s',
+    'preserves unsigned Flash tool history without generating call IDs on %s',
     async (action) => {
       const upstream = createUpstream({
         generate: geminiTextResponse('ok'),
@@ -463,23 +545,20 @@ describe('real request path, Gemini surface', () => {
       }
       expect(upstream.calls).toHaveLength(1);
       const forwardedContents = upstream.calls[0].body.request.contents;
-      const callId = forwardedContents[0]?.parts[0]?.functionCall?.id;
-      expect(callId).toMatch(/^call_[a-f0-9]{32}$/);
       expect(forwardedContents).toEqual([
         {
           role: 'model',
           parts: [
             {
-              functionCall: { id: callId, name: 'lookup', args: { key: 'fixture' } },
+              functionCall: { name: 'lookup', args: { key: 'fixture' } },
             },
           ],
         },
         {
-          role: 'user',
+          role: 'model',
           parts: [
             {
               functionResponse: {
-                id: callId,
                 name: 'lookup',
                 response: { result: 'ok' },
               },
@@ -492,6 +571,35 @@ describe('real request path, Gemini surface', () => {
       });
     },
   );
+
+  it('normalizes mixed tool results before generation-history admission', async () => {
+    const upstream = createUpstream({ generate: geminiTextResponse('next turn') });
+    const service = createGateway(upstream, createLease([createAccount('acc-1')])).geminiService;
+
+    await service.handleGeminiGenerateContent('gemini-3-flash', {
+      contents: [
+        { role: 'user', parts: [{ text: 'Use the previous tool result.' }] },
+        { role: 'model', parts: [{ functionCall: { id: 'call_1', name: 'read', args: {} } }] },
+        {
+          role: 'user',
+          parts: [
+            { functionResponse: { id: 'call_1', name: 'read', response: { output: 'file' } } },
+            { text: 'Keep this follow-up with the history.' },
+          ],
+        },
+      ],
+    });
+
+    expect(upstream.calls[0]?.body.request.contents).toEqual([
+      { role: 'user', parts: [{ text: 'Use the previous tool result.' }] },
+      { role: 'model', parts: [{ functionCall: { id: 'call_1', name: 'read', args: {} } }] },
+      {
+        role: 'model',
+        parts: [{ functionResponse: { id: 'call_1', name: 'read', response: { output: 'file' } } }],
+      },
+      { role: 'user', parts: [{ text: 'Keep this follow-up with the history.' }] },
+    ]);
+  });
 
   afterEach(() => {
     proxyModelAvailabilityStore.clearAccount('acc-1');

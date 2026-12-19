@@ -20,6 +20,7 @@ import { parseOpenAIInputAudio } from '../chat/openai-input-audio';
 import { toResponsesOpenAIResponseFormat } from '../chat/openai-response-format';
 import { InvalidToolResultAssociationError } from '@/modules/proxy-gateway/antigravity/ClaudeToolResultAssociation';
 import { parseResponsesInputItem, type ResponsesInputItem } from './responses-input-item';
+import { resolveResponsesInputType } from './responses-input-type';
 import {
   normalizeResponsesToolCallIds,
   resolveResponsesToolName,
@@ -43,7 +44,7 @@ const OpenAIToolSchema: z.ZodType<OpenAITool> = z.lazy(() =>
       type: z.string(),
       name: z.string().optional(),
       tools: z.array(OpenAIToolSchema).optional(),
-      custom: z.object({ name: z.string(), description: z.string().optional() }).optional(),
+      custom: z.looseObject({ name: z.string(), description: z.string().optional() }).optional(),
       function: z
         .object({
           name: z.string(),
@@ -54,6 +55,61 @@ const OpenAIToolSchema: z.ZodType<OpenAITool> = z.lazy(() =>
     })
     .catchall(z.unknown()),
 );
+const AdditionalToolsSchema = z.object({ tools: z.array(OpenAIToolSchema) });
+
+function responsesToolName(tool: OpenAITool) {
+  if (tool.type === 'namespace') {
+    return tool.name?.trim();
+  }
+  return (tool.name ?? tool.function?.name ?? tool.custom?.name ?? tool.type).trim();
+}
+
+function mergeResponsesTools(base: OpenAITool[], additions: OpenAITool[]): OpenAITool[] {
+  const merged = [...base];
+  for (const tool of additions) {
+    const name = responsesToolName(tool);
+    const index = name
+      ? merged.findIndex(
+          (existing) =>
+            (existing.type === 'namespace') === (tool.type === 'namespace') &&
+            responsesToolName(existing) === name,
+        )
+      : -1;
+    if (index < 0) {
+      merged.push(tool);
+      continue;
+    }
+    const previous = merged[index];
+    merged[index] =
+      tool.type === 'namespace'
+        ? {
+            ...previous,
+            tools: mergeResponsesTools(previous.tools ?? [], tool.tools ?? []),
+          }
+        : tool;
+  }
+  return merged;
+}
+
+export function extractResponsesTools(items: unknown[], inherited: OpenAITool[] | undefined) {
+  let tools = inherited;
+  const input: unknown[] = [];
+  for (const item of items) {
+    if (resolveResponsesInputType(item) !== 'additional_tools') {
+      input.push(item);
+      continue;
+    }
+    const declaration = AdditionalToolsSchema.safeParse(item);
+    if (!declaration.success) {
+      throw new BadRequestException('Invalid additional_tools declaration');
+    }
+    if (declaration.data.tools.length > 0) {
+      tools = mergeResponsesTools(tools ?? [], declaration.data.tools);
+    }
+  }
+  return { input, tools };
+}
+
 const ResponsesToolChoiceSchema = z.union([
   z.string(),
   z.object({

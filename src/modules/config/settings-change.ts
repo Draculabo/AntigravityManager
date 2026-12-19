@@ -1,5 +1,7 @@
 import { isEqual, isPlainObject, mergeWith, pickBy } from 'lodash-es';
 import {
+  nestedProxyFields,
+  proxyBaseline,
   DesktopPreferencesSchema,
   DesktopPreferencesUpdateSchema,
   ServiceRuntimeSchema,
@@ -41,17 +43,7 @@ export function splitSettingsChange(previous: SettingsConfig, next: SettingsConf
     proxy,
     (value, key) => !isEqual(value, Reflect.get(previous.proxy, key)),
   );
-  for (const key of [
-    'global_system_prompt',
-    'upstream_proxy',
-    'experimental',
-    'traffic_audit',
-    'thought_store',
-    'image_scheduler',
-    'cowork_compaction',
-    'thinking_budget',
-    'network',
-  ] as const) {
+  for (const key of nestedProxyFields) {
     if (Object.hasOwn(changedProxy, key)) {
       Reflect.set(
         changedProxy,
@@ -63,13 +55,20 @@ export function splitSettingsChange(previous: SettingsConfig, next: SettingsConf
       );
     }
   }
-  const service = ServiceConfigUpdateSchema.parse({
+  const patch = ServiceConfigUpdateSchema.parse({
     ...(Object.hasOwn(changedProxy, 'traffic_audit')
       ? { expectedAuditRevision: previous.auditRevision }
       : {}),
     ...pickBy(runtime, (value, key) => !isEqual(value, Reflect.get(previousRuntime, key))),
     ...(Object.keys(changedProxy).length ? { proxy: changedProxy } : {}),
   });
+  if (patch.proxy) {
+    const { traffic_audit: _audit, ...mask } = patch.proxy;
+    if (Object.keys(mask).length) {
+      patch.expectedProxy = proxyBaseline(previous.proxy, mask);
+    }
+  }
+  const service = ServiceConfigUpdateSchema.parse(patch);
   const desktopPatch = DesktopPreferencesUpdateSchema.parse(
     pickBy(desktop, (value, key) => !isEqual(value, Reflect.get(previousDesktop, key))),
   );
@@ -86,7 +85,14 @@ export function splitSettingsChange(previous: SettingsConfig, next: SettingsConf
 }
 
 export type SettingsChange = ReturnType<typeof splitSettingsChange>;
-const WHOLE_SETTINGS_FIELDS = new Set(['custom_mapping', 'anthropic_mapping', 'model_visibility']);
+const WHOLE_SETTINGS_FIELDS = new Set([
+  'model_routing_rules',
+  'text_scheduler',
+  'weekly_boost',
+  'custom_mapping',
+  'anthropic_mapping',
+  'model_visibility',
+]);
 
 function replaceWholeSettingsField(_old: unknown, value: unknown, key: string): unknown {
   return Array.isArray(value) || WHOLE_SETTINGS_FIELDS.has(key)
@@ -109,6 +115,14 @@ export function mergeSettingsChanges(
       );
     }
   }
+  if (result.service && previous.service?.expectedProxy) {
+    result.service.expectedProxy = mergeWith(
+      {},
+      next.service?.expectedProxy,
+      previous.service.expectedProxy,
+      replaceWholeSettingsField,
+    );
+  }
   return result;
 }
 
@@ -117,7 +131,11 @@ export function applySettingsChange(
   change: SettingsChange,
 ): SettingsConfig {
   const result = structuredClone(config);
-  const { expectedAuditRevision: _revision, ...service } = change.service ?? {};
+  const {
+    expectedAuditRevision: _revision,
+    expectedProxy: _baseline,
+    ...service
+  } = change.service ?? {};
   mergeWith(
     result,
     service,
@@ -158,6 +176,20 @@ export function remainingSettingsChanges(
     const confirmed = saved[owner];
     if (pending && confirmed) {
       removeConfirmed(pending, confirmed);
+      if (owner === 'service' && result.service && all.service?.expectedProxy) {
+        const { traffic_audit: _audit, ...mask } = result.service.proxy ?? {};
+        if (Object.keys(mask).length) {
+          const baseline = mergeWith(
+            {},
+            all.service.expectedProxy,
+            saved.service?.proxy,
+            replaceWholeSettingsField,
+          );
+          result.service.expectedProxy = proxyBaseline(baseline, mask);
+        } else {
+          delete result.service.expectedProxy;
+        }
+      }
     }
     if (owner === 'service' && result.service && !result.service.proxy?.traffic_audit) {
       delete result.service.expectedAuditRevision;

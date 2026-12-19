@@ -82,6 +82,8 @@ vi.mock('@/modules/cloud-account/persistence/cloudHandler', () => ({
 }));
 vi.mock('@/modules/cloud-account/persistence/cloud-account-settings-store', () => ({
   CloudAccountSettingsStore: {
+    getSetting: vi.fn(() => []),
+    setSetting: vi.fn(),
     setActiveForTarget: vi.fn((_target: string | undefined, id: string) => {
       ownerState.activeAgyId = id;
     }),
@@ -169,6 +171,7 @@ let directory: string | null = null;
 
 vi.mock('@/modules/antigravity-runtime/terms/classicTermsSwitch', () => ({
   prepareClassicTermsSwitch: vi.fn(async () => ({
+    canSwitchHot: true,
     captureForHotSwitch: async () => {},
     confirmHotSwitch: async () => true,
     apply: async () => {},
@@ -206,7 +209,7 @@ afterEach(async () => {
 });
 
 async function startOwner(): Promise<CoreRpcClient> {
-  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'agm-switch-owner-'));
+  directory = await fs.mkdtemp(path.join(process.cwd(), '.tmp-agm-switch-owner-'));
   const endpoint =
     process.platform === 'win32'
       ? `\\\\.\\pipe\\agm-switch-owner-${path.basename(directory)}`

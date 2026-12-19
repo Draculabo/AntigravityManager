@@ -24,6 +24,19 @@ const quota: CloudQuotaData = {
   })),
 };
 describe('quota group display preferences', () => {
+  it('hides GPT variants with Claude while retaining mixed and unknown limits', () => {
+    const info = { percentage: 70, resetTime: '' };
+    const result = getVisibleAccountQuota(
+      {
+        models: { 'gpt-oss-120b': info, 'claude-sonnet': info, 'gemini-gpt': info, mygpt: info },
+      },
+      {},
+      { ...DEFAULT_QUOTA_GROUP_VISIBILITY, fiveHour: { gemini: true, claude: false } },
+    );
+    expect(result.models).toEqual({ 'gemini-gpt': info, mygpt: info });
+    expect(result.providerModels).toEqual(result.models);
+  });
+
   it('keeps five-hour and weekly controls independent without mutating the quota snapshot', () => {
     const snapshot = structuredClone(quota);
     const result = getVisibleAccountQuota(

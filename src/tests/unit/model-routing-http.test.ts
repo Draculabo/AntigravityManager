@@ -266,6 +266,34 @@ it.each([
   },
 );
 
+it.each(['chat', 'messages', 'gemini'])(
+  'grounds a supported base alias exactly once through %s',
+  async (protocol) => {
+    const { app, wire } = await fixture();
+    const model = 'd08-client-online';
+    const native = protocol === 'gemini';
+    const response = await app.inject({
+      method: 'POST',
+      headers,
+      url: native
+        ? '/v1beta/models/' + model + ':generateContent'
+        : protocol === 'chat'
+          ? '/v1/chat/completions'
+          : '/v1/messages',
+      payload: native
+        ? { contents: [{ role: 'user', parts: [{ text: 'Reply briefly' }] }] }
+        : { model, max_tokens: 128, messages: [{ role: 'user', content: 'Reply briefly' }] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(wire.map((entry) => entry.body)).toEqual([
+      expect.objectContaining({
+        model: 'gemini-3.1-pro-low',
+        request: expect.objectContaining({ tools: [{ googleSearch: {} }] }),
+      }),
+    ]);
+  },
+);
+
 it('routes an explicitly configured old request name to its active target', async () => {
   const { app, wire } = await fixture();
   const model = 'gemini-2.0-flash';
@@ -314,7 +342,12 @@ it('discovers a Flash preset when an account advertises its registered recipe', 
 });
 
 it('discovers and sends new physical model IDs only when the account advertises them', async () => {
-  const models = ['gemini-4-neon-high', 'gemini-4-carbon-xhigh', 'claude-opus-5-5-medium'];
+  const models = [
+    'gemini-4-neon-high',
+    'gemini-4-carbon-xhigh',
+    'gemini-4-hydrogen-xhigh',
+    'claude-opus-5-5-medium',
+  ];
   const { app, wire } = await fixture(models);
   const listed = await app.inject({ url: '/v1/models', headers });
   expect(listed.statusCode).toBe(200);

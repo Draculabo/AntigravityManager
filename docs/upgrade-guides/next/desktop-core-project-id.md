@@ -37,6 +37,8 @@ This applies to profiles using a standalone Core owner. Desktop-only profiles ca
     compatibility `29`.
 15. Select an account and open **Edit groups and tags**. Account organization requires
     owner compatibility `30`. Previously saved accounts start without groups and tags.
+16. For a new quick connection on **Gateway > Coding tools**, the scoped Chat address and its
+    Traffic Monitor filter require owner compatibility `31`.
 
 ## Data and recovery
 
@@ -56,6 +58,10 @@ again rather than replay an old callback.
 
 ## Downgrade
 
+Before downgrading, disconnect any quick connection that uses `/agent/<tool>/v1` on the local
+gateway. Upgrade or downgrade Desktop and Core together, then reconnect through the target
+release. Older gateways serve the standard `/v1` endpoints.
+
 Older builds use the global priority. Preserve a profile backup to retain the override values when
 moving between releases.
 
@@ -74,7 +80,7 @@ Project ID operations and local account import preview over a local endpoint. Th
 [handshake integration test](../../../src/tests/unit/core-management-ipc.test.ts) covers the owner
 compatibility contract. A live Google account and installed-client acceptance remain separate.
 
-The [alias HTTP checks](../../../src/tests/unit/d22-alias-publication-http.test.ts) cover shared
+The [alias HTTP checks](../../../src/tests/unit/alias-publication-http.test.ts) cover shared
 directory/probe visibility. [Configuration migration checks](../../../src/tests/unit/config-manager-alias-migration.test.ts)
 cover preservation of existing rules. Downgrade to an older executable is not exercised.
 

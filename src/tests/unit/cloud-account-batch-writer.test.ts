@@ -95,6 +95,7 @@ describe('upsertCloudAccountsAtomically', () => {
       },
     };
     const second = createAccount('account-b', 'b@example.com', true);
+    second.proxy_priority_overrides = { models: { 'gemini-3-flash': 75 } };
 
     await upsertCloudAccountsAtomically([first, second]);
 
@@ -120,6 +121,7 @@ describe('upsertCloudAccountsAtomically', () => {
           proxyUrl: null,
           proxyPriority: 50,
           proxyGeminiPriority: null,
+          proxyModelPrioritiesJson: null,
           proxyClaudePriority: null,
           proxyEnabled: 1,
           googleUsageIdentityJson: null,
@@ -143,6 +145,7 @@ describe('upsertCloudAccountsAtomically', () => {
           proxyUrl: null,
           proxyPriority: 50,
           proxyGeminiPriority: null,
+          proxyModelPrioritiesJson: null,
           proxyClaudePriority: null,
           proxyEnabled: 1,
           googleUsageIdentityJson: null,
@@ -168,6 +171,7 @@ describe('upsertCloudAccountsAtomically', () => {
           proxyUrl: null,
           proxyPriority: 50,
           proxyGeminiPriority: null,
+          proxyModelPrioritiesJson: JSON.stringify({ 'gemini-3-flash': 75 }),
           proxyClaudePriority: null,
           proxyEnabled: 1,
           googleUsageIdentityJson: null,
@@ -191,6 +195,7 @@ describe('upsertCloudAccountsAtomically', () => {
           proxyUrl: null,
           proxyPriority: 50,
           proxyGeminiPriority: null,
+          proxyModelPrioritiesJson: JSON.stringify({ 'gemini-3-flash': 75 }),
           proxyClaudePriority: null,
           proxyEnabled: 1,
           googleUsageIdentityJson: null,

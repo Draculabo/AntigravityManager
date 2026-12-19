@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ErrorDiagnosticsConfigSchema } from '@/modules/error-diagnostics/configuration';
+import { DEFAULT_MIN_UPLOAD_MBPS } from '@/shared/network/upload-budget';
 
 export const UpstreamProxyConfigSchema = z.object({
   enabled: z.boolean(),
@@ -93,7 +94,55 @@ export const ModelAliasRouteSchema = z.object({
   published: z.boolean().optional(),
 });
 
+export const WeeklyBoostSchema = z.strictObject({
+  family: z.enum(['gemini', 'claude']),
+  targets: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(256),
+        resetAt: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+      }),
+    )
+    .min(1),
+});
+export type WeeklyBoost = z.infer<typeof WeeklyBoostSchema>;
+
+const modelPattern = z.string().trim().min(1).max(256);
+const routingAccountId = z.string().trim().min(1).max(256);
+export const ModelRoutingRulesSchema = z.strictObject({
+  accounts: z
+    .array(
+      z.strictObject({
+        accountId: routingAccountId,
+        mode: z.enum(['allow', 'deny']),
+        patterns: z.array(modelPattern).min(1).max(256),
+      }),
+    )
+    .refine((rows) => new Set(rows.map((row) => row.accountId)).size === rows.length),
+  bindings: z
+    .array(
+      z.strictObject({
+        pattern: modelPattern,
+        policy: z.enum(['exclusive', 'priority']),
+        accountIds: z.array(routingAccountId).min(1),
+        enabled: z.boolean(),
+      }),
+    )
+    .max(256),
+});
+export type ModelRoutingRules = z.infer<typeof ModelRoutingRulesSchema>;
+
 export const ProxyConfigSchema = z.object({
+  model_routing_rules: ModelRoutingRulesSchema.optional(),
+  text_scheduler: z
+    .strictObject({
+      per_account_concurrency: z.int().nonnegative().optional(),
+      per_account_rpm: z.int().nonnegative().optional(),
+      per_account_model_rpm: z.int().nonnegative().optional(),
+      saturation_wait_seconds: z.int().nonnegative().optional(),
+    })
+    .optional(),
+  weekly_boost: WeeklyBoostSchema.nullable().optional(),
   enabled: z.boolean(),
   port: z.number(),
   api_key: z.string(),
@@ -120,7 +169,9 @@ export const ProxyConfigSchema = z.object({
   custom_mapping: z.record(z.string(), z.string()).default({}),
   anthropic_mapping: z.record(z.string(), z.string()), // Mapping table
   request_timeout: z.number().default(120), // Non-generation transport timeout in seconds
+  allow_extended_ttft_budget: z.boolean().optional(),
   generation_timeout: z.number().finite().int().min(1).max(3600).default(270),
+  min_upload_mbps: z.number().finite().min(0.1).max(1000).default(DEFAULT_MIN_UPLOAD_MBPS),
   global_system_prompt: GlobalSystemPromptConfigSchema.default({
     enabled: false,
     content: '',
@@ -202,6 +253,7 @@ export const AppConfigSchema = z.object({
   model_visibility: z.record(z.string(), z.boolean()).default({}), // Model visibility preferences
   provider_groupings_enabled: z.boolean().default(false), // Enable provider groupings UI
   grid_layout: z.enum(['auto', '2-col', '3-col', 'list', 'compact']).default('auto'), // Account card grid layout
+  account_sort_model: z.string().trim().min(1).max(256).nullable().optional(),
   account_sort: z
     .enum(['recently-used', 'quota-overall', 'quota-claude', 'quota-pro3', 'quota-flash'])
     .default('recently-used'),
@@ -287,6 +339,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     anthropic_mapping: {},
     request_timeout: 120,
     generation_timeout: 270,
+    min_upload_mbps: DEFAULT_MIN_UPLOAD_MBPS,
     global_system_prompt: {
       enabled: false,
       content: '',
