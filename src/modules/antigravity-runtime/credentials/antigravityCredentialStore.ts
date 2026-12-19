@@ -22,6 +22,19 @@ import { readLinuxIdeCredentialSnapshot } from './linuxIdeCredentialStore';
 export const WINDOWS_CREDENTIAL_TARGET = 'gemini:antigravity';
 export const WINDOWS_CREDENTIAL_USERNAME = 'antigravity';
 
+async function windowsClassicCredential() {
+  // The marker selects the session even before its first credential is saved.
+  try {
+    await fs.access(path.join(os.homedir(), '.gemini', 'antigravity-unified-session'));
+    return { target: 'gemini:antigravity-unified', username: 'antigravity-unified' };
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) {
+      throw error;
+    }
+    return { target: WINDOWS_CREDENTIAL_TARGET, username: WINDOWS_CREDENTIAL_USERNAME };
+  }
+}
+
 export interface CredentialStoreToken {
   accessToken?: string;
   refreshToken: string;
@@ -179,16 +192,13 @@ export async function readClientAccountToken(
     // A running Agent can refresh one collection's access token independently.
     return tokens.sort((a, b) => (b.expiryTimestamp ?? 0) - (a.expiryTimestamp ?? 0))[0] ?? null;
   }
-  if (target !== 'agy') {
-    return readAntigravityCredentialStoreToken();
-  }
-  if (process.platform === 'win32') {
-    const token = await readAntigravityCredentialStoreToken();
-    if (token) {
+  if (process.platform === 'win32' && (target === 'ide' || target === 'agy')) {
+    const token = await readWindowsAccountToken(target);
+    if (token || target === 'ide') {
       return token;
     }
   }
-  return readAgyCredentialFile();
+  return target === 'agy' ? readAgyCredentialFile() : readAntigravityCredentialStoreToken();
 }
 
 /** Read the dedicated CLI session file without consulting the shared credential store. */
@@ -280,6 +290,17 @@ function readViaSecretTool(): Uint8Array | null {
   return payload ? Buffer.from(payload, 'utf-8') : null;
 }
 
+async function readWindowsAccountToken(client: AntigravityAppTarget) {
+  try {
+    const target =
+      client === 'classic' ? (await windowsClassicCredential()).target : WINDOWS_CREDENTIAL_TARGET;
+    const payload = await readWindowsCredential(target);
+    return payload === null ? null : parseCredentialStorePayload(payload);
+  } catch (error) {
+    throw classifyCredentialStoreReadError(error);
+  }
+}
+
 export async function readAntigravityCredentialStoreToken({
   allowFileFallback = true,
 }: { allowFileFallback?: boolean } = {}): Promise<CredentialStoreToken | null> {
@@ -287,12 +308,7 @@ export async function readAntigravityCredentialStoreToken({
     return readMacOSCredentialStore(allowFileFallback);
   }
   if (process.platform === 'win32') {
-    try {
-      const payload = await readWindowsCredential(WINDOWS_CREDENTIAL_TARGET);
-      return payload === null ? null : parseCredentialStorePayload(payload);
-    } catch (error) {
-      throw classifyCredentialStoreReadError(error);
-    }
+    return readWindowsAccountToken('classic');
   }
   if (process.platform === 'linux') {
     try {
@@ -411,7 +427,8 @@ export async function writeAntigravityCredentialStoreToken(
 
 async function writeToSystemCredentialStore(payload: string): Promise<void> {
   if (process.platform === 'win32') {
-    await writeWindowsCredential(WINDOWS_CREDENTIAL_TARGET, WINDOWS_CREDENTIAL_USERNAME, payload);
+    const { target, username } = await windowsClassicCredential();
+    await writeWindowsCredential(target, username, payload);
     return;
   }
   if (process.platform === 'linux' && isSecretToolAvailable()) {
