@@ -41,12 +41,19 @@ import { GoogleAPIService } from './GoogleAPIService';
 import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import { extractErrorMessage } from '@/modules/cloud-account/utils/account-status';
 import { withTimingTrace } from '@/shared/observability/timingTrace';
+import { getAntigravityVersion } from '@/modules/antigravity-runtime/utils/antigravityVersion';
 
 async function assertWindowsClassicOAuthScope(
   accessToken: string,
   proxyUrl: string | undefined,
+  executablePath: string | undefined,
 ): Promise<void> {
-  if (process.platform !== 'win32') {
+  if (process.platform !== 'win32' || !executablePath) {
+    return;
+  }
+  try {
+    await getAntigravityVersion('classic', executablePath);
+  } catch {
     return;
   }
   const scopes = await GoogleAPIService.getGrantedScopes(accessToken, proxyUrl);
@@ -331,6 +338,7 @@ export async function switchCloudAccountCore(
                       await assertWindowsClassicOAuthScope(
                         refreshedToken.access_token,
                         account.proxy_url,
+                        launchContext?.executablePath,
                       );
                     }
                     const updatedToken = mergeRefreshedToken(account.token, refreshedToken, now);
@@ -366,6 +374,7 @@ export async function switchCloudAccountCore(
                   await assertWindowsClassicOAuthScope(
                     account.token.access_token,
                     account.proxy_url,
+                    launchContext?.executablePath,
                   );
                 }
 

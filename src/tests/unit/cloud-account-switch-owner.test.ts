@@ -35,6 +35,7 @@ import * as runtimeStop from '@/modules/antigravity-runtime/stop';
 import * as runtimeLaunch from '@/modules/antigravity-runtime/launchContext';
 import * as classicHot from '@/modules/antigravity-runtime/classicHotSwitch';
 import * as clientLaunch from '@/modules/antigravity-runtime/launch';
+import * as versions from '@/modules/antigravity-runtime/utils/antigravityVersion';
 import { SwitchTraceSchema } from '@/shared/observability/switchDiagnostic';
 import { prepareClientAccountWrite } from '@/modules/antigravity-runtime/credentials/clientAccountWrite';
 import { GoogleAPIService } from '@/modules/cloud-account/services/GoogleAPIService';
@@ -84,6 +85,10 @@ describe('core-owned cloud account switching', () => {
       try {
         Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
         account.token = { ...original, refresh_token: 'previous' };
+        vi.spyOn(versions, 'getAntigravityVersion').mockResolvedValue({
+          shortVersion: '2.41.1',
+          bundleVersion: '2.41.1',
+        });
         vi.spyOn(GoogleAPIService, 'getGrantedScopes').mockResolvedValue(
           new Set(scope?.split(' ').filter(Boolean) ?? ['https://www.googleapis.com/auth/aicode']),
         );
@@ -127,6 +132,10 @@ describe('core-owned cloud account switching', () => {
     try {
       Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
       account.token = { ...original, refresh_token: '' };
+      vi.spyOn(versions, 'getAntigravityVersion').mockResolvedValue({
+        shortVersion: '2.41.1',
+        bundleVersion: '2.41.1',
+      });
       vi.spyOn(GoogleAPIService, 'getGrantedScopes').mockResolvedValue(new Set(['openid']));
 
       await expect(switchCloudAccountCore(account.id)).rejects.toMatchObject({
