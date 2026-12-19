@@ -56,6 +56,28 @@ function mount() {
 }
 
 describe('service settings in the renderer', () => {
+  it('keeps a committed proxy change visible when an older cross-page read finishes late', async () => {
+    const { result, client } = mount();
+    await waitFor(() => expect(result.current.serviceAvailable).toBe(true));
+    const before = serviceConfigPlaceholder();
+    const snapshot = { ...before, proxy: { ...before.proxy, generation_timeout: 75 } };
+    api.updateService.mockResolvedValueOnce({ state: 'applied', snapshot });
+    let finish!: (value: typeof before) => void;
+    const late = new Promise<typeof before>((resolve) => {
+      finish = resolve;
+    });
+    api.readService.mockReturnValueOnce(late);
+    const reading = client.refetchQueries({ queryKey: ['serviceConfig'], exact: true });
+    await waitFor(() => expect(api.readService).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await result.current.saveConfig({ ...result.current.config!, proxy: snapshot.proxy });
+      finish(before);
+      await reading;
+    });
+    expect(client.getQueryData(['serviceConfig'])).toEqual(snapshot);
+    await waitFor(() => expect(result.current.config?.proxy.generation_timeout).toBe(75));
+  });
+
   it('saves the generation deadline without overwriting the maintenance timeout', async () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.serviceAvailable).toBe(true));
@@ -71,6 +93,7 @@ describe('service settings in the renderer', () => {
       });
     });
     expect(api.updateService).toHaveBeenCalledExactlyOnceWith({
+      expectedProxy: { generation_timeout: before.proxy.generation_timeout },
       proxy: { generation_timeout: 75 },
     });
     expect(result.current.config?.proxy).toMatchObject({
@@ -123,7 +146,10 @@ describe('service settings in the renderer', () => {
     await act(async () => {
       await pending;
     });
-    expect(api.updateService).toHaveBeenCalledExactlyOnceWith({ proxy: { request_timeout: 111 } });
+    expect(api.updateService).toHaveBeenCalledExactlyOnceWith({
+      expectedProxy: { request_timeout: otherUpdate.proxy.request_timeout },
+      proxy: { request_timeout: 111 },
+    });
     expect(api.saveDesktop).not.toHaveBeenCalled();
     expect(result.current.config?.proxy).toMatchObject({
       request_timeout: 111,
@@ -134,6 +160,37 @@ describe('service settings in the renderer', () => {
       description: undefined,
     });
     expect(result.current.hasUnsavedChanges).toBe(false);
+  });
+
+  it('keeps the first baseline during debounce and retains a conflicting draft', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.serviceAvailable).toBe(true));
+    const original = result.current.config!.proxy.port;
+    api.updateService.mockRejectedValue({ data: { configCode: 'conflict' } });
+    const save = (port: number) =>
+      result.current.saveConfig({
+        ...result.current.config!,
+        proxy: { ...result.current.config!.proxy, port },
+      });
+    let first!: Promise<void>;
+    act(() => {
+      first = save(8121);
+    });
+    await act(async () => {
+      const outcomes = await Promise.allSettled([first, save(8122)]);
+      expect(outcomes.map((item) => item.status)).toEqual(['rejected', 'rejected']);
+    });
+    expect(api.updateService).toHaveBeenCalledExactlyOnceWith({
+      expectedProxy: { port: original },
+      proxy: { port: 8122 },
+    });
+    expect(result.current.hasUnsavedChanges).toBe(true);
+    expect(result.current.config?.proxy.port).toBe(8122);
+    expect(api.toast).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        description: 'settings.service-conflict',
+      }),
+    );
   });
 
   it('routes alert edits solely to the account alert policy API', async () => {
@@ -190,6 +247,10 @@ describe('service settings in the renderer', () => {
     });
 
     expect(api.updateService).toHaveBeenCalledExactlyOnceWith({
+      expectedProxy: {
+        enabled: serviceConfigPlaceholder().proxy.enabled,
+        request_timeout: serviceConfigPlaceholder().proxy.request_timeout,
+      },
       proxy: { enabled: true, request_timeout: 211 },
     });
     expect(client.getQueryData(['serviceConfig'])).toMatchObject({

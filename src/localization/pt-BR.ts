@@ -1107,7 +1107,24 @@ const ptBR = {
     'cancel-search': 'Cancel search',
   },
   proxy: {
-    'user-tokens': en.proxy['user-tokens'],
+    'upload-budget': {
+      bandwidth: 'Velocidade mínima de envio (Mbps)',
+      help: 'Se o envio estiver lento, reduza o valor para dar mais tempo a solicitações de 4 MiB ou mais. Se necessário, o aplicativo pode esperar mais, sem ultrapassar o tempo limite da solicitação.',
+      invalid: 'Insira uma largura de banda entre 0,1 e 1000 Mbps.',
+      'example-size': 'Tamanho do exemplo de solicitação (MiB)',
+      'example-result': 'Tempo adicional de envio estimado: {{seconds}} s',
+      'example-unavailable':
+        'Insira uma largura de banda e um tamanho válidos para ver a estimativa.',
+    },
+    'user-tokens': {
+      ...en.proxy['user-tokens'],
+      'invalid-models': 'Cada lista aceita até 16 itens de até 100 caracteres cada.',
+      'patterns-active': 'Restrições de modelo ativas',
+      'pattern-allow': 'Modelos permitidos',
+      'pattern-deny': 'Modelos bloqueados',
+      'pattern-help':
+        'Separe os nomes por vírgulas. Use * para qualquer texto e ? para um caractere. A lista de permitidos restringe a seleção. Modelos bloqueados continuam indisponíveis mesmo com outro nome.',
+    },
     workspace: {
       'port-invalid': 'Digite uma porta inteira entre 1024 e 65535.',
       'timeout-invalid': 'Digite um tempo limite entre 1 e 3600 segundos.',
@@ -1682,6 +1699,8 @@ const ptBR = {
         unavailable: 'Nenhuma visualização segura disponível. Nenhuma alteração aplicada.',
       },
     },
+    'service-conflict':
+      'Estas configurações mudaram em outra janela. Rascunho não salvo. Reabra as configurações e confira os valores.',
     'service-unavailable':
       'As configurações não podem ser carregadas ou salvas no momento. Tente novamente. Se o problema continuar, feche e reabra o Antigravity Manager.',
     'service-retry': 'Tentar novamente',

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { ComponentProps } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +11,16 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { ProxyExampleModel } from './proxy-example-models';
+
+export function tokenModelSummary(t: TFunction, hasRules: boolean, count?: number): string {
+  if (hasRules) {
+    return t('proxy.user-tokens.patterns-active');
+  }
+  if (count === undefined) {
+    return t('proxy.user-tokens.all-models');
+  }
+  return t('proxy.user-tokens.model-count', { count });
+}
 
 export function GatewayUserTokenModelPicker({
   options,

@@ -3,7 +3,6 @@ import {
   ServiceProxySchema,
   type ServiceConfigSnapshot,
 } from '@/modules/config/service-config.schema';
-type ProxyConfig = ServiceConfigSnapshot['proxy'];
 import { useTranslation } from 'react-i18next';
 import {
   Select,
@@ -15,6 +14,17 @@ import {
 import { CommitOnBlurNumberInput, Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { GatewayUploadBudgetSettings } from './GatewayUploadBudgetSettings';
+
+type ProxyConfig = ServiceConfigSnapshot['proxy'];
+
+function getNetworkDrafts(network: ProxyConfig['network']) {
+  return {
+    allowlist: network.ip_allowlist.join(', '),
+    blocklist: network.ip_blocklist.join(', '),
+    trustedProxyCidrs: network.trusted_proxy_cidrs.join(', '),
+  };
+}
 
 export function GatewayAccessSettings({
   proxyConfig,
@@ -28,29 +38,32 @@ export function GatewayAccessSettings({
   const { t } = useTranslation();
   const [invalidPort, setInvalidPort] = useState(false);
   const [invalidTimeout, setInvalidTimeout] = useState(false);
-  const [networkDrafts, setNetworkDrafts] = useState({
-    allowlist: '',
-    blocklist: '',
-    trustedProxyCidrs: '',
-  });
-
-  const syncNetworkDrafts = (nextProxyConfig: ProxyConfig) => {
-    setNetworkDrafts({
-      allowlist: nextProxyConfig.network.ip_allowlist.join(', '),
-      blocklist: nextProxyConfig.network.ip_blocklist.join(', '),
-      trustedProxyCidrs: nextProxyConfig.network.trusted_proxy_cidrs.join(', '),
-    });
-  };
-
-  const [previousNetwork, setPreviousNetwork] = useState<ProxyConfig['network']>();
-  if (previousNetwork !== proxyConfig.network) {
-    setPreviousNetwork(proxyConfig.network);
-    syncNetworkDrafts(proxyConfig);
+  const [networkDrafts, setNetworkDrafts] = useState(() => getNetworkDrafts(proxyConfig.network));
+  const [previousNetwork, setPreviousNetwork] = useState(() =>
+    getNetworkDrafts(proxyConfig.network),
+  );
+  const nextNetwork = getNetworkDrafts(proxyConfig.network);
+  if (
+    previousNetwork.allowlist !== nextNetwork.allowlist ||
+    previousNetwork.blocklist !== nextNetwork.blocklist ||
+    previousNetwork.trustedProxyCidrs !== nextNetwork.trustedProxyCidrs
+  ) {
+    setPreviousNetwork(nextNetwork);
+    setNetworkDrafts((drafts) => ({
+      allowlist:
+        drafts.allowlist === previousNetwork.allowlist ? nextNetwork.allowlist : drafts.allowlist,
+      blocklist:
+        drafts.blocklist === previousNetwork.blocklist ? nextNetwork.blocklist : drafts.blocklist,
+      trustedProxyCidrs:
+        drafts.trustedProxyCidrs === previousNetwork.trustedProxyCidrs
+          ? nextNetwork.trustedProxyCidrs
+          : drafts.trustedProxyCidrs,
+    }));
   }
-  const updateNetworkList = async (
+  async function updateNetworkList(
     field: 'ip_allowlist' | 'ip_blocklist' | 'trusted_proxy_cidrs',
     draftField: 'allowlist' | 'blocklist' | 'trustedProxyCidrs',
-  ) => {
+  ) {
     if (!proxyConfig) {
       return;
     }
@@ -58,19 +71,27 @@ export function GatewayAccessSettings({
       .split(',')
       .map((value) => value.trim())
       .filter(Boolean);
+    const submitted = networkDrafts[draftField];
+    if (values.join(', ') === proxyConfig.network[field].join(', ')) {
+      setNetworkDrafts((drafts) => ({ ...drafts, [draftField]: values.join(', ') }));
+      return;
+    }
     await updateProxyConfig({
       ...proxyConfig,
       network: { ...proxyConfig.network, [field]: values },
     });
-  };
+    setNetworkDrafts((drafts) =>
+      drafts[draftField] === submitted ? { ...drafts, [draftField]: values.join(', ') } : drafts,
+    );
+  }
 
-  const updateGatewayPort = (value: string) => {
+  function updateGatewayPort(value: string) {
     const port = ServiceProxySchema.shape.port.safeParse(Number(value));
     setInvalidPort(!port.success);
     if (port.success && port.data !== proxyConfig.port) {
       return updateProxyConfig({ ...proxyConfig, port: port.data });
     }
-  };
+  }
 
   return (
     <details className="bg-card rounded-lg border p-4">
@@ -128,6 +149,22 @@ export function GatewayAccessSettings({
             )}
           </div>
         </div>
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor="gateway-extended-first-output">
+            {t('proxy.config.extended-first-output')}
+          </Label>
+          <Switch
+            id="gateway-extended-first-output"
+            checked={proxyConfig.allow_extended_ttft_budget ?? false}
+            onCheckedChange={(checked) =>
+              updateProxyConfig({ ...proxyConfig, allow_extended_ttft_budget: checked })
+            }
+          />
+        </div>
+        <GatewayUploadBudgetSettings
+          value={proxyConfig.min_upload_mbps}
+          onChange={(min_upload_mbps) => updateProxyConfig({ ...proxyConfig, min_upload_mbps })}
+        />
         {/* Auto Start Toggle */}
         <div className="flex items-center justify-between gap-4 border-t pt-4">
           <div className="space-y-1">

@@ -216,10 +216,19 @@ export class GatewayUserTokenStore {
         if (!previous) {
           return null;
         }
-        const { accountId } = readSettings(previous);
+        const { accountId, modelRules: previousRules } = readSettings(previous);
+        const modelRules =
+          validated.modelRules === undefined ? previousRules : validated.modelRules;
         const row = this.orm
           .update(tokens)
-          .set({ settings: JSON.stringify({ ...validated, accountId }), updated_at: now })
+          .set({
+            settings: JSON.stringify({
+              ...validated,
+              accountId,
+              modelRules: modelRules ?? undefined,
+            }),
+            updated_at: now,
+          })
           .where(eq(tokens.id, id))
           .returning()
           .get();

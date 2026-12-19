@@ -788,6 +788,8 @@ const vi = {
         unavailable: 'Không có bản xem trước thay đổi an toàn. Chưa áp dụng thay đổi.',
       },
     },
+    'service-conflict':
+      'Cài đặt đã đổi ở cửa sổ khác. Bản nháp chưa lưu. Hãy mở lại cài đặt và kiểm tra giá trị mới.',
     'service-unavailable':
       'Hiện không thể mở hoặc lưu cài đặt. Hãy thử lại. Nếu vẫn gặp lỗi, hãy đóng rồi mở lại Antigravity Manager.',
     'service-retry': 'Thử lại',
@@ -1734,6 +1736,22 @@ const vi = {
     },
   },
   proxy: {
+    'user-tokens': {
+      'invalid-models': 'Mỗi danh sách có tối đa 16 mục, mỗi mục tối đa 100 ký tự.',
+      'patterns-active': 'Đang giới hạn mô hình',
+      'pattern-allow': 'Mô hình được phép',
+      'pattern-deny': 'Mô hình bị chặn',
+      'pattern-help':
+        'Phân cách các tên bằng dấu phẩy. Dùng * cho chuỗi bất kỳ và ? cho một ký tự. Danh sách cho phép chỉ thu hẹp các mô hình đã chọn. Mô hình bị chặn vẫn không dùng được dù có tên khác.',
+    },
+    'upload-budget': {
+      bandwidth: 'Tốc độ tải lên tối thiểu (Mbps)',
+      help: 'Nếu tải lên chậm, hãy giảm giá trị này để có thêm thời gian cho yêu cầu từ 4 MiB trở lên. Ứng dụng có thể chờ lâu hơn khi cần, nhưng không vượt quá thời gian tối đa của yêu cầu.',
+      invalid: 'Nhập băng thông từ 0,1 đến 1000 Mbps.',
+      'example-size': 'Kích thước yêu cầu ví dụ (MiB)',
+      'example-result': 'Thời gian tải lên bổ sung ước tính: {{seconds}} giây',
+      'example-unavailable': 'Nhập băng thông và kích thước hợp lệ để xem ước tính.',
+    },
     'advanced-options': 'Cài đặt dịch vụ khác',
     'advanced-description': 'Chọn tài khoản, hướng dẫn chung và khả năng tương thích với công cụ.',
     tabs: { tools: 'Công cụ', models: 'Mô hình', records: 'Lịch sử', examples: 'Ví dụ' },

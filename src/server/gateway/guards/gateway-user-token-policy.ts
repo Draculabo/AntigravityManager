@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { matchesModelPattern } from '../common/model-pattern';
 import { Buffer } from 'node:buffer';
 import {
   ForbiddenException,
@@ -54,6 +55,9 @@ function gatewayRoutePath(url?: string): string {
 export function resolveGatewayUserTokenRoute(entry: GatewayUserTokenEntry): RouteAccess | null {
   const path = gatewayRoutePath(entry.url);
   if (entry.method === 'GET') {
+    if (path === '/v1/quota') {
+      return 'read';
+    }
     if (
       /^\/responses\/models(?:\/[^/]+)?$/u.test(path) ||
       /^\/v1\/models(?:\/[^/]+|\/claude\/[^/]+)?$/u.test(path) ||
@@ -132,7 +136,11 @@ export function authorizeGatewayUserToken(
   ) {
     throw new ForbiddenException('Gateway token cannot use this endpoint or account override');
   }
-  if (decision.token.accountId && !/^\/v1beta\/models(?:\/|$)/u.test(gatewayRoutePath(entry.url))) {
+  if (
+    decision.token.accountId &&
+    gatewayRoutePath(entry.url) !== '/v1/quota' &&
+    !/^\/v1beta\/models(?:\/|$)/u.test(gatewayRoutePath(entry.url))
+  ) {
     throw new ForbiddenException(
       'Account-bound gateway tokens require a native Gemini model route',
     );
@@ -208,17 +216,42 @@ export function currentGatewayUserTokenAccountId(): string | undefined {
   return context.getStore()?.policy.accountId;
 }
 
+function permitsPublicModel(model: string | undefined) {
+  const policy = context.getStore()?.policy;
+  if (!policy || (!policy.models && !policy.modelRules)) {
+    return true;
+  }
+  if (!model || (policy.models && !policy.models.includes(model))) {
+    return false;
+  }
+  const rules = policy.modelRules;
+  return (
+    !rules ||
+    (!rules.deny.some((p) => matchesModelPattern(p, model)) &&
+      (!rules.allow.length || rules.allow.some((p) => matchesModelPattern(p, model))))
+  );
+}
+
+export function assertGatewayUserTokenTarget(model: string | undefined) {
+  const rules = context.getStore()?.policy.modelRules;
+  if (
+    rules &&
+    model &&
+    rules.deny.some((pattern) => matchesModelPattern(pattern, model.replace(/^models\//i, '')))
+  ) {
+    throw new ForbiddenException('Gateway token cannot use this model');
+  }
+}
+
 export function filterGatewayUserTokenModels<T>(
   models: readonly T[],
   readId: (item: T) => string,
 ): T[] {
-  const allowed = context.getStore()?.policy.models;
-  return allowed ? models.filter((model) => allowed.includes(readId(model))) : [...models];
+  return models.filter((model) => permitsPublicModel(readId(model)));
 }
 
 export function assertGatewayUserTokenModel(model: string | undefined): void {
-  const allowed = context.getStore()?.policy.models;
-  if (allowed && (model === undefined || !allowed.includes(model))) {
+  if (!permitsPublicModel(model)) {
     throw new ForbiddenException('Gateway token cannot use this model');
   }
 }

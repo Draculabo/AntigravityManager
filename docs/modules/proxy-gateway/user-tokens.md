@@ -22,6 +22,21 @@ and model, then replace `YOUR_USER_TOKEN` in the copied example with an issued u
 
 ## Request policy
 
+The model picker restricts exact public IDs. Optional allow and deny lists
+accept up to 16 comma-separated patterns each. Matching is case-sensitive
+over the whole ID. `*` matches any sequence and `?` matches a single character.
+For example, allow `team-*` and deny `team-private-*` to cover new public team
+models while excluding the private family. When exact IDs are selected, allow
+patterns can only narrow that list. Deny takes precedence. The gateway also
+checks deny patterns against resolved generation targets, so a public alias
+can be visible but unavailable for an account with a denied physical target.
+
+An update that omits `modelRules` preserves the previous patterns. Send
+`modelRules: null` or clear both pattern inputs to remove them. Clearing
+patterns preserves the exact selections. Read the
+[downgrade guidance](../../upgrade-guides/next/gateway-model-rules.md)
+before switching owners.
+
 The token policy can restrict model IDs, client IP addresses or CIDR ranges, requests per minute,
 and a daily or lifetime token budget. Model discovery uses the same allowlist as generation. A
 request for a hidden or disallowed model is rejected before an upstream account is contacted.
@@ -38,6 +53,17 @@ The token creation API can bind a new credential to one account using `accountId
 These credentials are accepted on native Gemini model routes, including generation and
 token counting. When the bound account is unavailable, generation and token counting
 stop without contacting another account. Token updates and rotation retain the binding.
+
+## Cached quota summary
+
+GET `/v1/quota` requires an explicit gateway API key or an active user token even when
+local generation allows anonymous access. Account-bound tokens may read only their own
+account. Model filters and account routing restrictions apply to physical model IDs.
+The response has `object: "quota"` and a `models` array. Each entry contains `id`,
+`remaining_percent` (rounded mean across visible cached observations) and
+`reset_time` (earliest known ISO timestamp or null). It does not contain account
+identifiers. Missing observations are omitted. Quotas may be stale and do not prove
+generation access. Reading this endpoint never leases a token or refreshes quota.
 
 ## Usage and retention
 

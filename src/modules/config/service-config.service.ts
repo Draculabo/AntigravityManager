@@ -1,9 +1,11 @@
+import { isEqual } from 'lodash-es';
 import { createHash, randomUUID } from 'node:crypto';
 import { ConfigManager } from './ipc/manager';
 import type { AppConfig, ProxyConfig } from './types';
 import {
+  proxyBaseline,
   ServiceConfigSnapshotSchema,
-  AuditConfigConflictError,
+  ServiceConfigConflictError,
   ServiceRuntimeSchema,
   ServiceConfigUpdateSchema,
   GatewayThinkingBudgetPatchSchema,
@@ -318,12 +320,22 @@ export function createServiceConfigService(
       ...(dependencies.initialization ? { initialization: dependencies.initialization() } : {}),
     }),
     update: (input) => {
-      const { expectedAuditRevision, ...patch } = ServiceConfigUpdateSchema.parse(input);
+      const { expectedProxy, expectedAuditRevision, ...patch } =
+        ServiceConfigUpdateSchema.parse(input);
       const validatesModelAliases =
         patch.proxy?.model_aliases !== undefined ||
         patch.proxy?.custom_mapping !== undefined ||
         patch.proxy?.anthropic_mapping !== undefined;
       return mutate((previous) => {
+        if (
+          expectedProxy &&
+          !isEqual(
+            proxyBaseline(projectServiceConfig(previous).proxy, expectedProxy),
+            expectedProxy,
+          )
+        ) {
+          throw new ServiceConfigConflictError();
+        }
         const thinkingPatch = patch.proxy?.thinking_budget;
         if (thinkingPatch) {
           const thinking = { ...previous.proxy.thinking_budget, ...thinkingPatch };
@@ -341,7 +353,7 @@ export function createServiceConfigService(
           (patch.proxy?.traffic_audit !== undefined || expectedAuditRevision !== undefined) &&
           expectedAuditRevision !== auditConfigRevision(previous.proxy.traffic_audit)
         ) {
-          throw new AuditConfigConflictError();
+          throw new ServiceConfigConflictError();
         }
         const upstreamProxy = { ...previous.proxy.upstream_proxy, ...patch.proxy?.upstream_proxy };
         if (patch.proxy?.upstream_proxy) {

@@ -1345,6 +1345,7 @@ const zhCn = {
         unavailable: '无法生成安全的变更预览，未应用任何变更。',
       },
     },
+    'service-conflict': '其他窗口已改过这些设置，你的修改还没保存。请重新打开设置，核对后再修改。',
     'service-unavailable':
       '暂时无法读取或保存设置。请重试；如果仍不行，请关闭并重新打开 Antigravity Manager。',
     'service-retry': '重试',
@@ -2352,6 +2353,14 @@ const zhCn = {
     },
   },
   proxy: {
+    'upload-budget': {
+      bandwidth: '最低上传速度（Mbps）',
+      help: '上传慢时，可调低此值，为 4 MiB 及以上的请求留出更多时间。实际上传更慢时还会延长等待，但不会超过本次生成的总时限。此设置不会限制网速。',
+      invalid: '请输入 0.1 到 1000 之间的上传速度（Mbps）。',
+      'example-size': '示例请求大小（MiB）',
+      'example-result': '预计多留 {{seconds}} 秒用于上传',
+      'example-unavailable': '请填写有效的上传速度和请求大小，查看预计用时。',
+    },
     'user-tokens': {
       title: '用户 Token',
       'filter-title': '用户 Token',
@@ -2448,7 +2457,12 @@ const zhCn = {
       'status-expired': '已过期',
       'status-exhausted': '额度用尽',
       'invalid-name': '请输入名称。',
-      'invalid-models': '请选择有效的模型，最多 16 个。',
+      'invalid-models': '每个列表最多填写 16 项，每项不超过 100 个字符。',
+      'patterns-active': '已设置模型限制',
+      'pattern-allow': '允许使用的模型',
+      'pattern-deny': '禁止使用的模型',
+      'pattern-help':
+        '多个名称用英文逗号分隔。* 代表任意文字，? 代表一个字符。允许列表只在已选模型中筛选。禁止列表优先，即使使用别名也无法访问被禁止的模型。',
       'invalid-ip': '请输入有效的 IP 地址或 CIDR 网段，最多 12 个。',
       'invalid-limits': '请输入有效范围内的正整数。',
       'invalid-expiry': '请选择未来的到期时间。',

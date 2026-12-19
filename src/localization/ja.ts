@@ -896,6 +896,8 @@ const ja = {
     },
   },
   settings: {
+    'service-conflict':
+      '別の画面で同じ設定が変更されました。下書きは未保存です。設定を開き直し、最新の値を確認してください。',
     'service-unavailable':
       '設定を現在読み込みまたは保存できません。再試行してください。問題が続く場合は、Antigravity Manager を閉じて開き直してください。',
     'service-retry': '再試行',
@@ -1757,6 +1759,22 @@ const ja = {
     },
   },
   proxy: {
+    'user-tokens': {
+      'invalid-models': '各リストには 100 文字以内の項目を 16 件まで入力できます。',
+      'patterns-active': 'モデルの制限あり',
+      'pattern-allow': '許可するモデル',
+      'pattern-deny': 'ブロックするモデル',
+      'pattern-help':
+        '名前は半角カンマで区切ります。* は任意の文字列、? は 1 文字を表します。許可リストは選択済みのモデルをさらに絞り込みます。ブロックしたモデルは別名でも使えません。',
+    },
+    'upload-budget': {
+      bandwidth: '最低アップロード速度（Mbps）',
+      help: 'アップロードが遅い場合は、この値を下げると 4 MiB 以上のリクエストで待ち時間が長くなります。実際の速度がさらに遅い場合も、リクエスト全体の制限時間内で待ち時間を延長します。',
+      invalid: '0.1～1000 Mbps の帯域幅を入力してください。',
+      'example-size': 'リクエストサイズの例（MiB）',
+      'example-result': '追加アップロード時間の見積もり：{{seconds}} 秒',
+      'example-unavailable': '有効な帯域幅とサイズを入力すると見積もりが表示されます。',
+    },
     'advanced-options': 'サービス設定の詳細',
     'advanced-description': 'アカウント選択、共有指示、ツール互換性。',
     tabs: {

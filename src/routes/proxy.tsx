@@ -1,3 +1,4 @@
+import { publishServiceConfig } from '@/modules/config/service-config-client';
 import { GatewayTools } from '@/modules/proxy-gateway/components/GatewayTools';
 import { SettingsSaveFeedback } from '@/modules/config/components/SettingsSaveFeedback';
 /**
@@ -310,7 +311,7 @@ function ProxyPage() {
                   proxy: patch,
                 });
                 settings.recordServiceApplication(result);
-                queryClient.setQueryData(['serviceConfig'], result.snapshot);
+                await publishServiceConfig(queryClient, result.snapshot);
                 setProxyConfig(result.snapshot.proxy);
                 return result.state;
               }}

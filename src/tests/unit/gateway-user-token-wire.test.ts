@@ -127,6 +127,14 @@ class TokenFixtureController {
       useValue: {
         getAllRawQuotaModels: () => new Set(['gemini-3-flash', 'claude-sonnet-4-6']),
         getAllCollectedModels: () => new Set(['gemini-3-flash', 'claude-sonnet-4-6']),
+        getQuotaSummary: (id?: string) => [
+          {
+            id: 'fixture-model',
+            remaining_percent: id?.startsWith('1') ? 30 : 60,
+            reset_time: null,
+          },
+          { id: 'hidden-model', remaining_percent: 80, reset_time: null },
+        ],
         getModelDetailAvailability: () => 'available',
       },
     },
@@ -159,7 +167,32 @@ afterEach(async () => {
 });
 
 describe('gateway user tokens on the wire', () => {
-  it('restricts account-bound credentials to native Gemini routes', async () => {
+  it('requires explicit authentication and returns only quota within the caller scope', async () => {
+    const server = await startHttp();
+    const url = '/v1/quota';
+    setServerConfig({ ...proxyConfig, api_key: '' });
+    expect((await server.inject({ url })).statusCode).toBe(401);
+    setServerConfig(proxyConfig);
+    for (const [accountId, expected] of [
+      ['11111111-1111-4111-8111-111111111111', 30],
+      ['22222222-2222-4222-8222-222222222222', 60],
+    ] as const) {
+      const { secret } = getGatewayUserTokenStore().create({ ...settings, accountId });
+      const reply = await server.inject({ url, headers: bearer(secret) });
+      expect(reply.statusCode).toBe(200);
+      expect(reply.headers['cache-control']).toBe('no-store');
+      expect(reply.json()).toEqual({
+        object: 'quota',
+        models: [{ id: 'fixture-model', remaining_percent: expected, reset_time: null }],
+      });
+    }
+    expect((await server.inject({ url, headers: bearer(proxyConfig.api_key) })).statusCode).toBe(
+      200,
+    );
+    expect(received).not.toHaveBeenCalled();
+  });
+
+  it('restricts account-bound generation to native Gemini routes', async () => {
     const server = await startHttp();
     const { secret } = getGatewayUserTokenStore().create({
       ...settings,

@@ -1433,6 +1433,8 @@ const en = {
         unavailable: 'No safe change preview is available. No change was applied.',
       },
     },
+    'service-conflict':
+      'Another window changed these settings. Your changes haven’t been saved. Reopen Settings to review the latest values and try again.',
     'service-unavailable':
       "Settings can't be loaded or saved right now. Try again. If the problem continues, close and reopen Antigravity Manager.",
     'service-retry': 'Retry',
@@ -2530,6 +2532,14 @@ const en = {
     },
   },
   proxy: {
+    'upload-budget': {
+      bandwidth: 'Minimum upload speed (Mbps)',
+      help: 'For slow connections, lower this value to allow more time for uploads of 4 MiB or more. Slower uploads can get extra time up to the generation timeout. This setting doesn’t limit your speed.',
+      invalid: 'Enter an upload speed between 0.1 and 1000 Mbps.',
+      'example-size': 'Sample request size (MiB)',
+      'example-result': 'Estimated extra upload time: {{seconds}} s',
+      'example-unavailable': 'Enter a valid speed and request size to see the estimate.',
+    },
     'user-tokens': {
       title: 'User tokens',
       'filter-title': 'User token',
@@ -2629,7 +2639,12 @@ const en = {
       'status-expired': 'Expired',
       'status-exhausted': 'Budget used',
       'invalid-name': 'Enter a name.',
-      'invalid-models': 'Select up to 16 valid models.',
+      'invalid-models': 'Each list can have up to 16 entries of 100 characters each.',
+      'patterns-active': 'Model limits enabled',
+      'pattern-allow': 'Allowed models',
+      'pattern-deny': 'Blocked models',
+      'pattern-help':
+        'Separate names with commas. Use * for any text and ? for one character. The allowed list narrows your selection. Blocked models always take precedence, even when accessed by another name.',
       'invalid-ip': 'Enter up to 12 valid IP addresses or CIDR ranges.',
       'invalid-limits': 'Enter positive whole numbers within the supported limits.',
       'invalid-expiry': 'Select a future expiration date and time.',

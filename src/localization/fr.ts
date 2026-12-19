@@ -952,6 +952,8 @@ const fr = {
         unavailable: 'Aucune prévisualisation sûre disponible. Aucun changement appliqué.',
       },
     },
+    'service-conflict':
+      'Ces paramètres ont changé ailleurs. Brouillon non enregistré. Rouvrez les paramètres et vérifiez les valeurs.',
     'service-unavailable':
       'Impossible d’ouvrir ou d’enregistrer les paramètres pour le moment. Réessayez. Si le problème persiste, fermez puis rouvrez Antigravity Manager.',
     'service-retry': 'Réessayer',
@@ -2022,7 +2024,24 @@ const fr = {
     },
   },
   proxy: {
-    'user-tokens': en.proxy['user-tokens'],
+    'upload-budget': {
+      bandwidth: 'Vitesse minimale d’envoi (Mbit/s)',
+      help: 'Si l’envoi est lent, baissez cette valeur pour laisser plus de temps aux requêtes de 4 Mio ou plus. L’application peut attendre davantage si nécessaire, sans dépasser le délai total de la requête.',
+      invalid: 'Saisissez un débit entre 0,1 et 1000 Mbit/s.',
+      'example-size': 'Taille de la requête d’exemple (Mio)',
+      'example-result': 'Temps d’envoi supplémentaire estimé : {{seconds}} s',
+      'example-unavailable': 'Saisissez un débit et une taille valides pour afficher l’estimation.',
+    },
+    'user-tokens': {
+      ...en.proxy['user-tokens'],
+      'invalid-models':
+        'Chaque liste accepte 16 entrées maximum, chacune de 100 caractères au plus.',
+      'patterns-active': 'Restrictions activées',
+      'pattern-allow': 'Modèles autorisés',
+      'pattern-deny': 'Modèles bloqués',
+      'pattern-help':
+        'Séparez les noms par des virgules. * remplace une suite de caractères et ? un seul caractère. La liste des modèles autorisés réduit votre sélection. Les modèles bloqués restent interdits, même sous un autre nom.',
+    },
     workspace: {
       'port-invalid': 'Utilisez un numéro de port entier entre 1024 et 65535.',
       'timeout-invalid': 'Saisissez un délai entre 1 et 3600 secondes.',

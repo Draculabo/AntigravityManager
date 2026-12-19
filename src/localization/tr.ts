@@ -786,6 +786,8 @@ const tr = {
         unavailable: 'Güvenli değişiklik önizlemesi yok. Değişiklik uygulanmadı.',
       },
     },
+    'service-conflict':
+      'Bu ayarlar başka bir pencerede değişti. Taslak kaydedilmedi. Ayarları yeniden açıp değerleri kontrol edin.',
     'service-unavailable':
       "Ayarlar şu anda açılamıyor veya kaydedilemiyor. Tekrar deneyin. Sorun sürerse Antigravity Manager'ı kapatıp yeniden açın.",
     'service-retry': 'Tekrar dene',
@@ -1748,6 +1750,23 @@ const tr = {
     },
   },
   proxy: {
+    'user-tokens': {
+      'invalid-models':
+        'Her listeye en fazla 16 öğe girin. Her öğe en fazla 100 karakter olabilir.',
+      'patterns-active': 'Model kısıtlamaları etkin',
+      'pattern-allow': 'İzin verilen modeller',
+      'pattern-deny': 'Engellenen modeller',
+      'pattern-help':
+        'Adları virgülle ayırın. Herhangi bir metin için *, tek karakter için ? kullanın. İzin listesi seçtiğiniz modelleri daraltır. Engellenen modeller başka bir adla da kullanılamaz.',
+    },
+    'upload-budget': {
+      bandwidth: 'En düşük yükleme hızı (Mbps)',
+      help: 'Yükleme yavaşsa bu değeri düşürün. Böylece 4 MiB ve üzeri istekler için daha fazla süre ayrılır. Gerekirse uygulama, isteğin toplam süresini aşmadan daha uzun bekler.',
+      invalid: '0,1 ile 1000 Mbps arasında bir değer girin.',
+      'example-size': 'Örnek istek boyutu (MiB)',
+      'example-result': 'Tahmini ek yükleme süresi: {{seconds}} sn',
+      'example-unavailable': 'Tahmin için geçerli bir bant genişliği ve boyut girin.',
+    },
     'advanced-options': 'Diğer hizmet ayarları',
     'advanced-description': 'Hesap seçimi, ortak talimatlar ve araç uyumluluğu.',
     tabs: { tools: 'Araçlar', models: 'Modeller', records: 'Kayıtlar', examples: 'Örnekler' },

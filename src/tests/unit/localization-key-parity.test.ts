@@ -26,6 +26,23 @@ describe('localization catalogs', () => {
   });
 
   it.each(Object.entries({ fr, ja, ptBR, ru, tr, vi, zhCN }))(
+    'shows localized model restrictions in the token editor in %s',
+    (_locale, catalog) => {
+      const labels = catalog.proxy['user-tokens'];
+      for (const key of [
+        'invalid-models',
+        'patterns-active',
+        'pattern-allow',
+        'pattern-deny',
+        'pattern-help',
+      ] as const) {
+        expect(labels[key].trim()).not.toBe('');
+        expect(labels[key]).not.toBe(en.proxy['user-tokens'][key]);
+      }
+    },
+  );
+
+  it.each(Object.entries({ fr, ja, ptBR, ru, tr, vi, zhCN }))(
     'translates the Traffic reasoning metric without English fallback in %s',
     (_locale, catalog) => {
       for (const key of ['usage-reasoning', 'usage-reasoning-source'] as const) {

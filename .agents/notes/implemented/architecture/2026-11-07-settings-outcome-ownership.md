@@ -52,4 +52,4 @@ lifecycle/configuration queues, startup containment and shutdown. The user's fea
 instruction explicitly defers tests, test edits, type checking, lint, builds, formatters, check
 scripts, browser acceptance and real profiles. No executable acceptance is claimed for this
 snapshot. Native backup recovery, queue pressure, actual routing and rendered feedback still
-require the original D22 acceptance evidence. The agent-contract check is also deferred.
+require the original alias publication acceptance evidence. The agent-contract check is also deferred.

@@ -66,6 +66,26 @@ describe('gateway user token storage', () => {
     rmSync(directory, { recursive: true });
   });
 
+  it('preserves omitted model patterns and accepts explicit removal across reopen', () => {
+    const modelRules = { allow: ['team-*'], deny: ['team-private*'] };
+    const issued = store.create({ ...settings, modelRules }, start);
+    expect(
+      store.update(issued.token.id, { ...settings, name: 'Updated' }, start + 1)?.modelRules,
+    ).toEqual(modelRules);
+    database.close();
+    openStore();
+    expect(store.authenticate(issued.secret, start + 2)).toMatchObject({
+      kind: 'accepted',
+      token: { modelRules },
+    });
+    store.update(issued.token.id, { ...settings, modelRules: null }, start + 3);
+    const cleared = store.authenticate(issued.secret, start + 4);
+    expect(cleared.kind).toBe('accepted');
+    if (cleared.kind === 'accepted') {
+      expect(cleared.token.modelRules).toBeUndefined();
+    }
+  });
+
   it('preserves the account binding on edits made without the new field', () => {
     const accountId = '11111111-1111-4111-8111-111111111111';
     const issued = store.create({ ...settings, accountId }, start);

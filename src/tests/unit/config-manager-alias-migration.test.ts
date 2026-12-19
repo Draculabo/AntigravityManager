@@ -210,7 +210,7 @@ describe('ConfigManager alias migration', () => {
     expect(ConfigManager.getCachedConfig()).toBeNull();
   });
 
-  it('fills the network policy defaults for configurations from before D23', async () => {
+  it('fills the network policy defaults for configurations that predate network policies', async () => {
     writeLegacyConfig();
     const { ConfigManager } = await import('@/modules/config/ipc/manager');
     expect(ConfigManager.loadConfig(true).proxy.network).toEqual({

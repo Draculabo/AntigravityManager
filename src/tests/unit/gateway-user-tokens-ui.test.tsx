@@ -232,6 +232,12 @@ it('issues a token with its policies, copies the connection once, and leaves a r
     target: { value: 'Team IDE' },
   });
   fireEvent.click(models);
+  fireEvent.change(within(form).getByLabelText('proxy.user-tokens.pattern-allow'), {
+    target: { value: 'gemini-*, team-?' },
+  });
+  fireEvent.change(within(form).getByLabelText('proxy.user-tokens.pattern-deny'), {
+    target: { value: '*-image*' },
+  });
   const model = within(form).getByRole('combobox', { name: 'proxy.user-tokens.add-model' });
   fireEvent.keyDown(model, { key: 'Enter' });
   fireEvent.click(screen.getByRole('option', { name: 'Gemini Flash · gemini-3.7-flash' }));
@@ -250,6 +256,7 @@ it('issues a token with its policies, copies the connection once, and leaves a r
     enabled: true,
     expiresAt: null,
     models: ['gemini-3.7-flash'],
+    modelRules: { allow: ['gemini-*', 'team-?'], deny: ['*-image*'] },
     allowedCidrs: ['127.0.0.1'],
     requestsPerMinute: 15,
     tokenBudget: null,
