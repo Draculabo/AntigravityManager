@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { ErrorWindowService } from '@/modules/error-diagnostics/error-window.service';
@@ -14,13 +13,13 @@ import { readDiagnosticContent } from '@/shared/observability/read-diagnostic-co
 let directory: string;
 const owners: ErrorWindowService[] = [];
 beforeEach(async () => {
-  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'agm-error-owner-'));
+  directory = await fs.mkdtemp(path.join(process.cwd(), '.tmp-error-owner-'));
 });
 afterEach(async () => {
   const closed = await Promise.allSettled(owners.splice(0).map((owner) => owner.shutdown()));
   expect(closed.every((result) => result.status === 'fulfilled')).toBe(true);
-  expect(path.dirname(path.resolve(directory))).toBe(path.resolve(os.tmpdir()));
-  expect(path.basename(directory).startsWith('agm-error-owner-')).toBe(true);
+  expect(path.dirname(path.resolve(directory))).toBe(path.resolve(process.cwd()));
+  expect(path.basename(directory).startsWith('.tmp-error-owner-')).toBe(true);
   await fs.rm(directory, { recursive: true, force: true });
 });
 function owner(role: 'app' | 'core' = 'core') {

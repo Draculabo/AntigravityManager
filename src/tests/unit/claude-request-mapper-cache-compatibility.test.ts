@@ -16,6 +16,7 @@ vi.mock('@/modules/proxy-gateway/antigravity/JsonSchemaUtils', async (importOrig
 
 import { transformClaudeRequestIn } from '@/modules/proxy-gateway/antigravity/ClaudeRequestMapper';
 import type { ClaudeRequest } from '@/modules/proxy-gateway/antigravity/types';
+import { OFFICIAL_ANTIGRAVITY_IDENTITY } from '@/server/gateway/compatibility/antigravity-system-identity';
 
 function createRequest(overrides: Partial<ClaudeRequest> = {}): ClaudeRequest {
   return {
@@ -66,7 +67,7 @@ describe('ClaudeRequestMapper cache compatibility', () => {
     expect(request.messages[0]?.role).toBe('system');
   });
 
-  it('normalizes a standalone Claude Agent SDK identity without injecting an Antigravity identity', () => {
+  it('normalizes a standalone Claude Agent SDK identity to the official identity', () => {
     const body = transformClaudeRequestIn(
       createRequest({
         system: "You are a Claude agent, built on Anthropic's Claude Agent SDK.",
@@ -76,11 +77,10 @@ describe('ClaudeRequestMapper cache compatibility', () => {
     );
     const systemInstruction = body.request.systemInstruction?.parts[0]?.text;
 
-    expect(systemInstruction).toBe('You are a coding assistant.');
+    expect(systemInstruction).toBe(OFFICIAL_ANTIGRAVITY_IDENTITY);
     expect(systemInstruction).not.toContain(
       "You are a Claude agent, built on Anthropic's Claude Agent SDK.",
     );
-    expect(systemInstruction).not.toContain('You are Antigravity');
   });
 
   it('normalizes only the matching text block in a Claude system array', () => {
@@ -99,7 +99,9 @@ describe('ClaudeRequestMapper cache compatibility', () => {
     );
     const systemInstruction = body.request.systemInstruction?.parts[0]?.text;
 
-    expect(systemInstruction).toBe('You are a coding assistant.\nKeep this instruction unchanged.');
+    expect(systemInstruction).toBe(
+      `${OFFICIAL_ANTIGRAVITY_IDENTITY}\nKeep this instruction unchanged.`,
+    );
     expect(systemInstruction).not.toContain(
       "You are a Claude agent, built on Anthropic's Claude Agent SDK.",
     );
@@ -121,7 +123,9 @@ describe('ClaudeRequestMapper cache compatibility', () => {
     expect(mentioned.request.systemInstruction?.parts[0]?.text).toContain(
       `Compatibility note: ${identity}`,
     );
-    expect(padded.request.systemInstruction?.parts[0]?.text).toBe('  You are an AI Agent.  ');
+    expect(padded.request.systemInstruction?.parts[0]?.text).toBe(
+      `  ${OFFICIAL_ANTIGRAVITY_IDENTITY}  `,
+    );
     expect(mentioned.request.systemInstruction?.parts[0]?.text).not.toContain(
       "You are Claude Code, Anthropic's official CLI for Claude.",
     );
@@ -144,7 +148,7 @@ describe('ClaudeRequestMapper cache compatibility', () => {
     );
     const systemInstruction = body.request.systemInstruction?.parts[0]?.text;
 
-    expect(systemInstruction).toBe('You are a coding assistant.');
+    expect(systemInstruction).toBe(OFFICIAL_ANTIGRAVITY_IDENTITY);
   });
 
   it('preserves an explicit Codex identity without injecting Antigravity', () => {
