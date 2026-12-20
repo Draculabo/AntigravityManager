@@ -2021,6 +2021,9 @@ const vi = {
         'Ánh xạ tên mô hình được yêu cầu đến mô hình cố định hoặc mô hình khả dụng trong các tài khoản.',
       maps_to: 'Ánh xạ tới',
       restore: 'Khôi phục mặc định',
+      'gemini-quota-only': 'Chỉ dùng hạn mức Gemini',
+      'gemini-quota-only-desc':
+        'Chuyển yêu cầu dành cho Claude và GPT đến gemini-3-flash, kể cả khi dùng bí danh.',
       'only-raw-quota-models': 'Chỉ liệt kê mô hình tìm thấy trong tài khoản',
       'only-raw-quota-models-desc':
         'Công cụ kết nối chỉ thấy tên mô hình từ lần kiểm tra hạn mức tài khoản gần nhất, không liệt kê tên thay thế bổ sung.',

@@ -2035,6 +2035,9 @@ const tr = {
         'İstenen model adlarını sabit modellere veya hesap havuzunuzdaki uygun modellere eşleyin.',
       maps_to: 'Şu modele eşlenir:',
       restore: 'Varsayılanlara Sıfırla',
+      'gemini-quota-only': 'Yalnızca Gemini kotasını kullan',
+      'gemini-quota-only-desc':
+        'Takma adlar üzerinden gelenler dahil Claude ve GPT isteklerini gemini-3-flash modeline yönlendir.',
       'only-raw-quota-models': 'Yalnızca hesaplarınızda bulunan modelleri listele',
       'only-raw-quota-models-desc':
         'Bağlı araçlar yalnızca son hesap kota kontrollerindeki model adlarını görür. Ek model takma adları listelenmez.',

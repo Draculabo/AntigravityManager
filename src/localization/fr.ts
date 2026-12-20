@@ -2335,6 +2335,9 @@ const fr = {
         'Associez les noms demandés à des modèles fixes ou aux modèles admissibles de vos comptes.',
       maps_to: 'Mappe vers',
       restore: 'Restaurer les valeurs par defaut',
+      'gemini-quota-only': 'Utiliser uniquement le quota Gemini',
+      'gemini-quota-only-desc':
+        'Rediriger les requêtes Claude et GPT vers gemini-3-flash, y compris celles passant par un alias.',
       'only-raw-quota-models': 'Afficher uniquement les modèles trouvés dans vos comptes',
       'only-raw-quota-models-desc':
         'Les outils connectés voient uniquement les modèles des dernières vérifications de quota, sans noms supplémentaires.',

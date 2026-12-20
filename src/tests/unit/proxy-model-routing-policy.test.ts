@@ -6,6 +6,7 @@ import {
   getAnthropicFamilyMappingKey,
   updateDynamicForwardingRules,
 } from '@/modules/proxy-gateway/antigravity/ModelMapping';
+import { isModelTierBindingAllowed } from '@/modules/proxy-gateway/antigravity/model-variant-registry';
 
 function createProxyConfig(overrides: Partial<ProxyConfig>): ProxyConfig {
   return {
@@ -46,6 +47,76 @@ describe('ModelRoutingService', () => {
   });
   afterEach(() => {
     setServerConfig(DEFAULT_APP_CONFIG.proxy);
+  });
+
+  describe('gemini_quota_only', () => {
+    const policy = new ModelRoutingService();
+    const model_aliases = [
+      { alias: 'exact', target: 'claude-sonnet-4-6', enabled: true },
+      { alias: 'adaptive-*', target: 'auto:claude-opus', enabled: true },
+      { alias: 'coding', target: 'auto:gpt-5', enabled: true },
+      { alias: 'prefixed', target: 'models/anthropic/claude-opus-4-6', enabled: true },
+    ];
+
+    it('redirects third-party targets before adaptive selection', () => {
+      setServerConfig(createProxyConfig({ gemini_quota_only: true, model_aliases }));
+      for (const model of [
+        'claude-sonnet-4-6',
+        'claude-opus-4-6[1m]',
+        'gpt-5-codex',
+        'o1',
+        'o3-mini',
+        'o4-mini',
+        'exact',
+        'adaptive-large',
+        'coding',
+        'prefixed',
+      ]) {
+        expect(policy.resolveTargetModel(model)).toBe('gemini-3-flash');
+      }
+    });
+
+    it('keeps online search when redirecting an alias to Gemini', () => {
+      const config = createProxyConfig({ gemini_quota_only: true, model_aliases });
+      expect(policy.resolveModelRoute('exact-online', config)).toMatchObject({
+        requestedModel: 'exact-online',
+        resolvedModel: 'gemini-3-flash',
+        onlineSearch: true,
+      });
+    });
+
+    it('allows rewritten routes to bind to the advertised Flash agent', () => {
+      setServerConfig(createProxyConfig({ gemini_quota_only: true, model_aliases }));
+      updateDynamicForwardingRules('quota-legacy', 'claude-sonnet-4-6');
+      for (const model of ['gpt-5-codex', 'exact', 'adaptive-large', 'coding', 'quota-legacy']) {
+        const route = policy.resolveModelRouteForRequest(model);
+        expect(route).toMatchObject({
+          resolvedModel: 'gemini-3-flash',
+          source: 'built-in',
+          match: 'built-in',
+        });
+        const physicalTarget = route.source === 'configured' || route.source === 'dynamic-legacy';
+        expect(
+          isModelTierBindingAllowed(route.resolvedModel, 'gemini-3-flash-agent', physicalTarget),
+        ).toBe(true);
+      }
+    });
+
+    it('preserves Gemini routes, embeddings and unknown models', () => {
+      setServerConfig(createProxyConfig({ gemini_quota_only: true }));
+      expect(policy.resolveTargetModel('gemini-3-pro')).toBe('gemini-3-pro-preview');
+      expect(policy.resolveTargetModel('gemini-3-flash-image')).toBe('gemini-3.1-flash-image');
+      expect(policy.resolveTargetModel('text-embedding-004')).toBe('text-embedding-004');
+      expect(policy.resolveTargetModel('o3rd-party')).toBe('o3rd-party');
+    });
+
+    it('preserves normal routing when disabled', () => {
+      setServerConfig(createProxyConfig({ gemini_quota_only: false, model_aliases }));
+      expect(policy.resolveTargetModel('claude-sonnet-4-6')).toBe('claude-sonnet-4-6-thinking');
+      expect(policy.resolveTargetModel('gpt-5-codex')).toBe('gpt-5-codex');
+      expect(policy.resolveTargetModel('gpt-4')).toBe('gemini-3-flash');
+      expect(policy.resolveTargetModel('exact')).toBe('claude-sonnet-4-6');
+    });
   });
 
   it('normalizes Gemini model path prefixes and known Gemini aliases', () => {

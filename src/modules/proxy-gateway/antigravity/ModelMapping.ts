@@ -108,6 +108,11 @@ export function mapClaudeModelToGemini(input: string): string {
   return input;
 }
 
+export function resolveGeminiQuotaOnlyModel(model: string): string {
+  const target = model.trim().replace(/^(?:models\/|anthropic\/|auto:)+/i, '');
+  return /^(?:claude|gpt|o[134])(?:-|$)/i.test(target) ? 'gemini-3-flash' : model;
+}
+
 export function normalizeGeminiModelAlias(modelId: string): string {
   const normalizedModelId = modelId.trim();
   const prefixed = normalizedModelId.replace(/^models\//i, '');
