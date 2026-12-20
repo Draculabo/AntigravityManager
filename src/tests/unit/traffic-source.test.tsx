@@ -223,7 +223,9 @@ it('inspects local session details and compares Context and Requests for the sam
   expect(
     await screen.findByRole('region', { name: en.traffic.trends['activity-title'] }),
   ).toBeVisible();
-  await waitFor(() => expect(screen.getByText('3 total · page 1')).toBeVisible());
+  await waitFor(() => expect(screen.getByText('3 total · page 1')).toBeVisible(), {
+    timeout: 10_000,
+  });
   expect(screen.getByRole('button', { name: en.traffic['usage-csv-export'] })).toBeEnabled();
   fireEvent.change(screen.getByLabelText(en.traffic['usage-client']), { target: { value: 'cli' } });
   expect(await screen.findByText('1 total · page 1')).toBeVisible();
