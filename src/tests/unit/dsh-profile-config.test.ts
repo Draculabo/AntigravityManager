@@ -1,5 +1,4 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -21,8 +20,9 @@ const provider = {
 
 describe('DSH profile provider configuration', () => {
   it('resolves a profile below DSH_HOME without changing the root cordis file', () => {
-    expect(resolveDshProfileLocation('C:/dsh', 'web').patchPath).toBe(
-      'C:\\dsh\\profiles\\web\\cordis.patch.yml',
+    const location = resolveDshProfileLocation('C:/dsh', 'web');
+    expect(location.patchPath).toBe(
+      path.join(path.resolve('C:/dsh'), 'profiles', 'web', 'cordis.patch.yml'),
     );
   });
 
@@ -69,7 +69,7 @@ describe('DSH profile provider configuration', () => {
   });
 
   it('writes through a backup and refuses to overwrite a changed profile', async () => {
-    const home = await mkdtemp(path.join(os.tmpdir(), 'dsh-profile-'));
+    const home = await mkdtemp(path.join(process.cwd(), '.tmp-dsh-profile-'));
     const location = resolveDshProfileLocation(home, 'web');
     await writeFile(
       location.patchPath,

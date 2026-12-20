@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs/promises';
+import nodeFs from 'node:fs/promises';
 import keytar from 'keytar';
 import { safeStorage } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,6 +30,15 @@ const windowsCredentialMock = vi.hoisted(() => ({ writeWindowsCredential: vi.fn(
 vi.mock(
   '@/modules/antigravity-runtime/credentials/windowsCredentialStore',
   () => windowsCredentialMock,
+);
+vi.mock('@/modules/antigravity-runtime/credentials/macosSecurityAdd', () => ({
+  securityAddLine: vi.fn((value: string) => `add-generic-password -w ${value}\n`),
+  addWithSecurity: vi.fn(async () => true),
+}));
+const macosKeychainReplaceMock = vi.hoisted(() => ({ replaceMacOSKeychain: vi.fn() }));
+vi.mock(
+  '@/modules/antigravity-runtime/credentials/macosKeychainReplace',
+  () => macosKeychainReplaceMock,
 );
 vi.mock('koffi', () => {
   throw new Error('Native credential APIs must be mocked in security migration tests.');
@@ -241,9 +251,14 @@ describe('decryptWithMigration', () => {
 describe('writeAntigravityCredentialStoreToken', () => {
   beforeEach(() => {
     vi.resetModules();
+    macosKeychainReplaceMock.replaceMacOSKeychain.mockResolvedValue(undefined);
+    vi.spyOn(nodeFs, 'access').mockRejectedValue(
+      Object.assign(new Error('missing unified marker'), { code: 'ENOENT' }),
+    );
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     setPlatform(originalPlatform);
   });
 
@@ -255,32 +270,13 @@ describe('writeAntigravityCredentialStoreToken', () => {
 
   it('writes the complete macOS keychain payload as a password argument', async () => {
     setPlatform('darwin');
-    childProcessMock.spawnSync.mockReturnValue({
-      status: 0,
-      stdout: Buffer.alloc(0),
-      stderr: Buffer.alloc(0),
-    });
 
     const { writeAntigravityCredentialStoreToken } =
       await import('@/modules/antigravity-runtime/credentials/antigravityCredentialStore');
     await writeAntigravityCredentialStoreToken(token);
-    expect(childProcessMock.spawnSync).toHaveBeenNthCalledWith(1, 'security', [
-      'delete-generic-password',
-      '-s',
-      'gemini',
-      '-a',
-      'antigravity',
-    ]);
-    expect(childProcessMock.spawnSync).toHaveBeenLastCalledWith('security', [
-      'add-generic-password',
-      '-s',
-      'gemini',
-      '-a',
-      'antigravity',
-      '-w',
+    expect(macosKeychainReplaceMock.replaceMacOSKeychain).toHaveBeenCalledWith(
       expect.stringMatching(/^go-keyring-base64:/),
-      '-A',
-    ]);
+    );
   });
 
   it('writes raw JSON payload to Linux secret-tool first', async () => {

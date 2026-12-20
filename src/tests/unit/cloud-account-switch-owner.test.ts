@@ -12,7 +12,7 @@ import { hasOnlySharedAcp } from '@/modules/antigravity-runtime/reloadAcpPlugin'
 import { OAuthClientRegistryService } from '@/modules/cloud-account/services/OAuthClientRegistryService';
 import { mergeRefreshedToken } from '@/modules/cloud-account/services/cloud-account-refresh-state.service';
 import { createRouterClient } from '@orpc/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cloudRouter } from '@/modules/cloud-account/ipc/router';
 import { selectCloudAccountAdapter } from '@/modules/cloud-account/ipc/cloud-account-adapter';
 import { CloudAccountRepo } from '@/modules/cloud-account/persistence/cloudHandler';
@@ -35,8 +35,10 @@ import * as runtimeStop from '@/modules/antigravity-runtime/stop';
 import * as runtimeLaunch from '@/modules/antigravity-runtime/launchContext';
 import * as classicHot from '@/modules/antigravity-runtime/classicHotSwitch';
 import * as clientLaunch from '@/modules/antigravity-runtime/launch';
+import * as versions from '@/modules/antigravity-runtime/utils/antigravityVersion';
 import { SwitchTraceSchema } from '@/shared/observability/switchDiagnostic';
 import { prepareClientAccountWrite } from '@/modules/antigravity-runtime/credentials/clientAccountWrite';
+import { GoogleAPIService } from '@/modules/cloud-account/services/GoogleAPIService';
 import { processError } from '@/modules/antigravity-runtime/processErrors';
 import {
   confirmMacSharedLogin,
@@ -55,7 +57,98 @@ vi.mock('@/modules/antigravity-runtime/reloadAcpPlugin', () => ({
   reloadAcpPlugin: vi.fn(async () => true),
 }));
 
+vi.mock('@/modules/cloud-account/services/GoogleAPIService', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/modules/cloud-account/services/GoogleAPIService')>();
+  class MockGoogleAPIService extends actual.GoogleAPIService {}
+  MockGoogleAPIService.getGrantedScopes = vi.fn(
+    async () => new Set(['https://www.googleapis.com/auth/aicode']),
+  );
+  return { ...actual, GoogleAPIService: MockGoogleAPIService };
+});
+
+beforeEach(() => {
+  vi.mocked(GoogleAPIService.getGrantedScopes).mockResolvedValue(
+    new Set(['https://www.googleapis.com/auth/aicode']),
+  );
+});
+
 describe('core-owned cloud account switching', () => {
+  it.each([
+    ['missing grant', 'openid https://www.googleapis.com/auth/aicode.extra', false],
+    ['granted', 'openid https://www.googleapis.com/auth/aicode', true],
+  ] as const)(
+    'checks the Windows Classic grant before switching (%s)',
+    async (_, scope, allowed) => {
+      const platform = process.platform;
+      const original = account.token;
+      try {
+        Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+        account.token = { ...original, refresh_token: 'previous' };
+        vi.spyOn(versions, 'getAntigravityVersion').mockResolvedValue({
+          shortVersion: '2.41.1',
+          bundleVersion: '2.41.1',
+        });
+        vi.spyOn(GoogleAPIService, 'getGrantedScopes').mockResolvedValue(
+          new Set(scope?.split(' ').filter(Boolean) ?? ['https://www.googleapis.com/auth/aicode']),
+        );
+        vi.mocked(CloudAccountRefreshService.refreshAccessToken).mockResolvedValueOnce({
+          access_token: 'fresh',
+          refresh_token: 'rotated',
+          expires_in: 3600,
+          token_type: 'Bearer',
+          scope,
+        });
+        vi.mocked(mergeRefreshedToken).mockReturnValueOnce({
+          ...account.token,
+          access_token: 'fresh',
+          refresh_token: 'rotated',
+        });
+        vi.spyOn(classicHot, 'prepareClassicHotSwitch').mockResolvedValue(null);
+        const stop = vi.spyOn(runtimeStop, 'stopFromContext').mockResolvedValue(undefined);
+        vi.spyOn(clientLaunch, 'startFromContext').mockResolvedValue({ pid: 300 });
+        const result = switchCloudAccountCore(account.id);
+        if (allowed) {
+          await expect(result).resolves.toBeUndefined();
+          expect(credentialWrite).toHaveBeenCalledOnce();
+          expect(CloudAccountRepo.finalizeSwitch).toHaveBeenCalledOnce();
+        } else {
+          await expect(result).rejects.toMatchObject({ switchCode: 'reauth-required' });
+          expect(stop).not.toHaveBeenCalled();
+          expect(prepareClientAccountWrite).not.toHaveBeenCalled();
+          expect(credentialWrite).not.toHaveBeenCalled();
+          expect(CloudAccountRepo.finalizeSwitch).not.toHaveBeenCalled();
+        }
+        expect(account.token.refresh_token).toBe(allowed ? 'rotated' : 'previous');
+      } finally {
+        account.token = original;
+        Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      }
+    },
+  );
+  it('checks an existing Windows Classic access token when refresh is unavailable', async () => {
+    const platform = process.platform;
+    const original = account.token;
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      account.token = { ...original, refresh_token: '' };
+      vi.spyOn(versions, 'getAntigravityVersion').mockResolvedValue({
+        shortVersion: '2.41.1',
+        bundleVersion: '2.41.1',
+      });
+      vi.spyOn(GoogleAPIService, 'getGrantedScopes').mockResolvedValue(new Set(['openid']));
+
+      await expect(switchCloudAccountCore(account.id)).rejects.toMatchObject({
+        switchCode: 'reauth-required',
+      });
+      expect(CloudAccountRefreshService.refreshAccessToken).not.toHaveBeenCalled();
+      expect(credentialWrite).not.toHaveBeenCalled();
+      expect(CloudAccountRepo.finalizeSwitch).not.toHaveBeenCalled();
+    } finally {
+      account.token = original;
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+    }
+  });
   it('reports Google verification before writing or finalizing the selected account', async () => {
     const platform = process.platform;
     vi.mocked(hasMacSharedLogin).mockReturnValueOnce(true);

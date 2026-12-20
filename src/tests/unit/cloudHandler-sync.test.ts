@@ -31,7 +31,6 @@ vi.mock('@/modules/identity-profile/ipc/handler', async (importOriginal) => {
     ensureGlobalOriginalFromCurrentStorage: vi.fn(),
   };
 });
-
 let mockData: Record<string, string>;
 let mockDataByDbPath: Record<string, Record<string, string>>;
 let activeMockDbPath = 'mock-db';
@@ -43,7 +42,10 @@ let mockAntigravityDbPaths = ['mock-db'];
 interface MockOrm {
   select: () => {
     from: () => {
-      where: (condition: { __key?: string }) => { all: () => Array<{ value: string }> };
+      where: (condition: { __key?: string }) => {
+        orderBy: () => { all: () => Array<{ value: string }> };
+        all: () => Array<{ value: string }>;
+      };
     };
   };
   insert: () => {
@@ -78,6 +80,8 @@ function createMockUserInfo(email: string, name: string): UserInfo {
 
 vi.mock('drizzle-orm', () => ({
   eq: (_column: unknown, value: string) => ({ __key: value }),
+  like: (_column: unknown, value: string) => ({ __like: value }),
+  or: (...conditions: unknown[]) => ({ __or: conditions }),
   desc: (value: unknown) => value,
 }));
 
@@ -195,8 +199,8 @@ describe('IdeAccountImportAdapter.syncFromIde', () => {
     mockOrm = {
       select: () => ({
         from: () => ({
-          where: (condition: { __key?: string }) => ({
-            all: () => {
+          where: (condition: { __key?: string }) => {
+            const all = () => {
               getCallCount += 1;
               if (busyOnFirstGet && getCallCount === 1) {
                 const error = new Error('SQLITE_BUSY');
@@ -209,8 +213,9 @@ describe('IdeAccountImportAdapter.syncFromIde', () => {
                 return [];
               }
               return [{ value }];
-            },
-          }),
+            };
+            return { all, orderBy: () => ({ all }) };
+          },
         }),
       }),
       insert: () => ({
@@ -1142,6 +1147,11 @@ describe('cloud switch fail-fast path', () => {
       getCloudAccountsDbPath: () => 'mock-cloud-db',
       refreshAntigravityProcessCache: refreshAntigravityProcessCacheMock,
     }));
+    vi.doMock('@/shared/platform/paths', () => ({
+      getAntigravityDbPaths: () => [],
+      getCloudAccountsDbPath: () => 'mock-cloud-db',
+      refreshAntigravityProcessCache: refreshAntigravityProcessCacheMock,
+    }));
 
     vi.doMock('../../shared/logging/logger', () => ({
       logger: {
@@ -1301,6 +1311,7 @@ describe('cloud oauth client key backfill', () => {
     }));
     vi.doMock('../../shared/platform/paths', () => ({
       getAntigravityDbPaths: () => [],
+      getCloudAccountsDbPath: () => 'mock-cloud-db',
       refreshAntigravityProcessCache: () => Promise.resolve(),
     }));
     vi.doMock('@/modules/antigravity-runtime/switch/switchGuard', () => ({
@@ -1423,6 +1434,7 @@ describe('cloud oauth client key backfill', () => {
     }));
     vi.doMock('../../shared/platform/paths', () => ({
       getAntigravityDbPaths: () => [],
+      getCloudAccountsDbPath: () => 'mock-cloud-db',
       refreshAntigravityProcessCache: () => Promise.resolve(),
     }));
     vi.doMock('@/modules/antigravity-runtime/switch/switchGuard', () => ({
@@ -1524,6 +1536,7 @@ describe('cloud oauth client key backfill', () => {
     }));
     vi.doMock('../../shared/platform/paths', () => ({
       getAntigravityDbPaths: () => [],
+      getCloudAccountsDbPath: () => 'mock-cloud-db',
       refreshAntigravityProcessCache: () => Promise.resolve(),
     }));
     vi.doMock('@/modules/antigravity-runtime/switch/switchGuard', () => ({
@@ -1629,6 +1642,7 @@ describe('cloud oauth client key backfill', () => {
     }));
     vi.doMock('../../shared/platform/paths', () => ({
       getAntigravityDbPaths: () => [],
+      getCloudAccountsDbPath: () => 'mock-cloud-db',
       refreshAntigravityProcessCache: () => Promise.resolve(),
     }));
     vi.doMock('@/modules/antigravity-runtime/switch/switchGuard', () => ({

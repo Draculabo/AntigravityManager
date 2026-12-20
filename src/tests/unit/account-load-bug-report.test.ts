@@ -50,6 +50,15 @@ describe('account-load bug report', () => {
     expect(report).toMatchInlineSnapshot(`
       "<!-- Do not report security vulnerabilities here. Use https://github.com/Draculabo/AntigravityManager/security/advisories/new instead. -->
 
+      <!--
+      Optional: In Manager, go to Settings → About → Copy instructions and paste into your local AI assistant.
+      If Manager won't open, paste this instead:
+
+      Find the installed Antigravity Manager's diagnosis/SKILL.md and follow it to diagnose and resolve any problems.
+
+      You can also report the bug directly below.
+      -->
+
       ## Describe the Bug
 
       A clear and concise description of what the bug is.

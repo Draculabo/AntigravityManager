@@ -37,9 +37,30 @@ import {
   ensureCloudSwitchProjectReady,
 } from './cloud-account-switch-context';
 import { CloudAccountRefreshContextChangedError } from './cloud-account-refresh-context';
+import { GoogleAPIService } from './GoogleAPIService';
 import type { CloudSwitchTarget } from '@/shared/platform/antigravityAppTarget';
 import { extractErrorMessage } from '@/modules/cloud-account/utils/account-status';
 import { withTimingTrace } from '@/shared/observability/timingTrace';
+import { getAntigravityVersion } from '@/modules/antigravity-runtime/utils/antigravityVersion';
+
+async function assertWindowsClassicOAuthScope(
+  accessToken: string,
+  proxyUrl: string | undefined,
+  executablePath: string | undefined,
+): Promise<void> {
+  if (process.platform !== 'win32' || !executablePath) {
+    return;
+  }
+  try {
+    await getAntigravityVersion('classic', executablePath);
+  } catch {
+    return;
+  }
+  const scopes = await GoogleAPIService.getGrantedScopes(accessToken, proxyUrl);
+  if (!scopes.has('https://www.googleapis.com/auth/aicode')) {
+    throw new CloudAccountSwitchError('reauth-required');
+  }
+}
 import {
   CloudAccountRefreshBlockedError,
   CloudAccountRefreshService,
@@ -309,13 +330,26 @@ export async function switchCloudAccountCore(
                     const refreshedToken = await CloudAccountRefreshService.refreshAccessToken(
                       createCloudAccountRefreshRequest(account),
                     );
-
+                    if (
+                      process.platform === 'win32' &&
+                      (appTarget === undefined || appTarget === 'classic') &&
+                      refreshedToken.access_token
+                    ) {
+                      await assertWindowsClassicOAuthScope(
+                        refreshedToken.access_token,
+                        account.proxy_url,
+                        launchContext?.executablePath,
+                      );
+                    }
                     const updatedToken = mergeRefreshedToken(account.token, refreshedToken, now);
                     await context.updateRefreshedToken(updatedToken, now);
                     logger.shareable('info', 'Cloud account token refreshed');
                   } catch (error) {
                     logger.warn('Failed to refresh token before IDE injection', error);
                     if (error instanceof CloudAccountRefreshContextChangedError) {
+                      throw error;
+                    }
+                    if (error instanceof CloudAccountSwitchError) {
                       throw error;
                     }
                     await context.assertCurrent(error);
@@ -330,6 +364,19 @@ export async function switchCloudAccountCore(
                 await trace.phase('tokenRefreshMs', async () => {
                   await tokenRefreshPromise;
                 });
+
+                if (
+                  !account.token.refresh_token &&
+                  process.platform === 'win32' &&
+                  (appTarget === undefined || appTarget === 'classic') &&
+                  account.token.access_token
+                ) {
+                  await assertWindowsClassicOAuthScope(
+                    account.token.access_token,
+                    account.proxy_url,
+                    launchContext?.executablePath,
+                  );
+                }
 
                 setStage('enterprise-project');
                 await trace.phase('enterpriseProjectReadyMs', async () => {

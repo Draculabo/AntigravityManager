@@ -32,6 +32,8 @@ jobs:
           node-version-file: '.nvmrc'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Build core workers for worker-backed unit tests
+        run: pnpm run build:core
       - name: Run shared test checks
         run: pnpm run check:ci tests
 

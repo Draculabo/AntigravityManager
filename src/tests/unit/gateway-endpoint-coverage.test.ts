@@ -60,6 +60,11 @@ interface CensusEntry {
 }
 
 const CENSUS: readonly CensusEntry[] = [
+  {
+    method: 'GET',
+    routePath: '/v1/quota',
+    testFile: 'openai-models-http.integration.test.ts',
+  },
   ...[
     ['GET', '/internal/audit/stats'],
     ['GET', '/internal/audit/requests'],
