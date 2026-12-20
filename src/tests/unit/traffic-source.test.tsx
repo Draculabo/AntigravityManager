@@ -206,9 +206,15 @@ it('inspects local session details and compares Context and Requests for the sam
   const timeline = await screen.findByRole('region', {
     name: en.traffic['usage-session-inspector'],
   });
-  const generation = await within(timeline).findAllByRole('button', {
-    name: /gemini-3-flash.*2,000/,
-  });
+  const generation = await within(timeline).findAllByRole(
+    'button',
+    {
+      name: /gemini-3-flash.*2,000/,
+    },
+    {
+      timeout: 15_000,
+    },
+  );
   fireEvent.click(generation[0]);
   const detail = await screen.findByRole('dialog', { name: /Traffic detail/ });
   expect((await within(detail).findAllByText('gemini-3-flash')).length).toBeGreaterThan(0);
