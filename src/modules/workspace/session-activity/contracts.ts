@@ -74,6 +74,22 @@ export const SessionActivityListSchema = z.object({
   sessions: z.array(SessionActivityRowSchema),
 });
 
+export const SessionActivityListPageInputSchema = z.object({
+  scanId: z.string().uuid().optional(),
+  index: z.number().int().nonnegative().max(10_000).default(0),
+  cancel: z.boolean().default(false),
+});
+
+export const SessionActivityListPageSchema = z.object({
+  scanId: z.string().uuid(),
+  index: z.number().int().nonnegative(),
+  pending: z.boolean(),
+  done: z.boolean(),
+  watching: z.boolean(),
+  asOf: timestamp,
+  sessions: z.array(SessionActivityRowSchema),
+});
+
 export const SessionActivityToolIdSchema = z.string().min(1).max(96);
 export const SessionActivityToolPreviewInputSchema = z.object({
   ref: SessionActivityRefSchema,
@@ -354,6 +370,8 @@ export type SessionActivityStatus = z.infer<typeof SessionActivityStatusSchema>;
 export type SessionActivityRef = z.infer<typeof SessionActivityRefSchema>;
 export type SessionActivityRow = z.infer<typeof SessionActivityRowSchema>;
 export type SessionActivityList = z.infer<typeof SessionActivityListSchema>;
+export type SessionActivityListPageInput = z.infer<typeof SessionActivityListPageInputSchema>;
+export type SessionActivityListPage = z.infer<typeof SessionActivityListPageSchema>;
 export type SessionActivityDetail = z.infer<typeof SessionActivityDetailSchema>;
 export type SessionActivityContext = z.infer<typeof SessionActivityContextSchema>;
 export type SessionActivityTool = z.infer<typeof SessionActivityToolSchema>;

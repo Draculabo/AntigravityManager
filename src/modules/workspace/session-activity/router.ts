@@ -6,6 +6,8 @@ import {
   SessionActivityContextSchema,
   SessionActivityDetailSchema,
   SessionActivityListSchema,
+  SessionActivityListPageInputSchema,
+  SessionActivityListPageSchema,
   SessionActivityOpenInputSchema,
   SessionActivityRefSchema,
   SessionActivityTimelineInputSchema,
@@ -37,6 +39,19 @@ export function createSessionActivityRouter(service = sessionActivityService) {
         });
       }
     }),
+    listPage: os
+      .input(SessionActivityListPageInputSchema)
+      .output(SessionActivityListPageSchema)
+      .handler(async ({ input, signal }) => {
+        try {
+          return await service.listPage(input, signal);
+        } catch (cause) {
+          throw new ORPCError('BAD_REQUEST', {
+            cause,
+            message: 'Unable to read the next local Antigravity activity page.',
+          });
+        }
+      }),
     detail: os
       .input(SessionActivityRefSchema)
       .output(SessionActivityDetailSchema.nullable())

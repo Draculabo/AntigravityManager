@@ -8,7 +8,7 @@ import {
   SessionActivityStatisticsSchema,
 } from './contracts';
 import { projectSession } from './projection/session-projection';
-import { readSessionSources } from './session-sources';
+import { readSessionSources, type TranscriptCursorCache } from './session-sources';
 import { sessionTimestamp } from './session-timestamp';
 
 const count = z.number().finite().nonnegative();
@@ -114,9 +114,10 @@ export function readClientSession(
   appDataDir: string,
   id: string,
   mode: 'summary' | 'detail' | 'timeline',
+  transcriptCache?: TranscriptCursorCache,
 ) {
   try {
-    const source = readSessionSources(appDataDir, id, mode === 'summary');
+    const source = readSessionSources(appDataDir, id, mode === 'summary', transcriptCache);
     if (!source) {
       return null;
     }

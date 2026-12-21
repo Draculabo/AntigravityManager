@@ -1,0 +1,73 @@
+import type { ActivityRootChange } from './activity-watcher';
+import type { SessionActivityLiveObservation } from './live-observations';
+import {
+  findLocalActivitySession,
+  listLocalActivitySessions,
+  type ActivityRoot,
+  type LocalActivitySession,
+} from './local-sessions';
+import { readActivityIndex, type IndexedSession } from './session-index';
+import {
+  collectSessionCandidates,
+  rankSessionCandidates,
+  sessionRetentionMs,
+} from './session-rows';
+
+interface RootSnapshot {
+  local: Map<string, LocalActivitySession>;
+  indexed: IndexedSession[];
+}
+
+export function createScanSources(observations: readonly SessionActivityLiveObservation[]) {
+  const snapshots = new Map<ActivityRoot, RootSnapshot>();
+
+  return async function refresh(change: ActivityRootChange, now: number) {
+    const { root, sessionIds, indexChanged } = change;
+    const snapshot = snapshots.get(root) ?? {
+      local: new Map<string, LocalActivitySession>(),
+      indexed: [],
+    };
+    if (sessionIds === null) {
+      const records = await listLocalActivitySessions([root]);
+      snapshot.local = new Map(records.map((record) => [record.id.toLowerCase(), record]));
+    } else {
+      for (const id of sessionIds) {
+        const record = await findLocalActivitySession(root, id);
+        if (record) {
+          snapshot.local.set(id.toLowerCase(), record);
+        } else {
+          snapshot.local.delete(id.toLowerCase());
+        }
+      }
+    }
+    if (indexChanged) {
+      snapshot.indexed = await readActivityIndex(root, now - sessionRetentionMs);
+    }
+    snapshots.set(root, snapshot);
+
+    const related = [...snapshots.entries()]
+      .filter(([other]) => other.storage === root.storage)
+      .map(([, value]) => value);
+    const ids =
+      sessionIds && !indexChanged ? new Set([...sessionIds].map((id) => id.toLowerCase())) : null;
+    const local = related.flatMap((part) =>
+      ids ? [...ids].flatMap((id) => part.local.get(id) ?? []) : [...part.local.values()],
+    );
+    const indexed = related.flatMap((part) =>
+      ids
+        ? part.indexed.filter((row) => ids.has(row.id) || (row.parent && ids.has(row.parent)))
+        : part.indexed,
+    );
+    const live = observations.filter(
+      (item) =>
+        (!ids || ids.has(item.conversationId.toLowerCase())) &&
+        (item.storage === null ||
+          (item.storage === 'app' ? 'desktop' : item.storage) === root.storage),
+    );
+    const candidates = collectSessionCandidates(local, indexed, live, now);
+    return rankSessionCandidates(
+      candidates.filter(({ ref }) => !ids || ids.has(ref.id.toLowerCase())),
+      now,
+    );
+  };
+}

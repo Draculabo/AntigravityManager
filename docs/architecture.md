@@ -527,6 +527,23 @@ The Node CLI in [src/cli](../src/cli) builds independently and offers `service s
 
 IPC audit captures track RPC matching, input decoding, business execution and output encoding through the standard-handler interceptor. Capture draining waits for admitted business work to finish. Response transmission has its own transport lifetime, so a desktop disconnect cannot retain a completed business operation during Core shutdown.
 
+Session Activity skips traffic audit for periodic reads (`list`, `listPage`, `detail`,
+`agentContext`, `timeline` and `nativeTraffic`). Explicit `open` and `toolPreview` requests
+remain eligible for capture.
+
+The first Session Activity page returns a scan ID even when the initial scan finds no rows.
+The main process groups file notifications by data directory and session ID. Transcript,
+annotation and session database changes refresh the affected sessions. Summary database
+and WAL changes refresh that directory's index. SQLite shared memory notifications do
+not trigger reads. Leaving the page cancels the scan. A transport abort releases an
+in-flight scan, and a scan left between requests expires after one minute.
+
+Detail refreshes reuse parsed steps from both transcript files. An append checks the
+previous file boundary before reading new bytes. A changed file identity, truncation
+or same-size rewrite resets the cursor. Each data directory retains the last detail
+index lookup while the database metadata stays unchanged. A nonempty WAL or rollback
+journal bypasses that cache. Opening a session always queries the index directly.
+
 Startup conflict messages name the runtime that owns the application data. When standalone Core
 blocks desktop startup, the dialog offers Cancel and Restart and explains that stopping Core
 interrupts its proxy. Restart requests graceful shutdown for the verified Core and schedules a

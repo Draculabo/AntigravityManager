@@ -1,8 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { call } from '@orpc/server';
+import Database from 'better-sqlite3';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import recorderSource from 'virtual:session-activity-recorder';
 import {
@@ -13,6 +26,9 @@ import { registerLiveSessionActivity } from '@/modules/workspace/session-activit
 import { projectSessionRow } from '@/modules/workspace/session-activity/session-rows';
 import { createSessionActivityRouter } from '@/modules/workspace/session-activity/router';
 import { createSessionActivityService } from '@/modules/workspace/session-activity/service';
+import * as localSessions from '@/modules/workspace/session-activity/local-sessions';
+import * as sessionIndex from '@/modules/workspace/session-activity/session-index';
+import * as transcripts from '@/modules/workspace/session-activity/storage/transcript-reader';
 import { readNativeTrafficSnapshot } from '@/modules/workspace/session-activity/native-traffic/scan-snapshot';
 import { runSessionActivityRecorder } from '../support/session-activity-recorder-harness';
 
@@ -98,6 +114,70 @@ function observation(
 }
 
 describe('workspace session activity', () => {
+  it('reuses unchanged detail sources and refreshes a replaced index and appended transcript', async () => {
+    const root = join(home, '.gemini', 'antigravity-cli');
+    const id = '53f35c8d-ade9-4b92-8a4e-cf7b997c672b';
+    const ref = { storage: 'cli', id } as const;
+    await transcript('antigravity-cli', id, now);
+    const logs = join(root, 'brain', id, '.system_generated', 'logs');
+    const full = join(logs, 'transcript_full.jsonl');
+    await copyFile(join(logs, 'transcript.jsonl'), full);
+    const db = join(root, 'conversation_summaries.db');
+    await copyFile('src/tests/fixtures/workspace-session-activity.db', db);
+    const service = createSessionActivityService({
+      home: () => home,
+      workspaces: async () => [],
+      prepareLive: async () => {},
+      observations: async () => [],
+      lastLoginEmails: async () => ({ desktop: null, ide: null, cli: null }),
+      canResume: () => true,
+      open: async () => {},
+      now: () => now,
+    });
+    const first = await service.detail(ref);
+    expect(first?.contextAgents).toHaveLength(1);
+    const reads = vi.spyOn(transcripts, 'readTranscriptSteps');
+    const queries = vi.spyOn(Database.prototype, 'prepare');
+    try {
+      expect(await service.detail(ref)).toEqual(first);
+      expect({ fullReads: reads.mock.calls.length, queries: queries.mock.calls.length }).toEqual({
+        fullReads: 0,
+        queries: 0,
+      });
+      await appendFile(
+        full,
+        JSON.stringify({ type: 'USER_INPUT', step_index: 1, content: 'Second question' }) + '\n',
+      );
+      const writer = new Database(db);
+      try {
+        writer.pragma('journal_mode = WAL');
+        writer.pragma('wal_autocheckpoint = 0');
+        expect((await service.detail(ref))?.contextAgents).toHaveLength(1);
+        const summaries = sqliteTable('conversation_summaries', {
+          id: text('conversation_id'),
+          title: text('title'),
+        });
+        drizzle(writer)
+          .update(summaries)
+          .set({ title: 'Renamed child' })
+          .where(eq(summaries.id, finishedId))
+          .run();
+        expect((await service.detail(ref))?.contextAgents).toEqual([
+          { id: finishedId, name: 'Renamed child' },
+        ]);
+      } finally {
+        writer.close();
+      }
+      await writeFile(db, '');
+      const updated = await service.detail(ref);
+      expect(updated?.contextAgents).toEqual([]);
+      expect(updated?.turns).toHaveLength(2);
+    } finally {
+      reads.mockRestore();
+      queries.mockRestore();
+    }
+  });
+
   it('resumes CLI sessions in the indexed project and falls back to live observations', () => {
     const project = join(home, 'project');
     const root = { storage: 'cli', dataDir: home, workspacePath: null } as const;
@@ -366,6 +446,162 @@ describe('workspace session activity', () => {
     expect((await service.list()).sessions).toMatchObject([
       { ref, title: 'Review the current release.', updatedAt: now - 1000 },
     ]);
+  });
+
+  it('returns session rows through ordered pages and releases cancelled scans', async () => {
+    const ids = Array.from({ length: 13 }, () => randomUUID());
+    await Promise.all(ids.map((id, index) => transcript('antigravity-cli', id, now - index)));
+    const service = createSessionActivityService({
+      home: () => home,
+      workspaces: async () => [],
+      prepareLive: async () => {},
+      observations: async () => [],
+      lastLoginEmails: async () => ({ desktop: null, ide: null, cli: null }),
+      canResume: () => true,
+      open: async () => {},
+      now: () => now,
+    });
+
+    const first = await service.listPage({ index: 0, cancel: false });
+    expect(first).toMatchObject({ index: 0, done: false, pending: false });
+    expect(first.sessions).toHaveLength(12);
+    const repeat = await service.listPage({ scanId: first.scanId, index: 0, cancel: false });
+    expect(repeat).toEqual(first);
+
+    const second = await service.listPage({ scanId: first.scanId, index: 1, cancel: false });
+    expect(second.sessions).toHaveLength(1);
+    expect(second.done).toBe(false);
+    expect(second.watching).toBe(true);
+    await expect(
+      service.listPage({ scanId: first.scanId, index: 3, cancel: false }),
+    ).rejects.toThrow('out of order');
+    await expect(
+      service.listPage({ scanId: first.scanId, index: 1, cancel: false }),
+    ).resolves.toEqual(second);
+    await expect(
+      service.listPage({ scanId: first.scanId, index: 2, cancel: true }),
+    ).resolves.toMatchObject({ done: true, watching: false, sessions: [] });
+
+    const cancelled = await service.listPage({ index: 0, cancel: false });
+    await expect(
+      service.listPage({ scanId: cancelled.scanId, index: 0, cancel: true }),
+    ).resolves.toMatchObject({ done: true, sessions: [] });
+    await expect(
+      service.listPage({ scanId: cancelled.scanId, index: 1, cancel: false }),
+    ).rejects.toThrow('no longer available');
+  });
+
+  it('expires abandoned scans between pages but keeps a pending read alive until transport abort', async () => {
+    await mkdir(join(home, '.gemini', 'antigravity-cli'), { recursive: true });
+    const service = createSessionActivityService({
+      home: () => home,
+      workspaces: async () => [],
+      prepareLive: async () => {},
+      observations: async () => [],
+      lastLoginEmails: async () => ({ desktop: null, ide: null, cli: null }),
+      canResume: () => true,
+      open: async () => {},
+      now: () => now,
+    });
+    const router = createSessionActivityRouter(service);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const abandoned = await call(router.listPage, { index: 0 });
+      vi.advanceTimersByTime(60_001);
+      await expect(
+        service.listPage({ scanId: abandoned.scanId, index: 0, cancel: false }),
+      ).rejects.toThrow('no longer available');
+    } finally {
+      vi.useRealTimers();
+    }
+    const { scanId } = await call(router.listPage, { index: 0 });
+    const controller = new AbortController();
+    const read = vi.spyOn(service, 'listPage');
+    const pending = call(router.listPage, { scanId, index: 1 }, { signal: controller.signal });
+    const failed = expect(pending).rejects.toThrow();
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    controller.abort();
+    await failed;
+    await expect(service.listPage({ scanId, index: 1, cancel: false })).rejects.toThrow(
+      'no longer available',
+    );
+  });
+
+  it('returns a newly created transcript through the active file watcher', async ({
+    onTestFinished,
+  }) => {
+    await mkdir(join(home, '.gemini', 'antigravity-cli', 'brain'), { recursive: true });
+    await mkdir(join(home, '.gemini', 'antigravity'), { recursive: true });
+    const service = createSessionActivityService({
+      home: () => home,
+      workspaces: async () => [],
+      prepareLive: async () => {},
+      observations: async () => [],
+      lastLoginEmails: async () => ({ desktop: null, ide: null, cli: null }),
+      canResume: () => true,
+      open: async () => {},
+      now: () => Date.now(),
+    });
+    const initial = await service.listPage({ index: 0, cancel: false });
+    expect(initial).toMatchObject({ watching: true, sessions: [] });
+    const list = vi.spyOn(localSessions, 'listLocalActivitySessions');
+    const index = vi.spyOn(sessionIndex, 'readActivityIndex');
+    onTestFinished(async () => {
+      list.mockRestore();
+      index.mockRestore();
+      await service.listPage({ scanId: initial.scanId, index: 0, cancel: true });
+    });
+    const scan = service.listPage({ scanId: initial.scanId, index: 1, cancel: false });
+    const id = randomUUID();
+    await writeFile(join(home, '.gemini', 'antigravity', 'conversation_summaries.db-shm'), '');
+    await transcript('antigravity-cli', id, Date.now(), 'Live watcher session');
+    const page = await scan;
+    expect(page.sessions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ref: { storage: 'cli', id }, title: 'Live watcher session' }),
+      ]),
+    );
+    const firstRow = page.sessions.find((session) => session.ref.id === id);
+    const nextPage = service.listPage({ scanId: page.scanId, index: 2, cancel: false });
+    const transcriptPath = join(
+      home,
+      '.gemini',
+      'antigravity-cli',
+      'brain',
+      id,
+      '.system_generated',
+      'logs',
+      'transcript.jsonl',
+    );
+    await appendFile(
+      transcriptPath,
+      `${JSON.stringify({ type: 'GENERIC', content: 'Live progress update', step_index: 1 })}\n`,
+    );
+    const updatedAt = Date.now() + 1000;
+    await utimes(transcriptPath, new Date(updatedAt), new Date(updatedAt));
+    const updatedPage = await nextPage;
+    expect(updatedPage.sessions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ref: { storage: 'cli', id }, updatedAt: expect.any(Number) }),
+      ]),
+    );
+    expect(
+      updatedPage.sessions.find((session) => session.ref.id === id)?.updatedAt,
+    ).toBeGreaterThan(firstRow?.updatedAt ?? 0);
+    const annotations = join(home, '.gemini', 'antigravity-cli', 'annotations');
+    await mkdir(annotations);
+    await writeFile(join(annotations, `${id}.pbtxt`), 'title: "Updated annotation"');
+    const renamed = await service.listPage({ scanId: page.scanId, index: 3, cancel: false });
+    expect(renamed.sessions.map((session) => session.title)).toEqual(['Updated annotation']);
+    expect(list).not.toHaveBeenCalled();
+    expect(index).not.toHaveBeenCalled();
+    await writeFile(
+      join(home, '.gemini', 'antigravity-cli', 'conversation_summaries.db-wal'),
+      'frame',
+    );
+    await vi.waitFor(() => expect(index).toHaveBeenCalled());
+    expect(index.mock.calls.map(([root]) => root.storage)).toEqual(['cli']);
+    expect(list).not.toHaveBeenCalled();
   });
 
   it('prioritizes actionable sessions and expires completed sessions by completion instead of idle polling', async () => {

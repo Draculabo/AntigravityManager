@@ -15,6 +15,7 @@ import en from '@/localization/en';
 import ja from '@/localization/ja';
 import type {
   SessionActivityDetail,
+  SessionActivityListPage,
   SessionActivityRow,
 } from '@/modules/workspace/session-activity/contracts';
 import type { createSessionActivityRouter } from '@/modules/workspace/session-activity/router';
@@ -182,6 +183,7 @@ async function renderActivity(view: ReactNode = <SessionActivityView />, lng = '
 
 beforeEach(() => {
   vi.resetAllMocks();
+  delete (transport as { listPage?: unknown }).listPage;
   transport.list.mockResolvedValue({ sessions: [awaiting, running] });
   transport.detail.mockResolvedValue(detail);
   transport.timeline.mockResolvedValue({
@@ -201,6 +203,109 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Workspace session activity', () => {
+  it('releases a scan whose first page arrives after unmount', async () => {
+    const scanId = '11111111-2222-4333-8444-555555555555';
+    const first = Promise.withResolvers<SessionActivityListPage>();
+    const listPage = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+    Object.assign(transport, { listPage });
+    const view = await renderActivity();
+    await waitFor(() => expect(listPage).toHaveBeenCalledOnce());
+    view.unmount();
+    first.resolve({
+      scanId,
+      index: 0,
+      pending: false,
+      done: false,
+      watching: true,
+      asOf: awaiting.updatedAt,
+      sessions: [awaiting],
+    });
+    await waitFor(() => expect(listPage).toHaveBeenCalledWith({ scanId, index: 0, cancel: true }));
+    expect(listPage).toHaveBeenCalledTimes(2);
+    expect(transport.detail).not.toHaveBeenCalled();
+  });
+
+  it('keeps the selected session while streamed pages append and refreshes its detail', async () => {
+    const scanId = '11111111-2222-4333-8444-555555555555';
+    let resolveNextPage: ((page: unknown) => void) | undefined;
+    let resolveStream: ((page: unknown) => void) | undefined;
+    const nextPage = new Promise((resolve) => {
+      resolveNextPage = resolve;
+    });
+    const listPage = vi.fn(async (input: { scanId?: string; index: number; cancel?: boolean }) => {
+      if (input.cancel) {
+        resolveStream?.({
+          scanId,
+          index: input.index,
+          pending: false,
+          done: true,
+          watching: false,
+          sessions: [],
+        });
+        return {
+          scanId,
+          index: input.index,
+          pending: false,
+          done: true,
+          watching: false,
+          sessions: [],
+        };
+      }
+      if (!input.scanId) {
+        return {
+          scanId,
+          index: 0,
+          pending: false,
+          done: false,
+          watching: true,
+          sessions: [awaiting],
+        };
+      }
+      if (input.index === 1) {
+        return nextPage;
+      }
+      return new Promise((resolve) => {
+        resolveStream = resolve;
+      });
+    });
+    Object.assign(transport, { listPage });
+    await renderActivity();
+    const selected = await screen.findByRole('button', { name: /Confirm a test command/ });
+    fireEvent.click(selected);
+    const panel = await screen.findByRole('region', { name: 'Session details' });
+    expect(within(panel).getByText('Awaiting confirmation')).toBeVisible();
+
+    const updated = {
+      ...awaiting,
+      title: 'Updated live session',
+      updatedAt: awaiting.updatedAt + 1000,
+    };
+    resolveNextPage?.({
+      scanId,
+      index: 1,
+      pending: false,
+      done: false,
+      watching: true,
+      sessions: [updated, running],
+    });
+    expect(await screen.findByRole('button', { name: /Updated live session/ })).toBeVisible();
+    expect(within(panel).getByText('Awaiting confirmation')).toBeVisible();
+
+    const detailCalls = transport.detail.mock.calls.length;
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    try {
+      await waitFor(() => expect(transport.detail.mock.calls.length).toBeGreaterThan(detailCalls));
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+    await waitFor(() => expect(resolveStream).toBeDefined());
+    cleanup();
+    expect(listPage.mock.calls.filter(([input]) => input.cancel)).toEqual([
+      [{ scanId, index: 0, cancel: true }],
+    ]);
+  });
+
   it('translates a retry reason using the active language', async () => {
     const language = createInstance();
     await language.init({

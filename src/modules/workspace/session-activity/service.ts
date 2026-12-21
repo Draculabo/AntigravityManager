@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import { uniqBy } from 'lodash-es';
 import { readLastClientLoginEmails } from '@/modules/cloud-account/client-login';
@@ -7,6 +8,8 @@ import type {
   SessionActivityContext,
   SessionActivityDetail,
   SessionActivityList,
+  SessionActivityListPage,
+  SessionActivityListPageInput,
   SessionActivityRef,
   SessionActivityRow,
   SessionActivityStorage,
@@ -33,10 +36,17 @@ import {
 import { canResumeCliSession, openActivitySession } from './open-session';
 import { readNativeTrafficSnapshot } from './native-traffic/scan-snapshot';
 import { readNativeTrafficInWorker } from './native-traffic/snapshot-worker-client';
-import { readActivityIndex, type IndexedSession } from './session-index';
+import { readActivityIndex, type IndexedSession, type SessionIndexCache } from './session-index';
 import { readClientActivitySummary, readClientActivityDetail } from './session-details';
 import { readClientActivitySteps } from './session-execution-steps';
 import { readClientToolPreview } from './tool-preview';
+import {
+  watchActivityRoots,
+  type ActivityFileWatcher,
+  type ActivityRootChange,
+} from './activity-watcher';
+import { createScanSources } from './scan-sources';
+import type { TranscriptCursorCache } from './session-sources';
 import {
   childIsActive,
   collectSessionCandidates,
@@ -100,10 +110,65 @@ export function createSessionActivityService(
   deps: SessionActivityDependencies,
   readTraffic = readNativeTrafficSnapshot,
 ) {
+  const sessionScanTtlMs = 60_000;
+  const maxSessionScans = 8;
+  const sessionScanPageSize = 12;
+
+  interface SessionScan {
+    readonly id: string;
+    readonly candidates: SessionCandidate[];
+    readonly workspaces: readonly ActivityWorkspace[];
+    readonly accounts: Record<SessionActivityStorage, string | null>;
+    readonly canResume: boolean;
+    readonly pages: Map<number, SessionActivityListPage>;
+    nextIndex: number;
+    complete: boolean;
+    cancelled: boolean;
+    error: unknown;
+    waiter: (() => void) | null;
+    lastAccessAt: number;
+    expiry?: ReturnType<typeof setTimeout>;
+    readonly candidateVersions: Map<string, string>;
+    watcher: ActivityFileWatcher | null;
+  }
+
+  const sessionScans = new Map<string, SessionScan>();
+
+  function releaseScan(scan: SessionScan) {
+    if (scan.cancelled) {
+      return;
+    }
+    scan.cancelled = true;
+    clearTimeout(scan.expiry);
+    sessionScans.delete(scan.id);
+    scan.watcher?.close();
+    scan.waiter?.();
+    scan.waiter = null;
+  }
+
   const clientSummaryCache = new Map<
     string,
     { expiresAt: number; updatedAt: number; summary: ReturnType<typeof readClientActivitySummary> }
   >();
+  const transcriptCaches = new Map<string, TranscriptCursorCache>();
+  const detailIndexes: SessionIndexCache = new Map();
+
+  function transcriptCacheFor(local: LocalActivitySession): TranscriptCursorCache {
+    const key = `${local.dataDir}:${local.id}`;
+    const existing = transcriptCaches.get(key);
+    if (existing) {
+      return existing;
+    }
+    const created: TranscriptCursorCache = new Map();
+    transcriptCaches.set(key, created);
+    if (transcriptCaches.size > 250) {
+      const oldest = transcriptCaches.keys().next().value;
+      if (oldest !== undefined) {
+        transcriptCaches.delete(oldest);
+      }
+    }
+    return created;
+  }
 
   function cachedClientSummary(
     local: LocalActivitySession,
@@ -121,7 +186,12 @@ export function createSessionActivityService(
         clientSummaryCache.delete(oldest);
       }
     }
-    const summary = readClientActivitySummary(local.dataDir, local.id, includeAgentMetrics);
+    const summary = readClientActivitySummary(
+      local.dataDir,
+      local.id,
+      includeAgentMetrics,
+      transcriptCacheFor(local),
+    );
     clientSummaryCache.set(key, { summary, updatedAt: local.updatedAt, expiresAt: now + 5000 });
     return summary;
   }
@@ -178,6 +248,154 @@ export function createSessionActivityService(
     return { ...emails, cli: emails.cli ?? latestCli?.accountEmail ?? null };
   }
 
+  async function createSessionScan(): Promise<SessionScan> {
+    const { workspaces, observations, roots } = await sources();
+    const now = deps.now();
+    const canResume = deps.canResume();
+    const scan: SessionScan = {
+      id: randomUUID(),
+      candidates: [],
+      workspaces,
+      accounts: await loginEmails(observations),
+      canResume,
+      pages: new Map(),
+      nextIndex: 0,
+      complete: false,
+      cancelled: false,
+      error: null,
+      waiter: null,
+      lastAccessAt: now,
+      candidateVersions: new Map(),
+      watcher: null,
+    };
+    if (sessionScans.size >= maxSessionScans) {
+      const oldest = [...sessionScans.values()].sort((a, b) => a.lastAccessAt - b.lastAccessAt)[0];
+      releaseScan(oldest);
+    }
+    sessionScans.set(scan.id, scan);
+    const wake = () => {
+      scan.waiter?.();
+      scan.waiter = null;
+    };
+    const enqueue = (batch: readonly SessionCandidate[]) => {
+      const additions: SessionCandidate[] = [];
+      for (const candidate of batch) {
+        const key = `${candidate.ref.storage}:${candidate.ref.id.toLowerCase()}`;
+        const version = JSON.stringify([
+          candidate.local?.updatedAt ?? 0,
+          candidate.indexed?.updatedAt ?? 0,
+          candidate.indexed?.title,
+          candidate.indexed?.state,
+          candidate.live?.updatedAt ?? 0,
+          candidate.children.map((child) => [child.id, child.updatedAt, child.state]),
+        ]);
+        if (scan.candidateVersions.get(key) === version) {
+          continue;
+        }
+        scan.candidateVersions.set(key, version);
+        additions.push(candidate);
+      }
+      if (additions.length > 0) {
+        scan.candidates.unshift(...additions);
+      }
+    };
+    const refresh = createScanSources(observations);
+    const processChanges = async (changes: readonly ActivityRootChange[]) => {
+      for (const change of changes) {
+        if (scan.cancelled || scan.error) {
+          return;
+        }
+        const batch = await refresh(change, deps.now());
+        if (scan.cancelled) {
+          return;
+        }
+        for (const id of change.annotationIds) {
+          scan.candidateVersions.delete(`${change.root.storage}:${id.toLowerCase()}`);
+        }
+        enqueue(batch);
+        wake();
+        await setImmediate();
+      }
+    };
+    const fail = (error: unknown) => {
+      scan.error = error;
+      scan.watcher?.close();
+      wake();
+    };
+    let work = Promise.resolve();
+    scan.watcher = watchActivityRoots(roots, (changes) => {
+      work = work.then(() => processChanges(changes)).catch(fail);
+    });
+    work = processChanges(
+      roots.map((root) => ({
+        root,
+        sessionIds: null,
+        annotationIds: new Set<string>(),
+        indexChanged: true,
+      })),
+    )
+      .catch(fail)
+      .finally(() => {
+        scan.complete = true;
+        wake();
+      });
+    return scan;
+  }
+
+  async function readSessionScanPage(
+    scan: SessionScan,
+    index: number,
+  ): Promise<SessionActivityListPage> {
+    const cached = scan.pages.get(index);
+    if (cached) {
+      return cached;
+    }
+    if (index !== scan.nextIndex) {
+      throw new Error('Session scan page index is out of order.');
+    }
+    while (
+      !scan.candidates.length &&
+      !scan.cancelled &&
+      !scan.error &&
+      !(index === 0 && scan.complete)
+    ) {
+      await new Promise<void>((resolve) => {
+        scan.waiter = resolve;
+      });
+    }
+    if (scan.cancelled) {
+      throw new Error('Session scan was cancelled.');
+    }
+    if (scan.error) {
+      throw scan.error;
+    }
+    const group = scan.candidates.splice(0, sessionScanPageSize);
+    const now = deps.now();
+    const sessions = await Promise.all(
+      group.map((candidate) =>
+        loadSessionRow(candidate, {
+          workspaces: scan.workspaces,
+          now,
+          canResume: scan.canResume,
+          includeMetrics: true,
+          lastLoginEmail: scan.accounts[candidate.ref.storage] ?? null,
+        }),
+      ),
+    );
+    const page: SessionActivityListPage = {
+      scanId: scan.id,
+      index,
+      pending: false,
+      done: false,
+      watching: !scan.cancelled,
+      asOf: now,
+      sessions,
+    };
+    scan.pages.set(index, page);
+    scan.nextIndex += 1;
+    return page;
+  }
+
   async function sources() {
     await deps.prepareLive();
     const [workspaces, observations] = await Promise.all([deps.workspaces(), deps.observations()]);
@@ -198,17 +416,17 @@ export function createSessionActivityService(
     );
   }
 
-  async function indexedRecords(roots: ActivityRoot[], id: string) {
-    const indexes = await Promise.all(roots.map((root) => readActivityIndex(root, 0, id)));
+  async function indexedRecords(roots: ActivityRoot[], id: string, cache?: SessionIndexCache) {
+    const indexes = await Promise.all(roots.map((root) => readActivityIndex(root, 0, id, cache)));
     return indexes.flat().sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  async function forRef(ref: SessionActivityRef) {
+  async function forRef(ref: SessionActivityRef, cache?: SessionIndexCache) {
     const { workspaces, observations, roots } = await sources();
     const matchingRoots = roots.filter((root) => root.storage === ref.storage);
     const [local, records] = await Promise.all([
       lookup(matchingRoots, ref),
-      indexedRecords(matchingRoots, ref.id),
+      indexedRecords(matchingRoots, ref.id, cache),
     ]);
     const live = observationFor(ref, observations);
     const indexed = records.find((item) => item.id === ref.id);
@@ -267,8 +485,55 @@ export function createSessionActivityService(
       return { sessions };
     },
 
+    async listPage(
+      input: SessionActivityListPageInput,
+      signal?: AbortSignal,
+    ): Promise<SessionActivityListPage> {
+      const now = deps.now();
+      if (input.cancel) {
+        if (input.scanId) {
+          const scan = sessionScans.get(input.scanId);
+          if (scan) {
+            releaseScan(scan);
+          }
+        }
+        return {
+          scanId: input.scanId ?? randomUUID(),
+          index: input.index,
+          pending: false,
+          done: true,
+          watching: false,
+          asOf: now,
+          sessions: [],
+        };
+      }
+      const scan = input.scanId ? sessionScans.get(input.scanId) : await createSessionScan();
+      if (!scan) {
+        throw new Error('Session scan is no longer available.');
+      }
+      const abort = () => releaseScan(scan);
+      clearTimeout(scan.expiry);
+      signal?.addEventListener('abort', abort, { once: true });
+      try {
+        signal?.throwIfAborted();
+        const page = await readSessionScanPage(scan, input.index);
+        scan.lastAccessAt = deps.now();
+        return page;
+      } catch (error) {
+        if (!input.scanId || scan.error || signal?.aborted) {
+          releaseScan(scan);
+        }
+        throw error;
+      } finally {
+        signal?.removeEventListener('abort', abort);
+        if (!scan.cancelled && !scan.waiter) {
+          scan.expiry = setTimeout(abort, sessionScanTtlMs);
+        }
+      }
+    },
+
     async detail(ref: SessionActivityRef): Promise<SessionActivityDetail | null> {
-      const info = await forRef(ref);
+      const info = await forRef(ref, detailIndexes);
       const { local, live, indexed, children, now } = info;
       if (!local && !live && !indexed) {
         return null;
@@ -302,6 +567,7 @@ export function createSessionActivityService(
               session.status === 'finished' && live?.state === 'completed'
                 ? live.stateObservedAt
                 : null,
+              transcriptCacheFor(local),
             )
           : { turns: [], overview: null }),
         contextAgents: uniqueChildren.map((child) => ({ id: child.id, name: subagentName(child) })),

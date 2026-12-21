@@ -8,12 +8,22 @@ export function isPrivateAccountIpc(path: string): boolean {
   );
 }
 
+const sessionActivityPolling = new Set([
+  'workspace/sessionActivity/list',
+  'workspace/sessionActivity/listPage',
+  'workspace/sessionActivity/detail',
+  'workspace/sessionActivity/agentContext',
+  'workspace/sessionActivity/timeline',
+  'workspace/sessionActivity/nativeTraffic',
+]);
+
 export function isAuditManagementIpc(path: string): boolean {
   return (
     path === 'proc/getOperation' ||
     path === 'proc/isProcessRunning' ||
     path === 'gateway/status' ||
     path === 'gateway/modelAvailability' ||
+    sessionActivityPolling.has(path) ||
     isPrivateAccountIpc(path) ||
     path.startsWith('gateway/audit') ||
     path.startsWith('gateway/thought') ||

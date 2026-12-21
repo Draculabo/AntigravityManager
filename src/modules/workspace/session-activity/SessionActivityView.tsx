@@ -6,6 +6,8 @@ import { ipc } from '@/ipc/manager';
 import {
   sessionActivityRefreshIntervalMs,
   SessionActivityDetailSchema,
+  type SessionActivityListPage,
+  type SessionActivityRow,
   type SessionActivityOpenInput,
 } from './contracts';
 import { filterSessionActivity, initialSessionFilters, referenceKey } from './session-list-model';
@@ -17,6 +19,8 @@ export function SessionActivityView() {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useState(initialSessionFilters);
   const [selectedKey, setSelectedKey] = useState<string>();
+  const [streamedSessions, setStreamedSessions] = useState<SessionActivityRow[]>([]);
+  const [streamStarted, setStreamStarted] = useState(false);
   const [compactDetailOpen, setCompactDetailOpen] = useState(false);
   const compactBack = useRef<HTMLButtonElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
@@ -31,12 +35,68 @@ export function SessionActivityView() {
 
   const activity = useQuery({
     queryKey: ['workspace-session-activity'],
-    queryFn: () => ipc.client.workspace.sessionActivity.list(),
+    queryFn: async ({ signal }) => {
+      const listPage = ipc.client.workspace.sessionActivity.listPage;
+      if (!listPage) {
+        const result = await ipc.client.workspace.sessionActivity.list();
+        setStreamedSessions(result.sessions);
+        setStreamStarted(true);
+        return result;
+      }
+      const sessions = new Map<string, SessionActivityRow>();
+      let scanId: string | undefined;
+      let index = 0;
+      let cancellation: Promise<SessionActivityListPage | void> | undefined;
+      const cancelScan = () => {
+        if (scanId && !cancellation) {
+          cancellation = listPage({ scanId, index: 0, cancel: true }).catch(() => {
+            console.warn('[Session Activity] Unable to release the session scan.');
+          });
+        }
+        return cancellation;
+      };
+      signal.addEventListener('abort', cancelScan, { once: true });
+      try {
+        while (!signal.aborted) {
+          const page = await listPage({ scanId, index });
+          if (scanId && page.scanId !== scanId) {
+            throw new Error('Session scan changed while reading activity.');
+          }
+          scanId = page.scanId;
+          if (signal.aborted) {
+            break;
+          }
+          if (page.index !== index) {
+            throw new Error('Session scan returned an unexpected page.');
+          }
+          if (page.index === 0) {
+            sessions.clear();
+          }
+          for (const session of page.sessions) {
+            sessions.set(`${session.ref.storage}:${session.ref.id}`, session);
+          }
+          setStreamStarted(true);
+          setStreamedSessions(
+            [...sessions.values()].sort((left, right) => right.updatedAt - left.updatedAt),
+          );
+          if (page.done && !page.watching) {
+            scanId = undefined;
+            return { sessions: [...sessions.values()] };
+          }
+          index += 1;
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        throw new DOMException('Session scan cancelled.', 'AbortError');
+      } finally {
+        signal.removeEventListener('abort', cancelScan);
+        await cancelScan();
+      }
+    },
     refetchInterval: sessionActivityRefreshIntervalMs,
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: 'always',
   });
-  const sessions = activity.data?.sessions ?? [];
+  const sessions = streamedSessions;
   const filtered = filterSessionActivity(sessions, filters);
   const { visible } = filtered;
   const selected = visible.find(({ ref }) => referenceKey(ref) === selectedKey) ?? visible[0];
@@ -89,7 +149,7 @@ export function SessionActivityView() {
           </Button>
         </div>
       )}
-      {activity.isPending && (
+      {activity.isPending && !streamStarted && (
         <div role="status" className="bg-card rounded-xl border px-5 py-6 text-sm">
           <span className="text-muted-foreground">{t('session-activity.loading')}</span>
           <div aria-hidden="true" className="mt-5 grid gap-3">
@@ -98,7 +158,7 @@ export function SessionActivityView() {
           </div>
         </div>
       )}
-      {activity.isSuccess && sessions.length === 0 && (
+      {streamStarted && sessions.length === 0 && (
         <p className="bg-card text-muted-foreground rounded-xl border px-5 py-8 text-sm">
           {t('session-activity.empty')}
         </p>

@@ -3,6 +3,7 @@ import { estimateSessionCost } from './session-cost';
 import { displayText, projectToolCall } from './session-display';
 import { subagentModelLabel } from './session-model';
 import { readClientSession } from './session-reader';
+import type { TranscriptCursorCache } from './session-sources';
 
 const MAX_TURNS = 60;
 
@@ -13,6 +14,7 @@ export function readClientActivitySummary(
   appDataDir: string,
   id: string,
   includeAgentMetrics = false,
+  transcriptCache?: TranscriptCursorCache,
 ): {
   context: SessionActivityContext | null;
   currentAction: string | null;
@@ -22,7 +24,7 @@ export function readClientActivitySummary(
     'model' | 'context' | 'compactions' | 'statistics' | 'costUsd'
   >;
 } {
-  const loaded = readClientSession(appDataDir, id, 'summary');
+  const loaded = readClientSession(appDataDir, id, 'summary', transcriptCache);
   if (!loaded?.progress) {
     return { context: null, currentAction: null, lastTool: null };
   }
@@ -156,8 +158,9 @@ export function readClientActivityDetail(
   id: string,
   accountForTurn?: AccountForTurn,
   finishedAt?: number | null,
+  transcriptCache?: TranscriptCursorCache,
 ): Pick<SessionActivityDetail, 'turns' | 'overview'> {
-  const parsed = readClientSession(appDataDir, id, 'detail');
+  const parsed = readClientSession(appDataDir, id, 'detail', transcriptCache);
   if (!parsed) {
     return { turns: [], overview: null };
   }

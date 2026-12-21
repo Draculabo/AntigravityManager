@@ -1,3 +1,4 @@
+import { lstatSync } from 'node:fs';
 import { lstat, realpath } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,13 +96,47 @@ function projectSummary(record: z.infer<typeof row>, root: ActivityRoot) {
 
 export type IndexedSession = NonNullable<ReturnType<typeof projectSummary>>;
 
-export async function readActivityIndex(root: ActivityRoot, from: number, sessionId?: string) {
+export type SessionIndexCache = Map<string, { version: string; records: IndexedSession[] }>;
+
+function hasPendingWrites(pathname: string) {
+  return ['-wal', '-journal'].some((suffix) => {
+    const file = lstatSync(pathname + suffix, { throwIfNoEntry: false });
+    return file && (!file.isFile() || file.size > 0);
+  });
+}
+
+export async function readActivityIndex(
+  root: ActivityRoot,
+  from: number,
+  sessionId?: string,
+  cache?: SessionIndexCache,
+) {
   const pathname = join(root.dataDir, 'conversation_summaries.db');
   let database: Database.Database | undefined;
   try {
-    if (!(await lstat(pathname)).isFile() || relative(pathname, await realpath(pathname)) !== '') {
+    const file = await lstat(pathname, { bigint: true });
+    if (!file.isFile() || relative(pathname, await realpath(pathname)) !== '') {
+      cache?.delete(pathname);
       return [];
     }
+    const version =
+      cache && sessionId && !hasPendingWrites(pathname)
+        ? JSON.stringify([
+            root.storage,
+            root.workspacePath,
+            sessionId,
+            String(file.dev),
+            String(file.ino),
+            String(file.size),
+            String(file.mtimeNs),
+            String(file.ctimeNs),
+          ])
+        : null;
+    const previous = cache?.get(pathname);
+    if (previous && previous.version === version) {
+      return previous.records;
+    }
+    cache?.delete(pathname);
     database = new Database(pathname, { readonly: true, fileMustExist: true, timeout: 100 });
     const db = drizzle(database);
     const cutoff = new Date(from).toISOString();
@@ -121,12 +156,17 @@ export async function readActivityIndex(root: ActivityRoot, from: number, sessio
       .orderBy(desc(summaries.modified))
       .limit(sessionId ? 128 : 1024)
       .all();
-    return rows.flatMap((value) => {
+    const records = rows.flatMap((value) => {
       const parsed = row.safeParse(value);
       const summary = parsed.success ? projectSummary(parsed.data, root) : null;
       return summary ? [summary] : [];
     });
+    if (cache && version && !hasPendingWrites(pathname)) {
+      cache.set(pathname, { version, records });
+    }
+    return records;
   } catch {
+    cache?.delete(pathname);
     // The client can rotate its index or migrate its schema while Manager is running.
     return [];
   } finally {
