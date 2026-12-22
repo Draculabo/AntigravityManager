@@ -27,6 +27,31 @@ function quota(fraction: number, observedAt?: number, window = 'weekly'): CloudQ
 }
 
 describe('quota-window observation evidence', () => {
+  it('replaces expired depletion with a newly observed full idle window without certifying a timed recovery', () => {
+    const previous = quota(0, 200);
+    previous.quota_groups![0].buckets[0].reset_time = new Date(400).toISOString();
+    const full = quota(1, 500);
+    full.quota_groups![0].buckets[0].reset_time = '';
+    expect(mergeQuotaWindows(previous, full, 500)).toEqual(full);
+    expect(hasFreshQuotaWindows(previous, full, model, 500)).toBe(false);
+  });
+
+  it.each([
+    [1, 350, ''],
+    [1, 500, 'invalid'],
+    [0.8, 500, ''],
+    [1, undefined, ''],
+  ] as const)(
+    'retains expired depletion for ambiguous evidence %s at %s with reset "%s"',
+    (fraction, at, reset) => {
+      const previous = quota(0, 200);
+      previous.quota_groups![0].buckets[0].reset_time = new Date(400).toISOString();
+      const next = quota(fraction, at);
+      next.quota_groups![0].buckets[0].reset_time = reset;
+      expect(mergeQuotaWindows(previous, next, 500)).toEqual(previous);
+    },
+  );
+
   it('keeps expired depletion as probe evidence and rejects a positive value from an expired cycle', () => {
     const previous = quota(0, 200);
     previous.quota_groups![0].buckets[0].reset_time = '2000-01-01T00:00:00Z';

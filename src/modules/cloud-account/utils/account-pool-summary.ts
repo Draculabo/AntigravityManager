@@ -3,7 +3,12 @@ import { mean, sumBy } from 'lodash-es';
 import type { CloudAccountView } from '../services/cloud-account-view';
 import { aggregateVisibleQuotaModelFamilies, getQuotaModelFamilyId } from './quota-model-families';
 import { getDedicatedQuotaGroupFamilyId } from './quota-groups';
-import { isExhaustedQuotaWindow, isWeeklyWindow, modelQuotaWindows } from './quota-windows';
+import {
+  isExhaustedQuotaWindow,
+  isWeeklyDisplayExhausted,
+  isWeeklyWindow,
+  modelQuotaWindows,
+} from './quota-windows';
 
 export type AccountPoolScope = 'enabled-normal' | 'all-normal';
 export type AccountPoolState = 'enabled-normal' | 'disabled' | 'exception' | 'unknown';
@@ -151,11 +156,19 @@ function accountFamilyQuota(
   const stale =
     buckets.some((bucket) => Date.parse(bucket.reset_time) <= now) ||
     models.some(([, info]) => Date.parse(info.resetTime) <= now);
+  const weeklyExhausted = buckets.some(
+    (bucket) =>
+      isWeeklyWindow(bucket) &&
+      (isExhaustedQuotaWindow(bucket) || isWeeklyDisplayExhausted(bucket, now)),
+  );
+  const cooling = fiveHour === 0 && weekly !== null && weekly > 0 && !weeklyExhausted;
   const exhausted =
-    modelPercentages.some((value) => value <= 0) || buckets.some(isExhaustedQuotaWindow);
+    weeklyExhausted ||
+    (!cooling &&
+      (modelPercentages.some((value) => value <= 0) || buckets.some(isExhaustedQuotaWindow)));
   const readiness: QuotaReadiness = exhausted
     ? 'exhausted'
-    : account.status === 'rate_limited'
+    : cooling || account.status === 'rate_limited'
       ? 'cooling'
       : effective === null || stale
         ? 'unknown'

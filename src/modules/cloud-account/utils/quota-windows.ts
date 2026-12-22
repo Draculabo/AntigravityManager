@@ -9,6 +9,12 @@ export function isWeeklyWindow(bucket: CloudQuotaBucket): boolean {
   return /week|(?:^|\W)7d(?:$|\W)/i.test(`${bucket.window} ${bucket.bucket_id}`);
 }
 
+export function isFiveHourWindow(bucket: CloudQuotaBucket): boolean {
+  return /(?:^|[^a-z0-9])(?:5[\s_-]*h(?:ours?)?|five[\s_-]+hours?)(?:$|[^a-z0-9])/i.test(
+    `${bucket.window} ${bucket.bucket_id}`,
+  );
+}
+
 function validFraction(bucket: CloudQuotaBucket): boolean {
   return (
     Number.isFinite(bucket.remaining_fraction) &&
@@ -19,6 +25,56 @@ function validFraction(bucket: CloudQuotaBucket): boolean {
 
 export function isExhaustedQuotaWindow(bucket: CloudQuotaBucket): boolean {
   return validFraction(bucket) && bucket.remaining_fraction <= (isWeeklyWindow(bucket) ? 0.001 : 0);
+}
+
+/** Account cards use this estimate for a near-empty weekly window. */
+const WEEKLY_LOW_BALANCE_FRACTION = 0.015;
+
+export function isWeeklyDisplayExhausted(bucket: CloudQuotaBucket, now: number): boolean {
+  return (
+    isWeeklyWindow(bucket) &&
+    bucket.remaining_fraction <= WEEKLY_LOW_BALANCE_FRACTION &&
+    Date.parse(bucket.reset_time) > now
+  );
+}
+
+export function getFiveHourQuotaPercentage(bucket: CloudQuotaBucket, now: number): number {
+  if (isWeeklyDisplayExhausted(bucket, now)) {
+    return 0;
+  }
+  return getQuotaWindowPercentage(bucket);
+}
+
+export function getFiveHourQuotaLimit(
+  windows: CloudQuotaBucket[],
+  now: number,
+): CloudQuotaBucket | undefined {
+  const fiveHour = windows.filter((bucket) => isFiveHourWindow(bucket) && validFraction(bucket));
+  if (fiveHour.length === 0) {
+    return undefined;
+  }
+  const weekly = windows.filter(
+    (bucket) =>
+      isWeeklyWindow(bucket) && validFraction(bucket) && Date.parse(bucket.reset_time) > now,
+  );
+  return [...fiveHour, ...weekly].reduce((limit, bucket) => {
+    const remaining = getFiveHourQuotaPercentage(bucket, now);
+    const limitRemaining = getFiveHourQuotaPercentage(limit, now);
+    if (
+      remaining < limitRemaining ||
+      (remaining === 0 &&
+        limitRemaining === 0 &&
+        Date.parse(bucket.reset_time) > Date.parse(limit.reset_time))
+    ) {
+      return bucket;
+    }
+    return limit;
+  });
+}
+
+export function getQuotaWindowPercentage(bucket: CloudQuotaBucket): number {
+  const percentage = Math.round(bucket.remaining_fraction * 10_000) / 100;
+  return bucket.remaining_fraction > 0 ? Math.max(0.01, percentage) : percentage;
 }
 
 function matchesGroup(group: CloudQuotaGroup, model: string): boolean {
@@ -140,6 +196,22 @@ function supersedesWindow(
 ): boolean {
   if (!isSameQuotaWindow(candidate, previous)) {
     return false;
+  }
+  // An idle window can report full capacity without starting another reset timer.
+  // Only a post-reset observation can replace depletion from the previous cycle.
+  const reset = Date.parse(previous.reset_time);
+  if (
+    isExhaustedQuotaWindow(previous) &&
+    candidate.bucket_id.trim() &&
+    candidate.window.trim() &&
+    candidate.remaining_fraction === 1 &&
+    candidate.reset_time === '' &&
+    candidate.observed_at !== undefined &&
+    candidate.observed_at >= reset &&
+    candidate.observed_at <= now &&
+    (previous.observed_at === undefined || candidate.observed_at > previous.observed_at)
+  ) {
+    return true;
   }
   // A local clock rollback must not hide a newly reported hard restriction.
   const newlyExhausted = isExhaustedQuotaWindow(candidate) && !isExhaustedQuotaWindow(previous);
