@@ -370,6 +370,7 @@ describe('GoogleAPIService fetchQuota fallback policy', () => {
     await expect(GoogleAPIService.fetchAICredits('access-token')).resolves.toEqual({
       credits: 1000,
       expiryDate: '',
+      minimumForOverage: 50,
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);

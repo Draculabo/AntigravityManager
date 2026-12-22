@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { CloudAccountSchema, type CloudAccount } from '@/modules/cloud-account/types';
+import {
+  CloudAccountSchema,
+  CloudAICreditsSchema,
+  CloudOfficialModelIdsSchema,
+  type CloudAccount,
+} from '@/modules/cloud-account/types';
 import {
   isOAuthReauthReason,
   isRateLimitReason,
@@ -34,6 +39,7 @@ const CloudAccountViewQuotaSchema = z.strictObject({
       display_name: z.string().optional(),
     }),
   ),
+  official_model_ids: CloudOfficialModelIdsSchema.optional(),
   subscription_tier: z.string().optional(),
   is_forbidden: z.boolean().optional(),
   subscription_status: z
@@ -54,7 +60,7 @@ const CloudAccountViewQuotaSchema = z.strictObject({
       observed_at: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
     })
     .optional(),
-  ai_credits: z.strictObject({ credits: z.number(), expiryDate: z.string() }).optional(),
+  ai_credits: CloudAICreditsSchema.strict().optional(),
   quota_groups: z
     .array(
       z.strictObject({
@@ -175,6 +181,7 @@ export function projectCloudAccountView(account: CloudAccount): CloudAccountView
               },
             ]),
           ),
+          official_model_ids: account.quota.official_model_ids,
           subscription_tier: account.quota.subscription_tier,
           is_forbidden: account.quota.is_forbidden === true || account.quota.isForbidden === true,
           subscription_status: account.quota.subscription
@@ -190,6 +197,9 @@ export function projectCloudAccountView(account: CloudAccount): CloudAccountView
             ? {
                 credits: account.quota.ai_credits.credits,
                 expiryDate: account.quota.ai_credits.expiryDate,
+                ...(account.quota.ai_credits.minimumForOverage === undefined
+                  ? {}
+                  : { minimumForOverage: account.quota.ai_credits.minimumForOverage }),
               }
             : undefined,
           quota_groups: account.quota.quota_groups?.map((group) => ({

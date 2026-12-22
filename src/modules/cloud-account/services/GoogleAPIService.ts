@@ -13,7 +13,7 @@ import {
   resolveHubClientVersion,
   resolveLocalInstalledVersion,
 } from '@/server/gateway/common/utils/request-user-agent';
-import { isNumber, isObjectLike, isString } from 'lodash-es';
+import { isObjectLike, isString } from 'lodash-es';
 import { logger } from '@/shared/logging/logger';
 import {
   type OAuthClientDescriptor,
@@ -34,7 +34,12 @@ import {
 import { QuotaRestrictionError } from './quota-restriction';
 import { isGoogleProjectConsumerDenial } from '@/shared/auth/google-project-denial';
 import { populateSyntheticArgonModels } from '@/modules/cloud-account/utils/quota-groups';
-import type { CloudSubscriptionState } from '../types';
+import {
+  CloudOfficialModelIdsSchema,
+  type CloudAICredits,
+  type CloudSubscriptionState,
+} from '../types';
+import { normalizeQuotaModelId } from '../utils/quota-group-model-membership';
 import { observeSubscription } from '../utils/subscription-tier';
 
 // --- Constants & Config ---
@@ -399,11 +404,12 @@ export const UserInfoSchema = z.object({
 
 export interface QuotaData {
   models: Record<string, ModelQuotaInfo>;
+  official_model_ids?: string[];
   model_forwarding_rules?: Record<string, string>;
   subscription_tier?: string;
   subscription?: CloudSubscriptionState;
   is_forbidden?: boolean;
-  ai_credits?: { credits: number; expiryDate: string };
+  ai_credits?: CloudAICredits;
   quota_groups?: QuotaGroup[];
 }
 
@@ -504,7 +510,7 @@ const ProviderThinkingLevelSchema = z
   .catch(undefined);
 
 const ModelInfoRawSchema = z.object({
-  disabled: z.boolean().optional(),
+  disabled: z.boolean().optional().catch(true),
   quotaInfo: z
     .object({
       remainingFraction: z.number().optional(),
@@ -524,6 +530,12 @@ const ModelInfoRawSchema = z.object({
 
 const FetchModelsResponseSchema = z.object({
   models: z.record(z.string(), ModelInfoRawSchema).optional(),
+  agentModelSorts: z
+    .array(z.object({ groups: z.array(z.object({ modelIds: CloudOfficialModelIdsSchema })) }))
+    .optional()
+    .catch(undefined),
+  imageGenerationModelIds: CloudOfficialModelIdsSchema.optional().catch(undefined),
+  tieredModelIds: z.record(z.string(), CloudOfficialModelIdsSchema).optional().catch(undefined),
   deprecatedModelIds: z
     .record(z.string(), z.object({ newModelId: z.string().optional() }))
     .optional(),
@@ -642,6 +654,27 @@ function toModelQuotaInfo(modelName: string, info: ModelInfoRaw): ModelQuotaInfo
   };
 }
 
+function toOfficialModelIds(data: FetchModelsResponse): string[] | undefined {
+  const { agentModelSorts, imageGenerationModelIds, tieredModelIds } = data;
+  if (!agentModelSorts && !imageGenerationModelIds && !tieredModelIds) {
+    return undefined;
+  }
+
+  const listed = new Set(
+    [
+      ...(agentModelSorts ?? []).flatMap((sort) => sort.groups.flatMap((group) => group.modelIds)),
+      ...(imageGenerationModelIds ?? []),
+      ...Object.values(tieredModelIds ?? {}).flat(),
+    ].map(normalizeQuotaModelId),
+  );
+  const enabled = Object.entries(data.models ?? {})
+    .map(([id, info]) => ({ id: normalizeQuotaModelId(id), disabled: info.disabled }))
+    .filter(({ id, disabled }) => !disabled && listed.has(id))
+    .map(({ id }) => id);
+
+  return [...new Set(enabled)].slice(0, 1024);
+}
+
 function toModelForwardingRules(
   deprecatedModelIds: FetchModelsResponse['deprecatedModelIds'],
 ): Record<string, string> | undefined {
@@ -690,32 +723,35 @@ function toQuotaGroups(data: QuotaSummaryResponse): QuotaGroup[] | undefined {
   return groups;
 }
 
-function parseCreditAmount(value: string | number | undefined): number {
-  if (isNumber(value)) {
-    return value;
+function parseCreditAmount(value: string | number | undefined): number | undefined {
+  if (value === undefined || (typeof value === 'string' && !value.trim())) {
+    return undefined;
   }
-
-  if (isString(value)) {
-    const parsed = Number.parseInt(value, 10);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-
-  return 0;
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 ? amount : undefined;
 }
 
-function extractAiCreditsFromProjectContext(
-  payload: LoadProjectResponse,
-): { credits: number; expiryDate: string } | null {
-  const availableCredit = payload.paidTier?.availableCredits?.[0];
+function extractAiCreditsFromProjectContext(payload: LoadProjectResponse): CloudAICredits | null {
+  const availableCredits = payload.paidTier?.availableCredits;
+  const availableCredit =
+    availableCredits?.find((credit) => credit.creditType === 'GOOGLE_ONE_AI') ??
+    availableCredits?.[0];
   if (!availableCredit) {
     return null;
   }
 
+  const credits = parseCreditAmount(availableCredit.creditAmount);
+  if (credits === undefined) {
+    return null;
+  }
+  const minimumForOverage =
+    availableCredit.creditType === 'GOOGLE_ONE_AI' || availableCredit.creditType === undefined
+      ? parseCreditAmount(availableCredit.minimumCreditAmountForUsage)
+      : undefined;
   return {
-    credits: parseCreditAmount(availableCredit.creditAmount),
+    credits,
     expiryDate: '',
+    ...(minimumForOverage === undefined ? {} : { minimumForOverage }),
   };
 }
 
@@ -1105,6 +1141,7 @@ export class GoogleAPIService {
     }
     return new Set(scope.split(/\s+/).filter(Boolean));
   }
+
   public static async fetchProjectContext(
     accessToken: string,
     proxyUrl?: string,
@@ -1234,7 +1271,7 @@ export class GoogleAPIService {
   static async fetchAICredits(
     accessToken: string,
     proxyUrl?: string,
-  ): Promise<{ credits: number; expiryDate: string } | null> {
+  ): Promise<CloudAICredits | null> {
     try {
       const axiosOptions = this.getAxiosOptions(proxyUrl);
       const discoveryVersion = resolveLocalInstalledVersion() ?? FALLBACK_VERSION;
@@ -1278,6 +1315,10 @@ export class GoogleAPIService {
       subscription_tier: subscriptionTier,
       is_forbidden: false,
     };
+    const officialModelIds = toOfficialModelIds(data);
+    if (officialModelIds) {
+      result.official_model_ids = officialModelIds;
+    }
 
     for (const [modelName, modelInfoRaw] of Object.entries(data.models || {})) {
       const modelQuota = toModelQuotaInfo(modelName, modelInfoRaw);

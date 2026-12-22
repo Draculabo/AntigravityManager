@@ -1,7 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockAxiosRequests, type MockHttpRequestOptions } from '../helpers/mock-axios-request';
 
 describe('quota project selection', () => {
+  let GoogleAPIService: typeof import('@/modules/cloud-account/services/GoogleAPIService').GoogleAPIService;
+
+  beforeEach(async () => {
+    ({ GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService'));
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.resetModules();
@@ -28,7 +34,6 @@ describe('quota project selection', () => {
       return { status: url.includes('loadCodeAssist') ? 200 : 403, json: async () => data };
     });
     mockAxiosRequests(transport);
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
     await expect(
       GoogleAPIService.fetchQuota(
         'fixture-token',
@@ -58,7 +63,6 @@ describe('quota project selection', () => {
       return { status: 200, json: async () => data };
     });
     mockAxiosRequests(transport);
-    const { GoogleAPIService } = await import('@/modules/cloud-account/services/GoogleAPIService');
     const quota = await GoogleAPIService.fetchQuota(
       'fixture-token',
       undefined,

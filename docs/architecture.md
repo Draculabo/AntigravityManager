@@ -22,11 +22,14 @@ and do not supply credentials, provider bodies or arbitrary metadata to reportin
 
 The desktop public envelope preserves validated `loginCode`/`switchCode` and the safe diagnostic.
 Standalone management and RPC carry the coordinator's identity; consumers reject mismatched
-identities. Management response version is `2` and owner compatibility is `33`. The handshake
+identities. Management response version is `2` and owner compatibility is `34`. The handshake
 envelope format and diagnostic schema remain `1`. Compatibility `6` includes the required
 independent Thought Store disk setting and coordinated management contracts.
 An incompatible owner fails startup verification before
 account mutations, with no local owner fallback.
+
+Owner compatibility `34` adds optional model catalog IDs and the AI Credits usage minimum to
+strict account views. See [account quota](modules/cloud-account/overview.md#account-pool-and-quota).
 
 Owner compatibility `33` adds the ACP cloud switch target to account commands, owner events, diagnostics and history. Local snapshots and desktop launch targets stay unchanged.
 
