@@ -220,6 +220,7 @@ const SessionActivityTurnSchema = z.object({
 });
 
 export const SessionActivityStatisticsSchema = z.object({
+  usageSource: z.enum(['sqlite', 'transcript', 'mixed']).nullable().optional(),
   turnCount: count,
   stepCount: count,
   requestCount: count,

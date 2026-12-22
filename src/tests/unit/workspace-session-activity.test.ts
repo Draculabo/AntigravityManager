@@ -22,6 +22,8 @@ import {
   readSessionActivityLiveObservations,
   type SessionActivityLiveObservation,
 } from '@/modules/workspace/session-activity/live-observations';
+import { projectSession } from '@/modules/workspace/session-activity/projection/session-projection';
+import { readConversationDatabase } from '@/modules/workspace/session-activity/storage/conversation-database';
 import { registerLiveSessionActivity } from '@/modules/workspace/session-activity/live-registration';
 import { projectSessionRow } from '@/modules/workspace/session-activity/session-rows';
 import { createSessionActivityRouter } from '@/modules/workspace/session-activity/router';
@@ -114,6 +116,41 @@ function observation(
 }
 
 describe('workspace session activity', () => {
+  it('replaces provisional usage per turn and sums distinct requests exactly once', async () => {
+    const root = join(home, '.gemini', 'antigravity-cli');
+    await transcript('antigravity-cli', activeId, now);
+    const file = join(root, 'brain', activeId, '.system_generated', 'logs', 'transcript.jsonl');
+    await appendFile(
+      file,
+      [
+        { type: 'PLANNER_RESPONSE', step_index: 1, output_tokens: 900 },
+        { type: 'USER_INPUT', step_index: 2, content: 'Next' },
+        { type: 'PLANNER_RESPONSE', step_index: 3, output_tokens: 40 },
+      ]
+        .map((step) => JSON.stringify(step))
+        .join('\n'),
+    );
+    await mkdir(join(root, 'conversations'), { recursive: true });
+    await copyFile(
+      'src/tests/fixtures/workspace-session-activity.db',
+      join(root, 'conversations', activeId + '.db'),
+    );
+    const database = readConversationDatabase(root, activeId);
+    if (!database?.generations.length) {
+      throw new Error('Missing generation fixture');
+    }
+    const transcriptSteps = transcripts.readTranscriptSteps(file);
+    const read = () =>
+      projectSession(activeId, { database, transcriptSteps, checklist: null }).telemetry;
+    const [record] = database.generations;
+    database.generations = [];
+    expect(read()).toMatchObject({ totalTokens: 940, usageSource: 'transcript' });
+    database.generations.push({ ...record, stepIndices: [1] });
+    expect(read()).toMatchObject({ totalTokens: 2140, usageSource: 'mixed' });
+    database.generations.push({ ...record, index: 2, requestId: 'second', stepIndices: [3] });
+    expect(read()).toMatchObject({ totalTokens: 4200, requestCount: 2, usageSource: 'sqlite' });
+  });
+
   it('reuses unchanged detail sources and refreshes a replaced index and appended transcript', async () => {
     const root = join(home, '.gemini', 'antigravity-cli');
     const id = '53f35c8d-ade9-4b92-8a4e-cf7b997c672b';

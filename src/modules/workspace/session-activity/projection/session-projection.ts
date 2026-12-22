@@ -220,6 +220,9 @@ export function projectSession(
   const transcript = collectTranscript(transcriptSteps, database, includeAssistantText);
   const records = database?.generations ?? [];
   const byTurn = indexGenerationOwners(transcript.turns, records);
+  const pendingUsage = emptyUsage();
+  const allMapped =
+    [...byTurn.values()].reduce((sum, rows) => sum + rows.length, 0) === records.length;
   const turns = transcript.turns.map(({ usage, ...turn }, index) => {
     const calls = byTurn.get(index) ?? [];
     const recorded = emptyUsage();
@@ -227,6 +230,9 @@ export function projectSession(
       addUsage(recorded, row);
     }
     const selected = totalTokens(recorded) > 0 ? recorded : usage;
+    if (allMapped && selected === usage) {
+      addUsage(pendingUsage, usage);
+    }
     return {
       ...turn,
       cacheReadTokens: selected.cacheReadTokens,
@@ -245,6 +251,7 @@ export function projectSession(
       records,
       requests,
       transcriptUsage: transcript.totals,
+      pendingUsage,
       turnCount: turns.length,
       stepCount: transcriptSteps.length,
       toolCount: turns.reduce(
