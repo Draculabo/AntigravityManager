@@ -75,6 +75,20 @@ async function loadGoogleApi(
 }
 
 describe('Google API project, quota and summary fallback matrix', () => {
+  it('retains all enabled model IDs in a large provider catalog', async () => {
+    const modelIds = Array.from({ length: 1050 }, (_, index) => 'gemini-catalog-' + index);
+    const models = Object.fromEntries(
+      modelIds.map((id) => [id, { quotaInfo: { remainingFraction: 1 } }]),
+    );
+    const transport = vi
+      .fn()
+      .mockResolvedValueOnce(http(200, { models, agentModelSorts: [{ groups: [{ modelIds }] }] }))
+      .mockResolvedValueOnce(http(200, { groups: [] }));
+    const GoogleAPIService = await loadGoogleApi(transport);
+    const quota = await GoogleAPIService.fetchQuota('access-token');
+    expect(quota.official_model_ids).toEqual(modelIds);
+  });
+
   it('observes models listed by the provider without replacing raw quota or retaining disabled models in the official list', async () => {
     const transport = vi
       .fn()

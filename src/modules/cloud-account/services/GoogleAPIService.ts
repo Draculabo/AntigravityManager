@@ -672,7 +672,7 @@ function toOfficialModelIds(data: FetchModelsResponse): string[] | undefined {
     .filter(({ id, disabled }) => !disabled && listed.has(id))
     .map(({ id }) => id);
 
-  return [...new Set(enabled)].slice(0, 1024);
+  return [...new Set(enabled)];
 }
 
 function toModelForwardingRules(

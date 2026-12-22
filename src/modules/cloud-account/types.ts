@@ -95,7 +95,7 @@ export const CloudAICreditsSchema = z.object({
   minimumForOverage: z.number().nonnegative().optional(),
 });
 
-export const CloudOfficialModelIdsSchema = z.array(z.string().min(1).max(256)).max(1024);
+export const CloudOfficialModelIdsSchema = z.array(z.string().min(1).max(256));
 export type CloudAICredits = z.infer<typeof CloudAICreditsSchema>;
 
 export interface CloudQuotaData {
