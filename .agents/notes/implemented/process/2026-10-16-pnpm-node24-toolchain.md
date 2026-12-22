@@ -21,11 +21,17 @@ patch makes the Windows optional icon extractor error-message pointer const-corr
 Node 24 compiler; it is retained only until that upstream source includes the correction.
 
 Production preparation installs the same frozen lock into isolated staging, disables general
-install scripts and explicitly rebuilds the existing native packages with the downloaded Node.
+install scripts and explicitly rebuilds the existing native packages with the verified Node.
+The Windows distribution publishes a checksum for node.exe itself. Staging a copy of the
+running executable and verifying that copy avoids repeated binary download timeouts when
+the pinned bytes are already installed. A mismatch falls back to the official download.
+Archive checksums on other platforms still require the original archive.
 Release preparation updates the private package manifest without invoking npm or publishing a
 registry package. Application data formats and release approval gates stay unchanged.
 
 ## Alternatives considered
+
+- Trusting a matching version string would admit custom builds with different executable bytes.
 
 - Changing only package commands leaves runtime preparation and CI using the old manager.
 - An isolated symlink layout would require unrelated changes to native-loader and packaging contracts.
@@ -43,6 +49,9 @@ mechanism and scripts together; rebuild dependencies before running the reverted
 Application profiles do not require migration.
 
 ## Verification
+
+- The standalone download harness covers local reuse without a binary request, verified
+  fallback and rejection of both a mismatched host executable and a corrupt download.
 
 - `pnpm install --frozen-lockfile` completed with Node 24.22.0 and pnpm 10.34.6 on Windows;
   the optional icon extractor compiled with its patch, and no dependency builds remained blocked.

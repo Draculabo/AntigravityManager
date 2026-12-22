@@ -4,7 +4,11 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { test } from 'node:test';
-import { downloadStandaloneAsset, fetchStandaloneText } from './download-standalone-runtime.mjs';
+import {
+  downloadStandaloneAsset,
+  fetchStandaloneText,
+  stageWindowsNode,
+} from './download-standalone-runtime.mjs';
 
 async function fixture(t, handler) {
   const server = http.createServer(handler);
@@ -28,6 +32,46 @@ async function fixture(t, handler) {
 
 const payload = Buffer.from('verified standalone executable');
 const checksum = createHash('sha256').update(payload).digest('hex');
+
+test('Windows staging reuses a matching executable without an asset request', async (t) => {
+  let requests = 0;
+  const { url, file } = await fixture(t, (_request, response) => {
+    requests += 1;
+    response.end(payload);
+  });
+  const host = path.join(path.dirname(file), 'host.exe');
+  await fs.writeFile(host, payload);
+  await stageWindowsNode(url, file, checksum, host);
+  await fs.writeFile(host, 'changed after staging');
+  assert.deepEqual(await fs.readFile(file), payload);
+  assert.equal(requests, 0);
+});
+
+test('Windows staging replaces a mismatched host with the verified download', async (t) => {
+  let requests = 0;
+  const { url, file } = await fixture(t, (_request, response) => {
+    requests += 1;
+    response.end(payload);
+  });
+  const host = path.join(path.dirname(file), 'host.exe');
+  await fs.writeFile(host, 'different build');
+  await stageWindowsNode(url, file, checksum, host);
+  assert.deepEqual(await fs.readFile(file), payload);
+  assert.equal(requests, 1);
+});
+
+test('Windows staging retains neither candidate when both checksums fail', async (t) => {
+  const { url, file } = await fixture(t, (_request, response) => {
+    response.end('corrupt download');
+  });
+  const host = path.join(path.dirname(file), 'host.exe');
+  await fs.writeFile(host, 'different build');
+  await assert.rejects(
+    stageWindowsNode(url, file, checksum, host),
+    /Official Node checksum mismatch/,
+  );
+  await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+});
 
 test('checksum and license text recover from a request timeout', async (t) => {
   let requests = 0;

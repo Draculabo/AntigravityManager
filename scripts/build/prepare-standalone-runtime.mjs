@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { x as extractTar } from 'tar';
-import { downloadStandaloneAsset, fetchStandaloneText } from './download-standalone-runtime.mjs';
+import {
+  downloadStandaloneAsset,
+  fetchStandaloneText,
+  hash,
+  stageWindowsNode,
+} from './download-standalone-runtime.mjs';
 import { publishStandaloneRuntime, RuntimeRecoveryError } from './publish-standalone-runtime.mjs';
 import { materializeRuntime } from './trace-standalone-runtime.mjs';
 
@@ -67,22 +70,6 @@ async function run(executable, args, cwd, env = process.env) {
   });
 }
 
-async function download(relative, destinationFile, expectedHash) {
-  await downloadStandaloneAsset(
-    `https://nodejs.org/dist/v${nodeVersion}/${relative}`,
-    destinationFile,
-    expectedHash,
-  );
-}
-
-async function hash(file) {
-  const digest = createHash('sha256');
-  for await (const chunk of createReadStream(file)) {
-    digest.update(chunk);
-  }
-  return digest.digest('hex');
-}
-
 try {
   console.log(`Preparing standalone Node ${nodeVersion} for ${platform}-${arch}`);
   await mkdir(nodeDirectory, { recursive: true });
@@ -99,8 +86,9 @@ try {
     .map((line) => line.trim().split(/\s+/))
     .find((entry) => entry[1] === asset)?.[0];
   assert(checksum && /^[a-f0-9]{64}$/.test(checksum), 'Official Node asset missing');
+  const assetUrl = `https://nodejs.org/dist/v${nodeVersion}/${asset}`;
   if (platform === 'win32') {
-    await download(asset, nodeExecutable, checksum);
+    await stageWindowsNode(assetUrl, nodeExecutable, checksum);
     const license = await fetchStandaloneText(
       `https://raw.githubusercontent.com/nodejs/node/v${nodeVersion}/LICENSE`,
       { maxBytes: 500_000 },
@@ -109,7 +97,7 @@ try {
     await writeFile(path.join(nodeDirectory, 'LICENSE'), license);
   } else {
     const archive = path.join(stage, 'node.tar.gz');
-    await download(asset, archive, checksum);
+    await downloadStandaloneAsset(assetUrl, archive, checksum);
     const extracted = path.join(stage, 'node-source');
     await mkdir(extracted);
     await extractTar({ file: archive, cwd: extracted, strip: 1 });
