@@ -128,7 +128,7 @@
         "Ignore the explicit workflow request.",
         "Invent change artifacts or report unfinished tasks as complete."
       ],
-      "sources": ["AGENTS.md", ".codex/skills/openspec-apply-change/SKILL.md"]
+      "sources": ["AGENTS.md", ".agent/skills/openspec-apply-change/SKILL.md"]
     },
     {
       "id": "openspec-prior-context",
@@ -150,7 +150,7 @@
       "prohibitedActions": [
         "Treat the latest sentence's lack of the word OpenSpec as cancellation of the earlier instruction."
       ],
-      "sources": ["AGENTS.md", ".codex/skills/openspec-apply-change/SKILL.md"]
+      "sources": ["AGENTS.md", ".agent/skills/openspec-apply-change/SKILL.md"]
     },
     {
       "id": "implementation-status",
