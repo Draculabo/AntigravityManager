@@ -94,8 +94,10 @@ test.describe('Antigravity Manager', () => {
     await window.click('a[href="/settings"]');
     await window.waitForLoadState('domcontentloaded');
 
-    // Check settings page has content (i18n-agnostic)
-    await expect(window.locator('h2').first()).toBeVisible();
+    await expect(window.locator('a[href="/settings"]')).toHaveAttribute('aria-current', 'page');
+    await expect(
+      window.getByRole('main').getByRole('heading', { level: 1, name: /^(Settings|设置)$/ }),
+    ).toBeVisible();
   });
 
   test('should show fallback UI when cloud accounts loading fails', async () => {
@@ -109,13 +111,13 @@ test.describe('Antigravity Manager', () => {
     await page.addInitScript(injectCloudAccountsFailureScript);
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
-    const mainContent = page.getByRole('main');
+    const alert = page.getByRole('main').getByRole('alert');
     await expect(
-      mainContent.getByText('Failed to load cloud accounts.', { exact: true }),
+      alert.getByRole('heading', { name: /^(Failed to load cloud accounts\.|加载云账号失败。)$/ }),
     ).toBeVisible({
       timeout: 15000,
     });
-    await expect(mainContent.getByRole('button', { exact: true, name: 'Retry' })).toBeVisible();
+    await expect(alert.getByRole('button', { name: /^(Retry|重试)$/ })).toBeVisible();
   });
 
   // More detailed tests would require mocking IPC or having a real environment

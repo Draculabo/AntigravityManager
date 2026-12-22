@@ -7,7 +7,7 @@ import { app, BrowserWindow, dialog, shell } from 'electron';
 import path from 'path';
 import { getStandaloneRuntimePaths } from '@/shared/packaging/standalone-runtime-layout';
 import fs from 'fs';
-import squirrelStartup from 'electron-squirrel-startup';
+import { createRequire } from 'node:module';
 
 import { ipcMain } from 'electron/main';
 import { ipcContext } from '@/ipc/context';
@@ -64,11 +64,20 @@ import {
 import { drainDesktopCloudAccountSwitches } from '@/modules/cloud-account/ipc/cloud-account-switch-desktop';
 import { createWeeklyWarmupExecutor } from '@/modules/proxy-gateway/weekly-warmup-executor';
 import { subscribeSelectedAuditEvents } from '@/modules/proxy-gateway/ipc/audit-presentation';
+
 import {
   exportSelectedAuditBody,
   exportSelectedAuditHar,
   exportSelectedAuditSession,
 } from '@/modules/proxy-gateway/ipc/audit-file-desktop';
+
+const squirrelStartup = process.env.AGM_DIAGNOSTIC_DIRECTORY
+  ? false
+  : createRequire(import.meta.url)('electron-squirrel-startup');
+
+if (process.env.AGM_DIAGNOSTIC_DIRECTORY) {
+  app.setPath('userData', path.resolve(process.env.AGM_DIAGNOSTIC_DIRECTORY));
+}
 
 // Static Imports to fix Bundle Resolution Errors
 import { disableWindowsPowerThrottling } from '@/shared/platform/windowsPowerThrottling';
@@ -153,7 +162,7 @@ if (gpuSwitchResult.disabledHardwareAcceleration || gpuSwitchResult.appliedSwitc
   );
 }
 
-if (squirrelStartup) {
+if (squirrelStartup && !process.env.AGM_DIAGNOSTIC_DIRECTORY) {
   app.quit();
   process.exit(0);
 }
@@ -196,7 +205,17 @@ const auditPresentationStops = new Set<() => void>();
 // let tray: Tray | null = null; // Moved to tray/handler.ts
 let isQuitting = false;
 let startupConfig: AppConfig | null = null;
-const desktopProfileLease = new ProfileLease('desktop');
+const diagnosticProfileOwnerEndpoint = process.env.AGM_PROFILE_OWNER_ENDPOINT?.trim();
+const desktopProfileLease = new ProfileLease(
+  'desktop',
+  process.env.AGM_DIAGNOSTIC_DIRECTORY || diagnosticProfileOwnerEndpoint
+    ? {
+        endpoint:
+          diagnosticProfileOwnerEndpoint ||
+          '\\\\.\\pipe\\antigravity-manager-diagnostic-profile-owner',
+      }
+    : undefined,
+);
 let desktopOwner: Awaited<ReturnType<typeof bootstrapDesktopOwner>> | undefined;
 let ownerMode: 'desktop-embedded' | 'standalone-core' = 'desktop-embedded';
 let shouldStartHidden = false;
@@ -503,8 +522,9 @@ function createWindow({ startHidden }: { startHidden: boolean }) {
   auditPresentationStops.add(unsubscribeTrafficAudit);
   logger.info('createWindow: setMainWindow done');
 
-  if (inDevelopment && MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    const devUrl = MAIN_WINDOW_VITE_DEV_SERVER_URL;
+  const configuredDevUrl = process.env.AGM_DEV_SERVER_URL?.trim();
+  if (inDevelopment && (configuredDevUrl || MAIN_WINDOW_VITE_DEV_SERVER_URL)) {
+    const devUrl = configuredDevUrl || MAIN_WINDOW_VITE_DEV_SERVER_URL;
     logger.info(`createWindow: waiting for Vite dev server at ${devUrl}`);
 
     waitForViteDevServer(devUrl).then((readyAfterMs) => {
