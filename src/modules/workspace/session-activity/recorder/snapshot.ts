@@ -1,9 +1,10 @@
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 
-export const liveSnapshotByteLimit = 32 * 1024;
-export const accountObservationLimit = 64;
-export const subagentLimit = 32;
+export const inputByteLimit = 2 * 1024 * 1024;
+// A normalized child can gain an explicit null role. Keep room for it and prior observations.
+export const liveSnapshotByteLimit = 2 * inputByteLimit;
+const accountHistoryBytes = 32 * 1024;
 export const liveTimestamp = z.number().int().nonnegative();
 export const liveSubagentStatus = z.enum(['running', 'completed']);
 const storage = z.enum(['app', 'ide', 'cli']);
@@ -45,9 +46,9 @@ export const liveSnapshotSchema = z.object({
   state: lifecycleState.nullable(),
   workspacePath: z.string().max(1024).refine(isAbsolute).nullable(),
   action: liveToolAction.nullable(),
-  accountObservations: z
-    .array(z.object({ accountEmail: liveAccountEmail, observedAt: liveTimestamp }))
-    .max(accountObservationLimit),
+  accountObservations: z.array(
+    z.object({ accountEmail: liveAccountEmail, observedAt: liveTimestamp }),
+  ),
   subagents: z
     .array(
       z.object({
@@ -56,7 +57,6 @@ export const liveSnapshotSchema = z.object({
         status: liveSubagentStatus,
       }),
     )
-    .max(subagentLimit)
     .nullable(),
   context: z
     .object({ used: liveTimestamp, limit: liveTimestamp.positive() })
@@ -83,4 +83,19 @@ export function liveSnapshotFilename(
   return [snapshot.storage ?? 'unknown', snapshot.conversationId, snapshot.channel, 'json'].join(
     '.',
   );
+}
+
+export function recentAccountHistory(history: LiveSnapshot['accountObservations']) {
+  let bytes = 2;
+  let start = history.length;
+  while (start > 0) {
+    const size =
+      Buffer.byteLength(JSON.stringify(history[start - 1])) + Number(start < history.length);
+    if (bytes + size > accountHistoryBytes) {
+      break;
+    }
+    bytes += size;
+    start--;
+  }
+  return history.slice(start);
 }

@@ -55,6 +55,10 @@ describe('session activity file notifications', () => {
       emit(cli, 'settings.json');
       emit(cli, `brain/${first}/scratch.txt`);
       emit(cli, 'brain/invalid/.system_generated/logs/transcript.jsonl');
+      emit(cli, `brain/${first}/.system_generated/logs/other/transcript.jsonl`);
+      emit(cli, `conversations/nested/${first}.db`);
+      emit(cli, `annotations/${second}.pbtxt.tmp`);
+      emit(cli, `brain/${first}/.system_generated/logs`);
       vi.advanceTimersByTime(200);
       expect(listener).not.toHaveBeenCalled();
       emit(ide, 'conversation_summaries.db-wal');
@@ -68,6 +72,61 @@ describe('session activity file notifications', () => {
             sessionIds: new Set(),
             annotationIds: new Set(),
           })),
+        ],
+      ]);
+    } finally {
+      watcher.close();
+    }
+  });
+
+  it('rescans an unmatched directory even when another directory reports specific sessions', () => {
+    const { emit, listener, watcher } = observe();
+    try {
+      emit(cli, 'brain', 'rename');
+      emit(cli, `annotations/${first}.pbtxt`);
+      emit(ide, `brain/${second}/task.md`);
+      emit(ide, 'conversations', 'rename');
+      vi.advanceTimersByTime(200);
+      expect(listener.mock.calls).toEqual([
+        [
+          [
+            { root: cli, indexChanged: false, sessionIds: null, annotationIds: new Set([first]) },
+            { root: ide, indexChanged: false, sessionIds: null, annotationIds: new Set() },
+          ],
+        ],
+      ]);
+    } finally {
+      watcher.close();
+    }
+  });
+
+  it('recovers a missing root once and then delivers incremental changes', () => {
+    const missing = Object.assign(new Error('Missing directory'), { code: 'ENOENT' });
+    watch.mockImplementationOnce(() => {
+      throw missing;
+    });
+    const { emit, listener, watcher } = observe();
+    try {
+      watch.mockImplementationOnce(() => {
+        throw missing;
+      });
+      vi.advanceTimersByTime(1200);
+      expect(listener).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      emit(cli, `brain/${first}/task.md`);
+      emit(cli, `brain/${second}/.system_generated/logs`, 'rename');
+      vi.advanceTimersByTime(1200);
+      expect(listener.mock.calls).toEqual([
+        [[{ root: cli, indexChanged: true, sessionIds: null, annotationIds: new Set() }]],
+        [
+          [
+            {
+              root: cli,
+              indexChanged: false,
+              sessionIds: new Set([first, second]),
+              annotationIds: new Set(),
+            },
+          ],
         ],
       ]);
     } finally {
@@ -125,6 +184,42 @@ describe('session activity file notifications', () => {
     }
   });
 
+  it('recovers a missing root and reconciles files created before the watch attached', () => {
+    const listener = vi.fn();
+    const source = new EventEmitter();
+    watch.mockImplementationOnce(() => {
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+    });
+    watch.mockImplementationOnce((_dir: string, _options: object, callback: () => void) => {
+      source.on('change', callback);
+      return Object.assign(source, { close: () => source.removeAllListeners() });
+    });
+    const watcher = watchActivityRoots([cli], listener);
+    try {
+      vi.advanceTimersByTime(1200);
+      expect(listener.mock.calls).toEqual([
+        [[{ root: cli, indexChanged: true, sessionIds: null, annotationIds: new Set() }]],
+      ]);
+      source.emit('change', 'change', `conversations/${first}.db`);
+      vi.advanceTimersByTime(200);
+      expect(listener.mock.calls[1][0][0].sessionIds).toEqual(new Set([first]));
+    } finally {
+      watcher.close();
+    }
+  });
+  it('preserves a directory refresh alongside changes from a different directory', () => {
+    const { emit, listener, watcher } = observe();
+    try {
+      emit(cli, 'brain', 'rename');
+      emit(cli, `conversations/${first}.db`);
+      vi.advanceTimersByTime(200);
+      expect(listener.mock.calls).toEqual([
+        [[{ root: cli, indexChanged: false, sessionIds: null, annotationIds: new Set() }]],
+      ]);
+    } finally {
+      watcher.close();
+    }
+  });
   it('rescans only the unavailable watcher until closed', () => {
     const { listener, watcher } = observe(cli);
     try {
