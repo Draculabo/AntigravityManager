@@ -677,6 +677,19 @@ describe('workspace session activity', () => {
     );
   });
 
+  it('keeps the installed recorder intact when a smoke build omits its source', async () => {
+    await mkdir(spool);
+    const path = join(spool, 'record-session-activity.mjs');
+    await writeFile(path, 'installed recorder');
+    await registerLiveSessionActivity({
+      home,
+      spool,
+      nodeExecutable: process.execPath,
+      recorderSource: '',
+    });
+    expect(await readFile(path, 'utf8')).toBe('installed recorder');
+  });
+
   it('adds its hooks without rewriting a pre-existing status line or replacing other hooks', async () => {
     const config = join(home, '.gemini', 'config');
     const cli = join(home, '.gemini', 'antigravity-cli');

@@ -56,12 +56,15 @@ function getOpenTelemetryBuildEnv(mode: string, env: Record<string, string>) {
 // https://vitejs.dev/config
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  const smokeBuild = process.env.AGM_SMOKE_BUILD === '1';
   const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN || env.SENTRY_AUTH_TOKEN;
   const shouldEnableSentry =
     mode === 'production' &&
     Boolean(sentryAuthToken) &&
-    process.env.AGM_DISABLE_SENTRY_UPLOAD !== '1';
+    process.env.AGM_DISABLE_SENTRY_UPLOAD !== '1' &&
+    !smokeBuild;
   const openTelemetryBuildEnv = getOpenTelemetryBuildEnv(mode, env);
+  const emitSourceMaps = process.env.AGM_DISABLE_SOURCEMAPS !== '1' && !smokeBuild;
 
   return {
     plugins: [
@@ -101,7 +104,8 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
-      sourcemap: true,
+      sourcemap: emitSourceMaps,
+      reportCompressedSize: !smokeBuild,
       rollupOptions: {
         external: mainProcessExternals,
       },
