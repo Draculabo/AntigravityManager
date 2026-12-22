@@ -286,6 +286,7 @@ export const SessionActivitySubagentTotalsSchema = z.object({
 });
 
 export const SessionActivityDetailSchema = z.object({
+  incomplete: z.boolean().optional(),
   session: SessionActivityRowSchema,
   turns: z.array(SessionActivityTurnSchema),
   liveTool: z

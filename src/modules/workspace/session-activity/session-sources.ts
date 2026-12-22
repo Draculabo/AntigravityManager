@@ -4,7 +4,6 @@ import { readConversationDatabase } from './storage/conversation-database';
 import { acceptsDatabase, acceptsSession, inspectFile } from './storage/session-files';
 import {
   createTranscriptCursor,
-  readTranscriptSteps,
   readTranscriptStepsIncremental,
   type TranscriptCursor,
   type TranscriptStep,
@@ -16,16 +15,14 @@ export type TranscriptCursorCache = Map<string, TranscriptCursor>;
 
 function indexSteps(
   path: string | null,
-  cache?: TranscriptCursorCache,
+  cache: TranscriptCursorCache,
 ): Map<string, TranscriptStep> {
   const keyed = new Map<string, TranscriptStep>();
   if (!path) {
     return keyed;
   }
   const occurrences = new Map<string, number>();
-  const steps = cache
-    ? readTranscriptStepsIncremental(path, cache.get(path) ?? createAndStoreCursor(cache, path))
-    : readTranscriptSteps(path);
+  const steps = readTranscript(path, cache);
   for (const step of steps) {
     const base = `${step.step_index}:${step.type}`;
     const occurrence = occurrences.get(base) ?? 0;
@@ -44,7 +41,7 @@ function createAndStoreCursor(cache: TranscriptCursorCache, path: string) {
 function mergeTranscripts(
   compactPath: string | null,
   fullPath: string | null,
-  cache?: TranscriptCursorCache,
+  cache: TranscriptCursorCache,
 ): TranscriptStep[] {
   const compact = indexSteps(compactPath, cache);
   const full = indexSteps(fullPath, cache);
@@ -76,7 +73,7 @@ export function readSessionSources(
   appDataDir: string,
   id: string,
   compactOnly: boolean,
-  transcriptCache?: TranscriptCursorCache,
+  transcriptCache: TranscriptCursorCache = new Map(),
 ) {
   if (!acceptsSession(appDataDir, id) || !lstatSync(appDataDir).isDirectory()) {
     return null;
@@ -111,16 +108,16 @@ export function readSessionSources(
   }
   return {
     transcriptSteps,
+    incomplete: [compact, compactOnly && compact ? null : full].some(
+      (path) => path && transcriptCache.get(path)?.pending.length,
+    ),
     includeMetadata,
     database: includeMetadata ? readConversationDatabase(root, id) : null,
     checklist,
   };
 }
 
-function readTranscript(path: string, cache?: TranscriptCursorCache): TranscriptStep[] {
-  if (!cache) {
-    return readTranscriptSteps(path);
-  }
+function readTranscript(path: string, cache: TranscriptCursorCache): TranscriptStep[] {
   const cursor = cache.get(path) ?? createAndStoreCursor(cache, path);
   return readTranscriptStepsIncremental(path, cursor);
 }

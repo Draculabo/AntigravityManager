@@ -72,4 +72,20 @@ describe('incremental transcript reader', () => {
     ).toEqual([0, 1]);
     expect(readTranscriptStepsIncremental(file, cursor)).toHaveLength(2);
   });
+
+  it('deduplicates an identical appended step while keeping a changed step with the same index', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'agm-transcript-reader-'));
+    const file = join(directory, 'transcript.jsonl');
+    directories.push(directory);
+    const first = JSON.stringify({ type: 'GENERIC', content: 'same', step_index: 1 });
+    const changed = JSON.stringify({ type: 'GENERIC', content: 'changed', step_index: 1 });
+    const cursor = createTranscriptCursor();
+    await writeFile(file, `${first}\n`);
+    expect(readTranscriptStepsIncremental(file, cursor)).toHaveLength(1);
+    await appendFile(file, `${first}\n${changed}\n`);
+    expect(readTranscriptStepsIncremental(file, cursor).map(({ content }) => content)).toEqual([
+      'same',
+      'changed',
+    ]);
+  });
 });

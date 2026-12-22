@@ -61,7 +61,9 @@ attribution requires matching observations on both sides of the turn.
 Manager assembles conversation turns and identifies AGY replies from the client
 transcript. It pairs compact and full records by step, type and occurrence and
 uses the longer message text when available. The transcript remains readable
-when auxiliary metadata is unavailable.
+when auxiliary metadata is unavailable. A partial trailing line marks the
+overview and execution log as incomplete until the remaining bytes arrive.
+The overview also indicates when only a prompt has been recorded.
 The session activity service admits transcript and database paths under the local
 client roots. It validates transcript entries and database rows before projecting
 turns, progress, and usage for the renderer. The service collects local records,

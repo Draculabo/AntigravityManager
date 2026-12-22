@@ -37,8 +37,13 @@ import { canResumeCliSession, openActivitySession } from './open-session';
 import { readNativeTrafficSnapshot } from './native-traffic/scan-snapshot';
 import { readNativeTrafficInWorker } from './native-traffic/snapshot-worker-client';
 import { readActivityIndex, type IndexedSession, type SessionIndexCache } from './session-index';
-import { readClientActivitySummary, readClientActivityDetail } from './session-details';
-import { readClientActivitySteps } from './session-execution-steps';
+import {
+  readClientActivitySummary,
+  projectClientSummary,
+  projectClientDetail,
+} from './session-details';
+import { readClientSession } from './session-reader';
+import { readClientActivityTimeline } from './session-execution-steps';
 import { readClientToolPreview } from './tool-preview';
 import {
   watchActivityRoots,
@@ -541,7 +546,16 @@ export function createSessionActivityService(
       const lastLoginEmail = live?.accountEmail
         ? null
         : (await loginEmails(info.observations))[ref.storage];
-      const session = await loadSessionRow(info, { ...info, includeMetrics: true, lastLoginEmail });
+      const metadata = local ? await readLocalActivityMetadata(local) : null;
+      const parsed = local?.transcriptPath
+        ? readClientSession(local.dataDir, local.id, 'detail', transcriptCacheFor(local))
+        : null;
+      const session = projectSessionRow(
+        info,
+        { ...info, lastLoginEmail },
+        metadata,
+        projectClientSummary(parsed),
+      );
       const uniqueChildren = uniqBy(children, 'id');
       const subagentMetrics = await loadSubagentMetrics(uniqueChildren, now);
       const subagentTotals = summarizeSubagents(subagentMetrics);
@@ -559,17 +573,13 @@ export function createSessionActivityService(
           }),
         subagentMetrics,
         subagentTotals,
-        ...(local?.transcriptPath
-          ? readClientActivityDetail(
-              local.dataDir,
-              local.id,
-              (begin, end) => accountForTurn(live?.accountObservations ?? [], begin, end),
-              session.status === 'finished' && live?.state === 'completed'
-                ? live.stateObservedAt
-                : null,
-              transcriptCacheFor(local),
-            )
-          : { turns: [], overview: null }),
+        ...projectClientDetail(
+          parsed,
+          (begin, end) => accountForTurn(live?.accountObservations ?? [], begin, end),
+          session.status === 'finished' && live?.state === 'completed'
+            ? live.stateObservedAt
+            : null,
+        ),
         contextAgents: uniqueChildren.map((child) => ({ id: child.id, name: subagentName(child) })),
         subagents:
           live?.subagents ??
@@ -639,9 +649,10 @@ export function createSessionActivityService(
       let incomplete = children.length > 12;
       const main = !agent || agent === 'main' ? await lookup(roots, ref) : null;
       if (main) {
-        const entries = readClientActivitySteps(main.dataDir, main.id);
+        const entries = readClientActivityTimeline(main.dataDir, main.id);
         if (entries) {
-          for (const step of entries) {
+          incomplete ||= entries.incomplete;
+          for (const step of entries.steps) {
             if (matchesSessionActivityStep(step, kind)) {
               steps.push({ ref, agent: null, step });
             }
@@ -652,12 +663,13 @@ export function createSessionActivityService(
       }
       for (const child of children.slice(0, 12)) {
         await setImmediate();
-        const entries = readClientActivitySteps(child.root.dataDir, child.id);
+        const entries = readClientActivityTimeline(child.root.dataDir, child.id);
         if (!entries) {
           incomplete = true;
           continue;
         }
-        for (const step of entries) {
+        incomplete ||= entries.incomplete;
+        for (const step of entries.steps) {
           if (!matchesSessionActivityStep(step, kind)) {
             continue;
           }

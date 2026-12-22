@@ -3,7 +3,7 @@ import { displayText, projectToolCall } from './session-display';
 import { readClientSession } from './session-reader';
 import { sessionTimestamp } from './session-timestamp';
 
-export function readClientActivitySteps(appDataDir: string, id: string) {
+export function readClientActivityTimeline(appDataDir: string, id: string) {
   const parsed = readClientSession(appDataDir, id, 'timeline');
   if (!parsed) {
     return null;
@@ -46,5 +46,5 @@ export function readClientActivitySteps(appDataDir: string, id: string) {
       occurredAt: checkpoint.timestampMs,
     });
   }
-  return steps;
+  return { steps, incomplete: parsed.incomplete };
 }

@@ -15,6 +15,16 @@ export function readClientActivitySummary(
   id: string,
   includeAgentMetrics = false,
   transcriptCache?: TranscriptCursorCache,
+) {
+  return projectClientSummary(
+    readClientSession(appDataDir, id, 'summary', transcriptCache),
+    includeAgentMetrics,
+  );
+}
+
+export function projectClientSummary(
+  loaded: ReadSession | null,
+  includeAgentMetrics = false,
 ): {
   context: SessionActivityContext | null;
   currentAction: string | null;
@@ -24,7 +34,6 @@ export function readClientActivitySummary(
     'model' | 'context' | 'compactions' | 'statistics' | 'costUsd'
   >;
 } {
-  const loaded = readClientSession(appDataDir, id, 'summary', transcriptCache);
   if (!loaded?.progress) {
     return { context: null, currentAction: null, lastTool: null };
   }
@@ -159,13 +168,25 @@ export function readClientActivityDetail(
   accountForTurn?: AccountForTurn,
   finishedAt?: number | null,
   transcriptCache?: TranscriptCursorCache,
-): Pick<SessionActivityDetail, 'turns' | 'overview'> {
-  const parsed = readClientSession(appDataDir, id, 'detail', transcriptCache);
+) {
+  return projectClientDetail(
+    readClientSession(appDataDir, id, 'detail', transcriptCache),
+    accountForTurn,
+    finishedAt,
+  );
+}
+
+export function projectClientDetail(
+  parsed: ReadSession | null,
+  accountForTurn?: AccountForTurn,
+  finishedAt?: number | null,
+): Pick<SessionActivityDetail, 'turns' | 'overview' | 'incomplete'> {
   if (!parsed) {
     return { turns: [], overview: null };
   }
   return {
     turns: projectSessionTurns(parsed, accountForTurn),
+    ...(parsed.incomplete && { incomplete: true }),
     overview: projectSessionOverview(parsed, finishedAt),
   };
 }

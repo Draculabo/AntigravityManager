@@ -41,6 +41,7 @@ const readerTurnSchema = z.object({
 });
 const readerSessionSchema = z.object({
   conversationId: z.string(),
+  incomplete: z.boolean(),
   modelName: z.string().nullable(),
   contextWindow: z.object({
     usedTokens: count,
@@ -122,13 +123,14 @@ export function readClientSession(
       return null;
     }
 
-    const result = readerSessionSchema.safeParse(
-      projectSession(id, {
+    const result = readerSessionSchema.safeParse({
+      incomplete: source.incomplete,
+      ...projectSession(id, {
         ...source,
         includeAssistantText: mode === 'detail',
         includeTimeline: mode === 'timeline',
       }),
-    );
+    });
     if (!result.success || result.data.conversationId !== id) {
       return null;
     }

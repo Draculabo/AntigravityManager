@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   copyFileSync,
   mkdirSync,
   mkdtempSync,
@@ -16,7 +17,7 @@ import {
   readClientActivitySummary,
   readClientActivityDetail,
 } from '@/modules/workspace/session-activity/session-details';
-import { readClientActivitySteps } from '@/modules/workspace/session-activity/session-execution-steps';
+import { readClientActivityTimeline } from '@/modules/workspace/session-activity/session-execution-steps';
 import { readClientToolPreview } from '@/modules/workspace/session-activity/tool-preview';
 
 vi.mock('better-sqlite3', async () => {
@@ -164,6 +165,28 @@ describe('workspace session activity client data projection', () => {
     ).toMatchObject({ turnInFlight: true });
   });
 
+  it('reports a partial tool step until its final bytes arrive and ignores its replay', () => {
+    const file = writeTranscript(appData);
+    const step = JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      step_index: 5,
+      tool_calls: [{ name: 'read_file', args: {} }],
+    });
+    const cache = new Map();
+    const read = () => readClientActivityDetail(appData, sessionId, undefined, undefined, cache);
+    appendFileSync(file, '\n' + step.slice(0, -1));
+    expect(read().incomplete).toBe(true);
+    expect(readClientActivityTimeline(appData, sessionId)?.incomplete).toBe(true);
+    appendFileSync(file, '}\n' + step + '\n');
+    expect(read().incomplete).toBeFalsy();
+    expect(read().turns[0].tools?.filter(({ label }) => label === 'read_file')).toHaveLength(1);
+    const timeline = readClientActivityTimeline(appData, sessionId);
+    expect(timeline?.incomplete).toBe(false);
+    expect(
+      timeline?.steps.filter((entry) => entry.kind === 'tool' && entry.tool.label === 'read_file'),
+    ).toHaveLength(1);
+  });
+
   it('reads usage from the original database and shows full transcript text and tool classes', () => {
     const transcript = writeTranscript(appData);
     const fullAnswer = 'Assistant answer. '.repeat(65) + 'End of the response.';
@@ -207,7 +230,7 @@ describe('workspace session activity client data projection', () => {
       currentAction: null,
       lastTool: 'invoke_subagent',
     });
-    const generation = readClientActivitySteps(appData, sessionId)?.find(
+    const generation = readClientActivityTimeline(appData, sessionId)?.steps.find(
       (step) => step.kind === 'generation',
     );
     expect(generation).toMatchObject({

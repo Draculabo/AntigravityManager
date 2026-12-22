@@ -71,6 +71,10 @@ function parseLine(line: string): TranscriptStep | undefined {
   }
 }
 
+function stepKey(step: TranscriptStep): string {
+  return JSON.stringify(step);
+}
+
 export function readTranscriptSteps(path: string): TranscriptStep[] {
   try {
     return readFileSync(path, 'utf8')
@@ -116,17 +120,24 @@ export function readTranscriptStepsIncremental(
     const data = append && cursor.pending.length ? Buffer.concat([cursor.pending, bytes]) : bytes;
     const boundary = data.lastIndexOf(10) + 1;
     const steps = append ? cursor.steps : [];
-    for (const line of data.toString('utf8', 0, boundary).split('\n')) {
-      const step = parseLine(line);
-      if (step) {
-        steps.push(step);
+    const seen = new Set(steps.map(stepKey));
+    const appendStep = (step: TranscriptStep | undefined) => {
+      if (!step) {
+        return;
       }
+      const key = stepKey(step);
+      if (seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      steps.push(step);
+    };
+    for (const line of data.toString('utf8', 0, boundary).split('\n')) {
+      appendStep(parseLine(line));
     }
     const tail = data.subarray(boundary);
     const last = parseLine(tail.toString('utf8'));
-    if (last) {
-      steps.push(last);
-    }
+    appendStep(last);
     cursor.pending = last ? Buffer.alloc(0) : Buffer.from(tail);
     cursor.steps = steps;
     cursor.identity = identity;
