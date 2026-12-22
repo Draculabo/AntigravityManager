@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   hasFreshQuotaWindows,
+  isExhaustedQuotaWindow,
+  isFiveHourWindow,
+  isWeeklyWindow,
   mergeQuotaWindows,
 } from '@/modules/cloud-account/utils/quota-windows';
 import { CloudQuotaDataSchema, type CloudQuotaData } from '@/modules/cloud-account/types';
@@ -27,6 +30,27 @@ function quota(fraction: number, observedAt?: number, window = 'weekly'): CloudQ
 }
 
 describe('quota-window observation evidence', () => {
+  it.each([
+    ['5h', 'gemini-weekly', false, true],
+    ['weekly', 'gemini-5h', true, false],
+    ['unknown', 'gemini_7d', true, false],
+    ['short', '5_hour', false, true],
+    ['  FIVE_HOURS ', 'gemini-weekly', false, true],
+    ['unknown', 'gemini-15hours', false, false],
+    ['biweekly', 'gemini-weekend', false, false],
+    ['rolling', 'gemini-5h-weekly', false, false],
+  ] as const)(
+    'classifies %s with bucket ID %s consistently for display and exhaustion',
+    (window, id, weekly, short) => {
+      const bucket = { window, bucket_id: id, remaining_fraction: 0.0005, reset_time: '' };
+      expect([
+        isWeeklyWindow(bucket),
+        isFiveHourWindow(bucket),
+        isExhaustedQuotaWindow(bucket),
+      ]).toEqual([weekly, short, weekly]);
+    },
+  );
+
   it('replaces expired depletion with a newly observed full idle window without certifying a timed recovery', () => {
     const previous = quota(0, 200);
     previous.quota_groups![0].buckets[0].reset_time = new Date(400).toISOString();

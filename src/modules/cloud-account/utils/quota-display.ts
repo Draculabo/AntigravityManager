@@ -1,5 +1,5 @@
 import { differenceInHours, differenceInMinutes, isBefore } from 'date-fns';
-import { modelQuotaWindows, isWeeklyWindow } from './quota-windows';
+import { isFiveHourWindow, modelQuotaWindows, isWeeklyWindow } from './quota-windows';
 import type { QuotaWindow } from './quota-groups';
 import { normalizeQuotaModelId } from './quota-group-model-membership';
 import type { CloudAccount, CloudQuotaBucket, CloudQuotaData } from '@/modules/cloud-account/types';
@@ -176,7 +176,7 @@ function matchesQuotaWindow(bucket: CloudQuotaBucket, window: QuotaWindow): bool
     case 'weekly':
       return isWeeklyWindow(bucket);
     case '5h':
-      return /5h|5_hour/i.test(bucket.window + ' ' + bucket.bucket_id);
+      return isFiveHourWindow(bucket);
   }
 }
 

@@ -1,18 +1,53 @@
 import type { CloudQuotaBucket, CloudQuotaData, CloudQuotaGroup } from '../types';
 import { mergeSubscriptionState } from './subscription-tier';
+import { quotaTokens } from './quota-labels';
 import {
   getQuotaGroupModelMembership,
   normalizeQuotaModelId,
 } from './quota-group-model-membership';
 
+type WindowKind = 'weekly' | '5h';
+
+const windowAliases = new Map<string, WindowKind>([
+  ['week', 'weekly'],
+  ['weekly', 'weekly'],
+  ['7d', 'weekly'],
+  ['5h', '5h'],
+  ['5hour', '5h'],
+  ['5hours', '5h'],
+  ['fivehour', '5h'],
+  ['fivehours', '5h'],
+]);
+
+function windowFromLabel(label: string): WindowKind | undefined {
+  const words = quotaTokens(label);
+  let window: WindowKind | undefined;
+  for (const [index, word] of words.entries()) {
+    const candidate =
+      word === '5' || word === 'five'
+        ? windowAliases.get(word + (words[index + 1] ?? ''))
+        : windowAliases.get(word);
+    if (!candidate) {
+      continue;
+    }
+    if (window && candidate !== window) {
+      return undefined;
+    }
+    window = candidate;
+  }
+  return window;
+}
+
+function quotaWindow(bucket: CloudQuotaBucket): WindowKind | undefined {
+  return windowFromLabel(bucket.window) ?? windowFromLabel(bucket.bucket_id);
+}
+
 export function isWeeklyWindow(bucket: CloudQuotaBucket): boolean {
-  return /week|(?:^|\W)7d(?:$|\W)/i.test(`${bucket.window} ${bucket.bucket_id}`);
+  return quotaWindow(bucket) === 'weekly';
 }
 
 export function isFiveHourWindow(bucket: CloudQuotaBucket): boolean {
-  return /(?:^|[^a-z0-9])(?:5[\s_-]*h(?:ours?)?|five[\s_-]+hours?)(?:$|[^a-z0-9])/i.test(
-    `${bucket.window} ${bucket.bucket_id}`,
-  );
+  return quotaWindow(bucket) === '5h';
 }
 
 function validFraction(bucket: CloudQuotaBucket): boolean {
@@ -107,7 +142,9 @@ function matchesGroup(group: CloudQuotaGroup, model: string): boolean {
     return target.startsWith('gemini-') && (!family || target.includes(family));
   }
   return (
-    /3p/i.test(`${label} ${group.buckets.map((bucket) => bucket.bucket_id).join(' ')}`) &&
+    quotaTokens(`${label} ${group.buckets.map((bucket) => bucket.bucket_id).join(' ')}`).includes(
+      '3p',
+    ) &&
     (target.startsWith('claude-') || target.startsWith('gpt-'))
   );
 }
@@ -143,7 +180,7 @@ export function quotaWindowWaitSeconds(
 
 function bucketKey(bucket: CloudQuotaBucket): string {
   const window = bucket.window.trim().toLowerCase();
-  const canonical = ['week', 'weekly', '7d'].includes(window) ? 'weekly' : window;
+  const canonical = windowAliases.get(window) ?? window;
   return JSON.stringify([bucket.bucket_id, canonical]);
 }
 

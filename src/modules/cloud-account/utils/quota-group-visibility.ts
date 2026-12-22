@@ -1,4 +1,5 @@
 import { pickBy } from 'lodash-es';
+import { quotaTokens } from './quota-labels';
 import { z } from 'zod';
 import type {
   CloudQuotaBucket,
@@ -80,8 +81,9 @@ export function saveQuotaGroupVisibility(
 }
 
 function quotaFamily(metadata: string): 'gemini' | 'claude' | null | undefined {
-  const gemini = /gemini/i.test(metadata);
-  const claude = /claude|(?:^|[^a-z0-9])(?:gpt|3p)(?:[^a-z0-9]|$)/i.test(metadata);
+  const tokens = quotaTokens(metadata);
+  const gemini = tokens.includes('gemini');
+  const claude = tokens.includes('claude') || tokens.includes('gpt') || tokens.includes('3p');
   // Unclassified or shared limits stay visible rather than hiding unrelated quota.
   if (gemini && claude) {
     return null;
@@ -127,20 +129,43 @@ export function getDetailedQuotaLimit(
   return getFiveHourQuotaLimit([bucket, ...weekly], now) ?? bucket;
 }
 
+const flagshipNames = new Set(['argon', 'neon', 'carbon']);
+
 function flagshipSlot(id: string) {
-  const normalized = normalizeQuotaModelId(id);
-  if (/^gemini-pro-orchestrator(?:-|$)/.test(normalized)) {
+  const [provider, version, slot] = normalizeQuotaModelId(id).split('-');
+  if (provider !== 'gemini') {
+    return undefined;
+  }
+  if (version === 'pro' && slot === 'orchestrator') {
     return 'carbon';
   }
-  return /^gemini-4-(argon|carbon|neon)(?:-|$)/.exec(normalized)?.[1];
+  return version === '4' && flagshipNames.has(slot) ? slot : undefined;
 }
 
 function groupSlot(group: CloudQuotaGroup) {
-  return /\b(argon|carbon|neon)\b/i
-    .exec(
-      [group.display_name, ...group.buckets.map((b) => b.bucket_id)].join(' ').replaceAll('_', ' '),
-    )?.[1]
-    .toLowerCase();
+  const metadata = [group.display_name, ...group.buckets.map((bucket) => bucket.bucket_id)].join(
+    ' ',
+  );
+  return quotaTokens(metadata).find((token) => flagshipNames.has(token));
+}
+
+function familyPrefix(label: string) {
+  const [provider, version, family] = label
+    .toLowerCase()
+    .replaceAll('\t', ' ')
+    .split(' ')
+    .filter(Boolean);
+  if (provider !== 'gemini' || !version || !family || family[0] < 'a' || family[0] > 'z') {
+    return;
+  }
+  const parts = version.split('.');
+  if (
+    parts.length > 2 ||
+    parts.some((part) => !part || [...part].some((c) => c < '0' || c > '9'))
+  ) {
+    return;
+  }
+  return 'gemini-' + version + '-' + family;
 }
 
 function canShareModelQuota(group: CloudQuotaGroup, model: string): boolean {
@@ -157,13 +182,10 @@ function canShareModelQuota(group: CloudQuotaGroup, model: string): boolean {
   }
 
   // A newly named Gemini family can appear before Manager's family registry knows it.
-  const versionedFamily = /^gemini\s+(\d+(?:\.\d+)?)\s+([a-z][a-z0-9-]*)\b/i.exec(
-    group.display_name.trim(),
-  );
-  if (!versionedFamily) {
+  const prefix = familyPrefix(group.display_name);
+  if (!prefix) {
     return true;
   }
-  const prefix = `gemini-${versionedFamily[1]}-${versionedFamily[2].toLowerCase()}`;
   const id = normalizeQuotaModelId(model);
   return id === prefix || id.startsWith(`${prefix}-`);
 }
@@ -364,21 +386,22 @@ function normalizeTierGroups(
     .filter((group) => group.buckets.length > 0);
 }
 
+function summaryKey(group: CloudQuotaGroup, bucket: CloudQuotaBucket) {
+  const family = groupSlot(group) ?? quotaFamily(group.display_name);
+  if (!family || (!isWeeklyQuotaBucket(bucket) && !isFiveHourWindow(bucket))) {
+    return;
+  }
+  const scope = group.model_ids ? [...group.model_ids].sort() : family;
+  return JSON.stringify([family, scope, isWeeklyQuotaBucket(bucket)]);
+}
+
 // Keep the original buckets for reset evidence and cycle accounting. Only combine
 // equivalent display windows, never a dedicated slot with its provider.
 function summarizeWindows(groups: CloudQuotaGroup[], now: number) {
   const minima = new Map<string, CloudQuotaBucket>();
-  const key = (group: CloudQuotaGroup, bucket: CloudQuotaBucket) => {
-    const family = groupSlot(group) ?? quotaFamily(group.display_name);
-    if (!family || (!isWeeklyQuotaBucket(bucket) && !isFiveHourWindow(bucket))) {
-      return;
-    }
-    const scope = group.model_ids ? [...group.model_ids].sort() : family;
-    return JSON.stringify([family, scope, isWeeklyQuotaBucket(bucket)]);
-  };
   for (const group of groups) {
     for (const bucket of group.buckets) {
-      const id = key(group, bucket);
+      const id = summaryKey(group, bucket);
       if (!id) {
         continue;
       }
@@ -398,7 +421,7 @@ function summarizeWindows(groups: CloudQuotaGroup[], now: number) {
     .map((group) => ({
       ...group,
       buckets: group.buckets.filter((bucket) => {
-        const id = key(group, bucket);
+        const id = summaryKey(group, bucket);
         return !id || minima.get(id) === bucket;
       }),
     }))
@@ -435,7 +458,7 @@ export function getVisibleAccountQuota(
     const supported = listed.filter((id) => matchesVisibleGroup(group, id));
     const slot = groupSlot(group);
     const display_name =
-      slot && !/gemini/i.test(group.display_name)
+      slot && !group.display_name.toLowerCase().includes('gemini')
         ? 'Gemini 4 ' + slot[0].toUpperCase() + slot.slice(1)
         : group.display_name;
     return { ...group, display_name, supported };

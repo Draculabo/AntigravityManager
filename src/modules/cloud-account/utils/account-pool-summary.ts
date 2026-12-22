@@ -10,6 +10,7 @@ import type { CloudAccountView } from '../services/cloud-account-view';
 import { aggregateVisibleQuotaModelFamilies, getQuotaModelFamilyId } from './quota-model-families';
 import { getDedicatedQuotaGroupFamilyId } from './quota-groups';
 import {
+  isFiveHourWindow,
   isExhaustedQuotaWindow,
   isWeeklyDisplayExhausted,
   isWeeklyWindow,
@@ -136,13 +137,7 @@ function accountFamilyQuota(
     .map(([, info]) => info.percentage)
     .filter((value) => Number.isFinite(value) && value >= 0 && value <= 100);
   const fiveHourBucketPercentages = buckets
-    .filter(
-      (bucket) =>
-        !isWeeklyWindow(bucket) &&
-        /(?:^|[\s_-])(?:5[\s_-]*h(?:ours?)?|five[\s_-]?hours?)(?:$|[\s_-])/i.test(
-          `${bucket.window} ${bucket.bucket_id}`,
-        ),
-    )
+    .filter(isFiveHourWindow)
     .map((bucket) => bucket.remaining_fraction * 100);
   // A model percentage can be synthesized from a non-5H bucket, so it is only a fallback without window evidence.
   const fiveHour = minimum(

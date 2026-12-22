@@ -129,6 +129,10 @@ deletion after mutation admission closes. See
 [gateway cleanup](../proxy-gateway/account-leases.md#deleted-account-cleanup) for
 the exact state cleared and remaining concurrency limits.
 
+A recognized quota window label takes precedence over the bucket identifier.
+For legacy buckets, complete tokens in the identifier distinguish weekly and
+five-hour windows. Unknown windows remain distinct when merging buckets.
+
 Quota views can show five-hour, weekly, or combined windows, with the combined view as the default.
 Choose a model ID in the sort menu to order accounts by remaining quota for
 that window. The combined view uses the lowest available percentage. Active

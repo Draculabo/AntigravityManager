@@ -6,6 +6,8 @@ import {
   isWeeklyQuotaBucket,
   selectWeeklyQuotaItems,
 } from '@/modules/cloud-account/utils/quota-groups';
+import { isFiveHourWindow } from '@/modules/cloud-account/utils/quota-windows';
+import { quotaTokens } from '@/modules/cloud-account/utils/quota-labels';
 import { normalizeQuotaModelId } from '@/modules/cloud-account/utils/quota-group-model-membership';
 import {
   CloudSwitchTargetSchema,
@@ -71,11 +73,23 @@ const PREFERRED_MODELS = {
     'claude-opus-4-6-thinking',
   ],
 } as const;
-const MODEL_PATTERNS: Record<keyof typeof PREFERRED_MODELS, RegExp> = {
-  pro: /^gemini-(?!.*(?:image|flash)).*pro/i,
-  flash: /^gemini-(?!.*image).*flash/i,
-  claude: /claude|opus|sonnet|haiku/i,
-};
+function modelMatchesKind(id: string, kind: keyof typeof PREFERRED_MODELS): boolean {
+  const normalized = id.toLowerCase();
+  const tokens = new Set(quotaTokens(id));
+  switch (kind) {
+    case 'pro':
+      return (
+        normalized.startsWith('gemini-') &&
+        tokens.has('pro') &&
+        !tokens.has('image') &&
+        !tokens.has('flash')
+      );
+    case 'flash':
+      return normalized.startsWith('gemini-') && tokens.has('flash') && !tokens.has('image');
+    case 'claude':
+      return ['claude', 'opus', 'sonnet', 'haiku'].some((token) => tokens.has(token));
+  }
+}
 
 function findModelPercentage(
   models: ReadonlyMap<string, number>,
@@ -88,7 +102,7 @@ function findModelPercentage(
     }
   }
 
-  return Array.from(models).find(([id]) => MODEL_PATTERNS[kind].test(id))?.[1];
+  return Array.from(models).find(([id]) => modelMatchesKind(id, kind))?.[1];
 }
 
 function getRecommendationQuota(
@@ -96,7 +110,13 @@ function getRecommendationQuota(
   models: ReadonlyMap<string, number>,
   family: RecommendationFamily,
 ): RecommendationBalance | WeeklyRecommendationLimit | undefined {
-  if (family === 'claude' && !Array.from(models.keys()).some((id) => /^(claude|gpt)/.test(id))) {
+  if (
+    family === 'claude' &&
+    !Array.from(models.keys()).some((id) => {
+      const token = quotaTokens(id)[0];
+      return token === 'claude' || token === 'gpt';
+    })
+  ) {
     return undefined;
   }
 
@@ -115,8 +135,7 @@ function getRecommendationQuota(
   const fiveHourGroups = quota.quota_groups?.map((group) => ({
     ...group,
     buckets: group.buckets.filter(
-      (bucket) =>
-        !isWeeklyQuotaBucket(bucket) && /5h|hour/i.test(`${bucket.window} ${bucket.bucket_id}`),
+      (bucket) => !isWeeklyQuotaBucket(bucket) && isFiveHourWindow(bucket),
     ),
   }));
   const [groupPercentage] = collectQuotaGroupBucketPercentages(fiveHourGroups, tokens);
@@ -176,7 +195,7 @@ export function getManualAccountRecommendations(
     const models = new Map(
       Object.entries(quota.models)
         .map(([id, model]) => [normalizeQuotaModelId(id), model.percentage] as const)
-        .filter(([id]) => !/[-_]disabled(?:$|[-_])/.test(id)),
+        .filter(([id]) => !quotaTokens(id).includes('disabled')),
     );
     for (const family of ['gemini', 'claude'] as const) {
       const quotaEvidence = getRecommendationQuota(quota, models, family);
