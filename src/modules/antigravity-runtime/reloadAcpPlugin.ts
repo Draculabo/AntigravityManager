@@ -4,21 +4,26 @@ import { hasErrorCode } from '@/shared/errors/error-guards';
 import { openWindowsSwitchProcessHandles } from './windowsSwitchProcessHandles';
 
 type ProcessRow = Awaited<ReturnType<typeof readNativeProcessSnapshot>>[number];
+const acpPlatforms = new Set(['windows', 'linux', 'darwin']);
+const acpArchitectures = new Set(['x64', 'arm64']);
 
 function isAcpCli(row: ProcessRow): boolean {
   if (row.cmd[1] !== 'acp') {
     return false;
   }
-  const name = path.basename(row.exe || row.name).replace(/\.exe$/iu, '');
-  if (/^agy$/iu.test(name)) {
+  const name = path
+    .basename(row.exe || row.name)
+    .toLowerCase()
+    .replace(/\.exe$/u, '');
+  if (name === 'agy') {
     return true;
   }
   const parts = name.split('_');
   return (
     parts.length === 3 &&
-    /^cli$/iu.test(parts[0]) &&
-    /^(windows|linux|darwin)$/iu.test(parts[1]) &&
-    /^(x64|arm64)$/iu.test(parts[2])
+    parts[0] === 'cli' &&
+    acpPlatforms.has(parts[1]) &&
+    acpArchitectures.has(parts[2])
   );
 }
 
@@ -60,7 +65,12 @@ export async function reloadAcpPlugin(directory: string): Promise<boolean> {
   for (const row of snapshot) {
     if (belongsToProfile(row, directory)) {
       candidates.push(row);
-    } else if (/^agy_acp_server(?:\.exe)?$/iu.test(path.basename(row.exe || row.name))) {
+    } else if (
+      path
+        .basename(row.exe || row.name)
+        .toLowerCase()
+        .replace(/\.exe$/u, '') === 'agy_acp_server'
+    ) {
       unknown = true;
     }
   }
