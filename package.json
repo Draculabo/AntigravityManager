@@ -38,6 +38,7 @@
     "audit:size:win32:x64": "node scripts/audit-windows-x64-size.mjs",
     "publish": "electron-forge publish",
     "check:agent-contracts": "pnpm run test:agent-contracts && node scripts/check-agent-contracts.mjs",
+    "check:business-data-limits": "node scripts/check-business-data-limits.mjs",
     "change-scope": "node scripts/change-scope.mjs",
     "skills:inventory": "node scripts/agent-skills/cli.mjs",
     "analyze:imports": "node scripts/import-graph.mjs",

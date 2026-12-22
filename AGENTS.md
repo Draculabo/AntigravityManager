@@ -45,6 +45,11 @@ See [src/modules/AGENTS.md](src/modules/AGENTS.md), [src/modules/proxy-gateway/A
 
 ## Implementation rules
 
+- Prefer explicit path segments, typed fields and exact tokens. Reserve regular expressions for formats that genuinely require pattern matching and cover ambiguous inputs in tests.
+- Keep business logic in named functions or methods. Reserve closures for stream processing and callbacks that need a local binding for a specific API or lifecycle.
+- Use batching to bound work. Do not silently drop valid results to meet an arbitrary count. Document the reason and observable behavior of necessary limits.
+- Reuse existing typed IPC and process ownership mechanisms. Introduce a transport only when a consumer cannot use the existing ones.
+
 - Inspect the owning code and nearby tests before editing. Preserve existing naming, structure and error semantics.
 - Make the smallest complete change. Do not add dependencies, abstractions, compatibility paths or defensive states without a current owner and demonstrated need.
 - Always use braces for control flow. Keep `return`, `throw` and similar statements on their own lines.

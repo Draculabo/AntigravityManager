@@ -89,6 +89,12 @@ export const CHECKS = [
     description: 'Reject runtime dependency violations in the current worktree.',
   },
   {
+    script: 'check:business-data-limits',
+    lane: 'tests',
+    groups: ['governance'],
+    description: 'Check business data pagination and explicit matching rules.',
+  },
+  {
     script: 'verify:type-boundaries',
     lane: 'tests',
     groups: ['governance'],
