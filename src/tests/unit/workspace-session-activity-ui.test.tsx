@@ -123,6 +123,7 @@ const detail: SessionActivityDetail = {
       requestCount: 21,
       toolCount: 18,
       totalTokens: 120000,
+      usageSource: 'mixed',
       cacheReadTokens: 73500,
       cacheHitPercent: 70,
       latestTps: 35,
@@ -271,6 +272,7 @@ describe('Workspace session activity', () => {
     Object.assign(transport, { listPage });
     await renderActivity();
     const selected = await screen.findByRole('button', { name: /Confirm a test command/ });
+    expect(screen.getByText('Finding local sessions…')).toBeVisible();
     fireEvent.click(selected);
     const panel = await screen.findByRole('region', { name: 'Session details' });
     expect(within(panel).getByText('Awaiting confirmation')).toBeVisible();
@@ -287,8 +289,10 @@ describe('Workspace session activity', () => {
       done: false,
       watching: true,
       sessions: [updated, running],
+      initialComplete: true,
     });
     expect(await screen.findByRole('button', { name: /Updated live session/ })).toBeVisible();
+    expect(screen.queryByText('Finding local sessions…')).toBeNull();
     expect(within(panel).getByText('Awaiting confirmation')).toBeVisible();
 
     const detailCalls = transport.detail.mock.calls.length;
@@ -343,6 +347,10 @@ describe('Workspace session activity', () => {
     await renderActivity();
     const statistics = await screen.findByRole('region', { name: 'Session statistics' });
     expect(within(statistics).getByText('120K')).toBeVisible();
+    expect(
+      within(statistics).getByText('Includes provisional tokens from the transcript'),
+    ).toBeVisible();
+    expect(within(statistics).getByText('Requests').nextElementSibling).toHaveTextContent('21');
     expect(within(statistics).getByText('$2.40')).toBeVisible();
     expect(within(statistics).getByText('Subagent summary (1)')).toBeVisible();
     expect(within(statistics).getByText('$2.45')).toBeVisible();
@@ -475,6 +483,12 @@ describe('Workspace session activity', () => {
     const agents = within(progress).getByRole('region', { name: 'Subagents' });
     expect(within(agents).getByText('Reviewer').parentElement).toHaveTextContent('Running');
     expect(within(agents).getByText('Explorer').parentElement).toHaveTextContent('Completed');
+    transport.timeline.mockResolvedValue({ incomplete: false, steps: [] });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Execution log' }), { button: 0 });
+    const log = await screen.findByRole('region', { name: 'Execution log' });
+    expect(within(log).getByText('Executing read_file')).toBeVisible();
+    fireEvent.click(within(log).getByRole('button', { name: 'Model requests' }));
+    expect(within(log).queryByText('Executing read_file')).toBeNull();
   });
 
   it('opens a model request and compares its streaming and end-to-end timings', async () => {
@@ -510,11 +524,12 @@ describe('Workspace session activity', () => {
     const table = await screen.findByRole('table', { name: 'Model requests' });
     const row = within(table).getByRole('button', { name: 'Gemini Flash' });
     expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(within(table).getByRole('columnheader', { name: 'Generation speed' })).toBeVisible();
+    expect(within(table).getByRole('cell', { name: '127.2 tok/s' })).toBeVisible();
+    expect(within(table).getByRole('cell', { name: '10.4 sec' })).toBeVisible();
     fireEvent.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
-    expect(within(table).getByText('Generation speed').parentElement).toHaveTextContent(
-      '127.2 tok/s',
-    );
+    expect(within(table).getByText('127.2 tok/s')).toBeVisible();
     expect(within(table).getByText('End-to-end speed').parentElement).toHaveTextContent(
       '71.7 tok/s',
     );
@@ -690,6 +705,20 @@ describe('Workspace session activity', () => {
     fireEvent.keyDown(picker, { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: 'Main agent' }));
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '20000');
+  });
+
+  it('explains missing statistics for a prompt without a recorded reply', async () => {
+    transport.detail.mockResolvedValue({
+      ...detail,
+      overview: {
+        ...detail.overview,
+        statistics: { ...detail.overview?.statistics, requestCount: 0, totalTokens: 0 },
+      },
+      turns: [{ ...detail.turns[0], response: null, tools: [] }],
+    });
+    await renderActivity();
+    const stats = await screen.findByRole('region', { name: 'Session statistics' });
+    expect(within(stats).getByText('No reply in the local record yet.')).toBeVisible();
   });
 
   it('identifies AGY responses and explains when no reply was recorded', async () => {

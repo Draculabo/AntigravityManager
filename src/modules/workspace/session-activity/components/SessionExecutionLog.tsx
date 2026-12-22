@@ -64,6 +64,9 @@ export function SessionExecutionLog({
   });
   const needsRestart = timelineEndpointMissing(timeline.error);
   const steps = timeline.data?.steps.filter(({ step }) => matchesSessionActivityStep(step, kind));
+  // Hook events identify the main agent but do not distinguish MCP from other tools.
+  const liveTool =
+    !kind && (!agent || agent === 'main') && session.status === 'running' ? detail.liveTool : null;
   return (
     <section aria-label={t('session-activity.execution-log')} className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -148,7 +151,24 @@ export function SessionExecutionLog({
       {timeline.data?.incomplete && (
         <p className="text-muted-foreground text-xs">{t('session-activity.timeline-incomplete')}</p>
       )}
-      {steps?.length === 0 && (
+      {liveTool && (
+        <div
+          role="status"
+          className="bg-muted/50 flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg px-3 py-2 text-sm"
+        >
+          <span className="text-muted-foreground text-xs">{t('session-activity.main-agent')}</span>
+          <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+            {t('session-activity.progress-executing', { action: liveTool.label })}
+          </span>
+          <time
+            className="text-muted-foreground ms-auto text-xs tabular-nums"
+            dateTime={new Date(liveTool.observedAt).toISOString()}
+          >
+            {dateTime.format(liveTool.observedAt)}
+          </time>
+        </div>
+      )}
+      {!liveTool && steps?.length === 0 && (
         <p className="text-muted-foreground text-sm">
           {t(
             view === 'requests' && !agent

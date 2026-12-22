@@ -92,8 +92,12 @@ for a restart, quit Manager completely and start it again.
 
 Overview shows a collapsible task list when the client records one, context
 usage and session statistics. Missing timing and cache metrics have no numeric value.
-The Model requests view lists individual model calls. Expand a call to compare
-time to first token, recorded streaming time and total request time. Generation
+Token totals identify SQLite usage, provisional transcript usage or a mix of
+both. The unfiltered main or all-agent timeline shows a live tool while its
+hook is active, even before the client writes a step.
+The Model requests view compares time to first token, generation speed,
+total request time and output tokens across calls. Expand a call to see
+streaming time and end-to-end speed. Generation
 speed uses the streaming duration for calls with reliable streaming timings.
 End-to-end speed uses the whole request duration.
 

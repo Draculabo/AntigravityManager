@@ -48,6 +48,12 @@ export function SessionRequestTable({
               {t('session-activity.request-first-token')}
             </th>
             <th scope="col" className="px-3 py-2 text-end font-medium">
+              {t('session-activity.request-streaming-speed')}
+            </th>
+            <th scope="col" className="px-3 py-2 text-end font-medium">
+              {t('session-activity.request-total-time')}
+            </th>
+            <th scope="col" className="px-3 py-2 text-end font-medium">
               {t('session-activity.output-tokens')}
             </th>
           </tr>
@@ -98,21 +104,21 @@ export function SessionRequestTable({
                   <td className="px-3 py-3 text-end whitespace-nowrap tabular-nums">
                     {formatTime(step.firstTokenMs)}
                   </td>
+                  <td className="px-3 py-3 text-end whitespace-nowrap tabular-nums">
+                    {formatSpeed(step.timing?.streamingTokensPerSecond)}
+                  </td>
+                  <td className="px-3 py-3 text-end whitespace-nowrap tabular-nums">
+                    {formatTime(step.timing?.durationMs)}
+                  </td>
                   <td className="px-3 py-3 text-end tabular-nums">{number.format(step.output)}</td>
                 </tr>
                 {open && (
                   <tr id={detailsId}>
-                    <td colSpan={3} className="bg-muted/20 px-4 py-3">
+                    <td colSpan={5} className="bg-muted/20 px-4 py-3">
                       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                         {(
                           [
-                            ['request-first-token', formatTime(step.firstTokenMs)],
                             ['request-streaming-time', formatTime(step.timing?.streamingMs)],
-                            ['request-total-time', formatTime(step.timing?.durationMs)],
-                            [
-                              'request-streaming-speed',
-                              formatSpeed(step.timing?.streamingTokensPerSecond),
-                            ],
                             [
                               'request-overall-speed',
                               formatSpeed(step.timing?.requestTokensPerSecond),
