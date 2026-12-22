@@ -1517,6 +1517,7 @@ const tr = {
       aiCreditsValue: '{{amount}} kredi',
       'ai-credits-overage-unavailable':
         'Bildirilen AI kredisi, kota aşımı için gereken asgari tutarın altında.',
+      'third-party-models': 'Claude ve GPT',
       'quota-limited-by-weekly': '{{window}} · haftalık kotayla sınırlı',
       creditsExpiry: 'son kullanma tarihi {{date}}',
       modelVisibility: 'Model Görünürlüğü',

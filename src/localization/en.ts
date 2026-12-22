@@ -2334,6 +2334,7 @@ const en = {
       aiCreditsValue: '{{amount}} credits',
       'ai-credits-overage-unavailable':
         'You need more AI Credits to keep using models after your quota runs out.',
+      'third-party-models': 'Claude & GPT',
       'quota-limited-by-weekly': '{{window}} · limited by weekly quota',
       creditsExpiry: 'expires {{date}}',
       modelVisibility: 'Model Visibility',

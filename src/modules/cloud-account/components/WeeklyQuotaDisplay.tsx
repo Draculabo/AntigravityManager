@@ -73,7 +73,10 @@ export function WeeklyQuotaDisplay({
             <div key={item.id} className="flex min-w-0 flex-col gap-1">
               <div className="flex items-center justify-between gap-1.5 text-[10px] leading-tight">
                 <div className="flex min-w-0 items-center gap-1.5 truncate">
-                  <span className="text-muted-foreground truncate" title={label}>
+                  <span
+                    className="text-muted-foreground truncate"
+                    title={[label, ...(item.supported ?? [])].join('\n')}
+                  >
                     {label}
                   </span>
                   {resetLabel && (
@@ -145,7 +148,7 @@ export function WeeklyQuotaDisplay({
           <div key={item.id} className="bg-muted/25 rounded-lg border px-2 py-2">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="truncate text-xs font-semibold">
+                <div className="truncate text-xs font-semibold" title={item.supported?.join('\n')}>
                   {item.groupName || t('cloud.card.quotaGroupUnknown')}
                 </div>
                 <div className="text-muted-foreground truncate text-[9px]">{item.bucketLabel}</div>

@@ -2558,6 +2558,7 @@ const ptBR = {
       aiCreditsValue: '{{amount}} créditos',
       'ai-credits-overage-unavailable':
         'Os créditos de IA informados estão abaixo do mínimo para uso excedente.',
+      'third-party-models': 'Claude e GPT',
       'quota-limited-by-weekly': '{{window}} · limitado pela cota semanal',
       creditsExpiry: 'expira em {{date}}',
       modelVisibility: 'Visibilidade de Modelos',

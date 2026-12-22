@@ -148,10 +148,19 @@ can constrain that row only until its valid reset time. The pool counts a deplet
 weekly window as exhausted. A depleted five-hour window with usable weekly balance
 counts as cooling. These display estimates leave routing, scheduling and stored data unchanged.
 
+The account card keeps the lowest balance per provider and window for summary
+rows, retaining the selected bucket's reset time. Explicit model membership
+takes precedence. Carbon (including Orchestrator), Neon and Argon have separate
+balances and never inherit the shared Gemini limit. Model lists on quota labels
+use the account catalog when available. The tier badge and pool statistics use
+the same catalog filter.
+
 Free accounts show only weekly quota. Enterprise accounts show full availability
 for supported families. When the provider sends no groups, a model reset more than
 six hours away indicates a weekly balance. Free accounts can also use the remaining
-model balance when no weekly reset is available. With a catalog, cards omit models
+model balance when no weekly reset is available. Paid accounts can show an idle
+balance with no reset in the short window. Cards reclassify inferred windows
+at the six-hour boundary without waiting for a manual refresh. With a catalog, cards omit models
 and identifiable groups outside that catalog.
 Catalog membership describes the Google account. The App, IDE
 and CLI usage badges identify the client account, and the client model picker remains the

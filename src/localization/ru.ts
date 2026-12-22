@@ -1572,6 +1572,7 @@ const ru = {
       aiCreditsValue: '{{amount}} кредитов',
       'ai-credits-overage-unavailable':
         'По последним данным кредитов ИИ недостаточно для использования сверх квоты.',
+      'third-party-models': 'Claude и GPT',
       'quota-limited-by-weekly': '{{window}} · действует недельное ограничение',
       creditsExpiry: 'истекает {{date}}',
       modelVisibility: 'Видимость моделей',

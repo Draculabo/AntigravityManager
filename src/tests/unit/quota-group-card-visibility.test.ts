@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CloudAccountCard,
@@ -297,3 +297,100 @@ describe('account quota group visibility', () => {
     expect(screen.getAllByText('Claude and GPT').length).toBe(1);
   });
 });
+
+describe('quota window transitions', () => {
+  it.each([CloudAccountCard, CompactCloudAccountCard])(
+    'shows a GPT-only idle balance in %o',
+    (Card) => {
+      render(
+        createElement(Card, {
+          ...callbacks,
+          quotaWindow: '5h',
+          account: {
+            ...account,
+            quota: {
+              subscription_tier: 'pro',
+              official_model_ids: ['gpt-oss-120b'],
+              models: { 'gpt-oss-120b': { percentage: 84, resetTime: '' } },
+            },
+          },
+        }),
+      );
+      expect(screen.getAllByText('84%').length).toBeGreaterThan(0);
+    },
+  );
+  it.each([CloudAccountCard, CompactCloudAccountCard])(
+    'moves an inferred weekly balance to the short window in %o',
+    (Card) => {
+      vi.useFakeTimers();
+      try {
+        const resetTime = new Date(Date.now() + 7 * 3600000).toISOString();
+        render(
+          createElement(Card, {
+            ...callbacks,
+            quotaWindow: '5h',
+            account: {
+              ...account,
+              quota: {
+                subscription_tier: 'pro',
+                official_model_ids: ['claude-sonnet'],
+                models: { 'claude-sonnet': { percentage: 63, resetTime } },
+              },
+            },
+          }),
+        );
+        expect(screen.queryByText('63%')).toBeNull();
+        act(() => {
+          vi.advanceTimersByTime(3600000);
+        });
+        expect(screen.getAllByText('63%').length).toBeGreaterThan(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+});
+
+it.each([CloudAccountCard, CompactCloudAccountCard])(
+  'keeps the capability badge and weekly label aligned with the catalog in %o',
+  (Card) => {
+    const id = 'gemini-4-neon';
+    const quota = {
+      subscription_tier: 'pro',
+      models: {
+        'gemini-4-carbon': { percentage: 100, resetTime: '' },
+        [id]: { percentage: 60, resetTime: '' },
+      },
+      official_model_ids: [id],
+      quota_groups: [
+        {
+          display_name: 'Neon',
+          buckets: [
+            {
+              bucket_id: 'neon-weekly',
+              window: 'weekly',
+              remaining_fraction: 0.6,
+              reset_time: '2099-12-10T01:00:00Z',
+            },
+          ],
+        },
+      ],
+    };
+    const view = render(
+      createElement(Card, { ...callbacks, account: { ...account, quota }, quotaWindow: 'weekly' }),
+    );
+    expect(
+      screen.getByTitle(Card === CompactCloudAccountCard ? 'Gemini 4 Neon ' + id : id).textContent,
+    ).toContain('Gemini 4 Neon');
+    expect(screen.getByRole('note', { name: /flagship-models/ })).toBeTruthy();
+    view.rerender(
+      createElement(Card, {
+        ...callbacks,
+        account: { ...account, quota: { ...quota, official_model_ids: [] } },
+        quotaWindow: 'weekly',
+      }),
+    );
+    expect(screen.queryByRole('note', { name: /flagship-models/ })).toBeNull();
+    expect(screen.queryByText('60%')).toBeNull();
+  },
+);

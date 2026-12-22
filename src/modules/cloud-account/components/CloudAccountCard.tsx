@@ -71,6 +71,7 @@ import {
   DEFAULT_QUOTA_GROUP_VISIBILITY,
   getDetailedQuotaLimit,
   getVisibleAccountQuota,
+  quotaBoundaries,
   type QuotaGroupVisibility,
 } from '@/modules/cloud-account/utils/quota-group-visibility';
 import type { QuotaWindow } from '@/modules/cloud-account/utils/quota-groups';
@@ -345,12 +346,8 @@ export function CloudAccountCard({
   }
 
   const allModelEntries = Object.entries(account.quota?.models || {}) as ModelQuotaEntry[];
-  const quotaNow = useQuotaResetClock([
-    ...Object.values(account.quota?.models ?? {}).map((info) => info.resetTime),
-    ...(account.quota?.quota_groups?.flatMap((group) =>
-      group.buckets.map((bucket) => bucket.reset_time),
-    ) ?? []),
-  ]);
+  const boundaries = quotaBoundaries(account.quota);
+  const quotaNow = useQuotaResetClock(boundaries, boundaries.join('|'));
 
   const {
     models: mergedModelQuotas,
@@ -372,7 +369,7 @@ export function CloudAccountCard({
     .sort((a, b) => b[1].percentage - a[1].percentage);
 
   const claudeModels = Object.entries(mergedModelQuotas)
-    .filter(([name]) => name.includes('claude'))
+    .filter(([name]) => /claude|gpt/i.test(name))
     .sort((a, b) => b[1].percentage - a[1].percentage);
 
   const hasVisibleQuotaModels = geminiModels.length > 0 || claudeModels.length > 0;
@@ -945,7 +942,12 @@ export function CloudAccountCard({
                       <div className="space-y-3">
                         {renderQuotaModelGroup(t('cloud.card.groupGoogleGemini'), geminiModels)}
                         <div className="pt-1" />
-                        {renderQuotaModelGroup(t('cloud.card.groupAnthropicClaude'), claudeModels)}
+                        {renderQuotaModelGroup(
+                          claudeModels.some(([id]) => /gpt/i.test(id))
+                            ? t('cloud.card.third-party-models')
+                            : t('cloud.card.groupAnthropicClaude'),
+                          claudeModels,
+                        )}
                       </div>
                     ) : hasDetailedQuota ? null : (
                       emptyQuotaState
@@ -1159,12 +1161,8 @@ export function CompactCloudAccountCard({
 
   const validationLink = useOpenAccountValidationLink();
   const { config } = useAppConfig();
-  const quotaNow = useQuotaResetClock([
-    ...Object.values(account.quota?.models ?? {}).map((info) => info.resetTime),
-    ...(account.quota?.quota_groups?.flatMap((group) =>
-      group.buckets.map((bucket) => bucket.reset_time),
-    ) ?? []),
-  ]);
+  const boundaries = quotaBoundaries(account.quota);
+  const quotaNow = useQuotaResetClock(boundaries, boundaries.join('|'));
 
   const {
     models: mergedModelQuotas,
@@ -1195,25 +1193,27 @@ export function CompactCloudAccountCard({
       resetTime: info.resetTime,
     }));
 
-  const hasClaudeModel = modelQuotaItems.some((item) => /claude/i.test(item.id));
-  const hasGeminiModel = modelQuotaItems.some((item) => item.id.includes('gemini'));
-
   const nonWeeklyGroupItems: CompactModelQuotaItem[] = detailedGroups
     .filter(
       (group) => !isMinimalMode || isGeminiQuotaGroup(group) || isClaudeOrGptQuotaGroup(group),
     )
     .flatMap((group) => {
-      const isClaudeGroup = isClaudeOrGptQuotaGroup(group);
-      const isGeminiGroup = isGeminiQuotaGroup(group);
-      if (isClaudeGroup && hasClaudeModel) {
-        return [];
-      }
-      if (isGeminiGroup && hasGeminiModel) {
-        return [];
-      }
       const nonWeeklyBuckets = group.buckets.filter((bucket) => !isWeeklyQuotaBucket(bucket));
-      return nonWeeklyBuckets.map((bucket) => {
+      return nonWeeklyBuckets.flatMap((bucket) => {
         const limit = getDetailedQuotaLimit(bucket, group, accountGroups, quotaNow);
+        const percentage = getFiveHourQuotaPercentage(limit, quotaNow);
+        if (
+          group.supported.some((id) =>
+            modelQuotaItems.some(
+              (item) =>
+                item.id === id &&
+                item.percentage === percentage &&
+                item.resetTime === limit.reset_time,
+            ),
+          )
+        ) {
+          return [];
+        }
         const groupName = group.display_name.replace(/\s+models?$/i, '').trim();
         const label =
           nonWeeklyBuckets.length > 1 && bucket.display_name
@@ -1223,7 +1223,8 @@ export function CompactCloudAccountCard({
           id: `${group.display_name}:${bucket.bucket_id}:${bucket.window}`,
           label:
             limit === bucket ? label : t('cloud.card.quota-limited-by-weekly', { window: label }),
-          percentage: getFiveHourQuotaPercentage(limit, quotaNow),
+          percentage,
+          supported: group.supported,
           resetTime: limit.reset_time,
         };
       });

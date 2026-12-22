@@ -18,7 +18,7 @@ export function DetailedQuotaDisplay({
   groups,
   sourceGroups,
 }: {
-  groups: CloudQuotaGroup[];
+  groups: (CloudQuotaGroup & { supported?: string[] })[];
   sourceGroups?: CloudQuotaGroup[];
 }) {
   const { t } = useTranslation();
@@ -41,7 +41,7 @@ export function DetailedQuotaDisplay({
       </div>
       {visibleGroups.map((group) => (
         <div key={group.display_name} className="bg-muted/25 rounded-lg border px-2 py-2">
-          <div className="mb-2 text-xs font-semibold">
+          <div className="mb-2 text-xs font-semibold" title={group.supported?.join('\n')}>
             {group.display_name || t('cloud.card.quotaGroupUnknown')}
           </div>
           {group.description && (
