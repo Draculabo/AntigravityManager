@@ -25,7 +25,10 @@ import {
 import { projectSession } from '@/modules/workspace/session-activity/projection/session-projection';
 import { readConversationDatabase } from '@/modules/workspace/session-activity/storage/conversation-database';
 import { registerLiveSessionActivity } from '@/modules/workspace/session-activity/live-registration';
-import { projectSessionRow } from '@/modules/workspace/session-activity/session-rows';
+import {
+  observationFor,
+  projectSessionRow,
+} from '@/modules/workspace/session-activity/session-rows';
 import { createSessionActivityRouter } from '@/modules/workspace/session-activity/router';
 import { createSessionActivityService } from '@/modules/workspace/session-activity/service';
 import * as localSessions from '@/modules/workspace/session-activity/local-sessions';
@@ -151,6 +154,40 @@ describe('workspace session activity', () => {
     expect(read()).toMatchObject({ totalTokens: 4200, requestCount: 2, usageSource: 'sqlite' });
   });
 
+  it('refreshes a watched tool from live observations without a transcript write', async ({
+    onTestFinished,
+  }) => {
+    await transcript('antigravity-cli', activeId, now);
+    const live: SessionActivityLiveObservation[] = [];
+    const service = createSessionActivityService({
+      home: () => home,
+      workspaces: async () => [],
+      prepareLive: async () => {},
+      observations: async () => [...live],
+      lastLoginEmails: async () => ({ desktop: null, ide: null, cli: null }),
+      canResume: () => true,
+      open: async () => {},
+      now: () => now,
+    });
+    let page = await service.listPage({ index: 0, cancel: false });
+    const { scanId } = page;
+    onTestFinished(async () => {
+      await service.listPage({ scanId, index: 0, cancel: true });
+    });
+    while (!page.initialComplete) {
+      page = await service.listPage({ scanId, index: page.index + 1, cancel: false });
+    }
+    live.push({ ...observation(activeId, 'running', now), action: 'read_file' });
+    const update = await service.listPage({ scanId, index: page.index + 1, cancel: false });
+    expect(update).toMatchObject({
+      initialComplete: true,
+      watching: true,
+      sessions: [
+        { ref: { storage: 'cli', id: activeId }, status: 'running', currentAction: 'read_file' },
+      ],
+    });
+  }, 10000);
+
   it('reuses unchanged detail sources and refreshes a replaced index and appended transcript', async () => {
     const root = join(home, '.gemini', 'antigravity-cli');
     const id = '53f35c8d-ade9-4b92-8a4e-cf7b997c672b';
@@ -215,6 +252,44 @@ describe('workspace session activity', () => {
     }
   });
 
+  it('keeps same-ID live actions scoped to the identified client', () => {
+    const live = observation(activeId, 'running', now);
+    const observations = [
+      { ...live, storage: null, action: 'unknown_tool' },
+      { ...live, storage: 'app' as const, action: 'app_tool' },
+      { ...live, storage: 'ide' as const, action: 'ide_tool' },
+    ];
+    const clients = ['desktop', 'ide', 'cli'] as const;
+    expect(
+      clients.map((storage) => observationFor({ storage, id: activeId }, observations)?.action),
+    ).toEqual(['app_tool', 'ide_tool', undefined]);
+  });
+
+  it('keeps completion through a late database write until the transcript advances', async () => {
+    const root = join(home, '.gemini', 'antigravity-cli');
+    await transcript('antigravity-cli', finishedId, now - 10000);
+    await mkdir(join(root, 'conversations'), { recursive: true });
+    const db = join(root, 'conversations', finishedId + '.db');
+    await copyFile('src/tests/fixtures/workspace-session-activity.db', db);
+    await utimes(db, new Date(now), new Date(now));
+    const service = createSessionActivityService({
+      home: () => home,
+      workspaces: async () => [],
+      prepareLive: async () => {},
+      observations: async () => [observation(finishedId, 'completed', now - 8000)],
+      lastLoginEmails: async () => ({ desktop: null, ide: null, cli: null }),
+      canResume: () => true,
+      open: async () => {},
+      now: () => now,
+    });
+    const ref = { storage: 'cli', id: finishedId } as const;
+    await expect(service.detail(ref)).resolves.toMatchObject({ session: { status: 'finished' } });
+    await transcript('antigravity-cli', finishedId, now, 'New request');
+    await expect(service.detail(ref)).resolves.toMatchObject({
+      session: { status: 'recently-active' },
+    });
+  });
+
   it('resumes CLI sessions in the indexed project and falls back to live observations', () => {
     const project = join(home, 'project');
     const root = { storage: 'cli', dataDir: home, workspacePath: null } as const;
@@ -227,6 +302,7 @@ describe('workspace session activity', () => {
         id: finishedId,
         updatedAt: now,
         transcriptPath: join(home, 'transcript.jsonl'),
+        transcriptUpdatedAt: now,
       },
       indexed: {
         root,
@@ -250,6 +326,34 @@ describe('workspace session activity', () => {
       null,
     );
     expect([fallback.workspacePath, fallback.openAction]).toEqual([home, 'resume-cli']);
+  });
+
+  it('lets completed persisted metrics replace an older live context and action', () => {
+    const root = { storage: 'cli', dataDir: home, workspacePath: null } as const;
+    const candidate = {
+      ref: { storage: 'cli' as const, id: finishedId },
+      live: {
+        ...observation(finishedId, 'completed', now),
+        context: { used: 100, limit: 1000, breakdown: [] },
+        action: 'stale_tool',
+      },
+      local: {
+        ...root,
+        id: finishedId,
+        updatedAt: now + 1,
+        transcriptPath: join(home, 'transcript.jsonl'),
+        transcriptUpdatedAt: now + 1,
+      },
+      indexed: undefined,
+      children: [],
+    };
+    const row = projectSessionRow(candidate, { workspaces: [], now, canResume: true }, null, {
+      context: { used: 900, limit: 2000, breakdown: [] },
+      currentAction: 'persisted_tool',
+      lastTool: null,
+    });
+    expect(row.context).toEqual({ used: 900, limit: 2000, breakdown: [] });
+    expect(row.currentAction).toBe('persisted_tool');
   });
 
   it('resolves context only for the requested session’s indexed children', async () => {
@@ -483,6 +587,59 @@ describe('workspace session activity', () => {
     expect((await service.list()).sessions).toMatchObject([
       { ref, title: 'Review the current release.', updatedAt: now - 1000 },
     ]);
+  });
+
+  it('makes history searchable before reading its metrics and then updates the same row', async ({
+    onTestFinished,
+  }) => {
+    const ids = Array.from({ length: 24 }, () => randomUUID());
+    await Promise.all(ids.map((id, index) => transcript('antigravity-cli', id, now - index)));
+    const older = now - 300_000;
+    await transcript('antigravity-cli', finishedId, older, 'Older request');
+    const database = join(home, '.gemini', 'antigravity-cli', 'conversations', finishedId + '.db');
+    await mkdir(dirname(database), { recursive: true });
+    await copyFile('src/tests/fixtures/workspace-session-activity.db', database);
+    await utimes(database, new Date(older), new Date(older));
+    const recentDatabase = join(dirname(database), ids[0] + '.db');
+    await copyFile(database, recentDatabase);
+    await utimes(recentDatabase, new Date(now), new Date(now));
+    const service = createSessionActivityService({
+      home: () => home,
+      workspaces: async () => [],
+      prepareLive: async () => {},
+      observations: async () => [],
+      lastLoginEmails: async () => ({ desktop: null, ide: null, cli: null }),
+      canResume: () => true,
+      open: async () => {},
+      now: () => now,
+    });
+    const reads = vi.spyOn(transcripts, 'readTranscriptStepsIncremental');
+    const first = await service.listPage({ index: 0, cancel: false });
+    const { scanId } = first;
+    onTestFinished(async () => {
+      reads.mockRestore();
+      await service.listPage({ scanId, index: 0, cancel: true });
+    });
+    const rows = [...first.sessions];
+    let page = first;
+    while (!page.initialComplete) {
+      page = await service.listPage({ scanId, index: page.index + 1, cancel: false });
+      rows.push(...page.sessions);
+    }
+    expect(rows).toHaveLength(25);
+    expect(rows.find(({ ref }) => ref.id === ids[0])).toMatchObject({
+      title: 'Synthetic session',
+      context: { used: 2000, limit: 200000 },
+    });
+    const ref = { storage: 'cli', id: finishedId };
+    expect(rows.at(-1)).toMatchObject({ ref, context: null });
+    expect(reads.mock.calls.some(([file]) => file.includes(finishedId))).toBe(false);
+    const update = await service.listPage({ scanId, index: page.index + 1, cancel: false });
+    expect(update).toMatchObject({
+      initialComplete: true,
+      sessions: [{ ref, title: 'Older request', context: { used: 2000, limit: 200000 } }],
+    });
+    expect(reads.mock.calls.some(([file]) => file.includes(finishedId))).toBe(true);
   });
 
   it('returns session rows through ordered pages and releases cancelled scans', async () => {

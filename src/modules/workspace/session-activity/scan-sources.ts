@@ -1,3 +1,4 @@
+import { isEqual } from 'lodash-es';
 import type { ActivityRootChange } from './activity-watcher';
 import type { SessionActivityLiveObservation } from './live-observations';
 import {
@@ -18,10 +19,34 @@ interface RootSnapshot {
   indexed: IndexedSession[];
 }
 
-export function createScanSources(observations: readonly SessionActivityLiveObservation[]) {
+export function changedLiveSessions(
+  previous: readonly SessionActivityLiveObservation[],
+  next: readonly SessionActivityLiveObservation[],
+) {
+  const changes = new Map<ActivityRoot['storage'], Set<string>>();
+  const key = (row: SessionActivityLiveObservation) => `${row.storage}:${row.conversationId}`;
+  const before = new Map(previous.map((row) => [key(row), row]));
+  const after = new Map(next.map((row) => [key(row), row]));
+  for (const [id, row] of new Map([...before, ...after])) {
+    if (!row.storage || isEqual(before.get(id), after.get(id))) {
+      continue;
+    }
+    const storage = row.storage === 'app' ? 'desktop' : row.storage;
+    const ids = changes.get(storage) ?? new Set<string>();
+    ids.add(row.conversationId);
+    changes.set(storage, ids);
+  }
+  return changes;
+}
+
+export function createScanSources() {
   const snapshots = new Map<ActivityRoot, RootSnapshot>();
 
-  return async function refresh(change: ActivityRootChange, now: number) {
+  return async function refresh(
+    change: ActivityRootChange,
+    now: number,
+    observations: readonly SessionActivityLiveObservation[],
+  ) {
     const { root, sessionIds, indexChanged } = change;
     const snapshot = snapshots.get(root) ?? {
       local: new Map<string, LocalActivitySession>(),
@@ -61,8 +86,7 @@ export function createScanSources(observations: readonly SessionActivityLiveObse
     const live = observations.filter(
       (item) =>
         (!ids || ids.has(item.conversationId.toLowerCase())) &&
-        (item.storage === null ||
-          (item.storage === 'app' ? 'desktop' : item.storage) === root.storage),
+        (item.storage === 'app' ? 'desktop' : item.storage) === root.storage,
     );
     const candidates = collectSessionCandidates(local, indexed, live, now);
     return rankSessionCandidates(

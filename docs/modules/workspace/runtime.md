@@ -16,13 +16,19 @@ projects outside Manager's workspace profiles. It shows waiting and running
 sessions first and retains completed sessions for 24 hours after their last
 activity. Shared desktop and IDE records can appear with an App / IDE label.
 
-While the tab is open, the list, selected session, and open execution log poll
-every three seconds, including when the window is unfocused. They refresh when
-the window regains focus. An agy CLI conversation can appear
+The list streams pages and watches local files after the initial scan. The
+scan indicator clears when the initial queue drains. Live observations, the
+selected session and the open execution log refresh every three seconds,
+including when the window is unfocused. An agy CLI conversation can appear
 from its local database before the summary or transcript exists. A database
-write is evidence of recent activity. Waiting and running states require
+write is enough to make a row discoverable. History rows show indexed metadata
+first, while transcript titles and detailed statistics are filled in batches
+after the initial list is usable.
+Database writes indicate recent activity. Waiting and running states require
 evidence from the client index or life cycle events. Generation metrics update
-as the client writes generation records. The overview shows the latest recorded
+as the client writes generation records. Recorded requests replace transcript
+usage for their turns. When all records map to turns, totals also include
+transcript usage for turns without recorded usage. The overview shows the latest recorded
 input split by cache reads and new input, and expandable session totals for token
 categories, requests, errors, and tool calls. Reference costs are estimates in
 USD based on the bundled standard API rates. The overview identifies context estimates after
@@ -112,6 +118,10 @@ configuration. An existing Manager group gains the `PreToolUse` handler if
 that entry is absent. The selected session can show the upcoming tool name
 before the transcript contains its result, and `PostToolUse` ends that action.
 Model response text and generation metrics still depend on client writes.
+Manager matches live observations by client storage and conversation ID.
+Hooks without an identifiable client cannot supply session data. A delayed
+SQLite write can refresh final statistics without reopening a completed
+session. A subsequent transcript update can mark the session active again.
 Manager adds a CLI status line when the key is absent. Existing keys
 and comments are preserved. These integrations capture bounded lifecycle,
 identity and context data in Manager's profile. The original clients continue

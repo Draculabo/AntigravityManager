@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
-import { uniqBy } from 'lodash-es';
+import { isEqual, uniqBy } from 'lodash-es';
 import { readLastClientLoginEmails } from '@/modules/cloud-account/client-login';
 import { WorkspaceProfileRepo } from '../persistence/workspace-profile-repo';
 import type {
@@ -18,7 +18,7 @@ import type {
   SessionActivityToolPreview,
   SessionActivityWorkspaceClient,
 } from './contracts';
-import { matchesSessionActivityStep } from './contracts';
+import { matchesSessionActivityStep, sessionActivityRefreshIntervalMs } from './contracts';
 import {
   readSessionActivityLiveObservations,
   type SessionActivityLiveObservation,
@@ -50,7 +50,7 @@ import {
   type ActivityFileWatcher,
   type ActivityRootChange,
 } from './activity-watcher';
-import { createScanSources } from './scan-sources';
+import { changedLiveSessions, createScanSources } from './scan-sources';
 import type { TranscriptCursorCache } from './session-sources';
 import {
   childIsActive,
@@ -118,21 +118,31 @@ export function createSessionActivityService(
   const sessionScanTtlMs = 60_000;
   const maxSessionScans = 8;
   const sessionScanPageSize = 12;
+  const eagerSummaryLimit = 24;
+  const metadataPageSize = 48;
+
+  function candidateKey({ ref }: SessionCandidate) {
+    return `${ref.storage}:${ref.id.toLowerCase()}`;
+  }
 
   interface SessionScan {
     readonly id: string;
     readonly candidates: SessionCandidate[];
+    readonly deferred: Map<string, { candidate: SessionCandidate; row: SessionActivityRow }>;
+    discovered: number;
     readonly workspaces: readonly ActivityWorkspace[];
     readonly accounts: Record<SessionActivityStorage, string | null>;
     readonly canResume: boolean;
     readonly pages: Map<number, SessionActivityListPage>;
     nextIndex: number;
     complete: boolean;
+    initialDelivered: boolean;
     cancelled: boolean;
     error: unknown;
     waiter: (() => void) | null;
     lastAccessAt: number;
     expiry?: ReturnType<typeof setTimeout>;
+    liveTimer?: ReturnType<typeof setTimeout>;
     readonly candidateVersions: Map<string, string>;
     watcher: ActivityFileWatcher | null;
   }
@@ -144,6 +154,7 @@ export function createSessionActivityService(
       return;
     }
     scan.cancelled = true;
+    clearTimeout(scan.liveTimer);
     clearTimeout(scan.expiry);
     sessionScans.delete(scan.id);
     scan.watcher?.close();
@@ -203,10 +214,11 @@ export function createSessionActivityService(
 
   async function loadSessionRow(
     candidate: SessionCandidate,
-    options: SessionRowOptions & { includeMetrics: boolean },
+    options: SessionRowOptions & { includeMetadata?: boolean; includeMetrics: boolean },
   ): Promise<SessionActivityRow> {
     const { local } = candidate;
-    const metadata = local ? await readLocalActivityMetadata(local) : null;
+    const metadata =
+      local && options.includeMetadata !== false ? await readLocalActivityMetadata(local) : null;
     const metrics =
       local?.transcriptPath && options.includeMetrics
         ? cachedClientSummary(local, options.now)
@@ -260,12 +272,15 @@ export function createSessionActivityService(
     const scan: SessionScan = {
       id: randomUUID(),
       candidates: [],
+      deferred: new Map(),
+      discovered: 0,
       workspaces,
       accounts: await loginEmails(observations),
       canResume,
       pages: new Map(),
       nextIndex: 0,
       complete: false,
+      initialDelivered: false,
       cancelled: false,
       error: null,
       waiter: null,
@@ -285,32 +300,36 @@ export function createSessionActivityService(
     const enqueue = (batch: readonly SessionCandidate[]) => {
       const additions: SessionCandidate[] = [];
       for (const candidate of batch) {
-        const key = `${candidate.ref.storage}:${candidate.ref.id.toLowerCase()}`;
+        const key = candidateKey(candidate);
         const version = JSON.stringify([
           candidate.local?.updatedAt ?? 0,
           candidate.indexed?.updatedAt ?? 0,
           candidate.indexed?.title,
           candidate.indexed?.state,
-          candidate.live?.updatedAt ?? 0,
+          candidate.live,
           candidate.children.map((child) => [child.id, child.updatedAt, child.state]),
         ]);
         if (scan.candidateVersions.get(key) === version) {
           continue;
         }
         scan.candidateVersions.set(key, version);
+        scan.deferred.delete(key);
         additions.push(candidate);
       }
       if (additions.length > 0) {
-        scan.candidates.unshift(...additions);
+        const replaced = new Set(additions.map(candidateKey));
+        const remaining = scan.candidates.filter((item) => !replaced.has(candidateKey(item)));
+        scan.candidates.splice(0, scan.candidates.length, ...additions, ...remaining);
       }
     };
-    const refresh = createScanSources(observations);
+    let current = observations;
+    const refresh = createScanSources();
     const processChanges = async (changes: readonly ActivityRootChange[]) => {
       for (const change of changes) {
         if (scan.cancelled || scan.error) {
           return;
         }
-        const batch = await refresh(change, deps.now());
+        const batch = await refresh(change, deps.now(), current);
         if (scan.cancelled) {
           return;
         }
@@ -323,11 +342,36 @@ export function createSessionActivityService(
       }
     };
     const fail = (error: unknown) => {
+      clearTimeout(scan.liveTimer);
       scan.error = error;
       scan.watcher?.close();
       wake();
     };
     let work = Promise.resolve();
+    const pollLive = async () => {
+      if (scan.cancelled || scan.error) {
+        return;
+      }
+      const next = await deps.observations();
+      const changes = changedLiveSessions(current, next);
+      current = next;
+      await processChanges(
+        roots.flatMap((root) => {
+          const sessionIds = changes.get(root.storage);
+          return sessionIds
+            ? [{ root, sessionIds, annotationIds: new Set<string>(), indexChanged: false }]
+            : [];
+        }),
+      );
+      scheduleLive();
+    };
+    function scheduleLive() {
+      if (!scan.cancelled && !scan.error) {
+        scan.liveTimer = setTimeout(() => {
+          work = work.then(pollLive).catch(fail);
+        }, sessionActivityRefreshIntervalMs);
+      }
+    }
     scan.watcher = watchActivityRoots(roots, (changes) => {
       work = work.then(() => processChanges(changes)).catch(fail);
     });
@@ -342,9 +386,56 @@ export function createSessionActivityService(
       .catch(fail)
       .finally(() => {
         scan.complete = true;
+        scheduleLive();
         wake();
       });
     return scan;
+  }
+
+  async function enrichHistory(scan: SessionScan, now: number) {
+    const updates: SessionActivityRow[] = [];
+    const batch = scan.deferred.entries().take(sessionScanPageSize).toArray();
+    const metadata = await Promise.all(
+      batch.map(([, { candidate }]) =>
+        candidate.local ? readLocalActivityMetadata(candidate.local) : null,
+      ),
+    );
+    let start = performance.now();
+    for (const [position, [key, entry]] of batch.entries()) {
+      if (scan.cancelled || scan.error || scan.candidates.length) {
+        break;
+      }
+      // A watcher can invalidate queued metadata during a read or yield.
+      if (scan.deferred.get(key) !== entry) {
+        continue;
+      }
+      scan.deferred.delete(key);
+      const { candidate, row } = entry;
+      const { local } = candidate;
+      if (local) {
+        const summary = cachedClientSummary(local, now);
+        const updated = projectSessionRow(
+          candidate,
+          {
+            workspaces: scan.workspaces,
+            canResume: scan.canResume,
+            now,
+            lastLoginEmail: scan.accounts[row.ref.storage],
+          },
+          metadata[position],
+          summary,
+        );
+        if (!isEqual(updated, row)) {
+          updates.push(updated);
+        }
+      }
+      // Yield between synchronous transcript reads so a new session can preempt history.
+      if (performance.now() - start >= 16) {
+        await setImmediate();
+        start = performance.now();
+      }
+    }
+    return updates;
   }
 
   async function readSessionScanPage(
@@ -360,9 +451,10 @@ export function createSessionActivityService(
     }
     while (
       !scan.candidates.length &&
+      !(scan.initialDelivered && scan.deferred.size) &&
       !scan.cancelled &&
       !scan.error &&
-      !(index === 0 && scan.complete)
+      !(scan.complete && !scan.initialDelivered)
     ) {
       await new Promise<void>((resolve) => {
         scan.waiter = resolve;
@@ -374,20 +466,42 @@ export function createSessionActivityService(
     if (scan.error) {
       throw scan.error;
     }
-    const group = scan.candidates.splice(0, sessionScanPageSize);
+    const defer = !scan.initialDelivered && scan.discovered >= eagerSummaryLimit;
+    const group = scan.candidates.splice(0, defer ? metadataPageSize : sessionScanPageSize);
     const now = deps.now();
-    const sessions = await Promise.all(
-      group.map((candidate) =>
-        loadSessionRow(candidate, {
-          workspaces: scan.workspaces,
-          now,
-          canResume: scan.canResume,
-          includeMetrics: true,
-          lastLoginEmail: scan.accounts[candidate.ref.storage] ?? null,
-        }),
-      ),
-    );
+    const sessions =
+      !group.length && scan.initialDelivered
+        ? await enrichHistory(scan, now)
+        : await Promise.all(
+            group.map((candidate) =>
+              loadSessionRow(candidate, {
+                workspaces: scan.workspaces,
+                now,
+                canResume: scan.canResume,
+                includeMetrics: !defer || !!candidate.live,
+                includeMetadata:
+                  (!defer || !!candidate.live || !candidate.local?.transcriptPath) &&
+                  !(candidate.indexed?.title && candidate.indexed.workspacePath),
+                lastLoginEmail: scan.accounts[candidate.ref.storage] ?? null,
+              }),
+            ),
+          );
+    scan.discovered += group.length;
+    if (defer) {
+      const queued = new Set(scan.candidates.map(candidateKey));
+      for (const [position, candidate] of group.entries()) {
+        if (!candidate.local?.transcriptPath || candidate.live) {
+          continue;
+        }
+        const key = candidateKey(candidate);
+        if (!queued.has(key)) {
+          scan.deferred.set(key, { candidate, row: sessions[position] });
+        }
+      }
+    }
+    scan.initialDelivered ||= scan.complete && scan.candidates.length === 0;
     const page: SessionActivityListPage = {
+      initialComplete: scan.initialDelivered,
       scanId: scan.id,
       index,
       pending: false,
@@ -480,7 +594,7 @@ export function createSessionActivityService(
                 workspaces,
                 now,
                 canResume,
-                includeMetrics: offset + index < 24,
+                includeMetrics: offset + index < eagerSummaryLimit,
                 lastLoginEmail: accounts?.[item.ref.storage] ?? null,
               }),
             ),
@@ -568,7 +682,7 @@ export function createSessionActivityService(
               live.stateObservedAt !== null &&
               live.action &&
               !['model', 'background'].includes(live.action)
-                ? { label: live.action, observedAt: live.stateObservedAt }
+                ? { label: live.action, observedAt: live.actionObservedAt ?? live.stateObservedAt }
                 : null,
           }),
         subagentMetrics,

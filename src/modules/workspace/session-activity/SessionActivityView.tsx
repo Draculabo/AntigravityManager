@@ -1,5 +1,5 @@
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { ipc } from '@/ipc/manager';
@@ -21,9 +21,14 @@ export function SessionActivityView() {
   const [selectedKey, setSelectedKey] = useState<string>();
   const [streamedSessions, setStreamedSessions] = useState<SessionActivityRow[]>([]);
   const [streamStarted, setStreamStarted] = useState(false);
+  const [scanInProgress, setScanInProgress] = useState(false);
   const [compactDetailOpen, setCompactDetailOpen] = useState(false);
   const compactBack = useRef<HTMLButtonElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
+  const selectSession = useCallback((key: string) => {
+    setSelectedKey(key);
+    setCompactDetailOpen(true);
+  }, []);
   const { number, percent, date } = useMemo(() => {
     const language = i18n.resolvedLanguage;
     return {
@@ -36,16 +41,22 @@ export function SessionActivityView() {
   const activity = useQuery({
     queryKey: ['workspace-session-activity'],
     queryFn: async ({ signal }) => {
+      setScanInProgress(true);
       const listPage = ipc.client.workspace.sessionActivity.listPage;
       if (!listPage) {
-        const result = await ipc.client.workspace.sessionActivity.list();
-        setStreamedSessions(result.sessions);
-        setStreamStarted(true);
-        return result;
+        try {
+          const result = await ipc.client.workspace.sessionActivity.list();
+          setStreamedSessions(result.sessions);
+          setStreamStarted(true);
+          return result;
+        } finally {
+          setScanInProgress(false);
+        }
       }
       const sessions = new Map<string, SessionActivityRow>();
       let scanId: string | undefined;
       let index = 0;
+      let initialComplete = false;
       let cancellation: Promise<SessionActivityListPage | void> | undefined;
       const cancelScan = () => {
         if (scanId && !cancellation) {
@@ -69,16 +80,24 @@ export function SessionActivityView() {
           if (page.index !== index) {
             throw new Error('Session scan returned an unexpected page.');
           }
-          if (page.index === 0) {
-            sessions.clear();
-          }
           for (const session of page.sessions) {
             sessions.set(`${session.ref.storage}:${session.ref.id}`, session);
           }
           setStreamStarted(true);
-          setStreamedSessions(
-            [...sessions.values()].sort((left, right) => right.updatedAt - left.updatedAt),
-          );
+          const complete = page.initialComplete || page.done;
+          setScanInProgress(!complete);
+          if (complete && (!initialComplete || page.sessions.length)) {
+            setStreamedSessions([...sessions.values()].sort((a, b) => b.updatedAt - a.updatedAt));
+          } else if (!complete) {
+            setStreamedSessions((previous) => {
+              const merged = new Map(previous.map((row) => [referenceKey(row.ref), row]));
+              for (const row of page.sessions) {
+                merged.set(referenceKey(row.ref), row);
+              }
+              return [...merged.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+            });
+          }
+          initialComplete = complete;
           if (page.done && !page.watching) {
             scanId = undefined;
             return { sessions: [...sessions.values()] };
@@ -90,6 +109,9 @@ export function SessionActivityView() {
       } finally {
         signal.removeEventListener('abort', cancelScan);
         await cancelScan();
+        if (!signal.aborted) {
+          setScanInProgress(false);
+        }
       }
     },
     refetchInterval: sessionActivityRefreshIntervalMs,
@@ -158,7 +180,12 @@ export function SessionActivityView() {
           </div>
         </div>
       )}
-      {streamStarted && sessions.length === 0 && (
+      {scanInProgress && streamStarted && (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t('session-activity.loading')}
+        </p>
+      )}
+      {streamStarted && !scanInProgress && sessions.length === 0 && (
         <p className="bg-card text-muted-foreground rounded-xl border px-5 py-8 text-sm">
           {t('session-activity.empty')}
         </p>
@@ -171,10 +198,7 @@ export function SessionActivityView() {
             filtered={filtered}
             filters={filters}
             onFiltersChange={setFilters}
-            onSelect={(key) => {
-              setSelectedKey(key);
-              setCompactDetailOpen(true);
-            }}
+            onSelect={selectSession}
             selectedKey={selected && referenceKey(selected.ref)}
             selectedRow={selectedRow}
             number={number}

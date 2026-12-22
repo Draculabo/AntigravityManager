@@ -86,6 +86,7 @@ export const SessionActivityListPageSchema = z.object({
   pending: z.boolean(),
   done: z.boolean(),
   watching: z.boolean(),
+  initialComplete: z.boolean().optional(),
   asOf: timestamp,
   sessions: z.array(SessionActivityRowSchema),
 });

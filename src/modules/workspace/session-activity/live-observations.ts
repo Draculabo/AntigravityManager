@@ -26,6 +26,8 @@ export interface SessionActivityLiveObservation {
   accountObservedAt: number | null;
   accountObservations: LiveSnapshot['accountObservations'];
   action: string | null;
+  actionObservedAt?: number | null;
+  contextObservedAt?: number | null;
   subagents: LiveSnapshot['subagents'];
   context: SessionActivityContext | null;
 }
@@ -97,15 +99,15 @@ function mergeLiveSnapshots(
   const hook = observations.find((item) => item.channel === 'hook');
   const activeFresh = now - (lifecycle.stateObservedAt ?? 0) <= activeObservationLifetimeMs;
   const state = lifecycle.state === 'completed' || activeFresh ? lifecycle.state : null;
-  const action =
+  const useHook =
     lifecycle.channel === 'status' &&
     lifecycle.action === 'tool' &&
     hook?.state === 'running' &&
     now - (hook.stateObservedAt ?? 0) <= activeObservationLifetimeMs &&
     hook.action !== 'model' &&
-    hook.action !== 'background'
-      ? (hook.action ?? lifecycle.action)
-      : lifecycle.action;
+    hook.action !== 'background' &&
+    hook.action !== null;
+  const actionSource = useHook ? hook : lifecycle;
   const accountObservations = observations
     .flatMap((item) => item.accountObservations)
     .sort((a, b) => a.observedAt - b.observedAt)
@@ -122,8 +124,10 @@ function mergeLiveSnapshots(
     accountEmail: account?.accountEmail ?? null,
     accountObservedAt: account?.observedAt ?? null,
     accountObservations,
-    action: state === 'running' ? action : null,
-    subagents: showLiveChildren ? statusLine.subagents : null,
+    action: state === 'running' ? actionSource.action : null,
+    actionObservedAt: state === 'running' ? actionSource.stateObservedAt : null,
+    contextObservedAt: showLiveChildren && statusLine.context ? statusLine.updatedAt : null,
+    subagents: showLiveChildren && state !== 'completed' ? statusLine.subagents : null,
     context:
       showLiveChildren && statusLine.context ? { ...statusLine.context, breakdown: [] } : null,
   };
