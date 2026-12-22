@@ -1,4 +1,4 @@
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { ipc } from '@/ipc/manager';
 import {
   sessionActivityRefreshIntervalMs,
   SessionActivityDetailSchema,
+  type SessionActivityDetail,
   type SessionActivityListPage,
   type SessionActivityRow,
   type SessionActivityOpenInput,
@@ -122,12 +123,16 @@ export function SessionActivityView() {
   const filtered = filterSessionActivity(sessions, filters);
   const { visible } = filtered;
   const selected = visible.find(({ ref }) => referenceKey(ref) === selectedKey) ?? visible[0];
-  const detail = useQuery({
+  const detail = useInfiniteQuery({
+    initialPageParam: 0,
+    getNextPageParam: (page: SessionActivityDetail | null) => page?.nextTurn,
     queryKey: ['workspace-session-activity', selected?.ref],
     queryFn: selected
-      ? async () =>
+      ? async ({ pageParam }): Promise<SessionActivityDetail | null> =>
           SessionActivityDetailSchema.nullable().parse(
-            await ipc.client.workspace.sessionActivity.detail(selected.ref),
+            await ipc.client.workspace.sessionActivity.detail(
+              pageParam ? { ...selected.ref, beforeTurn: pageParam } : selected.ref,
+            ),
           )
       : skipToken,
     refetchInterval: sessionActivityRefreshIntervalMs,
@@ -135,6 +140,7 @@ export function SessionActivityView() {
     refetchOnWindowFocus: 'always',
     gcTime: 0,
   });
+  const newest = detail.data?.pages[0];
   const open = useMutation({
     mutationFn: (input: SessionActivityOpenInput) =>
       ipc.client.workspace.sessionActivity.open(input),
@@ -212,7 +218,31 @@ export function SessionActivityView() {
               requestAnimationFrame(() => selectedRow.current?.focus());
             }}
             selected={selected}
-            detail={detail.data}
+            detail={
+              newest && detail.data
+                ? {
+                    ...newest,
+                    turns: detail.data.pages.toReversed().flatMap((page) => page?.turns ?? []),
+                  }
+                : newest
+            }
+            olderTurns={
+              detail.hasNextPage ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={detail.isFetchingNextPage}
+                  onClick={() => detail.fetchNextPage()}
+                >
+                  {t(
+                    detail.isFetchingNextPage
+                      ? 'session-activity.loading-older'
+                      : 'session-activity.load-older',
+                  )}
+                </Button>
+              ) : null
+            }
             detailStatus={detail.status}
             onRetryDetails={() => {
               detail.refetch();

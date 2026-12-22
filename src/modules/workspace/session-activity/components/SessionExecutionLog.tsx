@@ -1,5 +1,5 @@
 import { ORPCError } from '@orpc/client';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import { ipc } from '@/ipc/manager';
 import {
   matchesSessionActivityStep,
   type SessionActivityDetail,
+  type TimelineCursor,
   sessionActivityRefreshIntervalMs,
   SessionActivityStepFilterSchema,
   SessionActivityTimelineSchema,
@@ -45,16 +46,19 @@ export function SessionExecutionLog({
     selected === 'main' || contextAgents.some(({ id }) => id === selected) ? selected : undefined;
   const kind =
     view === 'requests' ? 'generation' : SessionActivityStepFilterSchema.safeParse(stepType).data;
-  const timeline = useQuery({
+  const timeline = useInfiniteQuery({
     queryKey: ['workspace-session-activity', session.ref, 'timeline', agent, kind],
-    queryFn: async () =>
+    queryFn: async ({ pageParam }) =>
       SessionActivityTimelineSchema.parse(
         await ipc.client.workspace.sessionActivity.timeline({
           ref: session.ref,
           agent,
           ...(kind && { kind }),
+          ...(pageParam && { after: pageParam }),
         }),
       ),
+    initialPageParam: undefined as TimelineCursor | undefined,
+    getNextPageParam: (page) => page.nextStep,
     retry: (failureCount, error) => !timelineEndpointMissing(error) && failureCount < 3,
     refetchInterval: ({ state }) =>
       timelineEndpointMissing(state.error) ? false : sessionActivityRefreshIntervalMs,
@@ -63,7 +67,10 @@ export function SessionExecutionLog({
     gcTime: 0,
   });
   const needsRestart = timelineEndpointMissing(timeline.error);
-  const steps = timeline.data?.steps.filter(({ step }) => matchesSessionActivityStep(step, kind));
+  const steps = timeline.data?.pages
+    .flatMap((page) => page.steps)
+    .filter(({ step }) => matchesSessionActivityStep(step, kind));
+  const hasMore = timeline.hasNextPage;
   // Hook events identify the main agent but do not distinguish MCP from other tools.
   const liveTool =
     !kind && (!agent || agent === 'main') && session.status === 'running' ? detail.liveTool : null;
@@ -148,7 +155,7 @@ export function SessionExecutionLog({
           )}
         </div>
       )}
-      {timeline.data?.incomplete && (
+      {timeline.data?.pages.some((page) => page.incomplete) && (
         <p className="text-muted-foreground text-xs">{t('session-activity.timeline-incomplete')}</p>
       )}
       {liveTool && (
@@ -242,6 +249,19 @@ export function SessionExecutionLog({
             </li>
           ))}
         </ol>
+      )}
+      {hasMore && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={timeline.isFetchingNextPage}
+          onClick={() => timeline.fetchNextPage()}
+        >
+          {timeline.isFetchingNextPage
+            ? t('session-activity.loading-older')
+            : t('session-activity.load-older')}
+        </Button>
       )}
     </section>
   );

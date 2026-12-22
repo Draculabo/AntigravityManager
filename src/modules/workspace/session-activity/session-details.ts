@@ -5,8 +5,6 @@ import { subagentModelLabel } from './session-model';
 import { readClientSession } from './session-reader';
 import type { TranscriptCursorCache } from './session-sources';
 
-const MAX_TURNS = 60;
-
 type ReadSession = NonNullable<ReturnType<typeof readClientSession>>;
 type AccountForTurn = (startedAt: number | null, completedAt: number | null) => string | null;
 
@@ -46,7 +44,7 @@ export function projectClientSummary(
       ? {
           used: contextWindow.usedTokens,
           limit: contextWindow.maxTokens,
-          breakdown: contextWindow.categories.slice(0, 32),
+          breakdown: contextWindow.categories,
         }
       : null;
   return {
@@ -71,8 +69,10 @@ export function projectClientSummary(
 function projectSessionTurns(
   parsed: ReadSession,
   accountForTurn: AccountForTurn | undefined,
+  start: number,
+  end: number,
 ): SessionActivityDetail['turns'] {
-  return parsed.turns.slice(-MAX_TURNS).map((turn) => {
+  return parsed.turns.slice(start, end).map((turn) => {
     const firstRequest = parsed.requests.find(
       ({ stepIndex, ttftMs }) =>
         ttftMs !== null &&
@@ -91,7 +91,7 @@ function projectSessionTurns(
       cache: hasUsage ? turn.cacheReadTokens : null,
       tokensPerSecond: turn.tps,
       firstTokenMs: firstRequest?.ttftMs ?? null,
-      tools: parsed.progress ? turn.toolCalls.slice(0, 150).map(projectToolCall) : null,
+      tools: parsed.progress ? turn.toolCalls.map(projectToolCall) : null,
     };
   });
 }
@@ -118,7 +118,7 @@ function projectSessionOverview(
     preCompactPercent: parsed.contextWindow.preCompactPercent,
     modelContexts:
       parsed.contextWindow.hasOrchestrator && parsed.contextWindow.models.length > 1
-        ? parsed.contextWindow.models.slice(-16)
+        ? parsed.contextWindow.models
         : [],
     ...(inputTokens !== undefined &&
     cacheReadTokens !== undefined &&
@@ -151,12 +151,10 @@ function projectSessionOverview(
             const label = displayText(step.label, 160);
             return label ? [{ ...step, label }] : [];
           }),
-          tasks: (progress.stale ? [] : progress.tasks)
-            .slice(0, 32)
-            .flatMap(({ title, status }) => {
-              const label = displayText(title, 160);
-              return label ? [{ title: label, status }] : [];
-            }),
+          tasks: (progress.stale ? [] : progress.tasks).flatMap(({ title, status }) => {
+            const label = displayText(title, 160);
+            return label ? [{ title: label, status }] : [];
+          }),
         }
       : null,
   };
@@ -180,12 +178,17 @@ export function projectClientDetail(
   parsed: ReadSession | null,
   accountForTurn?: AccountForTurn,
   finishedAt?: number | null,
-): Pick<SessionActivityDetail, 'turns' | 'overview' | 'incomplete'> {
+  beforeTurn?: number,
+): Pick<SessionActivityDetail, 'turns' | 'overview' | 'incomplete' | 'nextTurn'> {
   if (!parsed) {
     return { turns: [], overview: null };
   }
+  const end =
+    beforeTurn === undefined ? parsed.turns.length : Math.min(parsed.turns.length, beforeTurn - 1);
+  const start = Math.max(0, end - 10);
   return {
-    turns: projectSessionTurns(parsed, accountForTurn),
+    turns: projectSessionTurns(parsed, accountForTurn, start, end),
+    ...(start > 0 && { nextTurn: start + 1 }),
     ...(parsed.incomplete && { incomplete: true }),
     overview: projectSessionOverview(parsed, finishedAt),
   };

@@ -140,7 +140,7 @@ export async function readActivityIndex(
     database = new Database(pathname, { readonly: true, fileMustExist: true, timeout: 100 });
     const db = drizzle(database);
     const cutoff = new Date(from).toISOString();
-    const rows = db
+    const query = db
       .select(selectSummary)
       .from(summaries)
       .where(
@@ -153,9 +153,8 @@ export async function readActivityIndex(
               eq(summaries.notFullyIdle, 1),
             ),
       )
-      .orderBy(desc(summaries.modified))
-      .limit(sessionId ? 128 : 1024)
-      .all();
+      .orderBy(desc(summaries.modified));
+    const rows = query.all();
     const records = rows.flatMap((value) => {
       const parsed = row.safeParse(value);
       const summary = parsed.success ? projectSummary(parsed.data, root) : null;

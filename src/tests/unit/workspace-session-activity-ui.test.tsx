@@ -204,6 +204,50 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Workspace session activity', () => {
+  it('loads older turns and steps only on request and keeps the first page visible', async () => {
+    const newest = { ...detail.turns[0], number: 2, prompt: 'Latest question' };
+    const earlier = { ...detail.turns[0], number: 1, prompt: 'Earlier question' };
+    transport.detail.mockImplementation(({ beforeTurn }) =>
+      beforeTurn ? { ...detail, turns: [earlier] } : { ...detail, turns: [newest], nextTurn: 2 },
+    );
+    const cursor = { sessionId: awaiting.ref.id, stepId: 'tool:2:0' };
+    transport.timeline.mockImplementation(({ after }) => ({
+      incomplete: false,
+      nextStep: after ? undefined : cursor,
+      steps: [
+        {
+          ref: awaiting.ref,
+          agent: null,
+          step: {
+            id: after ? 'tool:1:0' : cursor.stepId,
+            occurredAt: null,
+            kind: 'tool',
+            tool: { ...detail.turns[0].tools?.[0], label: after ? 'Earlier tool' : 'Latest tool' },
+          },
+        },
+      ],
+    }));
+    await renderActivity();
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Conversation' }), { button: 0 });
+    expect(await screen.findByText('Latest question')).toBeVisible();
+    expect(screen.queryByText('Earlier question')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Load older records' }));
+    expect(await screen.findByText('Earlier question')).toBeVisible();
+    expect(screen.getByText('Latest question')).toBeVisible();
+    expect(transport.detail).toHaveBeenLastCalledWith({ ...awaiting.ref, beforeTurn: 2 });
+    expect(screen.queryByRole('button', { name: 'Load older records' })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Execution log' }), { button: 0 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Load older records' }));
+    expect(await screen.findByText('MCP · Earlier tool')).toBeVisible();
+    expect(screen.getByText('MCP · Latest tool')).toBeVisible();
+    expect(transport.timeline).toHaveBeenLastCalledWith({
+      ref: awaiting.ref,
+      agent: undefined,
+      after: cursor,
+    });
+    expect(screen.queryByRole('button', { name: 'Load older records' })).toBeNull();
+  });
+
   it('releases a scan whose first page arrives after unmount', async () => {
     const scanId = '11111111-2222-4333-8444-555555555555';
     const first = Promise.withResolvers<SessionActivityListPage>();

@@ -92,8 +92,7 @@ const ptBR = {
     'timeline-agent': 'Filtrar por agente',
     'all-agents': 'Todos os agentes',
     'timeline-error': 'Não foi possível carregar a linha do tempo.',
-    'timeline-incomplete':
-      'Algumas etapas estão indisponíveis ou excedem o limite desta visualização.',
+    'timeline-incomplete': 'Algumas etapas não estão disponíveis no registro local.',
     'timeline-empty': 'Nenhuma etapa de execução foi registrada.',
     compaction: 'Compactação de contexto',
     generation: 'Geração do modelo',
@@ -161,6 +160,8 @@ const ptBR = {
     'no-subagents': 'Nenhum subagente registrado.',
     conversation: 'Conversa',
     'no-turns': 'Ainda não há interações disponíveis.',
+    'load-older': 'Carregar registros anteriores',
+    'loading-older': 'Carregando…',
     'no-recorded-reply': 'O registro local ainda não contém uma resposta.',
     turn: 'Interação {{number}}',
     'input-tokens': 'Tokens de entrada',

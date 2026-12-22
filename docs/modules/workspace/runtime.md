@@ -16,7 +16,14 @@ projects outside Manager's workspace profiles. It shows waiting and running
 sessions first and retains completed sessions for 24 hours after their last
 activity. Shared desktop and IDE records can appear with an App / IDE label.
 
-The list streams pages and watches local files after the initial scan. The
+The list streams pages and watches local files during the initial scan.
+Each scan owns its watchers until cancellation or idle expiry. The live refresh
+also discovers client directories created after the page opened. Watchers
+rescan a directory after reconnecting. Snapshot reads and subagent summaries
+run in batches without dropping later files or children. Detail responses
+include the full current checklist and all recorded tool calls for each returned turn.
+
+The
 scan indicator clears when the initial queue drains. Live observations, the
 selected session and the open execution log refresh every three seconds,
 including when the window is unfocused. An agy CLI conversation can appear
@@ -33,12 +40,18 @@ input split by cache reads and new input, and expandable session totals for toke
 categories, requests, errors, and tool calls. Reference costs are estimates in
 USD based on the bundled standard API rates. The overview identifies context estimates after
 compaction and shows separate planning and execution windows when the
-generation records identify them. The subagent summary counts children with
-readable metrics among the 16 most recently updated indexed children.
+generation records identify them. The subagent summary includes all indexed
+children with readable metrics. The service reads up to 16 children at a time.
 
 The overview uses the interface language for context categories and recognized
 retry reasons. It shows unrecognized client categories with their recorded labels.
-The conversation displays a user prompt only when the transcript contains one.
+The conversation starts with the latest 10 turns. Load older records adds
+the preceding 10 turns to the searchable history. A prompt appears only when
+the transcript contains one. The overview still uses the full session.
+Older turns and execution steps are fetched with cursors until the source is
+exhausted. The initial page size controls rendering work only and does not
+discard valid history. `pnpm run check:business-data-limits` guards the known
+source-of-truth paths against reintroducing silent business-data truncation.
 
 Task progress shows the latest turn's phase, recent tool calls, and recorded
 durations. A session can show recent steps without a task checklist.
@@ -82,10 +95,11 @@ text, and locates the selected turn. The session list search also
 accepts a conversation ID.
 
 The Execution log combines model generations, tool and MCP calls, and context
-compaction for the selected conversation and indexed child agents. It shows
-the most recent 500 steps matching the selected type, with untimed steps after
-dated entries. The combined view reads up to 12 child conversations. Selecting
-an individual agent reads only that conversation.
+compaction for the selected conversation and indexed child agents. It loads
+100 matching steps per page, with untimed steps after dated entries. Each page
+continues after the previous session and step identifiers. The combined view reads
+every indexed child, yielding between reads. Selecting an individual agent reads
+only that conversation. More pages do not imply an incomplete source record.
 In development, renderer hot updates can expose the execution log before the
 running Electron main process has loaded its RPC route. If Manager prompts
 for a restart, quit Manager completely and start it again.

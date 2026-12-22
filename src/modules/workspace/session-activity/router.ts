@@ -9,7 +9,7 @@ import {
   SessionActivityListPageInputSchema,
   SessionActivityListPageSchema,
   SessionActivityOpenInputSchema,
-  SessionActivityRefSchema,
+  SessionActivityDetailInputSchema,
   SessionActivityTimelineInputSchema,
   SessionActivityTimelineSchema,
   SessionActivityToolPreviewInputSchema,
@@ -53,11 +53,12 @@ export function createSessionActivityRouter(service = sessionActivityService) {
         }
       }),
     detail: os
-      .input(SessionActivityRefSchema)
+      .input(SessionActivityDetailInputSchema)
       .output(SessionActivityDetailSchema.nullable())
       .handler(async ({ input }) => {
         try {
-          return await service.detail(input);
+          const { beforeTurn, ...ref } = input;
+          return await service.detail(ref, beforeTurn);
         } catch (cause) {
           throw new ORPCError('INTERNAL_SERVER_ERROR', {
             cause,
@@ -83,7 +84,7 @@ export function createSessionActivityRouter(service = sessionActivityService) {
       .output(SessionActivityTimelineSchema)
       .handler(async ({ input }) => {
         try {
-          return await service.timeline(input.ref, input.agent, input.kind);
+          return await service.timeline(input.ref, input.agent, input.kind, input.after);
         } catch (cause) {
           throw new ORPCError('INTERNAL_SERVER_ERROR', {
             cause,

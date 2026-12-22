@@ -91,8 +91,7 @@ const fr = {
     'timeline-agent': 'Filtrer par agent',
     'all-agents': 'Tous les agents',
     'timeline-error': 'Impossible de charger la chronologie.',
-    'timeline-incomplete':
-      'Certaines étapes sont indisponibles ou dépassent la limite de cette vue.',
+    'timeline-incomplete': 'Certaines étapes du journal local sont indisponibles.',
     'timeline-empty': 'Aucune étape d’exécution enregistrée.',
     compaction: 'Compression du contexte',
     generation: 'Génération du modèle',
@@ -160,6 +159,8 @@ const fr = {
     'no-subagents': 'Aucun sous-agent signalé.',
     conversation: 'Conversation',
     'no-turns': 'Aucun échange disponible pour le moment.',
+    'load-older': 'Charger les enregistrements précédents',
+    'loading-older': 'Chargement…',
     'no-recorded-reply': 'Aucune réponse dans le journal local.',
     turn: 'Échange {{number}}',
     'input-tokens': 'Jetons d’entrée',

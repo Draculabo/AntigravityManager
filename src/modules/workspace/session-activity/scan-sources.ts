@@ -19,14 +19,17 @@ interface RootSnapshot {
   indexed: IndexedSession[];
 }
 
+function observationKey(row: SessionActivityLiveObservation) {
+  return `${row.storage}:${row.conversationId}`;
+}
+
 export function changedLiveSessions(
   previous: readonly SessionActivityLiveObservation[],
   next: readonly SessionActivityLiveObservation[],
 ) {
   const changes = new Map<ActivityRoot['storage'], Set<string>>();
-  const key = (row: SessionActivityLiveObservation) => `${row.storage}:${row.conversationId}`;
-  const before = new Map(previous.map((row) => [key(row), row]));
-  const after = new Map(next.map((row) => [key(row), row]));
+  const before = new Map(previous.map((row) => [observationKey(row), row]));
+  const after = new Map(next.map((row) => [observationKey(row), row]));
   for (const [id, row] of new Map([...before, ...after])) {
     if (!row.storage || isEqual(before.get(id), after.get(id))) {
       continue;
@@ -39,16 +42,16 @@ export function changedLiveSessions(
   return changes;
 }
 
-export function createScanSources() {
-  const snapshots = new Map<ActivityRoot, RootSnapshot>();
+export class ScanSources {
+  private readonly snapshots = new Map<ActivityRoot, RootSnapshot>();
 
-  return async function refresh(
+  async refresh(
     change: ActivityRootChange,
     now: number,
     observations: readonly SessionActivityLiveObservation[],
   ) {
     const { root, sessionIds, indexChanged } = change;
-    const snapshot = snapshots.get(root) ?? {
+    const snapshot = this.snapshots.get(root) ?? {
       local: new Map<string, LocalActivitySession>(),
       indexed: [],
     };
@@ -68,9 +71,9 @@ export function createScanSources() {
     if (indexChanged) {
       snapshot.indexed = await readActivityIndex(root, now - sessionRetentionMs);
     }
-    snapshots.set(root, snapshot);
+    this.snapshots.set(root, snapshot);
 
-    const related = [...snapshots.entries()]
+    const related = [...this.snapshots.entries()]
       .filter(([other]) => other.storage === root.storage)
       .map(([, value]) => value);
     const ids =
@@ -93,5 +96,5 @@ export function createScanSources() {
       candidates.filter(({ ref }) => !ids || ids.has(ref.id.toLowerCase())),
       now,
     );
-  };
+  }
 }
