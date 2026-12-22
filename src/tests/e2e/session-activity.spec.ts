@@ -47,10 +47,6 @@ test('streams CLI sessions and replaces provisional usage in the selected detail
         HOME: home,
         NODE_ENV: 'development',
         AGM_DIAGNOSTIC_DIRECTORY: profile,
-        AGM_PROFILE_OWNER_ENDPOINT:
-          process.platform === 'win32'
-            ? `\\\\.\\pipe\\agm-check-${randomUUID()}`
-            : join(home, 'owner.sock'),
       },
     });
     const page = await app.firstWindow();

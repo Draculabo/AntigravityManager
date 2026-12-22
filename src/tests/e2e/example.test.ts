@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,11 +14,9 @@ test('renders the accounts page from the packaged renderer', async () => {
       env: {
         ...process.env,
         NODE_ENV: 'production',
+        USERPROFILE: profile,
+        HOME: profile,
         AGM_DIAGNOSTIC_DIRECTORY: profile,
-        AGM_PROFILE_OWNER_ENDPOINT:
-          process.platform === 'win32'
-            ? '\\\\.\\pipe\\agm-' + randomUUID()
-            : join(profile, 'owner.sock'),
       },
     });
     try {

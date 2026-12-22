@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  getProfileOwnershipEndpoint,
   ProfileLease,
   ProfileOwnershipError,
   probeProfileOwner,
@@ -146,3 +147,27 @@ describe('profile ownership lease', () => {
 });
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+
+it('keeps diagnostic user data under the same home lease as Core', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'agm-home-'));
+  directories.push(home);
+  vi.spyOn(os, 'homedir').mockReturnValue(home);
+  const endpoint = getProfileOwnershipEndpoint();
+  const core = new ProfileLease('core');
+  leases.push(core);
+  await core.acquire();
+  vi.stubEnv('AGM_DIAGNOSTIC_DIRECTORY', path.join(home, 'desktop'));
+  vi.stubEnv('AGM_PROFILE_OWNER_ENDPOINT', path.join(home, 'alternate'));
+  try {
+    const desktop = new ProfileLease('desktop');
+    leases.push(desktop);
+    await expect(desktop.acquire()).rejects.toBeInstanceOf(ProfileOwnershipError);
+    expect(await probeProfileOwner(endpoint)).toEqual({
+      version: 1,
+      kind: 'core',
+      pid: process.pid,
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

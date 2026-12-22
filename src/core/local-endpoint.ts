@@ -16,12 +16,11 @@ function getUnixEndpoint(name: string, platform: NodeJS.Platform): string {
 
   const scope = crypto.createHash('sha256').update(endpoint).digest('hex').slice(0, 16);
   const socketDirectory = `agm-${scope}`;
-  const socketPath = (root: string) =>
-    path.join(root, 'antigravity-manager', socketDirectory, `${name}.sock`);
-  const temporaryEndpoint = socketPath(os.tmpdir());
+  const relative = path.join('antigravity-manager', socketDirectory, name + '.sock');
+  const temporaryEndpoint = path.join(os.tmpdir(), relative);
   return temporaryEndpoint.length <= MAX_UNIX_SOCKET_PATH_LENGTH
     ? temporaryEndpoint
-    : socketPath('/tmp');
+    : path.join('/tmp', relative);
 }
 
 export function getLocalEndpoint(

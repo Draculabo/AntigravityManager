@@ -205,17 +205,7 @@ const auditPresentationStops = new Set<() => void>();
 // let tray: Tray | null = null; // Moved to tray/handler.ts
 let isQuitting = false;
 let startupConfig: AppConfig | null = null;
-const diagnosticProfileOwnerEndpoint = process.env.AGM_PROFILE_OWNER_ENDPOINT?.trim();
-const desktopProfileLease = new ProfileLease(
-  'desktop',
-  process.env.AGM_DIAGNOSTIC_DIRECTORY || diagnosticProfileOwnerEndpoint
-    ? {
-        endpoint:
-          diagnosticProfileOwnerEndpoint ||
-          '\\\\.\\pipe\\antigravity-manager-diagnostic-profile-owner',
-      }
-    : undefined,
-);
+const desktopProfileLease = new ProfileLease('desktop');
 let desktopOwner: Awaited<ReturnType<typeof bootstrapDesktopOwner>> | undefined;
 let ownerMode: 'desktop-embedded' | 'standalone-core' = 'desktop-embedded';
 let shouldStartHidden = false;
