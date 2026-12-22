@@ -1545,6 +1545,7 @@ const ja = {
       'ai-credits-overage-unavailable':
         '報告された AI クレジット残高が超過利用に必要な最低額を下回っています。',
       'third-party-models': 'Claude と GPT',
+      'estimated-cycle-usage': 'リセット時刻から推定したローカル使用量',
       'quota-limited-by-weekly': '{{window}} · 週間上限の制限あり',
       creditsExpiry: '{{date}} 失効',
       modelVisibility: 'モデル表示',

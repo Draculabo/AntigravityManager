@@ -354,6 +354,8 @@ export function CloudAccountCard({
     providerModels,
     groups: detailedGroups,
     accountGroups,
+    cycleGroups,
+    estimatedCycles,
     weeklyItems: weeklyQuotaItems,
     fiveHourHidden,
     weeklyHidden,
@@ -961,7 +963,11 @@ export function CloudAccountCard({
             <AccountQuotaRefreshNotice
               refreshStatus={account.quota?.subscription_status?.refresh_status}
             />
-            <CurrentCycleUsage accountId={account.id} groups={accountGroups} />
+            <CurrentCycleUsage
+              accountId={account.id}
+              groups={cycleGroups}
+              estimated={estimatedCycles}
+            />
           </div>
         )}
       </CardContent>
@@ -1168,6 +1174,8 @@ export function CompactCloudAccountCard({
     models: mergedModelQuotas,
     groups: detailedGroups,
     accountGroups,
+    cycleGroups,
+    estimatedCycles,
     weeklyItems: weeklyQuotaItems,
     fiveHourHidden,
     weeklyHidden,
@@ -1372,7 +1380,12 @@ export function CompactCloudAccountCard({
             <AccountQuotaRefreshNotice
               refreshStatus={account.quota?.subscription_status?.refresh_status}
             />
-            <CurrentCycleUsage accountId={account.id} groups={accountGroups} compact />
+            <CurrentCycleUsage
+              accountId={account.id}
+              groups={cycleGroups}
+              estimated={estimatedCycles}
+              compact
+            />
           </>
         )}
       </div>

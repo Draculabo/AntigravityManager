@@ -430,6 +430,8 @@ describe('quota group display preferences', () => {
       providerModels: {},
       groups: [],
       accountGroups: [],
+      cycleGroups: [],
+      estimatedCycles: false,
       weeklyItems: [],
       fiveHourHidden: false,
       weeklyHidden: false,
@@ -495,6 +497,30 @@ describe('account window attribution', () => {
       0.4, 0.7,
     ]);
     expect(result.accountGroups).toHaveLength(3);
+  });
+  it('estimates local usage only for a matching model reset and a single weekly group', () => {
+    const resetTime = '2026-12-03T00:00:00Z';
+    const models = {
+      'gemini-3-pro': { percentage: 40, resetTime },
+      'gemini-3.8-flash': { percentage: 90, resetTime: '' },
+    };
+    const weekly = {
+      display_name: 'Gemini Models',
+      buckets: [
+        {
+          bucket_id: 'gemini-weekly',
+          window: 'weekly',
+          remaining_fraction: 0.4,
+          reset_time: resetTime,
+        },
+      ],
+    };
+    const result = show({ models, quota_groups: [weekly] });
+    expect(result.cycleGroups.map((g) => g.model_ids)).toEqual([['gemini-3-pro']]);
+    expect(result.estimatedCycles).toBe(true);
+    expect(
+      show({ models, quota_groups: [weekly, { ...weekly, display_name: 'Gemini' }] }).cycleGroups,
+    ).toEqual([]);
   });
   it('separates flagship slots and maps orchestrator to Carbon', () => {
     const models = Object.fromEntries(

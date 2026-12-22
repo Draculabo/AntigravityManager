@@ -1511,6 +1511,7 @@ const vi = {
       'ai-credits-overage-unavailable':
         'Số dư tín dụng AI được báo cáo thấp hơn mức tối thiểu để sử dụng vượt hạn mức.',
       'third-party-models': 'Claude và GPT',
+      'estimated-cycle-usage': 'Mức dùng cục bộ ước tính theo thời gian đặt lại',
       'quota-limited-by-weekly': '{{window}} · bị giới hạn bởi hạn mức tuần',
       creditsExpiry: 'hết hạn {{date}}',
       modelVisibility: 'Hiển thị model',

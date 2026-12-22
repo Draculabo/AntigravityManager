@@ -335,7 +335,11 @@ expired and not-yet-started windows are unavailable; no following cycle is inven
 Reset interpretation is independent of remaining quota and local time zone.
 
 The account card requests retained usage for recognized model groups and valid cycle
-windows. Fresh Google enrollment records private evidence from the user-info response.
+windows. For a label-only weekly group, a local estimate requires an eligible model
+with exactly the same reset instant and no competing weekly group for that model.
+For inferred windows, only models sharing the selected reset contribute. The card
+marks estimated usage separately from explicit membership. Display estimates do
+not update stored membership or determine routing. Fresh Google enrollment records private evidence from the user-info response.
 It joins retained attempts for the same verified Google account across local re-adds.
 Accounts without that evidence use their current incarnation and credential instead.
 Imports do not supply identity evidence. See [physical-attempt accounting](../proxy-gateway/diagnostic-retention.md#physical-attempt-usage-accounting)

@@ -440,6 +440,43 @@ export function getVisibleAccountQuota(
         : group.display_name;
     return { ...group, display_name, supported };
   });
+  const cycleGroups = accountGroups.flatMap((group): CloudQuotaGroup[] => {
+    if (group.model_ids !== undefined) {
+      return [
+        {
+          ...group,
+          model_ids: group.model_ids.filter(
+            (id) =>
+              quota?.official_model_ids === undefined ||
+              officialModels.has(normalizeQuotaModelId(id)),
+          ),
+        },
+      ];
+    }
+    return group.buckets.filter(isWeeklyQuotaBucket).flatMap((bucket) => {
+      const reset = Date.parse(bucket.reset_time);
+      if (!(reset > now)) {
+        return [];
+      }
+      const members = Object.entries(quota?.models ?? {})
+        .filter(
+          ([id, info]) =>
+            isSupportedQuotaDisplayModel(id) &&
+            (quota?.official_model_ids === undefined ||
+              officialModels.has(normalizeQuotaModelId(id))) &&
+            Date.parse(info.resetTime) === reset &&
+            matchesVisibleGroup(group, id) &&
+            !accountGroups.some(
+              (other) =>
+                other !== group &&
+                other.buckets.some(isWeeklyQuotaBucket) &&
+                matchesVisibleGroup(other, id),
+            ),
+        )
+        .map(([id]) => id);
+      return members.length ? [{ ...group, buckets: [bucket], model_ids: members }] : [];
+    });
+  });
   const inferred =
     !quota?.quota_groups?.length && quota?.subscription_tier?.trim().toLowerCase() !== 'enterprise';
   const windowedModels = getModelRows(quota, inferred ? [] : accountGroups, officialModels, now);
@@ -478,6 +515,13 @@ export function getVisibleAccountQuota(
     models,
     providerModels,
     groups: presentationGroups,
+    cycleGroups,
+    estimatedCycles:
+      cycleGroups.length > 0 &&
+      (inferred ||
+        accountGroups.some(
+          (group) => group.model_ids === undefined && group.buckets.some(isWeeklyQuotaBucket),
+        )),
     accountGroups,
     weeklyItems,
     fiveHourHidden:

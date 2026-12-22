@@ -1815,6 +1815,7 @@ const fr = {
       'ai-credits-overage-unavailable':
         'Les crédits IA signalés sont inférieurs au minimum requis pour les dépassements.',
       'third-party-models': 'Claude et GPT',
+      'estimated-cycle-usage': 'Utilisation locale estimée selon les réinitialisations',
       'quota-limited-by-weekly': '{{window}} · limité par le quota hebdomadaire',
       creditsExpiry: 'expire le {{date}}',
       modelVisibility: 'Visibilite des modeles',
