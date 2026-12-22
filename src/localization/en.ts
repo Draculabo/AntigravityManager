@@ -2332,6 +2332,9 @@ const en = {
       noProxy: 'No proxy',
       aiCredits: 'AI Credits',
       aiCreditsValue: '{{amount}} credits',
+      'ai-credits-overage-unavailable':
+        'You need more AI Credits to keep using models after your quota runs out.',
+      'quota-limited-by-weekly': '{{window}} · limited by weekly quota',
       creditsExpiry: 'expires {{date}}',
       modelVisibility: 'Model Visibility',
     },

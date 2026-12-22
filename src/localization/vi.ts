@@ -1508,6 +1508,9 @@ const vi = {
       noProxy: 'Không dùng proxy',
       aiCredits: 'AI Credits',
       aiCreditsValue: '{{amount}} credits',
+      'ai-credits-overage-unavailable':
+        'Số dư tín dụng AI được báo cáo thấp hơn mức tối thiểu để sử dụng vượt hạn mức.',
+      'quota-limited-by-weekly': '{{window}} · bị giới hạn bởi hạn mức tuần',
       creditsExpiry: 'hết hạn {{date}}',
       modelVisibility: 'Hiển thị model',
     },

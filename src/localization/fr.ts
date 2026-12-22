@@ -1812,6 +1812,9 @@ const fr = {
       noProxy: 'Aucun proxy',
       aiCredits: 'Credits IA',
       aiCreditsValue: '{{amount}} credits',
+      'ai-credits-overage-unavailable':
+        'Les crédits IA signalés sont inférieurs au minimum requis pour les dépassements.',
+      'quota-limited-by-weekly': '{{window}} · limité par le quota hebdomadaire',
       creditsExpiry: 'expire le {{date}}',
       modelVisibility: 'Visibilite des modeles',
     },

@@ -1515,6 +1515,9 @@ const tr = {
       noProxy: 'Proxy yok',
       aiCredits: 'Yapay Zeka Kredileri',
       aiCreditsValue: '{{amount}} kredi',
+      'ai-credits-overage-unavailable':
+        'Bildirilen AI kredisi, kota aşımı için gereken asgari tutarın altında.',
+      'quota-limited-by-weekly': '{{window}} · haftalık kotayla sınırlı',
       creditsExpiry: 'son kullanma tarihi {{date}}',
       modelVisibility: 'Model Görünürlüğü',
     },

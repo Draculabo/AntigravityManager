@@ -1570,6 +1570,9 @@ const ru = {
       noProxy: 'Без прокси',
       aiCredits: 'AI Кредиты',
       aiCreditsValue: '{{amount}} кредитов',
+      'ai-credits-overage-unavailable':
+        'По последним данным кредитов ИИ недостаточно для использования сверх квоты.',
+      'quota-limited-by-weekly': '{{window}} · действует недельное ограничение',
       creditsExpiry: 'истекает {{date}}',
       modelVisibility: 'Видимость моделей',
     },

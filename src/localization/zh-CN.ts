@@ -2160,6 +2160,8 @@ const zhCn = {
       noProxy: '无代理',
       aiCredits: 'AI 积分',
       aiCreditsValue: '{{amount}} 积分',
+      'ai-credits-overage-unavailable': 'AI 积分不足，暂时无法在额度用完后继续使用。',
+      'quota-limited-by-weekly': '{{window}} · 受周额度限制',
       creditsExpiry: '{{date}} 过期',
       modelVisibility: '模型可见性',
     },

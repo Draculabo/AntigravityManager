@@ -69,6 +69,7 @@ import { AccountTierBadge } from '@/modules/cloud-account/components/AccountTier
 import { CloudAccountClientStatus } from './CloudAccountClientStatus';
 import {
   DEFAULT_QUOTA_GROUP_VISIBILITY,
+  getDetailedQuotaLimit,
   getVisibleAccountQuota,
   type QuotaGroupVisibility,
 } from '@/modules/cloud-account/utils/quota-group-visibility';
@@ -76,6 +77,10 @@ import type { QuotaWindow } from '@/modules/cloud-account/utils/quota-groups';
 import { DetailedQuotaDisplay } from '@/modules/cloud-account/components/DetailedQuotaDisplay';
 import { AccountQuotaWindowSections } from '@/modules/cloud-account/components/AccountQuotaWindowSections';
 import { CurrentCycleUsage } from '@/modules/cloud-account/components/CurrentCycleUsage';
+import { AccountQuotaCreditNotice } from '@/modules/cloud-account/components/AccountQuotaCreditNotice';
+import { AccountQuotaRefreshNotice } from '@/modules/cloud-account/components/AccountQuotaRefreshNotice';
+import { getFiveHourQuotaPercentage } from '@/modules/cloud-account/utils/quota-windows';
+import { useQuotaResetClock } from '@/modules/cloud-account/hooks/use-quota-reset-clock';
 import {
   CompactModelQuotaDisplay,
   type CompactModelQuotaItem,
@@ -340,15 +345,27 @@ export function CloudAccountCard({
   }
 
   const allModelEntries = Object.entries(account.quota?.models || {}) as ModelQuotaEntry[];
+  const quotaNow = useQuotaResetClock([
+    ...Object.values(account.quota?.models ?? {}).map((info) => info.resetTime),
+    ...(account.quota?.quota_groups?.flatMap((group) =>
+      group.buckets.map((bucket) => bucket.reset_time),
+    ) ?? []),
+  ]);
 
   const {
     models: mergedModelQuotas,
     providerModels,
     groups: detailedGroups,
+    accountGroups,
     weeklyItems: weeklyQuotaItems,
     fiveHourHidden,
     weeklyHidden,
-  } = getVisibleAccountQuota(account.quota, config?.model_visibility ?? {}, quotaGroupVisibility);
+  } = getVisibleAccountQuota(
+    account.quota,
+    config?.model_visibility ?? {},
+    quotaGroupVisibility,
+    quotaNow,
+  );
 
   const geminiModels = Object.entries(mergedModelQuotas)
     .filter(([name]) => name.includes('gemini') && !GEMINI_LEGACY_MODEL_PATTERN.test(name))
@@ -897,7 +914,7 @@ export function CloudAccountCard({
                     )
                   : weeklyQuotaItems
               }
-              fiveHourHidden={isMinimalMode ? false : fiveHourHidden}
+              fiveHourHidden={fiveHourHidden}
               weeklyHidden={isMinimalMode ? false : weeklyHidden}
               hasQuotaSummary={account.quota?.quota_groups !== undefined}
               fiveHourContent={
@@ -908,6 +925,7 @@ export function CloudAccountCard({
                       groups={detailedGroups.filter(
                         (group) => isGeminiQuotaGroup(group) || isClaudeOrGptQuotaGroup(group),
                       )}
+                      sourceGroups={accountGroups}
                     />
                     {!overallQuotaBar &&
                     detailedGroups.filter(
@@ -932,12 +950,16 @@ export function CloudAccountCard({
                     ) : hasDetailedQuota ? null : (
                       emptyQuotaState
                     )}
-                    <DetailedQuotaDisplay groups={detailedGroups} />
+                    <DetailedQuotaDisplay groups={detailedGroups} sourceGroups={accountGroups} />
                   </>
                 )
               }
             />
-            <CurrentCycleUsage accountId={account.id} groups={account.quota?.quota_groups} />
+            <AccountQuotaCreditNotice credits={aiCredits} />
+            <AccountQuotaRefreshNotice
+              refreshStatus={account.quota?.subscription_status?.refresh_status}
+            />
+            <CurrentCycleUsage accountId={account.id} groups={accountGroups} />
           </div>
         )}
       </CardContent>
@@ -1137,14 +1159,26 @@ export function CompactCloudAccountCard({
 
   const validationLink = useOpenAccountValidationLink();
   const { config } = useAppConfig();
+  const quotaNow = useQuotaResetClock([
+    ...Object.values(account.quota?.models ?? {}).map((info) => info.resetTime),
+    ...(account.quota?.quota_groups?.flatMap((group) =>
+      group.buckets.map((bucket) => bucket.reset_time),
+    ) ?? []),
+  ]);
 
   const {
     models: mergedModelQuotas,
     groups: detailedGroups,
+    accountGroups,
     weeklyItems: weeklyQuotaItems,
     fiveHourHidden,
     weeklyHidden,
-  } = getVisibleAccountQuota(account.quota, config?.model_visibility ?? {}, quotaGroupVisibility);
+  } = getVisibleAccountQuota(
+    account.quota,
+    config?.model_visibility ?? {},
+    quotaGroupVisibility,
+    quotaNow,
+  );
 
   const modelQuotaItems = Object.entries(mergedModelQuotas)
     .filter(
@@ -1179,6 +1213,7 @@ export function CompactCloudAccountCard({
       }
       const nonWeeklyBuckets = group.buckets.filter((bucket) => !isWeeklyQuotaBucket(bucket));
       return nonWeeklyBuckets.map((bucket) => {
+        const limit = getDetailedQuotaLimit(bucket, group, accountGroups, quotaNow);
         const groupName = group.display_name.replace(/\s+models?$/i, '').trim();
         const label =
           nonWeeklyBuckets.length > 1 && bucket.display_name
@@ -1186,9 +1221,10 @@ export function CompactCloudAccountCard({
             : groupName || bucket.display_name || t('cloud.card.quotaGroupUnknown');
         return {
           id: `${group.display_name}:${bucket.bucket_id}:${bucket.window}`,
-          label,
-          percentage: Math.round(bucket.remaining_fraction * 100),
-          resetTime: bucket.reset_time,
+          label:
+            limit === bucket ? label : t('cloud.card.quota-limited-by-weekly', { window: label }),
+          percentage: getFiveHourQuotaPercentage(limit, quotaNow),
+          resetTime: limit.reset_time,
         };
       });
     })
@@ -1325,17 +1361,17 @@ export function CompactCloudAccountCard({
                     )
                   : weeklyQuotaItems
               }
-              fiveHourHidden={isMinimalMode ? false : fiveHourHidden}
+              fiveHourHidden={fiveHourHidden}
               weeklyHidden={isMinimalMode ? false : weeklyHidden}
               hasQuotaSummary={account.quota?.quota_groups !== undefined}
               variant="compact"
               fiveHourContent={<CompactModelQuotaDisplay items={compactQuotaItems} />}
             />
-            <CurrentCycleUsage
-              accountId={account.id}
-              groups={account.quota?.quota_groups}
-              compact
+            <AccountQuotaCreditNotice credits={aiCredits} />
+            <AccountQuotaRefreshNotice
+              refreshStatus={account.quota?.subscription_status?.refresh_status}
             />
+            <CurrentCycleUsage accountId={account.id} groups={accountGroups} compact />
           </>
         )}
       </div>
