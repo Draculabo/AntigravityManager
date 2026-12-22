@@ -466,3 +466,108 @@ describe('quota group display preferences', () => {
     expect(() => saveQuotaGroupVisibility(unavailable, preference)).not.toThrow();
   });
 });
+
+describe('account window attribution', () => {
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  const group = (display_name: string, remaining_fraction: number) => ({
+    display_name,
+    buckets: [
+      {
+        bucket_id: display_name + '-5h',
+        window: '5h',
+        remaining_fraction,
+        reset_time: '2026-12-01T02:00:00Z',
+      },
+    ],
+  });
+  const show = (data: CloudQuotaData) =>
+    getVisibleAccountQuota(data, {}, DEFAULT_QUOTA_GROUP_VISIBILITY, now);
+  it('selects the lowest provider window without losing its reset or merging flagship balances', () => {
+    const result = show({
+      models: {},
+      quota_groups: [
+        group('Gemini Models', 0.8),
+        group('Gemini Flash', 0.4),
+        group('Gemini 4 Carbon', 0.7),
+      ],
+    });
+    expect(result.groups.flatMap((g) => g.buckets.map((b) => b.remaining_fraction))).toEqual([
+      0.4, 0.7,
+    ]);
+    expect(result.accountGroups).toHaveLength(3);
+  });
+  it('separates flagship slots and maps orchestrator to Carbon', () => {
+    const models = Object.fromEntries(
+      ['gemini-pro-orchestrator-g1-pro', 'gemini-4-neon', 'gemini-3-pro'].map((id) => [
+        id,
+        { percentage: 90, resetTime: '' },
+      ]),
+    );
+    const result = show({
+      models,
+      official_model_ids: Object.keys(models),
+      quota_groups: [
+        group('Gemini Models', 0),
+        group('Gemini 4 Carbon', 0.8),
+        group('Gemini 4 Argon', 0.1),
+      ],
+    });
+    expect(result.models['gemini-pro-orchestrator-g1-pro']?.percentage).toBe(80);
+    expect(result.models['gemini-4-neon']?.percentage).toBe(90);
+    expect(result.models['gemini-3-pro']?.percentage).toBe(0);
+    expect(result.groups.map((g) => g.display_name)).not.toContain('Gemini 4 Argon');
+  });
+  it('keeps explicit model ownership over a generic label', () => {
+    const models = { 'gemini-4-carbon': { percentage: 90, resetTime: '' } };
+    expect(
+      show({
+        models,
+        quota_groups: [{ ...group('Gemini Models', 0.3), model_ids: Object.keys(models) }],
+      }).models['gemini-4-carbon']?.percentage,
+    ).toBe(30);
+  });
+  it('does not combine different inferred cycles in an audit query', () => {
+    const models = {
+      'gemini-3-pro': { percentage: 40, resetTime: '2026-12-03T00:00:00Z' },
+      'gemini-3.8-flash': { percentage: 90, resetTime: '2026-12-01T02:00:00Z' },
+    };
+    const result = show({
+      models,
+      subscription_tier: 'pro',
+      official_model_ids: Object.keys(models),
+    });
+    expect(
+      result.accountGroups.find((g) => g.buckets.some((b) => b.window === 'weekly'))?.model_ids,
+    ).toEqual(['gemini-3-pro']);
+    expect(result.models['gemini-3.8-flash']?.percentage).toBe(90);
+  });
+});
+
+it.each([
+  [0.0149, 0],
+  [0.015, 0],
+  [0.0151, 80],
+])('applies the active weekly threshold before rounding at %s', (fraction, expected) => {
+  const short = {
+    bucket_id: 'gemini-5h',
+    window: '5h',
+    remaining_fraction: 0.8,
+    reset_time: '2026-12-01T02:00:00Z',
+  };
+  const weekly = {
+    bucket_id: 'gemini-weekly',
+    window: 'weekly',
+    remaining_fraction: fraction,
+    reset_time: '2026-12-03T00:00:00Z',
+  };
+  const data = {
+    models: { 'gemini-3-pro': { percentage: 100, resetTime: '' } },
+    quota_groups: [{ display_name: 'Gemini Models', buckets: [short, weekly] }],
+  };
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  const result = getVisibleAccountQuota(data, {}, DEFAULT_QUOTA_GROUP_VISIBILITY, now);
+  expect(result.models['gemini-3-pro'].percentage).toBe(expected === 0 ? 0 : 1.51);
+  expect(getDetailedQuotaLimit(short, data.quota_groups[0], undefined, now)).toBe(
+    expected === 0 ? weekly : short,
+  );
+});

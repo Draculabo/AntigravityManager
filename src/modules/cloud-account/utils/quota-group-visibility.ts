@@ -20,6 +20,7 @@ import {
   getFiveHourQuotaPercentage,
   getQuotaWindowPercentage,
   isWeeklyDisplayExhausted,
+  isFiveHourWindow,
   modelQuotaWindows,
 } from './quota-windows';
 
@@ -36,7 +37,7 @@ export const DEFAULT_QUOTA_GROUP_VISIBILITY: QuotaGroupVisibility = {
 const STORAGE_KEY = 'accounts_quota_group_visibility';
 type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-function isSupportedQuotaDisplayModel(modelId: string): boolean {
+export function isSupportedQuotaDisplayModel(modelId: string): boolean {
   const model = normalizeQuotaModelId(modelId);
   return !(
     model.includes('-disabled') ||
@@ -126,9 +127,29 @@ export function getDetailedQuotaLimit(
   return getFiveHourQuotaLimit([bucket, ...weekly], now) ?? bucket;
 }
 
+function flagshipSlot(id: string) {
+  const normalized = normalizeQuotaModelId(id);
+  if (/^gemini-pro-orchestrator(?:-|$)/.test(normalized)) {
+    return 'carbon';
+  }
+  return /^gemini-4-(argon|carbon|neon)(?:-|$)/.exec(normalized)?.[1];
+}
+
+function groupSlot(group: CloudQuotaGroup) {
+  return /\b(argon|carbon|neon)\b/i
+    .exec(
+      [group.display_name, ...group.buckets.map((b) => b.bucket_id)].join(' ').replaceAll('_', ' '),
+    )?.[1]
+    .toLowerCase();
+}
+
 function canShareModelQuota(group: CloudQuotaGroup, model: string): boolean {
   if (group.model_ids !== undefined) {
     return true;
+  }
+  const slot = groupSlot(group);
+  if (slot || flagshipSlot(model)) {
+    return slot === flagshipSlot(model);
   }
   const dedicatedFamily = getDedicatedQuotaGroupFamilyId(group);
   if (dedicatedFamily) {
@@ -151,9 +172,11 @@ function groupHasListedModel(group: CloudQuotaGroup, ids: ReadonlySet<string>): 
   if (group.model_ids !== undefined) {
     return group.model_ids.some((id) => ids.has(normalizeQuotaModelId(id)));
   }
-  const family = quotaFamily(
-    [group.display_name, ...group.buckets.map((bucket) => bucket.bucket_id)].join(' '),
-  );
+  const family = groupSlot(group)
+    ? 'gemini'
+    : quotaFamily(
+        [group.display_name, ...group.buckets.map((bucket) => bucket.bucket_id)].join(' '),
+      );
   return (
     family == null ||
     [...ids].some((model) => quotaFamily(model) === family && canShareModelQuota(group, model))
@@ -161,6 +184,30 @@ function groupHasListedModel(group: CloudQuotaGroup, ids: ReadonlySet<string>): 
 }
 
 const SHORT_RESET_MS = 6 * 60 * 60 * 1000;
+
+export function matchesVisibleGroup(group: CloudQuotaGroup, id: string) {
+  if (!canShareModelQuota(group, id)) {
+    return false;
+  }
+  if (group.model_ids === undefined && groupSlot(group)) {
+    return true;
+  }
+  return modelQuotaWindows({ models: {}, quota_groups: [group] }, id).length > 0;
+}
+
+export function quotaBoundaries(quota: CloudQuotaData | undefined) {
+  const inferred = !quota?.quota_groups?.length;
+  return [
+    ...Object.values(quota?.models ?? {}).flatMap(({ resetTime }) => {
+      const reset = Date.parse(resetTime);
+      return inferred && Number.isFinite(reset)
+        ? [resetTime, new Date(reset - SHORT_RESET_MS).toISOString()]
+        : [resetTime];
+    }),
+    ...(quota?.quota_groups?.flatMap((group) => group.buckets.map((bucket) => bucket.reset_time)) ??
+      []),
+  ];
+}
 
 function getModelRows(
   quota: CloudQuotaData | undefined,
@@ -177,7 +224,13 @@ function getModelRows(
     if (hasCatalog && !officialModels.has(normalizeQuotaModelId(model))) {
       continue;
     }
-    const applicable = groups.filter((group) => canShareModelQuota(group, model));
+    const applicable = groups
+      .filter((group) => canShareModelQuota(group, model))
+      .map((group) =>
+        group.model_ids === undefined && groupSlot(group)
+          ? { ...group, model_ids: [model] }
+          : group,
+      );
     const windows = modelQuotaWindows({ models: {}, quota_groups: applicable }, model);
     const limit = getFiveHourQuotaLimit(windows, now);
     if (!limit) {
@@ -185,7 +238,8 @@ function getModelRows(
       const remaining = Date.parse(info.resetTime) - now;
       const noSummary = !quota?.quota_groups?.length;
       if (
-        (noSummary && remaining > 0 && remaining <= SHORT_RESET_MS) ||
+        (noSummary && (!info.resetTime || (remaining > 0 && remaining <= SHORT_RESET_MS))) ||
+        (flagshipSlot(model) && !noSummary && (!info.resetTime || remaining > 0)) ||
         (!hasCatalog && (!noSummary || !Number.isFinite(remaining)))
       ) {
         rows[model] = info;
@@ -214,12 +268,19 @@ function fallbackGroups(
       isSupportedQuotaDisplayModel(id) &&
       (quota.official_model_ids === undefined || catalog.has(normalizeQuotaModelId(id))),
   );
-  for (const family of ['gemini', 'claude'] as const) {
-    const members = eligible.filter(([id]) => quotaFamily(id) === family);
+  for (const family of ['gemini', 'claude', 'argon', 'carbon', 'neon'] as const) {
+    const members = eligible.filter(([id]) => (flagshipSlot(id) ?? quotaFamily(id)) === family);
+    const label =
+      family === 'gemini'
+        ? 'Gemini Models'
+        : family === 'claude'
+          ? 'Claude & GPT Models'
+          : 'Gemini 4 ' + family[0].toUpperCase() + family.slice(1);
     if (!members.length) {
       continue;
     }
     const buckets: CloudQuotaBucket[] = [];
+    let owners = members;
     if (enterprise) {
       for (const window of ['5h', 'weekly']) {
         buckets.push({
@@ -234,15 +295,35 @@ function fallbackGroups(
       const weekly = members.filter(
         ([, info]) => Date.parse(info.resetTime) > now + SHORT_RESET_MS,
       );
-      const candidates = weekly.length
-        ? weekly
-        : free
-          ? members.filter(([, info]) => !info.resetTime || Date.parse(info.resetTime) > now)
-          : [];
+      const short = members.filter(
+        ([, info]) =>
+          Date.parse(info.resetTime) > now && Date.parse(info.resetTime) <= now + SHORT_RESET_MS,
+      );
+      const idle = members.filter(([, info]) => !info.resetTime);
+      const shortCandidates = short.length ? short : weekly.length ? [] : idle;
+      if (!free && shortCandidates.length) {
+        const [, low] = shortCandidates.reduce((a, b) =>
+          a[1].percentage <= b[1].percentage ? a : b,
+        );
+        groups.push({
+          display_name: label,
+          model_ids: shortCandidates.map(([id]) => id),
+          buckets: [
+            {
+              bucket_id: family + '-5h',
+              window: '5h',
+              remaining_fraction: low.percentage / 100,
+              reset_time: low.resetTime,
+            },
+          ],
+        });
+      }
+      const candidates = weekly.length ? weekly : free ? shortCandidates : [];
       if (!candidates.length) {
         continue;
       }
       const [, balance] = candidates.reduce((a, b) => (a[1].percentage <= b[1].percentage ? a : b));
+      owners = candidates.filter(([, info]) => info.resetTime === balance.resetTime);
       buckets.push({
         bucket_id: family + '-weekly',
         window: 'weekly',
@@ -251,8 +332,8 @@ function fallbackGroups(
       });
     }
     groups.push({
-      display_name: family === 'gemini' ? 'Gemini Models' : 'Claude & GPT Models',
-      model_ids: members.map(([id]) => id),
+      display_name: label,
+      model_ids: owners.map(([id]) => id),
       buckets,
     });
   }
@@ -283,13 +364,48 @@ function normalizeTierGroups(
     .filter((group) => group.buckets.length > 0);
 }
 
-/** Filters a view only; quota snapshots and account selection must retain the original data. */
-export function getVisibleAccountQuota(
-  quota: CloudQuotaData | undefined,
-  modelVisibility: Record<string, boolean>,
-  visibility: QuotaGroupVisibility,
-  now = Date.now(),
-) {
+// Keep the original buckets for reset evidence and cycle accounting. Only combine
+// equivalent display windows, never a dedicated slot with its provider.
+function summarizeWindows(groups: CloudQuotaGroup[], now: number) {
+  const minima = new Map<string, CloudQuotaBucket>();
+  const key = (group: CloudQuotaGroup, bucket: CloudQuotaBucket) => {
+    const family = groupSlot(group) ?? quotaFamily(group.display_name);
+    if (!family || (!isWeeklyQuotaBucket(bucket) && !isFiveHourWindow(bucket))) {
+      return;
+    }
+    const scope = group.model_ids ? [...group.model_ids].sort() : family;
+    return JSON.stringify([family, scope, isWeeklyQuotaBucket(bucket)]);
+  };
+  for (const group of groups) {
+    for (const bucket of group.buckets) {
+      const id = key(group, bucket);
+      if (!id) {
+        continue;
+      }
+      const previous = minima.get(id);
+      if (
+        !previous ||
+        bucket.remaining_fraction < previous.remaining_fraction ||
+        (bucket.remaining_fraction === previous.remaining_fraction &&
+          isWeeklyDisplayExhausted(bucket, now) &&
+          Date.parse(bucket.reset_time) > Date.parse(previous.reset_time))
+      ) {
+        minima.set(id, bucket);
+      }
+    }
+  }
+  return groups
+    .map((group) => ({
+      ...group,
+      buckets: group.buckets.filter((bucket) => {
+        const id = key(group, bucket);
+        return !id || minima.get(id) === bucket;
+      }),
+    }))
+    .filter((group) => group.buckets.length > 0);
+}
+
+export function accountQuotaSources(quota: CloudQuotaData | undefined, now: number) {
   const officialModels = new Set(
     quota?.official_model_ids?.filter(isSupportedQuotaDisplayModel).map(normalizeQuotaModelId),
   );
@@ -298,8 +414,35 @@ export function getVisibleAccountQuota(
     (group) =>
       quota?.official_model_ids === undefined || groupHasListedModel(group, officialModels),
   );
+  return { accountGroups, officialModels };
+}
+
+/** Filters a view only; quota snapshots and account selection must retain the original data. */
+export function getVisibleAccountQuota(
+  quota: CloudQuotaData | undefined,
+  modelVisibility: Record<string, boolean>,
+  visibility: QuotaGroupVisibility,
+  now = Date.now(),
+) {
+  const { accountGroups, officialModels } = accountQuotaSources(quota, now);
   const groups = visibleQuotaGroups(accountGroups, visibility);
-  const windowedModels = getModelRows(quota, accountGroups, officialModels, now);
+  const listed = [
+    ...(quota?.official_model_ids === undefined
+      ? Object.keys(quota?.models ?? {}).filter(isSupportedQuotaDisplayModel)
+      : officialModels),
+  ];
+  const presentationGroups = summarizeWindows(groups, now).map((group) => {
+    const supported = listed.filter((id) => matchesVisibleGroup(group, id));
+    const slot = groupSlot(group);
+    const display_name =
+      slot && !/gemini/i.test(group.display_name)
+        ? 'Gemini 4 ' + slot[0].toUpperCase() + slot.slice(1)
+        : group.display_name;
+    return { ...group, display_name, supported };
+  });
+  const inferred =
+    !quota?.quota_groups?.length && quota?.subscription_tier?.trim().toLowerCase() !== 'enterprise';
+  const windowedModels = getModelRows(quota, inferred ? [] : accountGroups, officialModels, now);
   const displayModels =
     quota?.subscription_tier?.trim().toLowerCase() === 'free'
       ? {}
@@ -320,7 +463,8 @@ export function getVisibleAccountQuota(
     const family = quotaFamily(model);
     return modelVisibility[model] !== false && (family == null || visibility.fiveHour[family]);
   });
-  const weeklyItems = selectWeeklyQuotaItems(groups).map((item) => ({
+  const weeklyItems = selectWeeklyQuotaItems(presentationGroups).map((item) => ({
+    supported: presentationGroups.find((group) => group.buckets.includes(item.bucket))?.supported,
     ...item,
     percentage: getQuotaWindowPercentage(item.bucket),
   }));
@@ -333,7 +477,7 @@ export function getVisibleAccountQuota(
   return {
     models,
     providerModels,
-    groups,
+    groups: presentationGroups,
     accountGroups,
     weeklyItems,
     fiveHourHidden:
