@@ -37,7 +37,7 @@ export async function detectClientConfigInstallation(client: 'hermes' | 'opencla
   const windows = process.platform === 'win32';
   const directories = [
     ...new Set([
-      ...(process.env.PATH ?? '').split(delimiter).filter(isAbsolute).slice(0, 128),
+      ...(process.env.PATH ?? '').split(delimiter).filter(isAbsolute),
       join(homedir(), '.local', 'bin'),
       join(homedir(), '.hermes', 'bin'),
       ...(windows && process.env.APPDATA ? [join(process.env.APPDATA, 'npm')] : []),
