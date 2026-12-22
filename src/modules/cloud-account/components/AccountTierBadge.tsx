@@ -1,3 +1,5 @@
+import { isSupportedQuotaDisplayModel } from '../utils/quota-group-visibility';
+import { normalizeQuotaModelId } from '../utils/quota-group-model-membership';
 import { Badge } from '@/components/ui/badge';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 import { cn } from '@/shared/ui/utils';
@@ -22,7 +24,7 @@ interface AccountTierBadgeProps {
 const FLAGSHIP_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'minimal']);
 
 function flagshipName(model: string) {
-  if (model === 'gemini-pro-orchestrator') {
+  if (/^gemini-pro-orchestrator(?:-|$)/.test(model)) {
     return 'Orchestrator';
   }
   const separator = model.lastIndexOf('-');
@@ -30,6 +32,8 @@ function flagshipName(model: string) {
     ? model.slice(0, separator)
     : model;
   switch (family) {
+    case 'gemini-4-argon':
+      return 'Argon';
     case 'gemini-4-carbon':
       return 'Carbon';
     case 'gemini-4-neon':
@@ -39,8 +43,11 @@ function flagshipName(model: string) {
 
 function flagshipNames(account: CloudAccountView) {
   const names = new Set<string>();
-  for (const key of Object.keys(account.quota?.models ?? {})) {
-    const model = key.toLowerCase().replace(/^models\//u, '');
+  for (const key of account.quota?.official_model_ids ?? Object.keys(account.quota?.models ?? {})) {
+    if (!isSupportedQuotaDisplayModel(key)) {
+      continue;
+    }
+    const model = normalizeQuotaModelId(key);
     const name = flagshipName(model);
     if (name) {
       names.add(name);

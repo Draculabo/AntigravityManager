@@ -86,3 +86,24 @@ describe('account pool quota readiness', () => {
     expect(result.families[0]?.readiness).toMatchObject({ cooling: 1, exhausted: 0 });
   });
 });
+
+it('omits a model not in the current official catalog from pool totals', () => {
+  const sample = account();
+  const result = summarizeAccountPool({
+    accounts: [
+      {
+        ...sample,
+        quota: {
+          ...sample.quota,
+          models: { 'gemini-3-pro': { percentage: 80, resetTime: '' } },
+          official_model_ids: [],
+        },
+      },
+    ],
+    sourceAccountCount: 1,
+    modelVisibility: {},
+    scope: 'enabled-normal',
+    now: Date.parse('2026-12-01'),
+  });
+  expect(result.families).toEqual([]);
+});

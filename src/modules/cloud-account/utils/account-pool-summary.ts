@@ -1,3 +1,9 @@
+import {
+  accountQuotaSources,
+  matchesVisibleGroup,
+  isSupportedQuotaDisplayModel,
+} from './quota-group-visibility';
+import { normalizeQuotaModelId } from './quota-group-model-membership';
 import { hasAccountAccessBlock } from './accountValidationStatus';
 import { mean, sumBy } from 'lodash-es';
 import type { CloudAccountView } from '../services/cloud-account-view';
@@ -183,7 +189,7 @@ function metric(values: Array<number | null>): PoolQuotaMetric {
 
 /** A presentation statistic over snapshots. This does not reproduce live lease eligibility. */
 export function summarizeAccountPool({
-  accounts,
+  accounts: sourceAccounts,
   sourceAccountCount,
   modelVisibility,
   scope,
@@ -195,6 +201,31 @@ export function summarizeAccountPool({
   scope: AccountPoolScope;
   now: number;
 }): AccountPoolSummary {
+  const accounts = sourceAccounts.map((account) => {
+    if (!account.quota) {
+      return account;
+    }
+    const quota = account.quota;
+    const { accountGroups, officialModels } = accountQuotaSources(quota, now);
+    const eligible = (id: string) =>
+      isSupportedQuotaDisplayModel(id) &&
+      (quota.official_model_ids === undefined || officialModels.has(normalizeQuotaModelId(id)));
+    const models = Object.fromEntries(Object.entries(quota.models).filter(([id]) => eligible(id)));
+    const listed = Object.keys(models);
+    return {
+      ...account,
+      quota: {
+        ...quota,
+        models,
+        quota_groups: accountGroups.map((group) => ({
+          ...group,
+          model_ids:
+            group.model_ids?.filter(eligible) ??
+            (listed.length ? listed.filter((id) => matchesVisibleGroup(group, id)) : undefined),
+        })),
+      },
+    };
+  });
   const states: AccountPoolSummary['states'] = {
     'enabled-normal': 0,
     disabled: 0,
