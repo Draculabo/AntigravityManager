@@ -17,7 +17,7 @@ describe('Forge package ignore policy', () => {
     '/dist/index.html',
     '/dist/core/main.cjs',
     '/dist/assets/old.js',
-    '/dist/live-acceptance-openclaw/node_modules/@opentelemetry/semantic-conventions',
+    '/dist/live-acceptance-openclaw/node_modules/unused-build-package',
     'dist\\arbitrary-local-fixture\\state.db',
   ])('excludes local build and acceptance output %s from the desktop archive', (entry) => {
     expect(shouldIgnorePackagePath(entry)).toBe(true);
@@ -31,21 +31,13 @@ describe('Forge package ignore policy', () => {
 
   it('excludes dependency TypeScript declarations while preserving runtime files', () => {
     const dependencyPaths = [
-      '/node_modules/@opentelemetry/semantic-conventions/build/src/index.d.ts',
       '/node_modules/zod/index.d.mts',
       '/node_modules/zod/index.d.cts',
       '/node_modules/zod/index.js',
       '/node_modules/zod/index.cjs',
       '/node_modules/zod/LICENSE',
     ];
-    expect(dependencyPaths.map(shouldIgnorePackagePath)).toEqual([
-      true,
-      true,
-      true,
-      false,
-      false,
-      false,
-    ]);
+    expect(dependencyPaths.map(shouldIgnorePackagePath)).toEqual([true, true, false, false, false]);
   });
 
   it('prunes renderer and build-time packages from packaged node_modules', () => {
@@ -72,9 +64,6 @@ describe('Forge package ignore policy', () => {
         '/node_modules/@napi-rs/keyring-win32-x64-msvc/keyring.win32-x64-msvc.node',
       ),
     ).toBe(false);
-    expect(shouldIgnorePackagePath('/node_modules/@opentelemetry/sdk-node/build/src/sdk.js')).toBe(
-      false,
-    );
     expect(shouldIgnorePackagePath('/node_modules/@nestjs/core/index.js')).toBe(false);
     expect(shouldIgnorePackagePath('/node_modules/zod/index.cjs')).toBe(false);
   });

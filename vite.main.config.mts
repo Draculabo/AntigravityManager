@@ -2,10 +2,6 @@ import { defineConfig, loadEnv } from 'vite';
 import path from 'path';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import { sessionActivityRecorder } from './vite.session-activity-recorder.mjs';
-import {
-  createOpenTelemetryBuildConfig,
-  type OpenTelemetryBuildEnv,
-} from './src/shared/observability/openTelemetryConfig';
 
 const mainProcessExternals = [
   'bufferutil',
@@ -14,44 +10,8 @@ const mainProcessExternals = [
   'koffi',
   '@napi-rs/keyring',
   '@draculabo/sysinfo-process-enhanced',
-  '@opentelemetry/api',
-  '@opentelemetry/exporter-metrics-otlp-http',
-  '@opentelemetry/exporter-trace-otlp-http',
-  '@opentelemetry/resources',
-  '@opentelemetry/sdk-metrics',
-  '@opentelemetry/sdk-node',
-  '@opentelemetry/sdk-trace-node',
   'utf-8-validate',
 ];
-
-const openTelemetryBuildEnvKeys = [
-  'AGM_OTEL_DEBUG',
-  'NODE_ENV',
-  'OTEL_EXPORTER_OTLP_ENDPOINT',
-  'OTEL_EXPORTER_OTLP_HEADERS',
-  'OTEL_METRICS_EXPORTER',
-  'OTEL_RESOURCE_ATTRIBUTES',
-  'OTEL_SDK_DISABLED',
-  'OTEL_SERVICE_NAME',
-  'OTEL_TRACES_EXPORTER',
-] as const;
-
-function getOpenTelemetryBuildEnv(mode: string, env: Record<string, string>) {
-  return Object.fromEntries(
-    openTelemetryBuildEnvKeys.map((key) => {
-      const valueFromProcess = process.env[key];
-      if (valueFromProcess !== undefined) {
-        return [key, valueFromProcess];
-      }
-
-      if (mode === 'development') {
-        return [key, ''];
-      }
-
-      return [key, env[key] || ''];
-    }),
-  ) as OpenTelemetryBuildEnv;
-}
 
 // https://vitejs.dev/config
 export default defineConfig(({ mode }) => {
@@ -63,7 +23,6 @@ export default defineConfig(({ mode }) => {
     Boolean(sentryAuthToken) &&
     process.env.AGM_DISABLE_SENTRY_UPLOAD !== '1' &&
     !smokeBuild;
-  const openTelemetryBuildEnv = getOpenTelemetryBuildEnv(mode, env);
   const emitSourceMaps = process.env.AGM_DISABLE_SOURCEMAPS !== '1' && !smokeBuild;
 
   return {
@@ -84,9 +43,6 @@ export default defineConfig(({ mode }) => {
     ],
     define: {
       'process.env.SENTRY_DSN': JSON.stringify(process.env.SENTRY_DSN || env.SENTRY_DSN),
-      OPEN_TELEMETRY_BUILD_CONFIG: JSON.stringify(
-        createOpenTelemetryBuildConfig(openTelemetryBuildEnv),
-      ),
     },
     resolve: {
       alias: {

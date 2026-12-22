@@ -11,10 +11,6 @@ import {
   attachOperationScope,
   projectOperationSentryEvent,
 } from './shared/observability/operationSentry';
-import {
-  initializeOpenTelemetry,
-  shutdownOpenTelemetry,
-} from './shared/observability/openTelemetry';
 import { getQuickObservabilityConfig } from './shared/observability/observabilityConfig';
 import { filterCrashSafeSentryIntegrations } from './shared/observability/sentryIntegrations';
 import {
@@ -37,16 +33,8 @@ const quickConfig = getQuickObservabilityConfig(
   path.join(app.getPath('userData'), 'desktop-preferences.json'),
 );
 
-initializeOpenTelemetry({
-  enabled: quickConfig.telemetryEnabled,
-  serviceVersion: app.getVersion(),
-});
-
 app.on('before-quit', () => {
   flushErrorReporting();
-  shutdownOpenTelemetry().catch((error) => {
-    logger.warn('Failed to flush OpenTelemetry before quit', error);
-  });
 });
 
 configureErrorReportingRuntime(

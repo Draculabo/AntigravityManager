@@ -157,7 +157,6 @@ export const ADDITIONAL_CHECKS = {
   'test:schema:live': 'Live provider acceptance requires prepared accounts and consumes quota.',
   'test:schema:client':
     'Real coding-client acceptance requires prepared clients and provider access.',
-  'test:schema:sentry': 'Remote diagnostic receipt acceptance requires private read-only access.',
   'test:diagnostics:sentry': 'Diagnostic acceptance has separate local and authorized live modes.',
   'test:diagnostics:packaged':
     'Packaged diagnostics require an application artifact and isolated state.',

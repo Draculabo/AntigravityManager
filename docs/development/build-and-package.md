@@ -52,7 +52,7 @@ package directory.
 
 Standalone Core uses the Sentry initializer without default integrations so the bundle can drop
 the automatic instrumentation catalog. The bundle embeds Sentry's OpenTelemetry implementation
-and shares the external `@opentelemetry/api` with Core code that creates spans.
+and keeps the observability implementation inside the application bundle.
 
 pnpm applies the [AppImage maker patch](../../patches/@pengx17__electron-forge-maker-appimage@1.2.1.patch)
 through `patchedDependencies`, including installations with lifecycle scripts disabled. The patch
