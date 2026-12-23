@@ -4,16 +4,16 @@ import { logger } from '@/shared/logging/logger';
 import type { SessionActivityContext } from './contracts';
 import { isMissingLivePath, liveSpool, requireLiveDirectory } from './live-directory';
 import {
-  accountObservationLimit,
+  recentAccountHistory,
   isLiveSnapshotFilename,
   liveSnapshotByteLimit,
   liveSnapshotFilename,
   liveSnapshotSchema,
   type LiveSnapshot,
 } from './recorder/snapshot';
+import { sessionActiveWindowMs } from './session-rows';
 
-const activeObservationLifetimeMs = 2 * 60_000;
-const maxSessions = 512;
+const snapshotReadConcurrency = 16;
 
 export interface SessionActivityLiveObservation {
   storage: LiveSnapshot['storage'];
@@ -26,6 +26,8 @@ export interface SessionActivityLiveObservation {
   accountObservedAt: number | null;
   accountObservations: LiveSnapshot['accountObservations'];
   action: string | null;
+  actionObservedAt?: number | null;
+  contextObservedAt?: number | null;
   subagents: LiveSnapshot['subagents'];
   context: SessionActivityContext | null;
 }
@@ -56,12 +58,24 @@ async function readSnapshot(
   );
   try {
     const actual = await handle.stat();
-    if (!actual.isFile() || actual.ino !== expected.ino || actual.dev !== expected.dev) {
+    if (
+      actual.size > liveSnapshotByteLimit ||
+      !actual.isFile() ||
+      actual.ino !== expected.ino ||
+      actual.dev !== expected.dev
+    ) {
       return null;
     }
-    const buffer = Buffer.alloc(liveSnapshotByteLimit + 1);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.byteLength, 0);
-    if (bytesRead > liveSnapshotByteLimit) {
+    const buffer = Buffer.alloc(actual.size + 1);
+    let bytesRead = 0;
+    while (bytesRead < buffer.byteLength) {
+      const chunk = await handle.read(buffer, bytesRead, buffer.byteLength - bytesRead, bytesRead);
+      if (!chunk.bytesRead) {
+        break;
+      }
+      bytesRead += chunk.bytesRead;
+    }
+    if (bytesRead !== actual.size) {
       return null;
     }
     const parsed: unknown = JSON.parse(buffer.toString('utf8', 0, bytesRead));
@@ -84,6 +98,17 @@ async function readSnapshot(
   }
 }
 
+async function loadSnapshot(spool: string, name: string, now: number) {
+  try {
+    return await readSnapshot(spool, name, now);
+  } catch (error) {
+    if (!isMissingLivePath(error) && !(error instanceof SyntaxError)) {
+      warnSpoolRead(error);
+    }
+    return null;
+  }
+}
+
 function mergeLiveSnapshots(
   snapshots: readonly [LiveSnapshot, ...LiveSnapshot[]],
   now: number,
@@ -95,23 +120,24 @@ function mergeLiveSnapshots(
     latest;
   const statusLine = observations.find((item) => item.channel === 'status');
   const hook = observations.find((item) => item.channel === 'hook');
-  const activeFresh = now - (lifecycle.stateObservedAt ?? 0) <= activeObservationLifetimeMs;
+  const activeFresh = now - (lifecycle.stateObservedAt ?? 0) <= sessionActiveWindowMs;
   const state = lifecycle.state === 'completed' || activeFresh ? lifecycle.state : null;
-  const action =
+  const useHook =
     lifecycle.channel === 'status' &&
     lifecycle.action === 'tool' &&
     hook?.state === 'running' &&
-    now - (hook.stateObservedAt ?? 0) <= activeObservationLifetimeMs &&
+    now - (hook.stateObservedAt ?? 0) <= sessionActiveWindowMs &&
     hook.action !== 'model' &&
-    hook.action !== 'background'
-      ? (hook.action ?? lifecycle.action)
-      : lifecycle.action;
-  const accountObservations = observations
-    .flatMap((item) => item.accountObservations)
-    .sort((a, b) => a.observedAt - b.observedAt)
-    .slice(-accountObservationLimit);
+    hook.action !== 'background' &&
+    hook.action !== null;
+  const actionSource = useHook ? hook : lifecycle;
+  const accountObservations = recentAccountHistory(
+    observations
+      .flatMap((item) => item.accountObservations)
+      .sort((a, b) => a.observedAt - b.observedAt),
+  );
   const account = accountObservations.at(-1);
-  const showLiveChildren = statusLine && now - statusLine.updatedAt <= activeObservationLifetimeMs;
+  const showLiveChildren = statusLine && now - statusLine.updatedAt <= sessionActiveWindowMs;
   return {
     storage: latest.storage,
     conversationId: latest.conversationId,
@@ -122,8 +148,10 @@ function mergeLiveSnapshots(
     accountEmail: account?.accountEmail ?? null,
     accountObservedAt: account?.observedAt ?? null,
     accountObservations,
-    action: state === 'running' ? action : null,
-    subagents: showLiveChildren ? statusLine.subagents : null,
+    action: state === 'running' ? actionSource.action : null,
+    actionObservedAt: state === 'running' ? actionSource.stateObservedAt : null,
+    contextObservedAt: showLiveChildren && statusLine.context ? statusLine.updatedAt : null,
+    subagents: showLiveChildren && state !== 'completed' ? statusLine.subagents : null,
     context:
       showLiveChildren && statusLine.context ? { ...statusLine.context, breakdown: [] } : null,
   };
@@ -136,33 +164,16 @@ export async function readSessionActivityLiveObservations(
   try {
     requireLiveDirectory(spool, 'existing');
     const entries = await fs.promises.readdir(spool, { withFileTypes: true });
-    const files = entries.filter((item) => item.isFile() && isLiveSnapshotFilename(item.name));
-    const names =
-      files.length <= maxSessions * 2
-        ? files.map((file) => file.name)
-        : files
-            .map((file) => ({
-              name: file.name,
-              updated:
-                fs.lstatSync(path.join(spool, file.name), { throwIfNoEntry: false })?.mtimeMs ?? 0,
-            }))
-            .sort((a, b) => b.updated - a.updated)
-            .slice(0, maxSessions * 2)
-            .map((file) => file.name);
+    const names = entries
+      .filter((item) => item.isFile() && isLiveSnapshotFilename(item.name))
+      .map((item) => item.name);
     const bySession = new Map<string, [LiveSnapshot, ...LiveSnapshot[]]>();
-    const load = async (name: string) => {
-      try {
-        return await readSnapshot(spool, name, now);
-      } catch (error) {
-        if (isMissingLivePath(error) || error instanceof SyntaxError) {
-          return null;
-        }
-        warnSpoolRead(error);
-        return null;
-      }
-    };
-    for (let index = 0; index < names.length; index += 16) {
-      const snapshots = await Promise.all(names.slice(index, index + 16).map(load));
+    for (let index = 0; index < names.length; index += snapshotReadConcurrency) {
+      const snapshots = await Promise.all(
+        names
+          .slice(index, index + snapshotReadConcurrency)
+          .map((name) => loadSnapshot(spool, name, now)),
+      );
       for (const snapshot of snapshots) {
         if (!snapshot) {
           continue;

@@ -22,11 +22,14 @@ and do not supply credentials, provider bodies or arbitrary metadata to reportin
 
 The desktop public envelope preserves validated `loginCode`/`switchCode` and the safe diagnostic.
 Standalone management and RPC carry the coordinator's identity; consumers reject mismatched
-identities. Management response version is `2` and owner compatibility is `33`. The handshake
+identities. Management response version is `2` and owner compatibility is `34`. The handshake
 envelope format and diagnostic schema remain `1`. Compatibility `6` includes the required
 independent Thought Store disk setting and coordinated management contracts.
 An incompatible owner fails startup verification before
 account mutations, with no local owner fallback.
+
+Owner compatibility `34` adds optional model catalog IDs and the AI Credits usage minimum to
+strict account views. See [account quota](modules/cloud-account/overview.md#account-pool-and-quota).
 
 Owner compatibility `33` adds the ACP cloud switch target to account commands, owner events, diagnostics and history. Local snapshots and desktop launch targets stay unchanged.
 
@@ -510,7 +513,7 @@ Electron Main
 
 The Electron main process is the trusted application host. The renderer is treated as an untrusted UI process and receives only the APIs exposed by [src/preload.ts](../src/preload.ts). The preload creates the MessagePort transport used by the renderer-side ORPC client in [src/ipc/manager.ts](../src/ipc/manager.ts). Main-process RPC handling is installed by [src/ipc/handler.ts](../src/ipc/handler.ts).
 
-An explicitly launched standalone Node core is also available through `pnpm run build:core` and `pnpm run start:core`. [src/core/main.ts](../src/core/main.ts) initializes the existing account persistence and local database, then starts the existing NestJS gateway when the saved proxy configuration enables auto start. It exposes status and shutdown through a Fastify HTTP server bound only to a Unix socket in a private runtime directory or a Windows named pipe. Unix profiles whose runtime directory would exceed the platform socket-path limit use a private hashed directory under the system temporary directory. Before either runtime loads profile configuration or opens account/database storage, it claims the same process-lifetime profile ownership endpoint. An existing owner makes the other runtime fail closed with the owner kind and PID. Stale Unix socket recovery uses an exclusive guard so competing starters cannot both claim the endpoint. Desktop-embedded ownership remains the default. The desktop can instead attach to a verified standalone core through the startup composition described below. The service launcher allows a bounded 90-second readiness budget for cold bundled/native module loading; a successful start still requires a running management response and the desktop verifies the same profile, epoch, PID and live lease before selecting the owner. It launches at most one child per invocation while waiting.
+An explicitly launched standalone Node core is also available through `pnpm run build:core` and `pnpm run start:core`. [src/core/main.ts](../src/core/main.ts) initializes the existing account persistence and local database, then starts the existing NestJS gateway when the saved proxy configuration enables auto start. It exposes status and shutdown through a Fastify HTTP server bound only to a Unix socket in a private runtime directory or a Windows named pipe. Unix profiles whose runtime directory would exceed the platform socket-path limit use a private hashed directory under the system temporary directory. Before either runtime loads profile configuration or opens account/database storage, it claims the same process-lifetime profile ownership endpoint. Diagnostic output paths do not select the ownership endpoint. Parallel desktop tests isolate both the home directory and Electron user data. An existing owner makes the other runtime fail closed with the owner kind and PID. Stale Unix socket recovery uses an exclusive guard so competing starters cannot both claim the endpoint. Desktop-embedded ownership remains the default. The desktop can instead attach to a verified standalone core through the startup composition described below. The service launcher allows a bounded 90-second readiness budget for cold bundled/native module loading; a successful start still requires a running management response and the desktop verifies the same profile, epoch, PID and live lease before selecting the owner. It launches at most one child per invocation while waiting.
 
 The same private endpoint hosts a separate [core application RPC router](../src/core/rpc/router.ts) under `/rpc`. Its oRPC client uses the existing local pipe/socket and offers ping, gateway status, context-cache counters, gateway start/stop, credential-free cloud-account summaries, strict cloud-account views, manual quota refresh, proxy replacement/removal and account deletion. Application calls are accepted only while the core is running; shutdown closes admission, cancels and drains warmups, and drains the management server before stopping persistence or releasing profile ownership. Long-running account mutations have a separate bounded client and server timeout because they can call several upstream endpoints. Electron's existing MessagePort router delegates gateway status, context-cache reads, start and stop to an explicitly selected [gateway adapter](../src/modules/proxy-gateway/ipc/gateway-adapter.ts). Default desktop startup selects the desktop-embedded implementation; the standalone-core implementation calls the core RPC client and propagates transport failures without falling back to desktop-embedded state. Both runtimes use the same [gateway lifecycle service](../src/modules/proxy-gateway/services/gateway-lifecycle.service.ts) to serialize start and stop. Core management status follows completed standalone-core lifecycle mutations. The cloud-account list, manual quota refresh, IDE sync, proxy writes, deletion and OAuth-client preference follow the same pattern through a feature-owned [account adapter](../src/modules/cloud-account/ipc/cloud-account-adapter.ts). Its desktop-embedded and core RPC list paths share the [list service](../src/modules/cloud-account/services/cloud-account-list.service.ts), including active-target resolution and the legacy OAuth-client-key backfill. Default Electron startup selects the desktop-embedded account adapter; standalone-core failures do not fall back to local persistence. Legacy local-account operations also follow the selected owner described below; desktop ownership composition follows the startup mode. Configuration key generation uses the selected service adapter. The cloud-account list and account-returning mutations project an explicit [renderer view](../src/modules/cloud-account/services/cloud-account-view.ts) before crossing MessagePort; internal account services retain the full account model.
 
@@ -526,6 +529,23 @@ reachability or guarantee that a subsequent request will succeed.
 The Node CLI in [src/cli](../src/cli) builds independently and offers `service status`, `service ready`, `service start`, `service stop`, and `account login`. It uses Commander for command parsing and a typed, version-checked client over the local management endpoint. `service start` checks profile ownership before launching a detached child, rejects a desktop owner and waits for an already starting core to become ready; `service stop` waits for endpoint disappearance after the shutdown acknowledgment. `account login` starts the core if needed, uses the core's active/default OAuth client, prints a Google authorization URL for a browser on the same machine, and polls for a safe account summary. The Node core owns a temporary loopback callback listener and performs the token exchange and local SQLite account enrollment internally. Neither command sends account credentials or API keys through the management protocol or child arguments.
 
 IPC audit captures track RPC matching, input decoding, business execution and output encoding through the standard-handler interceptor. Capture draining waits for admitted business work to finish. Response transmission has its own transport lifetime, so a desktop disconnect cannot retain a completed business operation during Core shutdown.
+
+Session Activity skips traffic audit for periodic reads (`list`, `listPage`, `detail`,
+`agentContext`, `timeline` and `nativeTraffic`). Explicit `open` and `toolPreview` requests
+remain eligible for capture.
+
+The first Session Activity page returns a scan ID even when the initial scan finds no rows.
+The main process groups file notifications by data directory and session ID. Transcript,
+annotation and session database changes refresh the affected sessions. Summary database
+and WAL changes refresh that directory's index. SQLite shared memory notifications do
+not trigger reads. Leaving the page cancels the scan. A transport abort releases an
+in-flight scan, and a scan left between requests expires after one minute.
+
+Detail refreshes reuse parsed steps from both transcript files. An append checks the
+previous file boundary before reading new bytes. A changed file identity, truncation
+or same-size rewrite resets the cursor. Each data directory retains the last detail
+index lookup while the database metadata stays unchanged. A nonempty WAL or rollback
+journal bypasses that cache. Opening a session always queries the index directly.
 
 Startup conflict messages name the runtime that owns the application data. When standalone Core
 blocks desktop startup, the dialog offers Cancel and Restart and explains that stopping Core

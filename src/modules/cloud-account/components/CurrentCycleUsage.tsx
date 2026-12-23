@@ -80,10 +80,12 @@ export function CurrentCycleUsage({
   accountId,
   groups,
   compact = false,
+  estimated = false,
 }: {
   accountId: string;
   groups: CloudQuotaGroup[] | undefined;
   compact?: boolean;
+  estimated?: boolean;
 }) {
   const { t } = useTranslation();
   const { requests, entries, isLoading } = useAccountCycleUsage(accountId, groups);
@@ -93,7 +95,7 @@ export function CurrentCycleUsage({
 
   return (
     <section
-      aria-label={t('cloud.card.cycleUsage')}
+      aria-label={t(estimated ? 'cloud.card.estimated-cycle-usage' : 'cloud.card.cycleUsage')}
       className={`border-border/60 mt-3 border-t pt-2 ${compact ? 'text-[10px]' : ''}`}
     >
       <div className="text-muted-foreground mb-1 px-1 text-[10px] font-semibold">

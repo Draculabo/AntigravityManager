@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { CloudQuotaGroup } from '@/modules/cloud-account/types';
 import { isWeeklyQuotaBucket } from '@/modules/cloud-account/utils/quota-groups';
+import { getDetailedQuotaLimit } from '@/modules/cloud-account/utils/quota-group-visibility';
+import { getFiveHourQuotaPercentage } from '@/modules/cloud-account/utils/quota-windows';
 import {
   clampQuotaPercentage,
   formatResetTimeLabel,
@@ -12,7 +14,13 @@ import { QuotaBucketEvidence } from './QuotaBucketEvidence';
 import { useQuotaResetClock } from '../hooks/use-quota-reset-clock';
 
 /** Retains the detailed non-weekly buckets when the account view switches to 5h. */
-export function DetailedQuotaDisplay({ groups }: { groups: CloudQuotaGroup[] }) {
+export function DetailedQuotaDisplay({
+  groups,
+  sourceGroups,
+}: {
+  groups: (CloudQuotaGroup & { supported?: string[] })[];
+  sourceGroups?: CloudQuotaGroup[];
+}) {
   const { t } = useTranslation();
   const visibleGroups = groups
     .map((group) => ({
@@ -21,7 +29,7 @@ export function DetailedQuotaDisplay({ groups }: { groups: CloudQuotaGroup[] }) 
     }))
     .filter((group) => group.buckets.length > 0);
   const now = useQuotaResetClock(
-    visibleGroups.flatMap((group) => group.buckets.map((bucket) => bucket.reset_time)),
+    (sourceGroups ?? groups).flatMap((group) => group.buckets.map((bucket) => bucket.reset_time)),
   );
   if (visibleGroups.length === 0) {
     return null;
@@ -33,7 +41,7 @@ export function DetailedQuotaDisplay({ groups }: { groups: CloudQuotaGroup[] }) 
       </div>
       {visibleGroups.map((group) => (
         <div key={group.display_name} className="bg-muted/25 rounded-lg border px-2 py-2">
-          <div className="mb-2 text-xs font-semibold">
+          <div className="mb-2 text-xs font-semibold" title={group.supported?.join('\n')}>
             {group.display_name || t('cloud.card.quotaGroupUnknown')}
           </div>
           {group.description && (
@@ -41,8 +49,11 @@ export function DetailedQuotaDisplay({ groups }: { groups: CloudQuotaGroup[] }) 
           )}
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {group.buckets.map((bucket) => {
-              const percentage = Math.round(bucket.remaining_fraction * 100);
-              const label = bucket.display_name || bucket.window || bucket.bucket_id;
+              const limit = getDetailedQuotaLimit(bucket, group, sourceGroups, now);
+              const percentage = getFiveHourQuotaPercentage(limit, now);
+              const window = bucket.display_name || bucket.window || bucket.bucket_id;
+              const label =
+                limit === bucket ? window : t('cloud.card.quota-limited-by-weekly', { window });
               return (
                 <div
                   key={`${bucket.bucket_id}:${bucket.window}`}
@@ -69,14 +80,14 @@ export function DetailedQuotaDisplay({ groups }: { groups: CloudQuotaGroup[] }) 
                   </div>
                   <div
                     className="text-muted-foreground mt-1 text-xs"
-                    title={formatResetTimeTitle(bucket.reset_time, t('cloud.card.resetTime'))}
+                    title={formatResetTimeTitle(limit.reset_time, t('cloud.card.resetTime'))}
                   >
-                    {formatResetTimeLabel(bucket.reset_time, {
+                    {formatResetTimeLabel(limit.reset_time, {
                       prefix: t('cloud.card.resetPrefix'),
                       unknown: t('cloud.card.resetUnknown'),
                     })}
                   </div>
-                  <QuotaBucketEvidence bucket={bucket} now={now} />
+                  <QuotaBucketEvidence bucket={limit} now={now} />
                 </div>
               );
             })}

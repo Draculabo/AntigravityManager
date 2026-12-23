@@ -39,6 +39,21 @@ afterEach(() => vi.useRealTimers());
 const metadata = { path: 'cloud/refresh', sessionId: 'stable', model: null };
 
 describe('remote IPC capture', () => {
+  it('delivers Session Activity pages without transferring audit payloads', async () => {
+    const { owner, recorder, source, commands } = fixture();
+    const result = { output: { sessions: [] } };
+    try {
+      await expect(
+        recorder.run(['workspace', 'sessionActivity', 'listPage'], { index: 0 }, () => result),
+      ).resolves.toBe(result);
+      expect(source.startParent).not.toHaveBeenCalled();
+      expect(commands).toEqual([]);
+    } finally {
+      owner.closeAdmission();
+      await owner.drain();
+    }
+  });
+
   it.each([false, true])(
     'excludes manual OAuth payload from remote capture while preserving failure=%s',
     async (fails) => {

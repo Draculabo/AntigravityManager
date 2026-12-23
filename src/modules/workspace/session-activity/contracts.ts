@@ -51,7 +51,7 @@ export type SessionActivityContextCategory = z.infer<typeof SessionActivityConte
 export const SessionActivityContextSchema = z.object({
   used: count,
   limit: count.nullable(),
-  breakdown: z.array(SessionActivityContextCategorySchema).max(32),
+  breakdown: z.array(SessionActivityContextCategorySchema),
 });
 
 export const SessionActivityRowSchema = z.object({
@@ -71,6 +71,23 @@ export const SessionActivityRowSchema = z.object({
 });
 
 export const SessionActivityListSchema = z.object({
+  sessions: z.array(SessionActivityRowSchema),
+});
+
+export const SessionActivityListPageInputSchema = z.object({
+  scanId: z.string().uuid().optional(),
+  index: z.number().int().nonnegative().default(0),
+  cancel: z.boolean().default(false),
+});
+
+export const SessionActivityListPageSchema = z.object({
+  scanId: z.string().uuid(),
+  index: z.number().int().nonnegative(),
+  pending: z.boolean(),
+  done: z.boolean(),
+  watching: z.boolean(),
+  initialComplete: z.boolean().optional(),
+  asOf: timestamp,
   sessions: z.array(SessionActivityRowSchema),
 });
 
@@ -123,17 +140,22 @@ export const SessionActivityExecutionStepSchema = z.discriminatedUnion('kind', [
   z.object({ ...executionFields, kind: z.literal('compaction') }),
 ]);
 
+const timelineCursor = z.object({
+  sessionId: SessionActivityRefSchema.shape.id,
+  stepId: executionFields.id,
+});
+export type TimelineCursor = z.infer<typeof timelineCursor>;
+
 export const SessionActivityTimelineSchema = z.object({
-  steps: z
-    .array(
-      z.object({
-        ref: SessionActivityRefSchema,
-        agent: z.string().max(160).nullable(),
-        step: SessionActivityExecutionStepSchema,
-      }),
-    )
-    .max(500),
+  steps: z.array(
+    z.object({
+      ref: SessionActivityRefSchema,
+      agent: z.string().max(160).nullable(),
+      step: SessionActivityExecutionStepSchema,
+    }),
+  ),
   incomplete: z.boolean(),
+  nextStep: timelineCursor.optional(),
 });
 
 export const SessionActivityStepFilterSchema = z.enum(['tool', 'mcp', 'generation', 'compaction']);
@@ -156,6 +178,7 @@ export const SessionActivityTimelineInputSchema = z.object({
   ref: SessionActivityRefSchema,
   agent: z.union([z.literal('main'), SessionActivityRefSchema.shape.id]).optional(),
   kind: SessionActivityStepFilterSchema.optional(),
+  after: timelineCursor.optional(),
 });
 
 export const nativeTrafficSessionTitleLimit = 120;
@@ -200,10 +223,11 @@ const SessionActivityTurnSchema = z.object({
   cache: count.nullable(),
   tokensPerSecond: count.nullable(),
   firstTokenMs: count.nullable(),
-  tools: z.array(SessionActivityToolSchema).max(150).nullable(),
+  tools: z.array(SessionActivityToolSchema).nullable(),
 });
 
 export const SessionActivityStatisticsSchema = z.object({
+  usageSource: z.enum(['sqlite', 'transcript', 'mixed']).nullable().optional(),
   turnCount: count,
   stepCount: count,
   requestCount: count,
@@ -269,9 +293,15 @@ export const SessionActivitySubagentTotalsSchema = z.object({
   costUsd: count.nullable(),
 });
 
+export const SessionActivityDetailInputSchema = SessionActivityRefSchema.extend({
+  beforeTurn: z.number().int().positive().optional(),
+});
+
 export const SessionActivityDetailSchema = z.object({
+  incomplete: z.boolean().optional(),
   session: SessionActivityRowSchema,
   turns: z.array(SessionActivityTurnSchema),
+  nextTurn: z.number().int().positive().optional(),
   liveTool: z
     .object({ label: z.string().max(96), observedAt: timestamp })
     .nullable()
@@ -283,7 +313,7 @@ export const SessionActivityDetailSchema = z.object({
       costUsd: count.nullable().optional(),
       compactedPending: z.boolean().optional(),
       preCompactPercent: count.nullable().optional(),
-      modelContexts: z.array(SessionActivityModelContextSchema).max(16).optional(),
+      modelContexts: z.array(SessionActivityModelContextSchema).optional(),
       contextInput: z.object({ cached: count, newInput: count }).optional(),
       progress: z
         .object({
@@ -298,14 +328,12 @@ export const SessionActivityDetailSchema = z.object({
           phaseDetail: z.string().max(161).nullable().optional(),
           toolCount: z.number().int().nonnegative().optional(),
           recentActivity: z.array(SessionActivityProgressStepSchema).max(4).optional(),
-          tasks: z
-            .array(
-              z.object({
-                title: z.string().max(161),
-                status: z.enum(['complete', 'running', 'pending']),
-              }),
-            )
-            .max(32),
+          tasks: z.array(
+            z.object({
+              title: z.string().max(161),
+              status: z.enum(['complete', 'running', 'pending']),
+            }),
+          ),
         })
         .nullable(),
     })
@@ -328,7 +356,6 @@ export const SessionActivityDetailSchema = z.object({
         costUsd: count.nullable(),
       }),
     )
-    .max(16)
     .optional(),
   subagentTotals: SessionActivitySubagentTotalsSchema.nullable().optional(),
   subagents: z
@@ -354,6 +381,8 @@ export type SessionActivityStatus = z.infer<typeof SessionActivityStatusSchema>;
 export type SessionActivityRef = z.infer<typeof SessionActivityRefSchema>;
 export type SessionActivityRow = z.infer<typeof SessionActivityRowSchema>;
 export type SessionActivityList = z.infer<typeof SessionActivityListSchema>;
+export type SessionActivityListPageInput = z.infer<typeof SessionActivityListPageInputSchema>;
+export type SessionActivityListPage = z.infer<typeof SessionActivityListPageSchema>;
 export type SessionActivityDetail = z.infer<typeof SessionActivityDetailSchema>;
 export type SessionActivityContext = z.infer<typeof SessionActivityContextSchema>;
 export type SessionActivityTool = z.infer<typeof SessionActivityToolSchema>;

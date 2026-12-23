@@ -41,10 +41,6 @@ vi.mock('@/shared/logging/logger', () => ({
     setSentryReporter: mocks.registerReporter,
   },
 }));
-vi.mock('@/shared/observability/openTelemetry', () => ({
-  initializeOpenTelemetry: vi.fn(),
-  shutdownOpenTelemetry: vi.fn(),
-}));
 vi.mock('@/shared/observability/observabilityConfig', () => ({
   getQuickObservabilityConfig: () => ({ telemetryEnabled: false, errorReportingEnabled: true }),
 }));

@@ -90,7 +90,7 @@ function scanList(
   scan: (value: unknown) => AuditOutputModalities,
 ): AuditOutputModalities {
   let result: AuditOutputModalities = { hasImage: false, hasText: false };
-  for (const value of values.slice(0, 2000)) {
+  for (const value of values) {
     result = combineModalities(result, scan(value)) ?? result;
   }
   return result;

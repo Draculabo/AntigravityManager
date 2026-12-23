@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { copyFile, rm } from 'node:fs/promises';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -68,6 +68,31 @@ export async function fetchStandaloneText(url, { maxBytes, timeoutMs = 30_000 })
     }
     return Buffer.concat(chunks, bytes).toString('utf8');
   });
+}
+
+export async function hash(file) {
+  const digest = createHash('sha256');
+  for await (const chunk of createReadStream(file)) {
+    digest.update(chunk);
+  }
+  return digest.digest('hex');
+}
+
+export async function stageWindowsNode(
+  url,
+  destination,
+  expectedHash,
+  executable = process.execPath,
+) {
+  // The Windows distribution publishes the executable itself. Verify the staged bytes
+  // before running them, even when the host reports the pinned Node version.
+  await copyFile(executable, destination);
+  if ((await hash(destination)) === expectedHash) {
+    console.log('Reused local node.exe verified against the official SHA-256 checksum');
+    return;
+  }
+  await rm(destination);
+  await downloadStandaloneAsset(url, destination, expectedHash);
 }
 
 export async function downloadStandaloneAsset(url, destination, expectedHash, timeoutMs = 120_000) {

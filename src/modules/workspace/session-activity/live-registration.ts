@@ -117,6 +117,9 @@ interface LiveRegistrationOptions {
 }
 
 export async function registerLiveSessionActivity(options: LiveRegistrationOptions): Promise<void> {
+  if (!options.recorderSource.trim()) {
+    return;
+  }
   const {
     home,
     spool,

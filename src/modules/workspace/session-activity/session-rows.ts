@@ -65,7 +65,9 @@ function statusAt(
   if (children.some((child) => childIsActive(child, now))) {
     return 'running';
   }
-  if (live?.state === 'completed' && (local?.updatedAt ?? 0) <= (live.stateObservedAt ?? 0)) {
+  // SQLite can flush final usage after completion without a new conversation step.
+  const transcriptTime = local?.transcriptUpdatedAt ?? 0;
+  if (live?.state === 'completed' && transcriptTime <= (live.stateObservedAt ?? 0)) {
     return 'finished';
   }
   if (
@@ -74,7 +76,7 @@ function statusAt(
   ) {
     return 'running';
   }
-  if (indexed?.state === 'finished' && (local?.updatedAt ?? 0) <= indexed.updatedAt + 5000) {
+  if (indexed?.state === 'finished' && transcriptTime <= indexed.updatedAt + 5000) {
     return 'finished';
   }
   if (local && now - local.updatedAt <= sessionActiveWindowMs) {
@@ -103,12 +105,10 @@ export function observationFor(
   ref: SessionActivityRef,
   observations: readonly SessionActivityLiveObservation[],
 ): SessionActivityLiveObservation | undefined {
-  const candidates = observations.filter(
-    (observation) => observation.conversationId.toLowerCase() === ref.id.toLowerCase(),
-  );
-  return (
-    candidates.find((observation) => storageForObservation(observation) === ref.storage) ??
-    candidates.find((observation) => observation.storage === null)
+  return observations.find(
+    (observation) =>
+      storageForObservation(observation) === ref.storage &&
+      observation.conversationId.toLowerCase() === ref.id.toLowerCase(),
   );
 }
 
@@ -212,18 +212,24 @@ export function projectSessionRow(
   const status = statusAt(local, live, indexed, children, now);
   const observedContext = live?.context;
   const parsedContext = metrics?.context;
+  const persistedIsNewer =
+    live?.state === 'completed' ||
+    (local?.updatedAt ?? 0) > (live?.contextObservedAt ?? live?.updatedAt ?? 0);
   const context =
+    !persistedIsNewer &&
     observedContext &&
     parsedContext &&
     observedContext.used === parsedContext.used &&
     observedContext.limit === parsedContext.limit
       ? { ...observedContext, breakdown: parsedContext.breakdown }
-      : (observedContext ?? parsedContext ?? null);
+      : persistedIsNewer
+        ? (parsedContext ?? observedContext ?? null)
+        : (observedContext ?? parsedContext ?? null);
   const currentAction =
     status === 'awaiting-confirmation'
       ? (live?.action ?? metrics?.lastTool)
-      : local && local.updatedAt > (live?.stateObservedAt ?? 0)
-        ? (metrics?.currentAction ?? live?.action)
+      : live?.state === 'completed'
+        ? metrics?.currentAction
         : (live?.action ?? metrics?.currentAction);
   const client = ref.storage === 'desktop' ? 'app-or-ide' : ref.storage;
   let openAction: SessionActivityRow['openAction'] = null;

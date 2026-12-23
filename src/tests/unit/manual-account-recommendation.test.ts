@@ -57,6 +57,22 @@ function account(
 }
 
 describe('manual account recommendations', () => {
+  it('ignores embedded pro substrings and image variants when choosing a fallback', () => {
+    const candidate = account('fallback', {
+      'gemini-preview-prototype': 99,
+      'gemini-4-pro-image': 90,
+      'gemini-4-flash': 45,
+    });
+    expect(getManualAccountRecommendations([candidate]).get('fallback')).toEqual([
+      {
+        kind: 'recommended',
+        family: 'gemini',
+        balance: { source: 'model', percentage: 45 },
+        targets: ALL_CLIENTS,
+      },
+    ]);
+  });
+
   it('selects the highest-scoring distinct Gemini and Claude pair for each client', () => {
     const accounts = [
       account(

@@ -89,14 +89,24 @@ export const CloudSubscriptionStateSchema = z.discriminatedUnion('refresh_status
 export type CloudSubscriptionObservation = z.infer<typeof CloudSubscriptionObservationSchema>;
 export type CloudSubscriptionState = z.infer<typeof CloudSubscriptionStateSchema>;
 
+export const CloudAICreditsSchema = z.object({
+  credits: z.number(),
+  expiryDate: z.string(),
+  minimumForOverage: z.number().nonnegative().optional(),
+});
+
+export const CloudOfficialModelIdsSchema = z.array(z.string().min(1).max(256));
+export type CloudAICredits = z.infer<typeof CloudAICreditsSchema>;
+
 export interface CloudQuotaData {
   models: Record<string, CloudQuotaModelInfo>;
+  official_model_ids?: string[];
   model_forwarding_rules?: Record<string, string>;
   subscription_tier?: string;
   subscription?: CloudSubscriptionState;
   is_forbidden?: boolean;
   isForbidden?: boolean;
-  ai_credits?: { credits: number; expiryDate: string };
+  ai_credits?: CloudAICredits;
   quota_groups?: CloudQuotaGroup[];
 }
 
@@ -273,12 +283,13 @@ export const CloudQuotaDataSchema = z.preprocess(
   quotaAliases(['quota_groups']),
   z.object({
     models: z.record(z.string(), CloudQuotaModelInfoSchema),
+    official_model_ids: CloudOfficialModelIdsSchema.optional(),
     model_forwarding_rules: z.record(z.string(), z.string()).optional(),
     subscription_tier: z.string().optional(),
     subscription: CloudSubscriptionStateSchema.optional(),
     is_forbidden: z.boolean().optional(),
     isForbidden: z.boolean().optional(),
-    ai_credits: z.object({ credits: z.number(), expiryDate: z.string() }).optional(),
+    ai_credits: CloudAICreditsSchema.optional(),
     quota_groups: z.array(CloudQuotaGroupSchema).optional(),
   }),
 );

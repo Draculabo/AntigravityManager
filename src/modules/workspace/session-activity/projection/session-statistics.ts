@@ -73,6 +73,7 @@ export function projectStatistics(input: {
   records: readonly GenerationRecord[];
   requests: readonly GenerationEvent[];
   transcriptUsage: TokenUsage;
+  pendingUsage: TokenUsage;
   turnCount: number;
   stepCount: number;
   toolCount: number;
@@ -81,12 +82,15 @@ export function projectStatistics(input: {
   transcriptTiming: { modelTimeMs: number; firstTokens: number[] };
 }): z.output<typeof SessionActivityStatisticsSchema> {
   const { requests } = input;
-  const usage = { ...input.transcriptUsage };
-  if (totalTokens(usage) === 0) {
-    for (const request of requests) {
-      addUsage(usage, request);
-    }
+  const recorded = emptyUsage();
+  for (const request of requests) {
+    addUsage(recorded, request);
   }
+  const hasRecordedUsage = totalTokens(recorded) > 0;
+  if (hasRecordedUsage) {
+    addUsage(recorded, input.pendingUsage);
+  }
+  const usage = hasRecordedUsage ? recorded : input.transcriptUsage;
 
   let output = 0;
   let timing = 0;
@@ -129,6 +133,13 @@ export function projectStatistics(input: {
   const inputWithCache = usage.inputTokens + usage.cacheReadTokens;
   return {
     ...usage,
+    usageSource: hasRecordedUsage
+      ? totalTokens(input.pendingUsage)
+        ? 'mixed'
+        : 'sqlite'
+      : totalTokens(usage)
+        ? 'transcript'
+        : null,
     turnCount: input.turnCount,
     stepCount: input.stepCount,
     requestCount: requests.length,

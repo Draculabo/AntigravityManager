@@ -1,5 +1,5 @@
 import { Activity, ListTree, MessageSquareText } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { SessionActivityDetail } from '../contracts';
@@ -13,10 +13,12 @@ const tabClass =
 
 export function SessionActivityDetailPanel({
   detail,
+  olderTurns,
   number,
   percent,
 }: {
   detail: SessionActivityDetail;
+  olderTurns: ReactNode;
   number: Intl.NumberFormat;
   percent: Intl.NumberFormat;
 }) {
@@ -127,6 +129,7 @@ export function SessionActivityDetailPanel({
             );
           })}
         </ol>
+        {olderTurns}
       </TabsContent>
 
       <TabsContent value="timeline" className={panelClass}>

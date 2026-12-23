@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CloudAccountCard,
@@ -51,6 +51,7 @@ const account: CloudAccountView = {
   last_used: 1,
   proxy_configured: false,
   quota: {
+    official_model_ids: ['gemini-3-pro', 'claude-sonnet'],
     models: {
       'gemini-3-pro': { percentage: 90, resetTime: '' },
       'claude-sonnet': { percentage: 80, resetTime: '' },
@@ -75,6 +76,90 @@ const callbacks = {
 };
 
 describe('account quota group visibility', () => {
+  it.each([CloudAccountCard, CompactCloudAccountCard])(
+    'keeps the last weekly balance and refresh warning for a free account in %o',
+    (Card) => {
+      const fixture: CloudAccountView = {
+        ...account,
+        quota: {
+          subscription_tier: 'free',
+          subscription_status: {
+            refresh_status: 'failed',
+            checked_at: 1,
+            observation_status: 'missing',
+          },
+          models: { 'claude-sonnet': { percentage: 65, resetTime: '2099-01-07T00:00:00Z' } },
+        },
+      };
+      const view = render(
+        createElement(Card, { account: fixture, ...callbacks, quotaWindow: 'both' }),
+      );
+      expect(screen.getAllByText('65%')).toHaveLength(1);
+      expect(screen.getByText('account-evidence.subscription-failed')).toBeTruthy();
+      view.rerender(createElement(Card, { account: fixture, ...callbacks, quotaWindow: '5h' }));
+      expect(screen.queryByText('65%')).toBeNull();
+      expect(screen.getByText('account-evidence.subscription-failed')).toBeTruthy();
+    },
+  );
+
+  it.each([CloudAccountCard, CompactCloudAccountCard])(
+    'omits the credit warning when the balance meets the usage minimum in %o',
+    (Card) => {
+      const fixture = {
+        ...account,
+        quota: {
+          ...account.quota!,
+          ai_credits: { credits: 50, expiryDate: '', minimumForOverage: 50 },
+        },
+      };
+      render(createElement(Card, { account: fixture, ...callbacks, quotaWindow: 'both' }));
+      expect(screen.queryByText('cloud.card.ai-credits-overage-unavailable')).toBeNull();
+    },
+  );
+
+  it.each([CloudAccountCard, CompactCloudAccountCard])(
+    'renders the constraining window and an overage credit notice in %o',
+    (Card) => {
+      const fixture: CloudAccountView = {
+        ...account,
+        is_active_agy: true,
+        quota: {
+          official_model_ids: ['gemini-3.8-flash-low'],
+          models: {
+            'gemini-3.8-flash-low': { percentage: 100, resetTime: '2099-01-01T10:31:00Z' },
+            'gemini-4-argon-low': { percentage: 100, resetTime: '2099-01-01T10:31:00Z' },
+          },
+          ai_credits: { credits: 12.5, expiryDate: '', minimumForOverage: 50 },
+          quota_groups: [
+            {
+              display_name: 'Gemini Models',
+              buckets: [
+                {
+                  bucket_id: 'gemini-5h',
+                  window: '5h',
+                  remaining_fraction: 0.089,
+                  reset_time: '2099-01-01T07:33:00Z',
+                },
+                {
+                  bucket_id: 'gemini-weekly',
+                  window: 'weekly',
+                  remaining_fraction: 0.006,
+                  reset_time: '2099-01-07T09:10:00Z',
+                },
+              ],
+            },
+          ],
+        },
+      };
+      render(createElement(Card, { account: fixture, ...callbacks, quotaWindow: 'both' }));
+      expect(screen.getAllByText('0%').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('0.6%').length).toBeGreaterThan(0);
+      expect(screen.queryByText('100%')).toBeNull();
+      expect(screen.queryByText(/Argon/)).toBeNull();
+      expect(screen.getByText('cloud.card.ai-credits-overage-unavailable')).toBeTruthy();
+    },
+  );
+
   it('filters provider groups without re-enabling hidden quota through the overall section', () => {
     display.grouped = true;
     display.showGeminiModel = true;
@@ -89,7 +174,7 @@ describe('account quota group visibility', () => {
       }),
     );
     expect(screen.queryAllByText(/Gemini/)).toEqual([]);
-    expect(screen.getAllByText('80%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('70%').length).toBeGreaterThan(0);
     expect(screen.getByText('Claude weekly')).toBeTruthy();
   });
   it.each([
@@ -177,7 +262,7 @@ describe('account quota group visibility', () => {
     };
 
     // When 5h Claude is checked
-    const { rerender } = render(
+    render(
       createElement(CompactCloudAccountCard, {
         account: googleAccount,
         ...callbacks,
@@ -212,3 +297,100 @@ describe('account quota group visibility', () => {
     expect(screen.getAllByText('Claude and GPT').length).toBe(1);
   });
 });
+
+describe('quota window transitions', () => {
+  it.each([CloudAccountCard, CompactCloudAccountCard])(
+    'shows a GPT-only idle balance in %o',
+    (Card) => {
+      render(
+        createElement(Card, {
+          ...callbacks,
+          quotaWindow: '5h',
+          account: {
+            ...account,
+            quota: {
+              subscription_tier: 'pro',
+              official_model_ids: ['gpt-oss-120b'],
+              models: { 'gpt-oss-120b': { percentage: 84, resetTime: '' } },
+            },
+          },
+        }),
+      );
+      expect(screen.getAllByText('84%').length).toBeGreaterThan(0);
+    },
+  );
+  it.each([CloudAccountCard, CompactCloudAccountCard])(
+    'moves an inferred weekly balance to the short window in %o',
+    (Card) => {
+      vi.useFakeTimers();
+      try {
+        const resetTime = new Date(Date.now() + 7 * 3600000).toISOString();
+        render(
+          createElement(Card, {
+            ...callbacks,
+            quotaWindow: '5h',
+            account: {
+              ...account,
+              quota: {
+                subscription_tier: 'pro',
+                official_model_ids: ['claude-sonnet'],
+                models: { 'claude-sonnet': { percentage: 63, resetTime } },
+              },
+            },
+          }),
+        );
+        expect(screen.queryByText('63%')).toBeNull();
+        act(() => {
+          vi.advanceTimersByTime(3600000);
+        });
+        expect(screen.getAllByText('63%').length).toBeGreaterThan(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+});
+
+it.each([CloudAccountCard, CompactCloudAccountCard])(
+  'keeps the capability badge and weekly label aligned with the catalog in %o',
+  (Card) => {
+    const id = 'gemini-4-neon';
+    const quota = {
+      subscription_tier: 'pro',
+      models: {
+        'gemini-4-carbon': { percentage: 100, resetTime: '' },
+        [id]: { percentage: 60, resetTime: '' },
+      },
+      official_model_ids: [id],
+      quota_groups: [
+        {
+          display_name: 'Neon',
+          buckets: [
+            {
+              bucket_id: 'neon-weekly',
+              window: 'weekly',
+              remaining_fraction: 0.6,
+              reset_time: '2099-12-10T01:00:00Z',
+            },
+          ],
+        },
+      ],
+    };
+    const view = render(
+      createElement(Card, { ...callbacks, account: { ...account, quota }, quotaWindow: 'weekly' }),
+    );
+    expect(
+      screen.getByTitle(Card === CompactCloudAccountCard ? 'Gemini 4 Neon ' + id : id).textContent,
+    ).toContain('Gemini 4 Neon');
+    expect(screen.getByRole('note', { name: /flagship-models/ })).toBeTruthy();
+    view.rerender(
+      createElement(Card, {
+        ...callbacks,
+        account: { ...account, quota: { ...quota, official_model_ids: [] } },
+        quotaWindow: 'weekly',
+      }),
+    );
+    expect(screen.queryByRole('note', { name: /flagship-models/ })).toBeNull();
+    expect(screen.queryByText('60%')).toBeNull();
+  },
+);

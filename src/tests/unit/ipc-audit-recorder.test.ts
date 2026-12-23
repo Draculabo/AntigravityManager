@@ -28,6 +28,27 @@ function gate() {
 }
 
 describe('IPC audit recording and drain', () => {
+  it('omits Session Activity polling from the audit while recording session opens', async () => {
+    const { source, recorder } = fixture();
+    const result = { output: { sessions: [] } };
+    for (const route of [
+      'list',
+      'listPage',
+      'detail',
+      'agentContext',
+      'timeline',
+      'nativeTraffic',
+    ]) {
+      await expect(
+        recorder.run(['workspace', 'sessionActivity', route], {}, () => result),
+      ).resolves.toBe(result);
+    }
+    await recorder.run(['workspace', 'sessionActivity', 'open'], {}, () => ({ output: undefined }));
+    expect(source.startParent.mock.calls.map(([request]) => request.operation)).toEqual([
+      'workspace/sessionActivity/open',
+    ]);
+  });
+
   it.each([false, true])(
     'never captures manual OAuth input while preserving handler failure=%s',
     async (fails) => {

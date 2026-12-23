@@ -1,11 +1,14 @@
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { skipToken, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { ipc } from '@/ipc/manager';
 import {
   sessionActivityRefreshIntervalMs,
   SessionActivityDetailSchema,
+  type SessionActivityDetail,
+  type SessionActivityListPage,
+  type SessionActivityRow,
   type SessionActivityOpenInput,
 } from './contracts';
 import { filterSessionActivity, initialSessionFilters, referenceKey } from './session-list-model';
@@ -17,9 +20,16 @@ export function SessionActivityView() {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useState(initialSessionFilters);
   const [selectedKey, setSelectedKey] = useState<string>();
+  const [streamedSessions, setStreamedSessions] = useState<SessionActivityRow[]>([]);
+  const [streamStarted, setStreamStarted] = useState(false);
+  const [scanInProgress, setScanInProgress] = useState(false);
   const [compactDetailOpen, setCompactDetailOpen] = useState(false);
   const compactBack = useRef<HTMLButtonElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
+  const selectSession = useCallback((key: string) => {
+    setSelectedKey(key);
+    setCompactDetailOpen(true);
+  }, []);
   const { number, percent, date } = useMemo(() => {
     const language = i18n.resolvedLanguage;
     return {
@@ -31,21 +41,98 @@ export function SessionActivityView() {
 
   const activity = useQuery({
     queryKey: ['workspace-session-activity'],
-    queryFn: () => ipc.client.workspace.sessionActivity.list(),
+    queryFn: async ({ signal }) => {
+      setScanInProgress(true);
+      const listPage = ipc.client.workspace.sessionActivity.listPage;
+      if (!listPage) {
+        try {
+          const result = await ipc.client.workspace.sessionActivity.list();
+          setStreamedSessions(result.sessions);
+          setStreamStarted(true);
+          return result;
+        } finally {
+          setScanInProgress(false);
+        }
+      }
+      const sessions = new Map<string, SessionActivityRow>();
+      let scanId: string | undefined;
+      let index = 0;
+      let initialComplete = false;
+      let cancellation: Promise<SessionActivityListPage | void> | undefined;
+      const cancelScan = () => {
+        if (scanId && !cancellation) {
+          cancellation = listPage({ scanId, index: 0, cancel: true }).catch(() => {
+            console.warn('[Session Activity] Unable to release the session scan.');
+          });
+        }
+        return cancellation;
+      };
+      signal.addEventListener('abort', cancelScan, { once: true });
+      try {
+        while (!signal.aborted) {
+          const page = await listPage({ scanId, index });
+          if (scanId && page.scanId !== scanId) {
+            throw new Error('Session scan changed while reading activity.');
+          }
+          scanId = page.scanId;
+          if (signal.aborted) {
+            break;
+          }
+          if (page.index !== index) {
+            throw new Error('Session scan returned an unexpected page.');
+          }
+          for (const session of page.sessions) {
+            sessions.set(`${session.ref.storage}:${session.ref.id}`, session);
+          }
+          setStreamStarted(true);
+          const complete = page.initialComplete || page.done;
+          setScanInProgress(!complete);
+          if (complete && (!initialComplete || page.sessions.length)) {
+            setStreamedSessions([...sessions.values()].sort((a, b) => b.updatedAt - a.updatedAt));
+          } else if (!complete) {
+            setStreamedSessions((previous) => {
+              const merged = new Map(previous.map((row) => [referenceKey(row.ref), row]));
+              for (const row of page.sessions) {
+                merged.set(referenceKey(row.ref), row);
+              }
+              return [...merged.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+            });
+          }
+          initialComplete = complete;
+          if (page.done && !page.watching) {
+            scanId = undefined;
+            return { sessions: [...sessions.values()] };
+          }
+          index += 1;
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        throw new DOMException('Session scan cancelled.', 'AbortError');
+      } finally {
+        signal.removeEventListener('abort', cancelScan);
+        await cancelScan();
+        if (!signal.aborted) {
+          setScanInProgress(false);
+        }
+      }
+    },
     refetchInterval: sessionActivityRefreshIntervalMs,
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: 'always',
   });
-  const sessions = activity.data?.sessions ?? [];
+  const sessions = streamedSessions;
   const filtered = filterSessionActivity(sessions, filters);
   const { visible } = filtered;
   const selected = visible.find(({ ref }) => referenceKey(ref) === selectedKey) ?? visible[0];
-  const detail = useQuery({
+  const detail = useInfiniteQuery({
+    initialPageParam: 0,
+    getNextPageParam: (page: SessionActivityDetail | null) => page?.nextTurn,
     queryKey: ['workspace-session-activity', selected?.ref],
     queryFn: selected
-      ? async () =>
+      ? async ({ pageParam }): Promise<SessionActivityDetail | null> =>
           SessionActivityDetailSchema.nullable().parse(
-            await ipc.client.workspace.sessionActivity.detail(selected.ref),
+            await ipc.client.workspace.sessionActivity.detail(
+              pageParam ? { ...selected.ref, beforeTurn: pageParam } : selected.ref,
+            ),
           )
       : skipToken,
     refetchInterval: sessionActivityRefreshIntervalMs,
@@ -53,6 +140,7 @@ export function SessionActivityView() {
     refetchOnWindowFocus: 'always',
     gcTime: 0,
   });
+  const newest = detail.data?.pages[0];
   const open = useMutation({
     mutationFn: (input: SessionActivityOpenInput) =>
       ipc.client.workspace.sessionActivity.open(input),
@@ -89,7 +177,7 @@ export function SessionActivityView() {
           </Button>
         </div>
       )}
-      {activity.isPending && (
+      {activity.isPending && !streamStarted && (
         <div role="status" className="bg-card rounded-xl border px-5 py-6 text-sm">
           <span className="text-muted-foreground">{t('session-activity.loading')}</span>
           <div aria-hidden="true" className="mt-5 grid gap-3">
@@ -98,7 +186,12 @@ export function SessionActivityView() {
           </div>
         </div>
       )}
-      {activity.isSuccess && sessions.length === 0 && (
+      {scanInProgress && streamStarted && (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t('session-activity.loading')}
+        </p>
+      )}
+      {streamStarted && !scanInProgress && sessions.length === 0 && (
         <p className="bg-card text-muted-foreground rounded-xl border px-5 py-8 text-sm">
           {t('session-activity.empty')}
         </p>
@@ -111,10 +204,7 @@ export function SessionActivityView() {
             filtered={filtered}
             filters={filters}
             onFiltersChange={setFilters}
-            onSelect={(key) => {
-              setSelectedKey(key);
-              setCompactDetailOpen(true);
-            }}
+            onSelect={selectSession}
             selectedKey={selected && referenceKey(selected.ref)}
             selectedRow={selectedRow}
             number={number}
@@ -128,7 +218,31 @@ export function SessionActivityView() {
               requestAnimationFrame(() => selectedRow.current?.focus());
             }}
             selected={selected}
-            detail={detail.data}
+            detail={
+              newest && detail.data
+                ? {
+                    ...newest,
+                    turns: detail.data.pages.toReversed().flatMap((page) => page?.turns ?? []),
+                  }
+                : newest
+            }
+            olderTurns={
+              detail.hasNextPage ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={detail.isFetchingNextPage}
+                  onClick={() => detail.fetchNextPage()}
+                >
+                  {t(
+                    detail.isFetchingNextPage
+                      ? 'session-activity.loading-older'
+                      : 'session-activity.load-older',
+                  )}
+                </Button>
+              ) : null
+            }
             detailStatus={detail.status}
             onRetryDetails={() => {
               detail.refetch();

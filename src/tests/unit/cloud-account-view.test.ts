@@ -129,7 +129,8 @@ describe('cloud account renderer view', () => {
         isForbidden: true,
         subscription_tier: 'pro',
         subscription: observeSubscription({ paidTier: { id: 'g1-pro-tier' } }, 100),
-        ai_credits: { credits: 12.5, expiryDate: 'tomorrow' },
+        official_model_ids: ['gemini-3-pro'],
+        ai_credits: { credits: 12.5, expiryDate: 'tomorrow', minimumForOverage: 20 },
         quota_groups: [
           {
             display_name: 'Weekly',
@@ -196,7 +197,8 @@ describe('cloud account renderer view', () => {
           source: 'paid-tier-id',
           observed_at: 100,
         },
-        ai_credits: { credits: 12.5, expiryDate: 'tomorrow' },
+        official_model_ids: ['gemini-3-pro'],
+        ai_credits: { credits: 12.5, expiryDate: 'tomorrow', minimumForOverage: 20 },
         quota_groups: [
           {
             display_name: 'Weekly',

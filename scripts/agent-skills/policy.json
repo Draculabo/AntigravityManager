@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "roots": [".agents/skills", ".codex/skills", ".claude/skills"],
+  "roots": [".agents/skills", ".agent/skills", ".claude/skills"],
   "origins": [
     { "path": ".agents/skills/impeccable", "owner": "Impeccable" },
-    { "path": ".codex/skills/ui-ux-pro-max", "owner": "UI UX Pro Max" }
+    { "path": ".agent/skills/ui-ux-pro-max", "owner": "UI UX Pro Max" }
   ],
   "mirrors": [
     {
-      "roots": [".codex/skills", ".claude/skills"],
+      "roots": [".agent/skills", ".claude/skills"],
       "prefix": "openspec-",
       "owner": "OpenSpec CLI",
       "reason": "The CLI generates matching entry documents for both harnesses.",

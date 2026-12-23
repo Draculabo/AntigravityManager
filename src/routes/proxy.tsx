@@ -249,6 +249,14 @@ function ProxyPage() {
             await retryService();
           }}
         />
+        <UpstreamProxySettings
+          onApplicationResult={settings.recordServiceApplication}
+          proxy={proxyConfig}
+          available={serviceAvailable}
+          onSaved={async () => {
+            await retryService();
+          }}
+        />
         <details className="bg-card rounded-lg border p-4">
           <summary className="focus-visible:ring-ring cursor-default rounded-sm text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none">
             {t('proxy.workspace.upstream')}
@@ -277,14 +285,6 @@ function ProxyPage() {
                 }
               />
             </div>
-            <UpstreamProxySettings
-              onApplicationResult={settings.recordServiceApplication}
-              proxy={proxyConfig}
-              available={serviceAvailable}
-              onSaved={async () => {
-                await retryService();
-              }}
-            />
             <ImageSendWindowSettings
               config={proxyConfig.image_scheduler}
               available={serviceAvailable}

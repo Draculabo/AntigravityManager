@@ -6,6 +6,17 @@ import {
 } from '@/modules/proxy-gateway/audit/audit-output-modality';
 
 describe('traffic audit output modality', () => {
+  it('includes an image following a long sequence of text parts', () => {
+    const parts = [
+      ...Array.from({ length: 2000 }, () => ({ text: 'part' })),
+      { inlineData: { mimeType: 'image/png', data: 'base64-image' } },
+    ];
+    expect(detectAuditOutputModalities({ candidates: [{ content: { parts } }] })).toEqual({
+      hasText: true,
+      hasImage: true,
+    });
+  });
+
   it('classifies only generated Gemini parts, excluding thought and input content', () => {
     expect(
       detectAuditOutputModalities({

@@ -24,6 +24,10 @@ export function sessionActivityRecorder(): Plugin {
         return;
       }
       this.addWatchFile(entry);
+
+      if (process.env.AGM_SMOKE_BUILD === '1') {
+        return 'export default ' + JSON.stringify('');
+      }
       const result = await build({
         configFile: false,
         publicDir: false,

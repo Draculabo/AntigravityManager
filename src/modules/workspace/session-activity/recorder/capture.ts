@@ -1,14 +1,13 @@
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import {
-  accountObservationLimit,
+  recentAccountHistory,
   liveAccountEmail,
   liveConversationId,
   liveSnapshotFilename,
   liveSubagentStatus,
   liveTimestamp,
   liveToolAction,
-  subagentLimit,
   type LiveSnapshot,
 } from './snapshot';
 
@@ -182,7 +181,7 @@ export function decodeLiveCapture(event: RecorderEvent, input: unknown): Capture
     return null;
   }
   const subagents =
-    payload.subagents?.slice(0, subagentLimit).flatMap((value) => {
+    payload.subagents?.flatMap((value) => {
       const parsed = statusAgent.safeParse(value);
       return parsed.success ? [parsed.data] : [];
     }) ?? null;
@@ -216,7 +215,7 @@ function accountHistory(previous: LiveSnapshot | null, email: string | undefined
       history.push(next);
     }
   }
-  return history.slice(-accountObservationLimit);
+  return recentAccountHistory(history);
 }
 
 export function liveSnapshotForCapture(

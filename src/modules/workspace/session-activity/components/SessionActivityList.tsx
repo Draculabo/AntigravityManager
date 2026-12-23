@@ -1,5 +1,5 @@
 import { Code2, LayoutGrid, Monitor, Search, Terminal, UserRound, X } from 'lucide-react';
-import type { RefObject } from 'react';
+import { memo, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,7 @@ import {
   type filterSessionActivity,
   type SessionActivityFilters,
 } from '../session-list-model';
+import type { SessionActivityRow } from '../contracts';
 import { SessionActivityStatus } from './SessionActivityStatus';
 
 const clientIcons = {
@@ -40,6 +41,67 @@ interface SessionActivityListProps {
   number: Intl.NumberFormat;
   percent: Intl.NumberFormat;
 }
+
+const SessionListItem = memo(function SessionListItem({
+  session,
+  isSelected,
+  selectedRow,
+  percent,
+  onSelect,
+}: Pick<SessionActivityListProps, 'selectedRow' | 'percent' | 'onSelect'> & {
+  session: SessionActivityRow;
+  isSelected: boolean;
+}) {
+  const { t } = useTranslation();
+  const rowKey = referenceKey(session.ref);
+  const workspace = workspaceLabel(session);
+  const ClientIcon = clientIcons[session.client];
+  const context = session.context;
+  return (
+    <li>
+      <button
+        ref={isSelected ? selectedRow : undefined}
+        type="button"
+        aria-current={isSelected || undefined}
+        className={cn(
+          'focus-visible:ring-ring flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-2 text-start transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none',
+          isSelected ? 'bg-accent' : 'hover:bg-muted',
+        )}
+        onClick={() => onSelect(rowKey)}
+      >
+        <ClientIcon
+          aria-hidden="true"
+          className={cn(
+            'mt-0.5 size-4 shrink-0',
+            isSelected ? 'text-accent-foreground' : 'text-muted-foreground',
+          )}
+        />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold" title={session.title}>
+            {session.title}
+          </span>
+          <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
+            <SessionActivityStatus status={session.status} />
+            {context?.limit ? (
+              <span className="tabular-nums">
+                {t('session-activity.context-percent', {
+                  percent: percent.format(context.used / context.limit),
+                })}
+              </span>
+            ) : null}
+          </span>
+          <span
+            className="text-muted-foreground block truncate text-xs"
+            title={session.workspacePath ?? undefined}
+          >
+            {t(`session-activity.client-${session.client}`)}
+            {workspace && ` · ${workspace}`}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+});
 
 export function SessionActivityList({
   compactDetailOpen,
@@ -162,56 +224,15 @@ export function SessionActivityList({
             <ul className="space-y-0.5 px-2 pb-2">
               {group.map((session) => {
                 const rowKey = referenceKey(session.ref);
-                const isSelected = rowKey === selectedKey;
-                const workspace = workspaceLabel(session);
-                const ClientIcon = clientIcons[session.client];
-                const context = session.context;
                 return (
-                  <li key={rowKey}>
-                    <button
-                      ref={isSelected ? selectedRow : undefined}
-                      type="button"
-                      aria-current={isSelected || undefined}
-                      className={cn(
-                        'focus-visible:ring-ring flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-2 text-start transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none',
-                        isSelected ? 'bg-accent' : 'hover:bg-muted',
-                      )}
-                      onClick={() => onSelect(rowKey)}
-                    >
-                      <ClientIcon
-                        aria-hidden="true"
-                        className={cn(
-                          'mt-0.5 size-4 shrink-0',
-                          isSelected ? 'text-accent-foreground' : 'text-muted-foreground',
-                        )}
-                      />
-                      <span className="min-w-0">
-                        <span
-                          className="block truncate text-sm font-semibold"
-                          title={session.title}
-                        >
-                          {session.title}
-                        </span>
-                        <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
-                          <SessionActivityStatus status={session.status} />
-                          {context?.limit ? (
-                            <span className="tabular-nums">
-                              {t('session-activity.context-percent', {
-                                percent: percent.format(context.used / context.limit),
-                              })}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span
-                          className="text-muted-foreground block truncate text-xs"
-                          title={session.workspacePath ?? undefined}
-                        >
-                          {t(`session-activity.client-${session.client}`)}
-                          {workspace && ` · ${workspace}`}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
+                  <SessionListItem
+                    key={rowKey}
+                    session={session}
+                    isSelected={rowKey === selectedKey}
+                    selectedRow={selectedRow}
+                    onSelect={onSelect}
+                    percent={percent}
+                  />
                 );
               })}
             </ul>

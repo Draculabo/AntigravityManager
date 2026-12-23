@@ -13,6 +13,7 @@ import {
 } from '@/modules/cloud-account/utils/quota-display';
 
 export interface CompactModelQuotaItem {
+  supported?: string[];
   id: string;
   label: string;
   percentage: number;
@@ -43,7 +44,10 @@ export function CompactModelQuotaDisplay({ items }: CompactModelQuotaDisplayProp
           <div key={item.id} className="flex min-w-0 flex-col gap-1">
             <div className="flex items-center justify-between gap-1.5 text-[10px] leading-tight">
               <div className="flex min-w-0 items-center gap-1.5 truncate">
-                <span className="text-muted-foreground truncate" title={item.label}>
+                <span
+                  className="text-muted-foreground truncate"
+                  title={[item.label, ...(item.supported ?? [])].join('\n')}
+                >
                   {item.label}
                 </span>
                 {resetLabel && (

@@ -129,6 +129,10 @@ deletion after mutation admission closes. See
 [gateway cleanup](../proxy-gateway/account-leases.md#deleted-account-cleanup) for
 the exact state cleared and remaining concurrency limits.
 
+A recognized quota window label takes precedence over the bucket identifier.
+For legacy buckets, complete tokens in the identifier distinguish weekly and
+five-hour windows. Unknown windows remain distinct when merging buckets.
+
 Quota views can show five-hour, weekly, or combined windows, with the combined view as the default.
 Choose a model ID in the sort menu to order accounts by remaining quota for
 that window. The combined view uses the lowest available percentage. Active
@@ -140,9 +144,36 @@ change stored quota snapshots, account scores, warmup eligibility, automatic swi
 account selection. Claude visibility also covers GPT/third-party (`3p`) buckets; unclassified or
 shared groups remain visible.
 
-The weekly view includes provider buckets whose `window` or `bucket_id` identifies `week` or `7d`, without
-substituting model quota when those buckets are missing. The five-hour view retains non-weekly
-detailed buckets.
+Group bars show each window's own percentage. When the active weekly balance is at
+or below 1.5%, the five-hour bar shows zero and the weekly reset time. The weekly row
+retains its reported balance, even when the five-hour bar is unavailable. A model row
+shows the lower of the five-hour and active weekly balances. A lower model balance
+can constrain that row only until its valid reset time. The pool counts a depleted
+weekly window as exhausted. A depleted five-hour window with usable weekly balance
+counts as cooling. These display estimates leave routing, scheduling and stored data unchanged.
+
+The account card keeps the lowest balance per provider and window for summary
+rows, retaining the selected bucket's reset time. Explicit model membership
+takes precedence. Carbon (including Orchestrator), Neon and Argon have separate
+balances and never inherit the shared Gemini limit. Model lists on quota labels
+use the account catalog when available. The tier badge and pool statistics use
+the same catalog filter.
+
+Free accounts show only weekly quota. Enterprise accounts show full availability
+for supported families. When the provider sends no groups, a model reset more than
+six hours away indicates a weekly balance. Free accounts can also use the remaining
+model balance when no weekly reset is available. Paid accounts can show an idle
+balance with no reset in the short window. Cards reclassify inferred windows
+at the six-hour boundary without waiting for a manual refresh. With a catalog, cards omit models
+and identifiable groups outside that catalog.
+Catalog membership describes the Google account. The App, IDE
+and CLI usage badges identify the client account, and the client model picker remains the
+authority for its installed version.
+
+For a reported AI Credits balance and usage minimum, a lower balance explains that credit
+overages are unavailable. The balance and minimum are independent of the reported baseline
+quota. Snapshots written before the catalog and minimum were tracked remain readable and
+acquire the missing evidence on a successful refresh.
 
 The account overview separates enabled normal accounts, manually disabled accounts,
 confirmed verification/OAuth/access issues and unconfirmed health. Confirmed issues
@@ -308,7 +339,11 @@ expired and not-yet-started windows are unavailable; no following cycle is inven
 Reset interpretation is independent of remaining quota and local time zone.
 
 The account card requests retained usage for recognized model groups and valid cycle
-windows. Fresh Google enrollment records private evidence from the user-info response.
+windows. For a label-only weekly group, a local estimate requires an eligible model
+with exactly the same reset instant and no competing weekly group for that model.
+For inferred windows, only models sharing the selected reset contribute. The card
+marks estimated usage separately from explicit membership. Display estimates do
+not update stored membership or determine routing. Fresh Google enrollment records private evidence from the user-info response.
 It joins retained attempts for the same verified Google account across local re-adds.
 Accounts without that evidence use their current incarnation and credential instead.
 Imports do not supply identity evidence. See [physical-attempt accounting](../proxy-gateway/diagnostic-retention.md#physical-attempt-usage-accounting)
@@ -342,6 +377,10 @@ This metadata is not a provider timestamp or a freshness TTL. Clock rollback can
 conservatively retain prior evidence until a later observation or its reset.
 A missing or malformed reset cannot certify recovery of a recorded window.
 A positive value with an already expired reset also cannot replace depletion.
+An idle window may explicitly report 100% with an empty reset. That observation
+can replace an expired zero balance in the saved snapshot when the bucket and
+window match, the observation is newer, and it falls between the previous reset
+and the current time. It does not certify timed recovery for a gateway probe.
 
 Window identity preserves the exact bucket ID and normalizes whitespace/case in
 the window label, treating `week`, `weekly` and `7d` as the same weekly window.

@@ -14,13 +14,12 @@ import {
 import { isAbsolute, join } from 'node:path';
 import { decodeLiveCapture, liveSnapshotForCapture, recorderEvent } from './capture';
 import {
+  inputByteLimit,
   liveSnapshotByteLimit,
   liveSnapshotFilename,
   liveSnapshotSchema,
   type LiveSnapshot,
 } from './snapshot';
-
-const inputByteLimit = 2 * 1024 * 1024;
 
 async function readPayload(): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -47,12 +46,17 @@ function readPreviousSnapshot(filename: string): LiveSnapshot | null {
     }
     fd = openSync(filename, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     const opened = fstatSync(fd);
-    if (!opened.isFile() || opened.ino !== diskEntry.ino || opened.dev !== diskEntry.dev) {
+    if (
+      opened.size > liveSnapshotByteLimit ||
+      !opened.isFile() ||
+      opened.ino !== diskEntry.ino ||
+      opened.dev !== diskEntry.dev
+    ) {
       return null;
     }
-    const buffer = Buffer.alloc(liveSnapshotByteLimit + 1);
+    const buffer = Buffer.alloc(opened.size + 1);
     const length = readSync(fd, buffer);
-    if (length > liveSnapshotByteLimit) {
+    if (length !== opened.size) {
       return null;
     }
     return liveSnapshotSchema.parse(JSON.parse(buffer.toString('utf8', 0, length)));
@@ -66,9 +70,9 @@ function readPreviousSnapshot(filename: string): LiveSnapshot | null {
 }
 
 function storeSnapshot(spool: string, filename: string, snapshot: LiveSnapshot): void {
-  const document = JSON.stringify(snapshot);
+  let document = JSON.stringify(snapshot);
   if (Buffer.byteLength(document) > liveSnapshotByteLimit) {
-    return;
+    document = JSON.stringify({ ...snapshot, subagents: null });
   }
   const temporary = join(spool, '.' + randomUUID() + '.tmp');
   const fd = openSync(temporary, 'wx', 0o600);

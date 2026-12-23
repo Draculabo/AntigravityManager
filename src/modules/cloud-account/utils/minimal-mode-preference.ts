@@ -1,5 +1,6 @@
 import type { CloudQuotaGroup } from '@/modules/cloud-account/types';
 import type { WeeklyQuotaItem } from '@/modules/cloud-account/utils/quota-groups';
+import { quotaTokens } from './quota-labels';
 
 export const MINIMAL_MODE_STORAGE_KEY = 'accounts_minimal_mode';
 
@@ -47,7 +48,7 @@ export function isGeminiWeeklyQuotaItem(item: WeeklyQuotaItem): boolean {
     .filter(Boolean)
     .join(' ');
 
-  return /gemini/i.test(targetText);
+  return quotaTokens(targetText).includes('gemini');
 }
 
 /**
@@ -65,7 +66,8 @@ export function isClaudeOrGptWeeklyQuotaItem(item: WeeklyQuotaItem): boolean {
     .filter(Boolean)
     .join(' ');
 
-  return /claude|gpt|3p/i.test(targetText);
+  const tokens = quotaTokens(targetText);
+  return tokens.includes('claude') || tokens.includes('gpt') || tokens.includes('3p');
 }
 
 /**
@@ -80,7 +82,7 @@ export function isGeminiQuotaGroup(group: CloudQuotaGroup): boolean {
     .filter(Boolean)
     .join(' ');
 
-  return /gemini/i.test(targetText);
+  return quotaTokens(targetText).includes('gemini');
 }
 
 /**
@@ -95,5 +97,6 @@ export function isClaudeOrGptQuotaGroup(group: CloudQuotaGroup): boolean {
     .filter(Boolean)
     .join(' ');
 
-  return /claude|gpt|3p/i.test(targetText);
+  const tokens = quotaTokens(targetText);
+  return tokens.includes('claude') || tokens.includes('gpt') || tokens.includes('3p');
 }

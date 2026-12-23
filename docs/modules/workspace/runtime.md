@@ -16,23 +16,42 @@ projects outside Manager's workspace profiles. It shows waiting and running
 sessions first and retains completed sessions for 24 hours after their last
 activity. Shared desktop and IDE records can appear with an App / IDE label.
 
-While the tab is open, the list, selected session, and open execution log poll
-every three seconds, including when the window is unfocused. They refresh when
-the window regains focus. An agy CLI conversation can appear
+The list streams pages and watches local files during the initial scan.
+Each scan owns its watchers until cancellation or idle expiry. The live refresh
+also discovers client directories created after the page opened. Watchers
+rescan a directory after reconnecting. Snapshot reads and subagent summaries
+run in batches without dropping later files or children. Detail responses
+include the full current checklist and all recorded tool calls for each returned turn.
+
+The
+scan indicator clears when the initial queue drains. Live observations, the
+selected session and the open execution log refresh every three seconds,
+including when the window is unfocused. An agy CLI conversation can appear
 from its local database before the summary or transcript exists. A database
-write is evidence of recent activity. Waiting and running states require
+write is enough to make a row discoverable. History rows show indexed metadata
+first, while transcript titles and detailed statistics are filled in batches
+after the initial list is usable.
+Database writes indicate recent activity. Waiting and running states require
 evidence from the client index or life cycle events. Generation metrics update
-as the client writes generation records. The overview shows the latest recorded
+as the client writes generation records. Recorded requests replace transcript
+usage for their turns. When all records map to turns, totals also include
+transcript usage for turns without recorded usage. The overview shows the latest recorded
 input split by cache reads and new input, and expandable session totals for token
 categories, requests, errors, and tool calls. Reference costs are estimates in
 USD based on the bundled standard API rates. The overview identifies context estimates after
 compaction and shows separate planning and execution windows when the
-generation records identify them. The subagent summary counts children with
-readable metrics among the 16 most recently updated indexed children.
+generation records identify them. The subagent summary includes all indexed
+children with readable metrics. The service reads up to 16 children at a time.
 
 The overview uses the interface language for context categories and recognized
 retry reasons. It shows unrecognized client categories with their recorded labels.
-The conversation displays a user prompt only when the transcript contains one.
+The conversation starts with the latest 10 turns. Load older records adds
+the preceding 10 turns to the searchable history. A prompt appears only when
+the transcript contains one. The overview still uses the full session.
+Older turns and execution steps are fetched with cursors until the source is
+exhausted. The initial page size controls rendering work only and does not
+discard valid history. `pnpm run check:business-data-limits` guards the known
+source-of-truth paths against reintroducing silent business-data truncation.
 
 Task progress shows the latest turn's phase, recent tool calls, and recorded
 durations. A session can show recent steps without a task checklist.
@@ -61,7 +80,9 @@ attribution requires matching observations on both sides of the turn.
 Manager assembles conversation turns and identifies AGY replies from the client
 transcript. It pairs compact and full records by step, type and occurrence and
 uses the longer message text when available. The transcript remains readable
-when auxiliary metadata is unavailable.
+when auxiliary metadata is unavailable. A partial trailing line marks the
+overview and execution log as incomplete until the remaining bytes arrive.
+The overview also indicates when only a prompt has been recorded.
 The session activity service admits transcript and database paths under the local
 client roots. It validates transcript entries and database rows before projecting
 turns, progress, and usage for the renderer. The service collects local records,
@@ -74,18 +95,23 @@ text, and locates the selected turn. The session list search also
 accepts a conversation ID.
 
 The Execution log combines model generations, tool and MCP calls, and context
-compaction for the selected conversation and indexed child agents. It shows
-the most recent 500 steps matching the selected type, with untimed steps after
-dated entries. The combined view reads up to 12 child conversations. Selecting
-an individual agent reads only that conversation.
+compaction for the selected conversation and indexed child agents. It loads
+100 matching steps per page, with untimed steps after dated entries. Each page
+continues after the previous session and step identifiers. The combined view reads
+every indexed child, yielding between reads. Selecting an individual agent reads
+only that conversation. More pages do not imply an incomplete source record.
 In development, renderer hot updates can expose the execution log before the
 running Electron main process has loaded its RPC route. If Manager prompts
 for a restart, quit Manager completely and start it again.
 
 Overview shows a collapsible task list when the client records one, context
 usage and session statistics. Missing timing and cache metrics have no numeric value.
-The Model requests view lists individual model calls. Expand a call to compare
-time to first token, recorded streaming time and total request time. Generation
+Token totals identify SQLite usage, provisional transcript usage or a mix of
+both. The unfiltered main or all-agent timeline shows a live tool while its
+hook is active, even before the client writes a step.
+The Model requests view compares time to first token, generation speed,
+total request time and output tokens across calls. Expand a call to see
+streaming time and end-to-end speed. Generation
 speed uses the streaming duration for calls with reliable streaming timings.
 End-to-end speed uses the whole request duration.
 
@@ -110,6 +136,10 @@ configuration. An existing Manager group gains the `PreToolUse` handler if
 that entry is absent. The selected session can show the upcoming tool name
 before the transcript contains its result, and `PostToolUse` ends that action.
 Model response text and generation metrics still depend on client writes.
+Manager matches live observations by client storage and conversation ID.
+Hooks without an identifiable client cannot supply session data. A delayed
+SQLite write can refresh final statistics without reopening a completed
+session. A subsequent transcript update can mark the session active again.
 Manager adds a CLI status line when the key is absent. Existing keys
 and comments are preserved. These integrations capture bounded lifecycle,
 identity and context data in Manager's profile. The original clients continue

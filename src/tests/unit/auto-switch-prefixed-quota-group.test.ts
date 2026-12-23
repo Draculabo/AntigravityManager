@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CloudAccount } from '@/modules/cloud-account/types';
+import { AutoSwitchService } from '@/modules/cloud-account/services/AutoSwitchService';
 
 vi.mock('@/modules/cloud-account/persistence/cloudHandler', () => ({
   CloudAccountRepo: {
@@ -71,10 +72,7 @@ describe('AutoSwitchService prefixed quota group matching', () => {
     vi.clearAllMocks();
   });
 
-  it('treats a depleted quota group as affected when model ids use the models/ prefix', async () => {
-    const { AutoSwitchService } =
-      await import('@/modules/cloud-account/services/AutoSwitchService');
-
+  it('treats a depleted quota group as affected when model ids use the models/ prefix', () => {
     expect(AutoSwitchService.isAccountDepleted(createAccount())).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowUpRight, ChevronDown, FolderOpen, UserRound } from 'lucide-react';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,6 +24,7 @@ interface SelectedSessionPaneProps {
   onBack: () => void;
   selected: SessionActivityRow | undefined;
   detail: SessionActivityDetail | null | undefined;
+  olderTurns: ReactNode;
   detailStatus: 'pending' | 'error' | 'success';
   onRetryDetails: () => void;
   onOpen: (input: SessionActivityOpenInput) => void;
@@ -40,6 +41,7 @@ export function SelectedSessionPane({
   onBack,
   selected,
   detail,
+  olderTurns,
   detailStatus,
   onRetryDetails,
   onOpen,
@@ -177,6 +179,7 @@ export function SelectedSessionPane({
             <SessionActivityDetailPanel
               key={referenceKey(selected.ref)}
               detail={detail}
+              olderTurns={olderTurns}
               number={number}
               percent={percent}
             />

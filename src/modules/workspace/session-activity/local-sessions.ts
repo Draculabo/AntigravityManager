@@ -34,6 +34,7 @@ export interface LocalActivitySession extends ActivityRoot {
   id: string;
   updatedAt: number;
   transcriptPath: string | null;
+  transcriptUpdatedAt: number | null;
 }
 
 async function directory(path: string): Promise<string | null> {
@@ -181,6 +182,7 @@ export async function findLocalActivitySession(
     ...root,
     id,
     transcriptPath: transcript?.transcriptPath ?? null,
+    transcriptUpdatedAt: transcript?.updatedAt ?? null,
     updatedAt: Math.max(transcript?.updatedAt ?? 0, databaseUpdatedAt),
   };
 }

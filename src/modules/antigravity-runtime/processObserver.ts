@@ -235,7 +235,9 @@ async function scan(
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const candidates = new Map(results.map((row) => [row.pid, row]));
   return results.filter((candidate) => {
-    const hasExplicitProfile = candidate.args.some((arg) => /^--user-data-dir(?:=|$)/.test(arg));
+    const hasExplicitProfile = candidate.args.some(
+      (arg) => arg === '--user-data-dir' || arg.startsWith('--user-data-dir='),
+    );
     const seen = new Set([candidate.pid]);
     let descendant = byPid.get(candidate.pid);
     while (descendant?.parentPid !== undefined && !seen.has(descendant.parentPid)) {

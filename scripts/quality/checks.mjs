@@ -89,6 +89,12 @@ export const CHECKS = [
     description: 'Reject runtime dependency violations in the current worktree.',
   },
   {
+    script: 'check:business-data-limits',
+    lane: 'tests',
+    groups: ['governance'],
+    description: 'Check business data pagination and explicit matching rules.',
+  },
+  {
     script: 'verify:type-boundaries',
     lane: 'tests',
     groups: ['governance'],
@@ -151,7 +157,6 @@ export const ADDITIONAL_CHECKS = {
   'test:schema:live': 'Live provider acceptance requires prepared accounts and consumes quota.',
   'test:schema:client':
     'Real coding-client acceptance requires prepared clients and provider access.',
-  'test:schema:sentry': 'Remote diagnostic receipt acceptance requires private read-only access.',
   'test:diagnostics:sentry': 'Diagnostic acceptance has separate local and authorized live modes.',
   'test:diagnostics:packaged':
     'Packaged diagnostics require an application artifact and isolated state.',

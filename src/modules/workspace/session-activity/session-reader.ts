@@ -8,7 +8,7 @@ import {
   SessionActivityStatisticsSchema,
 } from './contracts';
 import { projectSession } from './projection/session-projection';
-import { readSessionSources } from './session-sources';
+import { readSessionSources, type TranscriptCursorCache } from './session-sources';
 import { sessionTimestamp } from './session-timestamp';
 
 const count = z.number().finite().nonnegative();
@@ -41,6 +41,7 @@ const readerTurnSchema = z.object({
 });
 const readerSessionSchema = z.object({
   conversationId: z.string(),
+  incomplete: z.boolean(),
   modelName: z.string().nullable(),
   contextWindow: z.object({
     usedTokens: count,
@@ -114,20 +115,22 @@ export function readClientSession(
   appDataDir: string,
   id: string,
   mode: 'summary' | 'detail' | 'timeline',
+  transcriptCache?: TranscriptCursorCache,
 ) {
   try {
-    const source = readSessionSources(appDataDir, id, mode === 'summary');
+    const source = readSessionSources(appDataDir, id, mode === 'summary', transcriptCache);
     if (!source) {
       return null;
     }
 
-    const result = readerSessionSchema.safeParse(
-      projectSession(id, {
+    const result = readerSessionSchema.safeParse({
+      incomplete: source.incomplete,
+      ...projectSession(id, {
         ...source,
         includeAssistantText: mode === 'detail',
         includeTimeline: mode === 'timeline',
       }),
-    );
+    });
     if (!result.success || result.data.conversationId !== id) {
       return null;
     }

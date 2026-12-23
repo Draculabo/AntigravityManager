@@ -39,6 +39,8 @@ This applies to profiles using a standalone Core owner. Desktop-only profiles ca
     owner compatibility `30`. Previously saved accounts start without groups and tags.
 16. For a new quick connection on **Gateway > Coding tools**, the scoped Chat address and its
     Traffic Monitor filter require owner compatibility `31`.
+17. Update Desktop and Core together for account views with model catalog IDs and AI Credits
+    minimums (owner compatibility `34`). Refresh quota to populate these optional fields.
 
 ## Data and recovery
 

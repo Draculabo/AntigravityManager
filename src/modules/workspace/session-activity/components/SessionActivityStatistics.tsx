@@ -52,6 +52,8 @@ export function SessionActivityStatistics({
       stats ? `${number.format(stats.turnCount)} / ${number.format(stats.stepCount)}` : '–',
     ],
     ['total-tokens', total ? compact.format(total) : '–'],
+    ['session-requests', formatNumber(stats?.requestCount)],
+    ...(stats?.errorCount ? ([['session-errors', number.format(stats.errorCount)]] as const) : []),
     ...(cost == null ? [] : ([['reference-cost', money.format(cost)]] as const)),
     ['avg-speed', formatSpeed(stats?.tps)],
     ['peak-speed', formatSpeed(stats?.peakTps)],
@@ -71,8 +73,6 @@ export function SessionActivityStatistics({
     ['session-cache-read-tokens', stats?.cacheReadTokens],
     ['session-output-tokens', stats?.outputTokens],
     ['session-thinking-tokens', stats?.thinkingTokens],
-    ['session-requests', stats?.requestCount],
-    ['session-errors', stats?.errorCount],
     ['session-tool-calls', stats?.toolCount],
   ] as const;
   const childRows = subagents
@@ -106,19 +106,44 @@ export function SessionActivityStatistics({
           <Activity aria-hidden="true" className="text-muted-foreground size-4" />
           {t('session-activity.session-statistics')}
         </h3>
+        {detail.incomplete ? (
+          <p role="status" className="text-muted-foreground mt-2 text-xs">
+            {t('session-activity.timeline-incomplete')}
+          </p>
+        ) : (
+          stats?.requestCount === 0 &&
+          !total &&
+          detail.turns.length > 0 &&
+          detail.turns.every((turn) => !turn.response && !turn.tools?.length) && (
+            <p role="status" className="text-muted-foreground mt-2 text-xs">
+              {t('session-activity.no-recorded-reply')}
+            </p>
+          )
+        )}
       </div>
       {[counts, durations].map((rows, index) => (
         <div key={index} className={cn('px-4 py-3 text-xs', index > 0 && 'border-border border-t')}>
           <dl className="space-y-2">
             {rows.map(([label, value]) => (
-              <div key={label} className="flex items-baseline justify-between gap-3">
+              <div
+                key={label}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+              >
                 <dt className="text-muted-foreground">{t(`session-activity.${label}`)}</dt>
                 <dd
-                  className="shrink-0 font-medium tabular-nums"
+                  className={cn(
+                    'shrink-0 font-medium tabular-nums',
+                    label === 'session-errors' && 'text-destructive',
+                  )}
                   title={label === 'total-tokens' ? formatNumber(total) : undefined}
                 >
                   {value}
                 </dd>
+                {label === 'total-tokens' && stats?.usageSource && (
+                  <dd className="text-muted-foreground basis-full text-xs">
+                    {t(`session-activity.usage-${stats.usageSource}`)}
+                  </dd>
+                )}
               </div>
             ))}
           </dl>

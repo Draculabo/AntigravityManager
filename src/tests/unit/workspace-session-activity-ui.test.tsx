@@ -15,6 +15,7 @@ import en from '@/localization/en';
 import ja from '@/localization/ja';
 import type {
   SessionActivityDetail,
+  SessionActivityListPage,
   SessionActivityRow,
 } from '@/modules/workspace/session-activity/contracts';
 import type { createSessionActivityRouter } from '@/modules/workspace/session-activity/router';
@@ -122,6 +123,7 @@ const detail: SessionActivityDetail = {
       requestCount: 21,
       toolCount: 18,
       totalTokens: 120000,
+      usageSource: 'mixed',
       cacheReadTokens: 73500,
       cacheHitPercent: 70,
       latestTps: 35,
@@ -182,6 +184,7 @@ async function renderActivity(view: ReactNode = <SessionActivityView />, lng = '
 
 beforeEach(() => {
   vi.resetAllMocks();
+  delete (transport as { listPage?: unknown }).listPage;
   transport.list.mockResolvedValue({ sessions: [awaiting, running] });
   transport.detail.mockResolvedValue(detail);
   transport.timeline.mockResolvedValue({
@@ -201,6 +204,156 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Workspace session activity', () => {
+  it('loads older turns and steps only on request and keeps the first page visible', async () => {
+    const newest = { ...detail.turns[0], number: 2, prompt: 'Latest question' };
+    const earlier = { ...detail.turns[0], number: 1, prompt: 'Earlier question' };
+    transport.detail.mockImplementation(({ beforeTurn }) =>
+      beforeTurn ? { ...detail, turns: [earlier] } : { ...detail, turns: [newest], nextTurn: 2 },
+    );
+    const cursor = { sessionId: awaiting.ref.id, stepId: 'tool:2:0' };
+    transport.timeline.mockImplementation(({ after }) => ({
+      incomplete: false,
+      nextStep: after ? undefined : cursor,
+      steps: [
+        {
+          ref: awaiting.ref,
+          agent: null,
+          step: {
+            id: after ? 'tool:1:0' : cursor.stepId,
+            occurredAt: null,
+            kind: 'tool',
+            tool: { ...detail.turns[0].tools?.[0], label: after ? 'Earlier tool' : 'Latest tool' },
+          },
+        },
+      ],
+    }));
+    await renderActivity();
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Conversation' }), { button: 0 });
+    expect(await screen.findByText('Latest question')).toBeVisible();
+    expect(screen.queryByText('Earlier question')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Load older records' }));
+    expect(await screen.findByText('Earlier question')).toBeVisible();
+    expect(screen.getByText('Latest question')).toBeVisible();
+    expect(transport.detail).toHaveBeenLastCalledWith({ ...awaiting.ref, beforeTurn: 2 });
+    expect(screen.queryByRole('button', { name: 'Load older records' })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Execution log' }), { button: 0 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Load older records' }));
+    expect(await screen.findByText('MCP · Earlier tool')).toBeVisible();
+    expect(screen.getByText('MCP · Latest tool')).toBeVisible();
+    expect(transport.timeline).toHaveBeenLastCalledWith({
+      ref: awaiting.ref,
+      agent: undefined,
+      after: cursor,
+    });
+    expect(screen.queryByRole('button', { name: 'Load older records' })).toBeNull();
+  });
+
+  it('releases a scan whose first page arrives after unmount', async () => {
+    const scanId = '11111111-2222-4333-8444-555555555555';
+    const first = Promise.withResolvers<SessionActivityListPage>();
+    const listPage = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+    Object.assign(transport, { listPage });
+    const view = await renderActivity();
+    await waitFor(() => expect(listPage).toHaveBeenCalledOnce());
+    view.unmount();
+    first.resolve({
+      scanId,
+      index: 0,
+      pending: false,
+      done: false,
+      watching: true,
+      asOf: awaiting.updatedAt,
+      sessions: [awaiting],
+    });
+    await waitFor(() => expect(listPage).toHaveBeenCalledWith({ scanId, index: 0, cancel: true }));
+    expect(listPage).toHaveBeenCalledTimes(2);
+    expect(transport.detail).not.toHaveBeenCalled();
+  });
+
+  it('keeps the selected session while streamed pages append and refreshes its detail', async () => {
+    const scanId = '11111111-2222-4333-8444-555555555555';
+    let resolveNextPage: ((page: unknown) => void) | undefined;
+    let resolveStream: ((page: unknown) => void) | undefined;
+    const nextPage = new Promise((resolve) => {
+      resolveNextPage = resolve;
+    });
+    const listPage = vi.fn(async (input: { scanId?: string; index: number; cancel?: boolean }) => {
+      if (input.cancel) {
+        resolveStream?.({
+          scanId,
+          index: input.index,
+          pending: false,
+          done: true,
+          watching: false,
+          sessions: [],
+        });
+        return {
+          scanId,
+          index: input.index,
+          pending: false,
+          done: true,
+          watching: false,
+          sessions: [],
+        };
+      }
+      if (!input.scanId) {
+        return {
+          scanId,
+          index: 0,
+          pending: false,
+          done: false,
+          watching: true,
+          sessions: [awaiting],
+        };
+      }
+      if (input.index === 1) {
+        return nextPage;
+      }
+      return new Promise((resolve) => {
+        resolveStream = resolve;
+      });
+    });
+    Object.assign(transport, { listPage });
+    await renderActivity();
+    const selected = await screen.findByRole('button', { name: /Confirm a test command/ });
+    expect(screen.getByText('Finding local sessions…')).toBeVisible();
+    fireEvent.click(selected);
+    const panel = await screen.findByRole('region', { name: 'Session details' });
+    expect(within(panel).getByText('Awaiting confirmation')).toBeVisible();
+
+    const updated = {
+      ...awaiting,
+      title: 'Updated live session',
+      updatedAt: awaiting.updatedAt + 1000,
+    };
+    resolveNextPage?.({
+      scanId,
+      index: 1,
+      pending: false,
+      done: false,
+      watching: true,
+      sessions: [updated, running],
+      initialComplete: true,
+    });
+    expect(await screen.findByRole('button', { name: /Updated live session/ })).toBeVisible();
+    expect(screen.queryByText('Finding local sessions…')).toBeNull();
+    expect(within(panel).getByText('Awaiting confirmation')).toBeVisible();
+
+    const detailCalls = transport.detail.mock.calls.length;
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    try {
+      await waitFor(() => expect(transport.detail.mock.calls.length).toBeGreaterThan(detailCalls));
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+    await waitFor(() => expect(resolveStream).toBeDefined());
+    cleanup();
+    expect(listPage.mock.calls.filter(([input]) => input.cancel)).toEqual([
+      [{ scanId, index: 0, cancel: true }],
+    ]);
+  });
+
   it('translates a retry reason using the active language', async () => {
     const language = createInstance();
     await language.init({
@@ -238,6 +391,10 @@ describe('Workspace session activity', () => {
     await renderActivity();
     const statistics = await screen.findByRole('region', { name: 'Session statistics' });
     expect(within(statistics).getByText('120K')).toBeVisible();
+    expect(
+      within(statistics).getByText('Includes provisional tokens from the transcript'),
+    ).toBeVisible();
+    expect(within(statistics).getByText('Requests').nextElementSibling).toHaveTextContent('21');
     expect(within(statistics).getByText('$2.40')).toBeVisible();
     expect(within(statistics).getByText('Subagent summary (1)')).toBeVisible();
     expect(within(statistics).getByText('$2.45')).toBeVisible();
@@ -370,6 +527,12 @@ describe('Workspace session activity', () => {
     const agents = within(progress).getByRole('region', { name: 'Subagents' });
     expect(within(agents).getByText('Reviewer').parentElement).toHaveTextContent('Running');
     expect(within(agents).getByText('Explorer').parentElement).toHaveTextContent('Completed');
+    transport.timeline.mockResolvedValue({ incomplete: false, steps: [] });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Execution log' }), { button: 0 });
+    const log = await screen.findByRole('region', { name: 'Execution log' });
+    expect(within(log).getByText('Executing read_file')).toBeVisible();
+    fireEvent.click(within(log).getByRole('button', { name: 'Model requests' }));
+    expect(within(log).queryByText('Executing read_file')).toBeNull();
   });
 
   it('opens a model request and compares its streaming and end-to-end timings', async () => {
@@ -405,11 +568,12 @@ describe('Workspace session activity', () => {
     const table = await screen.findByRole('table', { name: 'Model requests' });
     const row = within(table).getByRole('button', { name: 'Gemini Flash' });
     expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(within(table).getByRole('columnheader', { name: 'Generation speed' })).toBeVisible();
+    expect(within(table).getByRole('cell', { name: '127.2 tok/s' })).toBeVisible();
+    expect(within(table).getByRole('cell', { name: '10.4 sec' })).toBeVisible();
     fireEvent.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
-    expect(within(table).getByText('Generation speed').parentElement).toHaveTextContent(
-      '127.2 tok/s',
-    );
+    expect(within(table).getByText('127.2 tok/s')).toBeVisible();
     expect(within(table).getByText('End-to-end speed').parentElement).toHaveTextContent(
       '71.7 tok/s',
     );
@@ -585,6 +749,20 @@ describe('Workspace session activity', () => {
     fireEvent.keyDown(picker, { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: 'Main agent' }));
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '20000');
+  });
+
+  it('explains missing statistics for a prompt without a recorded reply', async () => {
+    transport.detail.mockResolvedValue({
+      ...detail,
+      overview: {
+        ...detail.overview,
+        statistics: { ...detail.overview?.statistics, requestCount: 0, totalTokens: 0 },
+      },
+      turns: [{ ...detail.turns[0], response: null, tools: [] }],
+    });
+    await renderActivity();
+    const stats = await screen.findByRole('region', { name: 'Session statistics' });
+    expect(within(stats).getByText('No reply in the local record yet.')).toBeVisible();
   });
 
   it('identifies AGY responses and explains when no reply was recorded', async () => {

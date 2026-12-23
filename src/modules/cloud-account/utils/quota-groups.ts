@@ -12,6 +12,7 @@ import { isWeeklyWindow } from './quota-windows';
 export type QuotaWindow = 'both' | '5h' | 'weekly';
 
 export interface WeeklyQuotaItem {
+  supported?: string[];
   id: string;
   groupName: string;
   groupDescription?: string;

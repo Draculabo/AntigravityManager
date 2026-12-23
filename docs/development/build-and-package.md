@@ -52,7 +52,7 @@ package directory.
 
 Standalone Core uses the Sentry initializer without default integrations so the bundle can drop
 the automatic instrumentation catalog. The bundle embeds Sentry's OpenTelemetry implementation
-and shares the external `@opentelemetry/api` with Core code that creates spans.
+and keeps the observability implementation inside the application bundle.
 
 pnpm applies the [AppImage maker patch](../../patches/@pengx17__electron-forge-maker-appimage@1.2.1.patch)
 through `patchedDependencies`, including installations with lifecycle scripts disabled. The patch
@@ -193,8 +193,11 @@ and the manually published release trigger. Local fixtures cannot establish thos
 
 ## Runtime preparation integrity
 
-Standalone runtime preparation downloads Node only from the official distribution and verifies
-the selected asset against its official SHA-256 list. Native rebuilds run in an isolated tree;
+Standalone preparation fetches the official SHA-256 list for the pinned Node version.
+On Windows it stages a copy of the running Node executable and reuses it only if the copy
+matches the official executable for the target architecture. A mismatch triggers a verified
+download from nodejs.org. The checksum list and Windows license still require network access.
+Other platforms download and verify the official archive. Native rebuilds run in an isolated tree;
 they never replace the Electron ABI dependencies. Generated runtime replacement checks its owned
 manifest and resolved directory before moving or deleting anything. Failed restoration preserves
 the previous tree for explicit recovery.
