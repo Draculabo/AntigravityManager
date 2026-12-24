@@ -1217,10 +1217,14 @@ const fr = {
       'url-invalid': 'Saisissez une URL de proxy HTTP ou HTTPS valide.',
       sponsor: {
         label: 'Sponsor',
-        title: 'Pas encore de proxy ?',
-        description:
-          'Les IP ISP résidentielles statiques de ProxyLane fonctionnent ici en HTTP(S), et 98,7 % de ses IP résidentielles sont classées à faible risque par Scamalytics. Code {{code}} : 30 % de réduction sur votre première commande.',
-        action: 'Obtenir une IP propre',
+        titlePre: '',
+        titleHighlight: '98,7 % d’IP résidentielles propres',
+        titlePost: ', évaluées par Scamalytics',
+        subtitle:
+          '195 pays, sessions sticky jusqu’à 72 h en HTTP(S), ciblage ville/ISP/ZIP, trafic sans expiration, sans KYC',
+        discount: '-30 %',
+        copy: 'Copier le code promo {{code}}',
+        copied: 'Code promo {{code}} copié',
       },
       timeout: 'Delai de requete (secondes)',
     },

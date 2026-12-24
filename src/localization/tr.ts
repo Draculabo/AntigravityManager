@@ -1045,10 +1045,14 @@ const tr = {
       'url-invalid': 'Geçerli bir HTTP veya HTTPS proxy adresi girin.',
       sponsor: {
         label: 'Sponsor',
-        title: 'Henüz proxy’niz yok mu?',
-        description:
-          'ProxyLane’in statik ev tipi ISP IP’leri burada HTTP(S) üzerinden çalışır ve konut IP’lerinin %98,7’si Scamalytics tarafından düşük riskli olarak derecelendirilmiştir. {{code}} koduyla ilk siparişte %30 indirim.',
-        action: 'Temiz IP alın',
+        titlePre: 'Scamalytics onaylı ',
+        titleHighlight: '%98,7 temiz konut IP’leri',
+        titlePost: '',
+        subtitle:
+          '195 ülke, HTTP(S) ile 72 saate kadar sabit oturum, şehir/ISP/posta kodu hedefleme, süresi dolmayan trafik, KYC yok',
+        discount: '%30 indirim',
+        copy: '{{code}} promosyon kodunu kopyala',
+        copied: '{{code}} kodu kopyalandı',
       },
       timeout: 'İstek Zaman Aşımı (Saniye)',
     },

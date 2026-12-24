@@ -1041,10 +1041,14 @@ const vi = {
       'url-invalid': 'Nhập địa chỉ proxy HTTP hoặc HTTPS hợp lệ.',
       sponsor: {
         label: 'Nhà tài trợ',
-        title: 'Chưa có proxy?',
-        description:
-          'IP ISP tĩnh từ mạng gia đình của ProxyLane dùng được tại đây qua HTTP(S), và 98,7% IP dân cư được Scamalytics đánh giá rủi ro thấp. Mã {{code}}: giảm 30% cho đơn đầu tiên.',
-        action: 'Nhận IP sạch',
+        titlePre: '',
+        titleHighlight: '98,7% IP dân cư sạch',
+        titlePost: ', đánh giá bởi Scamalytics',
+        subtitle:
+          '195 quốc gia, sticky tới 72h qua HTTP(S), chọn theo thành phố/ISP/ZIP, lưu lượng không hết hạn, không cần KYC',
+        discount: 'Giảm 30%',
+        copy: 'Sao chép mã {{code}}',
+        copied: 'Đã sao chép mã {{code}}',
       },
       timeout: 'Thời gian chờ request (giây)',
     },

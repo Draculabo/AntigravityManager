@@ -17,13 +17,13 @@ proxy. It applies to every account in the application, so all accounts share the
 
 ## Example: ProxyLane (sponsor)
 
-[ProxyLane](https://proxylane.dev/go/agm-gh) sponsors this project. Any other HTTP(S) proxy provider
-works the same way.
+[ProxyLane](https://proxylane.dev/go/agm-gh) sponsors this project: a residential proxy pool with
+98.7% of IPs rated low risk by Scamalytics, 195 countries, City/ISP/ZIP targeting, traffic that
+never expires, and no KYC. Any other HTTP(S) proxy provider works the same way here.
 
-| Type              | Exit IP                                     | Proxy URL                                                                             |
-| ----------------- | ------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Static ISP        | One home IP that stays the same             | `http://USERNAME:PASSWORD@IP:PORT`                                                    |
-| Residential proxy | One home IP per session, for up to 72 hours | `http://USERNAME_c_US_city_New-York_s_ag1_ttl_72h:PASSWORD@us.gw.proxylane.dev:10000` |
+| Type             | Exit IP                                     | Proxy URL                                                                             |
+| ---------------- | ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Residential pool | One home IP per session, for up to 72 hours | `http://USERNAME_c_US_city_New-York_s_ag1_ttl_72h:PASSWORD@us.gw.proxylane.dev:10000` |
 
 Copy the values from the ProxyLane dashboard. In the residential URL, `c_US_city_New-York` sets the
 location and `s_ag1` names the session: keep the same name to keep

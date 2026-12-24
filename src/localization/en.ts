@@ -1691,10 +1691,14 @@ const en = {
       'url-invalid': 'Enter a valid HTTP or HTTPS proxy URL.',
       sponsor: {
         label: 'Sponsor',
-        title: 'No proxy yet?',
-        description:
-          'ProxyLane static home ISP IPs work here over HTTP(S), and 98.7% of its residential IPs are rated low risk by Scamalytics. Code {{code}}: 30% off your first order.',
-        action: 'Get a clean IP',
+        titlePre: '',
+        titleHighlight: '98.7% clean residential IPs',
+        titlePost: ', rated by Scamalytics',
+        subtitle:
+          '195 countries, sticky up to 72h over HTTP(S), City/ISP/ZIP targeting, traffic never expires, no KYC',
+        discount: '30% off',
+        copy: 'Copy promo code {{code}}',
+        copied: 'Promo code {{code}} copied',
       },
       timeout: 'Request Timeout (Seconds)',
     },

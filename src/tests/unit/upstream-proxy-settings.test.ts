@@ -39,10 +39,30 @@ describe('upstream proxy settings', () => {
         onSaved: vi.fn(async () => {}),
       }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'settings.proxy.sponsor.action' }));
+    fireEvent.click(screen.getByRole('link', { name: 'settings.proxy.sponsor.label' }));
     expect(openExternalUrl).toHaveBeenCalledExactlyOnceWith('https://proxylane.dev/go/agm-app');
     expect(api.update).not.toHaveBeenCalled();
     expect(api.writeSecret).not.toHaveBeenCalled();
+  });
+
+  it('copies the sponsor promo code without opening the external link', async () => {
+    const openExternalUrl = vi.fn(async () => {});
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(window, 'electron', { configurable: true, value: { openExternalUrl } });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(
+      createElement(UpstreamProxySettings, {
+        proxy: proxy(false, false),
+        available: true,
+        onSaved: vi.fn(async () => {}),
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'settings.proxy.sponsor.copy' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('AGMANAGER30'));
+    expect(api.toast).toHaveBeenCalledExactlyOnceWith({
+      title: 'settings.proxy.sponsor.copied',
+    });
+    expect(openExternalUrl).not.toHaveBeenCalled();
   });
 
   it('shows a configuration-specific error if the saved address disappears before enabling', async () => {

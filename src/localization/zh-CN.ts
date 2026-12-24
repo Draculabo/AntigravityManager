@@ -1573,10 +1573,13 @@ const zhCn = {
       'url-invalid': '请输入有效的 HTTP 或 HTTPS 代理地址。',
       sponsor: {
         label: '赞助商',
-        title: '还没有代理？',
-        description:
-          'ProxyLane 静态家庭 ISP IP 可通过 HTTP(S) 直接在此使用，98.7% 的住宅 IP 被 Scamalytics 评为低风险。优惠码 {{code}}：首单 7 折。',
-        action: '获取干净 IP',
+        titlePre: 'Scamalytics 认证 ',
+        titleHighlight: '98.7% 低风险住宅 IP',
+        titlePost: '',
+        subtitle: '覆盖 195 国，HTTP(S) 粘性会话最长 72 小时，流量永久有效，免 KYC',
+        discount: '7 折',
+        copy: '复制优惠码 {{code}}',
+        copied: '已复制优惠码 {{code}}',
       },
       timeout: '请求超时 (秒)',
     },

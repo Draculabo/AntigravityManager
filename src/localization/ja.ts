@@ -1136,10 +1136,13 @@ const ja = {
       'url-invalid': '有効な HTTP または HTTPS プロキシ URL を入力してください。',
       sponsor: {
         label: 'スポンサー',
-        title: 'プロキシをお持ちでないですか？',
-        description:
-          'ProxyLane の静的な家庭用 ISP IP は HTTP(S) でここに設定できます。レジデンシャル IP の 98.7% が Scamalytics で低リスクと評価されています。コード {{code}} で初回注文が 30% オフ。',
-        action: 'クリーンな IP を入手',
+        titlePre: 'Scamalytics 評価 ',
+        titleHighlight: '98.7% 低リスクのレジデンシャル IP',
+        titlePost: '',
+        subtitle: '195か国対応、HTTP(S) で最大72時間スティッキー、通信量無期限、KYC 不要',
+        discount: '30% オフ',
+        copy: 'プロモコード {{code}} をコピー',
+        copied: 'プロモコード {{code}} をコピーしました',
       },
       timeout: 'リクエストタイムアウト (秒)',
     },

@@ -1054,10 +1054,14 @@ const ru = {
       'url-invalid': 'Введите корректный HTTP или HTTPS URL прокси.',
       sponsor: {
         label: 'Спонсор',
-        title: 'Ещё нет прокси?',
-        description:
-          'Статические домашние ISP IP от ProxyLane работают здесь по HTTP(S), а 98,7% его резидентских IP имеют низкий риск по оценке Scamalytics. Промокод {{code}}: скидка 30% на первый заказ.',
-        action: 'Получить чистый IP',
+        titlePre: '',
+        titleHighlight: '98,7% чистых резидентских IP',
+        titlePost: ' по оценке Scamalytics',
+        subtitle:
+          '195 стран, sticky до 72 ч по HTTP(S), таргетинг City/ISP/ZIP, трафик не сгорает, без KYC',
+        discount: '-30%',
+        copy: 'Скопировать промокод {{code}}',
+        copied: 'Промокод {{code}} скопирован',
       },
       timeout: 'Тайм-аут запроса (сек)',
     },

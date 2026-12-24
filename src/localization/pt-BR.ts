@@ -1952,10 +1952,14 @@ const ptBR = {
       'url-invalid': 'Digite uma URL de proxy HTTP ou HTTPS válida.',
       sponsor: {
         label: 'Patrocinador',
-        title: 'Ainda não tem um proxy?',
-        description:
-          'Os IPs ISP residenciais estáticos da ProxyLane funcionam aqui via HTTP(S), e 98,7% dos seus IPs residenciais são classificados como de baixo risco pela Scamalytics. Código {{code}}: 30% de desconto no primeiro pedido.',
-        action: 'Obter um IP limpo',
+        titlePre: '',
+        titleHighlight: '98,7% de IPs residenciais limpos',
+        titlePost: ', avaliados pela Scamalytics',
+        subtitle:
+          '195 países, sessões sticky de até 72h em HTTP(S), segmentação por cidade/ISP/CEP, tráfego sem validade, sem KYC',
+        discount: '30% off',
+        copy: 'Copiar código promocional {{code}}',
+        copied: 'Código {{code}} copiado',
       },
       timeout: 'Tempo limite da requisição (segundos)',
     },
