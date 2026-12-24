@@ -66,6 +66,7 @@ Antigravity Manager is a desktop application for managing the Google accounts us
 |                                                                  Sponsor                                                                  | Description                                                                                                                                                                                                                                                                                                                |
 | :---------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a href="https://www.swiftproxy.net/?ref=Draculabo"><img src="docs/assets/sponsors/swiftproxy-en.png" alt="Swiftproxy" width="200" /></a> | **[Swiftproxy](https://www.swiftproxy.net/?ref=Draculabo)** offers rotating and static residential proxies with 90M+ IPs across 220+ locations. Supporting HTTP(S), SOCKS5, and sticky sessions, Swiftproxy is ideal for AI workflows, automation, and API access. Plans start at $0.7/GB. Use code `PROXY90` for 10% off. |
+| <a href="https://proxylane.dev/go/agm-gh"><img src="docs/assets/sponsors/proxylane.png" alt="ProxyLane" width="200" /></a> | **[ProxyLane](https://proxylane.dev/go/agm-gh)**: clean static home IPs for your Google accounts. Static ISP IPs from home internet providers in 20+ countries, residential and 4G/5G mobile proxies, with 98.7% of residential IPs rated low risk by Scamalytics. HTTP(S) and SOCKS5. Use code `AGMANAGER30` for 30% off your first order. |
 
 ---
 
@@ -319,6 +320,8 @@ Other credential stores retain their own OS keyring or encrypted-storage policie
 > Reverse-proxy use can violate provider terms and lead to account restrictions or suspension. Use only accounts you can afford to lose. Manager does not guarantee account safety, model availability or uninterrupted access.
 
 The first desktop proxy start requires acknowledgment of the risk warning. Cancelling or closing that dialog leaves the service stopped. Protect the proxy API key and review network access before allowing other devices to connect.
+
+To send Google/Gemini API requests through a proxy, see [Set up an upstream proxy](docs/modules/proxy-gateway/upstream-proxy.md).
 
 ---
 

@@ -1571,6 +1571,13 @@ const zhCn = {
         '请先保存有效的 HTTP(S) 代理地址，再启用代理。清空地址也会关闭代理。',
       'configuration-invalid': '上游代理已启用，但地址无效。请保存有效地址，或关闭代理。',
       'url-invalid': '请输入有效的 HTTP 或 HTTPS 代理地址。',
+      sponsor: {
+        label: '赞助商',
+        title: '还没有代理？',
+        description:
+          'ProxyLane 静态家庭 ISP IP 可通过 HTTP(S) 直接在此使用，98.7% 的住宅 IP 被 Scamalytics 评为低风险。优惠码 {{code}}：首单 7 折。',
+        action: '获取干净 IP',
+      },
       timeout: '请求超时 (秒)',
     },
     modelMapping: {

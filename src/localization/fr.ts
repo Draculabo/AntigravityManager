@@ -1215,6 +1215,13 @@ const fr = {
       'configuration-invalid':
         'Le proxy activé n’a pas d’URL valide. Enregistrez une adresse valide ou désactivez le proxy.',
       'url-invalid': 'Saisissez une URL de proxy HTTP ou HTTPS valide.',
+      sponsor: {
+        label: 'Sponsor',
+        title: 'Pas encore de proxy ?',
+        description:
+          'Les IP ISP résidentielles statiques de ProxyLane fonctionnent ici en HTTP(S), et 98,7 % de ses IP résidentielles sont classées à faible risque par Scamalytics. Code {{code}} : 30 % de réduction sur votre première commande.',
+        action: 'Obtenir une IP propre',
+      },
       timeout: 'Delai de requete (secondes)',
     },
     modelMapping: {

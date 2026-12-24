@@ -1,7 +1,13 @@
+import { UPSTREAM_PROXY_SPONSOR_URLS } from '@/modules/config/upstream-proxy-sponsor';
+
 const GITHUB_ORIGIN = 'https://github.com';
 const REPOSITORY_PATH = '/Draculabo/AntigravityManager';
 
 export function isTrustedExternalUrl(url: string): boolean {
+  if (UPSTREAM_PROXY_SPONSOR_URLS.includes(url)) {
+    return true;
+  }
+
   try {
     const parsedUrl = new URL(url);
     if (

@@ -1689,6 +1689,13 @@ const en = {
       'configuration-invalid':
         'The enabled upstream proxy has no valid URL. Save a valid address or disable the proxy.',
       'url-invalid': 'Enter a valid HTTP or HTTPS proxy URL.',
+      sponsor: {
+        label: 'Sponsor',
+        title: 'No proxy yet?',
+        description:
+          'ProxyLane static home ISP IPs work here over HTTP(S), and 98.7% of its residential IPs are rated low risk by Scamalytics. Code {{code}}: 30% off your first order.',
+        action: 'Get a clean IP',
+      },
       timeout: 'Request Timeout (Seconds)',
     },
     modelMapping: {

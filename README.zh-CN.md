@@ -66,6 +66,7 @@ Antigravity Manager 是一款桌面应用，专用于管理 Antigravity 客户�
 |                                                                    赞助商                                                                    | 描述                                                                                                                                                                                                                                                                                                  |
 | :------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a href="https://www.swiftproxy.net/?ref=Draculabo"><img src="docs/assets/sponsors/swiftproxy-zh-CN.png" alt="Swiftproxy" width="200" /></a> | **[Swiftproxy](https://www.swiftproxy.net/?ref=Draculabo)** 提供高质量动态和静态住宅代理，拥有 9000 万+住宅 IP，覆盖全球 220+ 个地区，支持 HTTP(S)、SOCKS5、IP 轮换及粘性会话，为 AI 开发、自动化工作流和 API 访问提供可靠的代理支持。动态住宅代理低至 $0.7/GB，使用优惠码 **PROXY90** 再享九折优惠。 |
+|        <a href="https://proxylane.dev/go/agm-gh-zh"><img src="docs/assets/sponsors/proxylane.png" alt="ProxyLane" width="200" /></a>         | **[ProxyLane](https://proxylane.dev/go/agm-gh-zh)**：为你的 Google 账号提供干净的静态家庭 IP。覆盖 20 多个国家的家庭宽带静态 ISP IP、住宅代理和 4G/5G 移动代理，98.7% 的住宅 IP 在 Scamalytics 评为低风险。支持 HTTP(S) 和 SOCKS5。使用优惠码 **AGMANAGER30** 首单享 7 折。                           |
 
 ---
 
@@ -294,6 +295,8 @@ Home Manager 用户请使用 `home.packages`，并在对应的 nixpkgs 实例上
 > 反向代理用途可能违反服务提供方的条款，并导致账号受限或暂停。请仅使用能够承担损失的账号。Manager 不保证账号安全、模型可用性或持续访问。
 
 首次从桌面端启动代理需要确认风险提示；取消或关闭弹窗时，服务保持停止。请保护代理 API Key，并在允许其他设备连接前检查网络访问范围。
+
+如需让 Google/Gemini API 请求经过代理，请参阅[配置上游代理](docs/modules/proxy-gateway/upstream-proxy.zh-CN.md)。
 
 ---
 

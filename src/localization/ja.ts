@@ -1134,6 +1134,13 @@ const ja = {
       'configuration-invalid':
         '有効化された上流プロキシに有効な URL がありません。有効なアドレスを保存するか、プロキシを無効化してください。',
       'url-invalid': '有効な HTTP または HTTPS プロキシ URL を入力してください。',
+      sponsor: {
+        label: 'スポンサー',
+        title: 'プロキシをお持ちでないですか？',
+        description:
+          'ProxyLane の静的な家庭用 ISP IP は HTTP(S) でここに設定できます。レジデンシャル IP の 98.7% が Scamalytics で低リスクと評価されています。コード {{code}} で初回注文が 30% オフ。',
+        action: 'クリーンな IP を入手',
+      },
       timeout: 'リクエストタイムアウト (秒)',
     },
     modelMapping: {

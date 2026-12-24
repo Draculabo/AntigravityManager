@@ -1039,6 +1039,13 @@ const vi = {
       'configuration-invalid':
         'Proxy đang bật nhưng địa chỉ không hợp lệ. Lưu địa chỉ hợp lệ hoặc tắt proxy.',
       'url-invalid': 'Nhập địa chỉ proxy HTTP hoặc HTTPS hợp lệ.',
+      sponsor: {
+        label: 'Nhà tài trợ',
+        title: 'Chưa có proxy?',
+        description:
+          'IP ISP tĩnh từ mạng gia đình của ProxyLane dùng được tại đây qua HTTP(S), và 98,7% IP dân cư được Scamalytics đánh giá rủi ro thấp. Mã {{code}}: giảm 30% cho đơn đầu tiên.',
+        action: 'Nhận IP sạch',
+      },
       timeout: 'Thời gian chờ request (giây)',
     },
     modelMapping: {

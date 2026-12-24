@@ -15,6 +15,7 @@ import {
   type ServiceSecretWrite,
 } from '../service-config.schema';
 import { UpstreamProxyUrlSchema } from '../upstream-proxy.schema';
+import { getUpstreamProxySponsorUrl, UPSTREAM_PROXY_SPONSOR_CODE } from '../upstream-proxy-sponsor';
 
 interface UpstreamProxySettingsProps {
   proxy: Pick<ServiceConfigSnapshot['proxy'], 'upstream_proxy' | 'upstream_proxy_configured'>;
@@ -29,7 +30,7 @@ export function UpstreamProxySettings({
   onSaved,
   onApplicationResult,
 }: UpstreamProxySettingsProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -123,6 +124,29 @@ export function UpstreamProxySettings({
               : 'settings.proxy.configure-before-enabling',
           )}
         </p>
+        <aside
+          aria-label={t('settings.proxy.sponsor.label')}
+          className="bg-muted/50 space-y-1 rounded-md border p-3 text-sm"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-medium">{t('settings.proxy.sponsor.title')}</p>
+            <span className="text-muted-foreground shrink-0 text-xs">
+              {t('settings.proxy.sponsor.label')}
+            </span>
+          </div>
+          <p className="text-muted-foreground">
+            {t('settings.proxy.sponsor.description', { code: UPSTREAM_PROXY_SPONSOR_CODE })}
+          </p>
+          <Button
+            variant="link"
+            className="h-auto p-0"
+            onClick={() => {
+              window.electron.openExternalUrl(getUpstreamProxySponsorUrl(i18n?.language));
+            }}
+          >
+            {t('settings.proxy.sponsor.action')}
+          </Button>
+        </aside>
         <div className="space-y-2">
           <Label htmlFor="upstream-proxy-url">{t('settings.proxy.url')}</Label>
           <Input

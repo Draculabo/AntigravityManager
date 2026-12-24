@@ -1950,6 +1950,13 @@ const ptBR = {
       'configuration-invalid':
         'O proxy upstream ativado não possui uma URL válida. Salve um endereço válido ou desative o proxy.',
       'url-invalid': 'Digite uma URL de proxy HTTP ou HTTPS válida.',
+      sponsor: {
+        label: 'Patrocinador',
+        title: 'Ainda não tem um proxy?',
+        description:
+          'Os IPs ISP residenciais estáticos da ProxyLane funcionam aqui via HTTP(S), e 98,7% dos seus IPs residenciais são classificados como de baixo risco pela Scamalytics. Código {{code}}: 30% de desconto no primeiro pedido.',
+        action: 'Obter um IP limpo',
+      },
       timeout: 'Tempo limite da requisição (segundos)',
     },
     modelMapping: {

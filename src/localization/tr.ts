@@ -1043,6 +1043,13 @@ const tr = {
       'configuration-invalid':
         'Proxy etkin ancak adresi geçersiz. Geçerli bir adres kaydedin veya proxy’yi kapatın.',
       'url-invalid': 'Geçerli bir HTTP veya HTTPS proxy adresi girin.',
+      sponsor: {
+        label: 'Sponsor',
+        title: 'Henüz proxy’niz yok mu?',
+        description:
+          'ProxyLane’in statik ev tipi ISP IP’leri burada HTTP(S) üzerinden çalışır ve konut IP’lerinin %98,7’si Scamalytics tarafından düşük riskli olarak derecelendirilmiştir. {{code}} koduyla ilk siparişte %30 indirim.',
+        action: 'Temiz IP alın',
+      },
       timeout: 'İstek Zaman Aşımı (Saniye)',
     },
     modelMapping: {
