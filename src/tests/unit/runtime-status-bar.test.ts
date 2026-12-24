@@ -5,13 +5,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from '@/components/layout/StatusBar';
 
 const mocks = vi.hoisted(() => ({
+  isRunning: vi.fn(),
   operation: vi.fn(),
   start: vi.fn(),
   stop: vi.fn(),
   toast: vi.fn(),
 }));
 vi.mock('@/modules/antigravity-runtime/actions/process', () => ({
-  isProcessRunning: async () => false,
+  isProcessRunning: mocks.isRunning,
   getProcessOperation: mocks.operation,
   startAntigravity: mocks.start,
   closeAntigravity: mocks.stop,
@@ -33,6 +34,7 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
 let client: QueryClient;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.isRunning.mockResolvedValue(false);
   mocks.operation.mockResolvedValue('idle');
   mocks.start.mockResolvedValue(undefined);
   client = new QueryClient({
@@ -81,4 +83,19 @@ it('reports launch errors and clears local loading so the user can retry explici
   );
   await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
   expect(mocks.start).toHaveBeenCalledExactlyOnceWith('classic');
+});
+
+it('allows the expanded service status summary to wrap instead of truncating', async () => {
+  mocks.isRunning.mockResolvedValue(true);
+  const view = render(
+    React.createElement(QueryClientProvider, { client }, React.createElement(StatusBar)),
+  );
+
+  await waitFor(() => {
+    const summary = view.container.querySelector('[data-slot="status-summary"]');
+    expect(summary?.textContent).toBe('status.all_running');
+    expect(summary?.className).toContain('break-words');
+    expect(summary?.className).not.toContain('truncate');
+    expect(summary?.className).not.toContain('whitespace-nowrap');
+  });
 });

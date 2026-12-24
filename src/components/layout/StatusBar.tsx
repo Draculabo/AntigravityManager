@@ -94,14 +94,14 @@ function ServiceRow({ service }: { service: ServiceStatus }) {
   const isBusy = service.isLoading || service.isPending;
 
   return (
-    <div className="hover:bg-accent/60 flex min-h-12 items-center justify-between gap-3 rounded-md px-2 py-1.5 transition-colors">
+    <div className="hover:bg-muted/70 flex min-h-12 items-center justify-between gap-3 rounded-md px-2 py-1.5 transition-colors">
       <div className="flex min-w-0 items-center gap-3">
         <div
           className={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
             service.isRunning
-              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-              : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+              ? 'bg-success-soft text-success'
+              : 'bg-destructive/12 text-destructive',
           )}
         >
           <Icon className="h-4 w-4" />
@@ -115,7 +115,7 @@ function ServiceRow({ service }: { service: ServiceStatus }) {
               <span
                 className={cn(
                   'h-1.5 w-1.5 rounded-full',
-                  service.isRunning ? 'bg-green-500' : 'bg-red-500',
+                  service.isRunning ? 'bg-success' : 'bg-destructive',
                 )}
               />
             )}
@@ -140,8 +140,8 @@ function ServiceRow({ service }: { service: ServiceStatus }) {
         className={cn(
           'h-8 shrink-0 rounded-md border px-2.5',
           service.isRunning
-            ? 'border-green-200 text-green-700 hover:bg-green-100 dark:border-green-800 dark:text-green-300 dark:hover:bg-green-900/30'
-            : 'border-red-200 text-red-700 hover:bg-red-100 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900/30',
+            ? 'border-success-border text-success hover:bg-success-soft'
+            : 'border-destructive/30 text-destructive hover:bg-destructive/10',
         )}
       >
         {service.isPending ? (
@@ -191,8 +191,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({ isCollapsed = false }) => 
         : t('status.partial_running', { running: runningCount, total: totalCount });
 
   const triggerClassName = isCollapsed
-    ? 'focus-visible:ring-ring mx-auto flex h-10 w-10 items-center justify-center rounded-md text-foreground outline-none hover:bg-accent focus-visible:ring-2'
-    : 'focus-visible:ring-ring flex w-full items-center justify-between rounded-md px-2 py-2 text-sm outline-none hover:bg-accent/70 focus-visible:ring-2';
+    ? 'focus-visible:ring-sidebar-ring mx-auto flex h-10 w-10 items-center justify-center rounded-md text-foreground outline-none hover:bg-foreground/[0.045] focus-visible:ring-2'
+    : 'focus-visible:ring-sidebar-ring flex w-full items-center justify-between rounded-md px-2 py-2 text-sm outline-none hover:bg-foreground/[0.045] focus-visible:ring-2';
 
   return (
     <DropdownMenu modal={false}>
@@ -212,15 +212,15 @@ export const StatusBar: React.FC<StatusBarProps> = ({ isCollapsed = false }) => 
               )}
               <span
                 className={cn(
-                  'border-background absolute -right-1 -bottom-1 h-2.5 w-2.5 rounded-full border-2',
-                  runningCount > 0 ? 'bg-green-500' : 'bg-red-500',
+                  'border-sidebar absolute -right-1 -bottom-1 h-2.5 w-2.5 rounded-full border-2',
+                  runningCount > 0 ? 'bg-success' : 'bg-destructive',
                 )}
               />
             </div>
           ) : (
             <>
-              <div className="flex min-w-0 items-center gap-2">
-                <div className="bg-muted text-muted-foreground relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <div className="bg-card border-sidebar-border text-muted-foreground relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md border">
                   {hasPendingAction ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
@@ -228,14 +228,21 @@ export const StatusBar: React.FC<StatusBarProps> = ({ isCollapsed = false }) => 
                   )}
                   <span
                     className={cn(
-                      'border-background absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2',
-                      runningCount > 0 ? 'bg-green-500' : 'bg-red-500',
+                      'border-sidebar absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2',
+                      runningCount > 0 ? 'bg-success' : 'bg-destructive',
                     )}
                   />
                 </div>
-                <div className="min-w-0 text-left">
-                  <div className="text-muted-foreground text-xs">{t('status.services')}</div>
-                  <div className="text-xs leading-snug font-medium">{summary}</div>
+                <div className="min-w-0 flex-1 text-left">
+                  <div className="text-muted-foreground text-xs leading-tight break-words">
+                    {t('status.services')}
+                  </div>
+                  <div
+                    data-slot="status-summary"
+                    className="text-xs leading-snug font-medium break-words"
+                  >
+                    {summary}
+                  </div>
                 </div>
               </div>
               <ChevronUp className="text-muted-foreground ml-2 h-4 w-4 shrink-0" />

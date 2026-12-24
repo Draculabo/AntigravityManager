@@ -9,13 +9,13 @@
 @theme {
   --font-weight-bold: 600;
   --text-xs: 12px;
-  --text-xs--line-height: 20px;
-  --text-sm: 14px;
-  --text-sm--line-height: 22px;
+  --text-xs--line-height: 18px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
   --text-base: 16px;
   --text-base--line-height: 24px;
-  --text-page-title: 30px;
-  --text-page-title--line-height: 38px;
+  --text-page-title: 23px;
+  --text-page-title--line-height: 30px;
   --text-page-title--letter-spacing: -0.025em;
   --text-page-title--font-weight: 600;
   --color-border: hsl(var(--border));
@@ -46,9 +46,9 @@
   --color-card-foreground: hsl(var(--card-foreground));
 
   --font-sans:
-    'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', 'PingFang SC',
-    'Microsoft YaHei', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
-  --font-mono: Geist Mono, monospace;
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
   --font-tomorrow: Tomorrow, sans-serif;
 
   --radius-lg: var(--radius);
@@ -76,12 +76,11 @@
   }
 }
 
-@utility container {
-  margin-inline: auto;
-  max-width: 1480px;
-  padding: 32px;
-  @media (max-width: 1199px) {
-    padding: 24px;
+@utility page-shell {
+  width: 100%;
+  padding: 22px 26px 26px;
+  @media (max-width: 1060px) {
+    padding: 20px;
   }
   @media (max-width: 760px) {
     padding: 16px;
@@ -90,8 +89,8 @@
 
 @media (max-width: 760px) {
   :root {
-    --text-page-title: 24px;
-    --text-page-title--line-height: 32px;
+    --text-page-title: 20px;
+    --text-page-title--line-height: 28px;
   }
 }
 
@@ -149,52 +148,52 @@
 @layer base {
   :root {
     color-scheme: light;
-    --background: oklch(96.9299% 0.00741 260.7315);
-    --foreground: oklch(28.7535% 0.036597 260.0472);
-    --card: oklch(100% 0 89.8756);
-    --card-foreground: oklch(28.7535% 0.036597 260.0472);
-    --popover: oklch(100% 0 89.8756);
-    --popover-foreground: oklch(28.7535% 0.036597 260.0472);
-    --primary: oklch(51.3725% 0.199339 263.1402);
-    --primary-foreground: oklch(100% 0 89.8756);
-    --secondary: oklch(95.6831% 0.009121 258.3358);
-    --secondary-foreground: oklch(28.7535% 0.036597 260.0472);
-    --muted: oklch(95.6831% 0.009121 258.3358);
-    --muted-foreground: oklch(50.9256% 0.038197 256.8202);
-    --accent: oklch(94.4691% 0.026177 264.442);
-    --accent-foreground: oklch(45.747% 0.147588 261.4793);
-    --destructive: oklch(54.3492% 0.153122 23.7102);
-    --destructive-foreground: oklch(100% 0 89.8756);
-    --border: oklch(91.3742% 0.016776 259.4189);
-    --input: oklch(67.4534% 0.040602 256.9964);
-    --ring: oklch(51.3725% 0.199339 263.1402);
-    --info: oklch(47.5119% 0.148436 260.0075);
-    --info-soft: oklch(96.597% 0.013186 262.3794);
-    --info-border: oklch(91.631% 0.028506 261.4759);
-    --success: oklch(48.9606% 0.091189 160.8783);
-    --success-soft: oklch(96.9757% 0.009083 161.3534);
-    --success-border: oklch(91.9268% 0.021647 158.5659);
-    --warning: oklch(51.4012% 0.101827 71.5883);
-    --warning-soft: oklch(97.3502% 0.013888 88.6825);
-    --warning-border: oklch(91.1355% 0.033695 88.0643);
-    --chart-1: oklch(47.5119% 0.148436 260.0075);
-    --chart-2: oklch(48.9606% 0.091189 160.8783);
-    --chart-3: oklch(50.9256% 0.038197 256.8202);
-    --chart-4: oklch(51.4012% 0.101827 71.5883);
-    --chart-5: oklch(54.3492% 0.153122 23.7102);
-    --sidebar: oklch(95.2913% 0.012537 255.506);
-    --sidebar-foreground: oklch(28.7535% 0.036597 260.0472);
-    --sidebar-primary: oklch(51.3725% 0.199339 263.1402);
-    --sidebar-primary-foreground: oklch(100% 0 89.8756);
-    --sidebar-accent: oklch(92.2288% 0.0314 261.7431);
-    --sidebar-accent-foreground: oklch(44.2176% 0.136297 260.8528);
-    --sidebar-border: oklch(91.3742% 0.016776 259.4189);
-    --sidebar-ring: oklch(51.3725% 0.199339 263.1402);
+    --background: #faf9f7;
+    --foreground: #18181b;
+    --card: oklch(100% 0 0);
+    --card-foreground: #18181b;
+    --popover: oklch(100% 0 0);
+    --popover-foreground: #18181b;
+    --primary: #2554c7;
+    --primary-foreground: oklch(100% 0 0);
+    --secondary: #f4f3ef;
+    --secondary-foreground: #18181b;
+    --muted: #f4f3ef;
+    --muted-foreground: #5c5a53;
+    --accent: oklch(96.4% 0.012 262);
+    --accent-foreground: oklch(39.5% 0.135 262);
+    --destructive: oklch(49.5% 0.165 25);
+    --destructive-foreground: oklch(100% 0 0);
+    --border: #e5e2da;
+    --input: #d0cdc3;
+    --ring: #2554c7;
+    --info: #2554c7;
+    --info-soft: oklch(96.4% 0.012 262);
+    --info-border: oklch(88.5% 0.036 262);
+    --success: oklch(45.5% 0.098 156);
+    --success-soft: oklch(96.5% 0.012 156);
+    --success-border: oklch(89.5% 0.032 156);
+    --warning: oklch(49.5% 0.112 68);
+    --warning-soft: oklch(97.2% 0.018 85);
+    --warning-border: oklch(89.5% 0.042 82);
+    --chart-1: #2554c7;
+    --chart-2: oklch(45.5% 0.098 156);
+    --chart-3: #5c5a53;
+    --chart-4: oklch(49.5% 0.112 68);
+    --chart-5: oklch(49.5% 0.165 25);
+    --sidebar: #f3f2ee;
+    --sidebar-foreground: #18181b;
+    --sidebar-primary: #2554c7;
+    --sidebar-primary-foreground: oklch(100% 0 0);
+    --sidebar-accent: oklch(100% 0 0);
+    --sidebar-accent-foreground: #18181b;
+    --sidebar-border: #e5e2da;
+    --sidebar-ring: #2554c7;
     --font-sans:
       'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', 'PingFang SC',
       'Microsoft YaHei', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
     --font-serif: Georgia, serif;
-    --font-mono: Geist Mono, monospace;
+    --font-mono: 'SF Mono', 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
     --radius: 0.5rem;
     --shadow-x: 0px;
     --shadow-y: 1px;
@@ -216,52 +215,52 @@
 
   .dark {
     color-scheme: dark;
-    --background: oklch(20.3238% 0.02457 259.2629);
-    --foreground: oklch(93.8289% 0.017881 261.3372);
-    --card: oklch(25.4075% 0.031947 258.3079);
-    --card-foreground: oklch(93.8289% 0.017881 261.3372);
-    --popover: oklch(30.7952% 0.045869 260.0458);
-    --popover-foreground: oklch(93.8289% 0.017881 261.3372);
-    --primary: oklch(77.9664% 0.111532 262.6745);
-    --primary-foreground: oklch(27.2776% 0.072503 259.7573);
-    --secondary: oklch(31.2032% 0.043557 260.6425);
-    --secondary-foreground: oklch(93.8289% 0.017881 261.3372);
-    --muted: oklch(31.2032% 0.043557 260.6425);
-    --muted-foreground: oklch(75.908% 0.03888 258.3723);
-    --accent: oklch(37.552% 0.07169 260.0096);
-    --accent-foreground: oklch(86.9248% 0.063697 265.4573);
-    --destructive: oklch(80.8917% 0.108399 20.3978);
-    --destructive-foreground: oklch(28.4601% 0.080337 17.2477);
-    --border: oklch(37.9744% 0.046242 258.3122);
-    --input: oklch(61.2318% 0.052727 259.0542);
-    --ring: oklch(77.9664% 0.111532 262.6745);
-    --info: oklch(81.0097% 0.094905 263.2634);
-    --info-soft: oklch(29.2034% 0.050788 259.0413);
-    --info-border: oklch(42.0524% 0.067843 257.4798);
-    --success: oklch(79.6644% 0.089885 161.0449);
-    --success-soft: oklch(29.0274% 0.027571 176.7505);
-    --success-border: oklch(41.6709% 0.043836 166.7698);
-    --warning: oklch(81.5898% 0.089169 82.9719);
-    --warning-soft: oklch(30.3532% 0.01716 82.2701);
-    --warning-border: oklch(43.7442% 0.041834 83.3605);
-    --chart-1: oklch(81.0097% 0.094905 263.2634);
-    --chart-2: oklch(79.6644% 0.089885 161.0449);
-    --chart-3: oklch(75.908% 0.03888 258.3723);
-    --chart-4: oklch(81.5898% 0.089169 82.9719);
-    --chart-5: oklch(80.8917% 0.108399 20.3978);
-    --sidebar: oklch(23.3842% 0.034336 259.5492);
-    --sidebar-foreground: oklch(93.8289% 0.017881 261.3372);
-    --sidebar-primary: oklch(77.9664% 0.111532 262.6745);
-    --sidebar-primary-foreground: oklch(27.2776% 0.072503 259.7573);
-    --sidebar-accent: oklch(34.9577% 0.072776 259.963);
-    --sidebar-accent-foreground: oklch(86.3157% 0.06683 265.3642);
-    --sidebar-border: oklch(37.9744% 0.046242 258.3122);
-    --sidebar-ring: oklch(77.9664% 0.111532 262.6745);
+    --background: oklch(18.5% 0.006 265);
+    --foreground: oklch(94.5% 0.005 265);
+    --card: oklch(22.8% 0.008 265);
+    --card-foreground: oklch(94.5% 0.005 265);
+    --popover: oklch(25.5% 0.009 265);
+    --popover-foreground: oklch(94.5% 0.005 265);
+    --primary: oklch(73% 0.135 262);
+    --primary-foreground: oklch(20% 0.03 262);
+    --secondary: oklch(27% 0.009 265);
+    --secondary-foreground: oklch(94.5% 0.005 265);
+    --muted: oklch(27% 0.009 265);
+    --muted-foreground: oklch(72% 0.01 265);
+    --accent: oklch(27.5% 0.028 262);
+    --accent-foreground: oklch(88% 0.055 262);
+    --destructive: oklch(72% 0.15 22);
+    --destructive-foreground: oklch(21% 0.05 20);
+    --border: oklch(31.5% 0.01 265);
+    --input: oklch(43% 0.013 265);
+    --ring: oklch(73% 0.135 262);
+    --info: oklch(73% 0.135 262);
+    --info-soft: oklch(25% 0.032 262);
+    --info-border: oklch(36% 0.055 262);
+    --success: oklch(74% 0.115 156);
+    --success-soft: oklch(24.5% 0.028 156);
+    --success-border: oklch(36% 0.05 156);
+    --warning: oklch(78% 0.12 78);
+    --warning-soft: oklch(26% 0.024 78);
+    --warning-border: oklch(38% 0.048 78);
+    --chart-1: oklch(73% 0.135 262);
+    --chart-2: oklch(74% 0.115 156);
+    --chart-3: oklch(72% 0.01 265);
+    --chart-4: oklch(78% 0.12 78);
+    --chart-5: oklch(72% 0.15 22);
+    --sidebar: oklch(20.6% 0.006 265);
+    --sidebar-foreground: oklch(94.5% 0.005 265);
+    --sidebar-primary: oklch(73% 0.135 262);
+    --sidebar-primary-foreground: oklch(20% 0.03 262);
+    --sidebar-accent: oklch(26.5% 0.01 265);
+    --sidebar-accent-foreground: oklch(96% 0.004 265);
+    --sidebar-border: oklch(31.5% 0.01 265);
+    --sidebar-ring: oklch(73% 0.135 262);
     --font-sans:
       'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', 'PingFang SC',
       'Microsoft YaHei', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
     --font-serif: Georgia, serif;
-    --font-mono: Geist Mono, monospace;
+    --font-mono: 'SF Mono', 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
     --radius: 0.5rem;
     --shadow-x: 0px;
     --shadow-y: 1px;

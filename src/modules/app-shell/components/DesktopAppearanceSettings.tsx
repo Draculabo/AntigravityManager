@@ -64,18 +64,18 @@ export function DesktopAppearanceSettings() {
   });
   return (
     <>
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1">
+      <div className="space-y-2 py-3.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="min-w-0 space-y-0.5">
             <Label htmlFor="language">{t('settings.language.title')}</Label>
-            <p className="text-muted-foreground text-sm">{t('settings.language.description')}</p>
+            <p className="text-muted-foreground text-xs">{t('settings.language.description')}</p>
           </div>
           <Select
             disabled={!appearance.ready}
             value={appearance.language}
             onValueChange={(value) => appearance.setLanguage(normalizeDesktopLanguage(value))}
           >
-            <SelectTrigger id="language" className="w-44 max-w-full">
+            <SelectTrigger id="language" className="w-full shrink-0 sm:w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -89,8 +89,8 @@ export function DesktopAppearanceSettings() {
         </div>
         <PreferenceFeedback status={appearance.languageStatus} onRetry={appearance.retryLanguage} />
       </div>
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-2 py-3.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <Label htmlFor="interface-zoom">{t('settings.interface-zoom')}</Label>
           <Select
             disabled={!appearance.ready}
@@ -102,7 +102,7 @@ export function DesktopAppearanceSettings() {
               }
             }}
           >
-            <SelectTrigger id="interface-zoom" className="w-44 max-w-full">
+            <SelectTrigger id="interface-zoom" className="w-full shrink-0 sm:w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

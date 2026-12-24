@@ -197,12 +197,14 @@ export function ThinkingBudgetSettings({
   const hasInvalid = controlSource === 'gateway' && invalid.length > 0;
 
   return (
-    <Card className="shadow-none">
-      <CardHeader className="p-4">
-        <CardTitle>{t('settings.thinkingBudget.title')}</CardTitle>
+    <Card className="border-border rounded-lg shadow-none">
+      <CardHeader className="px-4 py-4 sm:px-5">
+        <CardTitle className="text-sm font-semibold">
+          {t('settings.thinkingBudget.title')}
+        </CardTitle>
         <CardDescription>{t('settings.thinkingBudget.description')}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5 p-4 pt-0">
+      <CardContent className="space-y-5 px-4 pb-4 sm:px-5 sm:pb-5">
         <div className="grid gap-2 sm:grid-cols-[1fr_200px] sm:items-center">
           <div className="space-y-1">
             <Label htmlFor="thinking-budget-control-source">

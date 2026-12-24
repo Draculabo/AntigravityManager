@@ -19,7 +19,7 @@ import {
   getAntigravityClientCachePaths,
 } from '@/modules/antigravity-runtime/actions/cache';
 
-export function AntigravityClientCacheSettings() {
+export function AntigravityClientCacheSettings({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -95,30 +95,44 @@ export function AntigravityClientCacheSettings() {
     }
   };
 
+  const triggerButton = (
+    <Button
+      ref={triggerRef}
+      type="button"
+      variant="outline"
+      size={embedded ? 'sm' : 'default'}
+      className="shrink-0"
+      disabled={isLoadingPaths}
+      onClick={handleOpenDialog}
+    >
+      {isLoadingPaths ? (
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      ) : (
+        <Trash2 className="size-4" aria-hidden="true" />
+      )}
+      {t('settings.cache.clear')}
+    </Button>
+  );
+
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('settings.cache.title')}</CardTitle>
-          <CardDescription>{t('settings.cache.description')}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button
-            ref={triggerRef}
-            type="button"
-            variant="outline"
-            disabled={isLoadingPaths}
-            onClick={handleOpenDialog}
-          >
-            {isLoadingPaths ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Trash2 className="mr-2 h-4 w-4" />
-            )}
-            {t('settings.cache.clear')}
-          </Button>
-        </CardContent>
-      </Card>
+      {embedded ? (
+        <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0 space-y-0.5">
+            <h3 className="text-foreground text-sm font-semibold">{t('settings.cache.title')}</h3>
+            <p className="text-muted-foreground text-xs">{t('settings.cache.description')}</p>
+          </div>
+          {triggerButton}
+        </div>
+      ) : (
+        <Card className="border-border rounded-lg shadow-none">
+          <CardHeader className="px-4 py-4 sm:px-5">
+            <CardTitle>{t('settings.cache.title')}</CardTitle>
+            <CardDescription>{t('settings.cache.description')}</CardDescription>
+          </CardHeader>
+          <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">{triggerButton}</CardContent>
+        </Card>
+      )}
 
       <Dialog
         open={isDialogOpen}
