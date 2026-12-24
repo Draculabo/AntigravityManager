@@ -12,16 +12,16 @@
     supportedSystems = ["x86_64-linux" "aarch64-linux"];
     forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
 
-    version = "0.38.0";
+    version = "0.39.0";
 
     sources = {
       "x86_64-linux" = {
         url = "https://github.com/Draculabo/AntigravityManager/releases/download/v${version}/Antigravity.Manager_${version}_amd64.deb";
-        sha256 = "7a035e26437c5d1b051fe1f69d1a734eab0f41a5f0e7174bf1a2afcbb5d31213";
+        sha256 = "90e365c0b0b5185218a496ac7410854af0813cca1d273739fca9f8d0652298bd";
       };
       "aarch64-linux" = {
         url = "https://github.com/Draculabo/AntigravityManager/releases/download/v${version}/Antigravity.Manager_${version}_arm64.deb";
-        sha256 = "529c40580bf8cea03b39687afd613f24e6b6ee8eeaa3c97a349b722b082da252";
+        sha256 = "a4a5d37dedea10d3fa5209a46db49f6203a71689d3bdbbf13e8c8090a6c7db0e";
       };
     };
 
