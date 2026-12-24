@@ -66,16 +66,21 @@ export function SelectedSessionPane({
       </div>
       {selected && (
         <>
-          <header className="shrink-0 px-4 pt-3 pb-3 sm:px-6 lg:pt-5">
+          <header className="border-border/60 shrink-0 border-b px-4 pt-3 pb-2.5 sm:px-6 lg:pt-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1 basis-48">
-                <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                   <SessionActivityStatus status={selected.status} />
                   <span className="text-muted-foreground">
                     {t(`session-activity.client-${selected.client}`)}
                   </span>
                 </div>
-                <h2 className="text-xl font-semibold break-words">{selected.title}</h2>
+                <h2
+                  className="line-clamp-2 text-lg leading-snug font-semibold break-words"
+                  title={selected.title}
+                >
+                  {selected.title}
+                </h2>
               </div>
               {selected.openAction === 'open-workspace' && selected.client === 'app-or-ide' ? (
                 <DropdownMenu>

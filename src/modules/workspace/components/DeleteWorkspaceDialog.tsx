@@ -80,23 +80,36 @@ export const DeleteWorkspaceDialog: React.FC<DeleteWorkspaceDialogProps> = ({
             </div>
           )}
 
-          <div className="flex items-center space-x-2">
-            <Checkbox
-              id="clean-dir"
-              checked={cleanUserDataDir}
-              onCheckedChange={(checked) => setCleanUserDataDir(Boolean(checked))}
-            />
-            <label
-              htmlFor="clean-dir"
-              className="cursor-pointer text-xs leading-none font-medium peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-            >
-              {t('workspace-profile.remove-profile-data')}
-            </label>
+          <div className="border-border bg-muted/30 space-y-1.5 rounded-lg border p-3">
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="clean-dir"
+                checked={cleanUserDataDir}
+                disabled={isDeleting || isRunning}
+                onCheckedChange={(checked) => setCleanUserDataDir(Boolean(checked))}
+              />
+              <label
+                htmlFor="clean-dir"
+                className="cursor-pointer text-xs leading-none font-medium peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+              >
+                {t('workspace-profile.remove-profile-data')}
+              </label>
+            </div>
+            {workspace?.userDataDir && (
+              <p className="text-muted-foreground pl-6 font-mono text-xs break-all">
+                {workspace.userDataDir}
+              </p>
+            )}
           </div>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isDeleting}>
+          <Button
+            variant="outline"
+            autoFocus
+            onClick={() => onOpenChange(false)}
+            disabled={isDeleting}
+          >
             {t('workspace-profile.cancel')}
           </Button>
           <Button variant="destructive" onClick={handleConfirm} disabled={isDeleting || isRunning}>

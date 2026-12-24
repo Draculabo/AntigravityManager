@@ -9,20 +9,34 @@ import { RefreshCw } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+const tabTriggerClass =
+  'text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground h-auto rounded-none border-b-2 border-transparent bg-transparent px-3 py-2 data-[state=active]:bg-transparent data-[state=active]:shadow-none';
+
 function WorkspacesRoute() {
   const { t } = useTranslation();
   return (
-    <div className="container">
-      <Tabs defaultValue="activity" className="space-y-4">
-        <TabsList aria-label={t('workspace-profile.workspaces')}>
-          <TabsTrigger value="activity">{t('session-activity.title')}</TabsTrigger>
-          <TabsTrigger value="profiles">{t('session-activity.workspace-profiles')}</TabsTrigger>
+    <div className="page-shell">
+      <Tabs defaultValue="activity" className="space-y-3.5">
+        <header className="border-border border-b pb-3">
+          <h1 className="text-page-title text-balance">{t('workspace-profile.workspaces')}</h1>
+          <p className="text-muted-foreground mt-1 text-sm">{t('workspace-profile.intro')}</p>
+        </header>
+        <TabsList
+          className="border-border h-auto w-full justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none border-b bg-transparent p-0"
+          aria-label={t('workspace-profile.workspaces')}
+        >
+          <TabsTrigger className={tabTriggerClass} value="activity">
+            {t('session-activity.title')}
+          </TabsTrigger>
+          <TabsTrigger className={tabTriggerClass} value="profiles">
+            {t('session-activity.workspace-profiles')}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="activity">
-          <SessionActivityView />
+          <SessionActivityView showPageHeader={false} />
         </TabsContent>
         <TabsContent value="profiles">
-          <WorkspacesView />
+          <WorkspacesView showPageHeader={false} />
         </TabsContent>
       </Tabs>
     </div>
@@ -49,7 +63,7 @@ function WorkspacesErrorBoundary({ error, reset }: { error: unknown; reset: () =
   }, [error, t, toast]);
 
   return (
-    <div className="container">
+    <div className="page-shell">
       <div className="rounded-lg border border-dashed p-8 text-center">
         <div className="text-lg font-semibold">{t('error.generic', 'An error occurred')}</div>
         <div className="text-muted-foreground mt-2 text-sm">

@@ -52,7 +52,7 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
   isStopping = false,
   toast: customToast,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { toast: defaultToast } = useToast();
   const toast = customToast ?? defaultToast;
   const [copied, setCopied] = useState(false);
@@ -80,7 +80,7 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
       return t('workspace-profile.never-launched');
     }
     const date = new Date(timestamp);
-    return date.toLocaleDateString(undefined, {
+    return date.toLocaleDateString(i18n.language, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -89,7 +89,7 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
   };
 
   return (
-    <Card className="group bg-card text-card-foreground hover:border-primary/30 relative flex flex-col justify-between overflow-hidden rounded-xl border shadow-sm transition-all duration-200 hover:shadow-md">
+    <Card className="group bg-card text-card-foreground border-border hover:border-primary/30 relative flex flex-col justify-between overflow-hidden rounded-lg border shadow-none transition-colors">
       {/* Top Header */}
       <CardHeader className="bg-muted/10 flex flex-row items-start justify-between gap-3 space-y-0 border-b p-4">
         <div className="min-w-0 flex-1">
@@ -101,7 +101,7 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
               <TooltipContent>{workspace.name}</TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <div className="text-muted-foreground mt-1 flex items-center gap-1.5 text-[11px]">
+          <div className="text-muted-foreground mt-1 flex items-center gap-1.5 text-xs">
             <span>
               {t('workspace-profile.last-active', {
                 time: formatLastLaunched(workspace.lastLaunchedAt),
@@ -145,8 +145,8 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
       {/* Main Body */}
       <CardContent className="space-y-3.5 p-4">
         {/* Bound Google Account Display */}
-        <div className="bg-muted/20 rounded-lg border p-2.5" data-testid="bound-account-section">
-          <div className="text-muted-foreground mb-1 text-[10px] font-semibold tracking-wider uppercase">
+        <div className="bg-muted/20 rounded-lg border p-3" data-testid="bound-account-section">
+          <div className="text-muted-foreground mb-1.5 text-xs font-medium">
             {t('workspace-profile.bound-google-account')}
           </div>
           <div className="flex items-center justify-between gap-2.5">
@@ -168,7 +168,7 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
                   {account?.email ?? workspace.accountId}
                 </div>
                 {account?.name && (
-                  <div className="text-muted-foreground truncate text-[10px]">{account.name}</div>
+                  <div className="text-muted-foreground truncate text-xs">{account.name}</div>
                 )}
               </div>
             </div>
@@ -182,7 +182,7 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
             ) : (
               <Badge
                 variant="outline"
-                className="border-warning-border bg-warning-soft text-warning shrink-0 text-[10px]"
+                className="border-warning-border bg-warning-soft text-warning shrink-0 text-xs"
               >
                 {t('workspace-profile.unbound')}
               </Badge>
@@ -203,8 +203,8 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
         </div>
 
         {/* Project Folder Display */}
-        <div className="space-y-1">
-          <div className="text-muted-foreground text-[10px] font-semibold tracking-wider uppercase">
+        <div className="space-y-1.5">
+          <div className="text-muted-foreground text-xs font-medium">
             {t('workspace-profile.project-folder')}
           </div>
           <div className="bg-muted/10 flex items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2 text-xs">
@@ -243,8 +243,8 @@ export const WorkspaceCard: React.FC<WorkspaceCardProps> = ({
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
-              <div className="text-muted-foreground/80 flex cursor-help items-center gap-1.5 text-[11px]">
-                <Shield className="text-muted-foreground/70 h-3.5 w-3.5" />
+              <div className="text-muted-foreground flex cursor-help items-center gap-1.5 text-xs">
+                <Shield className="text-muted-foreground/70 h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">
                   {t('workspace-profile.isolated-profile-data')}
                   <span className="font-mono">{workspace.userDataDir}</span>

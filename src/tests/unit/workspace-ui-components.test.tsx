@@ -31,6 +31,7 @@ vi.mock('react-i18next', async () => {
   const { default: zh } = await import('@/localization/zh-CN');
   return {
     useTranslation: () => ({
+      i18n: { language: state.language === 'zh' ? 'zh-CN' : 'en' },
       t: (key: string, options?: string | Record<string, string | number | undefined>) => {
         const locale = state.language === 'zh' ? zh : en;
         const labels = key.startsWith('process-runtime.')
@@ -196,7 +197,11 @@ describe('Workspace UI Components', () => {
       state.language = 'zh';
       render(
         <WorkspaceCard
-          workspace={{ ...sampleIdleWorkspace, status: { running: false, unknown: true } }}
+          workspace={{
+            ...sampleIdleWorkspace,
+            lastLaunchedAt: new Date(2026, 4, 6, 12).getTime(),
+            status: { running: false, unknown: true },
+          }}
           onLaunch={vi.fn()}
           onStop={vi.fn()}
           onEdit={vi.fn()}
@@ -206,6 +211,7 @@ describe('Workspace UI Components', () => {
       );
 
       expect(screen.getByRole('status')).toHaveTextContent('状态未知');
+      expect(screen.getByText(/上次启动/)).toHaveTextContent('5月6日');
       expect(screen.queryByText('未运行')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: '启动 IDE' })).toBeEnabled();
     });
@@ -452,6 +458,61 @@ describe('Workspace UI Components', () => {
       expect(deleteBtn).toBeDisabled();
     });
 
+    it('defaults cleanup to checked and disables checkbox and delete while running', () => {
+      const onConfirm = vi.fn().mockResolvedValue(undefined);
+      const onOpenChange = vi.fn();
+
+      render(
+        <DeleteWorkspaceDialog
+          open={true}
+          onOpenChange={onOpenChange}
+          workspace={sampleRunningWorkspace}
+          onConfirm={onConfirm}
+        />,
+        { wrapper: createWrapper() },
+      );
+
+      expect(screen.getByTestId('running-workspace-warning')).toBeInTheDocument();
+      const checkbox = screen.getByRole('checkbox', {
+        name: /Permanently remove this workspace’s login and session data/i,
+      });
+      expect(checkbox).toBeChecked();
+      expect(checkbox).toBeDisabled();
+      expect(screen.getByText(sampleRunningWorkspace.userDataDir)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Cancel/i })).toHaveFocus();
+      const deleteBtn = screen.getByRole('button', { name: /Delete Workspace/i });
+      expect(deleteBtn).toBeDisabled();
+    });
+
+    it('allows deleting stopped workspace while keeping profile data when unchecked', async () => {
+      const onConfirm = vi.fn().mockResolvedValue(undefined);
+      const onOpenChange = vi.fn();
+
+      render(
+        <DeleteWorkspaceDialog
+          open={true}
+          onOpenChange={onOpenChange}
+          workspace={sampleIdleWorkspace}
+          onConfirm={onConfirm}
+        />,
+        { wrapper: createWrapper() },
+      );
+
+      const checkbox = screen.getByRole('checkbox', {
+        name: /Permanently remove this workspace’s login and session data/i,
+      });
+      expect(checkbox).toBeChecked();
+      fireEvent.click(checkbox);
+      expect(checkbox).not.toBeChecked();
+
+      fireEvent.click(screen.getByRole('button', { name: /Delete Workspace/i }));
+
+      await waitFor(() => {
+        expect(onConfirm).toHaveBeenCalledWith('ws-bbbb-2222', false);
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+      });
+    });
+
     it('allows deleting stopped workspace and passes cleanUserDataDir preference', async () => {
       const onConfirm = vi.fn().mockResolvedValue(undefined);
       const onOpenChange = vi.fn();
@@ -588,6 +649,56 @@ describe('Workspace UI Components', () => {
       // Search mismatch
       fireEvent.change(searchInput, { target: { value: 'nonexistent-query' } });
       expect(screen.getByTestId('search-mismatch-state')).toBeInTheDocument();
+    });
+
+    it('hides the empty state when loading fails without cached workspaces and keeps retry working', () => {
+      const refetch = vi.fn();
+      state.mockUseWorkspaces.mockReturnValue({
+        data: undefined,
+        isLoading: false,
+        isError: true,
+        error: new Error('Offline: synthetic review failure'),
+        refetch,
+      });
+
+      render(<WorkspacesView accounts={[sampleAccount]} />, {
+        wrapper: createWrapper(),
+      });
+
+      expect(screen.getByText('Failed to load workspaces')).toBeInTheDocument();
+      expect(screen.getByText('Offline: synthetic review failure')).toBeInTheDocument();
+      expect(screen.queryByTestId('empty-workspaces-state')).not.toBeInTheDocument();
+      expect(screen.queryByText('No workspaces configured yet')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /Create Your First Workspace/i }),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps cached workspaces visible when loading fails and preserves retry', () => {
+      const refetch = vi.fn();
+      state.mockUseWorkspaces.mockReturnValue({
+        data: [sampleRunningWorkspace],
+        isLoading: false,
+        isError: true,
+        error: new Error('Offline: synthetic review failure'),
+        refetch,
+      });
+
+      render(<WorkspacesView accounts={[sampleAccount]} />, {
+        wrapper: createWrapper(),
+      });
+
+      expect(screen.getByText('Failed to load workspaces')).toBeInTheDocument();
+      expect(screen.getByText('Offline: synthetic review failure')).toBeInTheDocument();
+      expect(screen.getByTestId('workspaces-grid')).toBeInTheDocument();
+      expect(screen.getByText('Frontend Core Project')).toBeInTheDocument();
+      expect(screen.queryByTestId('empty-workspaces-state')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(refetch).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -84,18 +84,26 @@ export function SessionContextSection({
           </Select>
         )}
       </div>
-      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         {context && limit > 0 && (
-          <span className="text-sm leading-tight font-semibold tabular-nums">
-            {t(
-              estimated
-                ? 'session-activity.context-estimated-occupancy'
-                : 'session-activity.context-occupancy',
-              {
-                percent: percent.format(context.used / limit),
-              },
-            )}
-          </span>
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-sm leading-tight font-semibold tabular-nums">
+              {t(
+                estimated
+                  ? 'session-activity.context-estimated-occupancy'
+                  : 'session-activity.context-occupancy',
+                {
+                  percent: percent.format(context.used / limit),
+                },
+              )}
+            </span>
+            <span className="border-border bg-muted/70 text-muted-foreground rounded-full border px-2 py-0.5 text-xs tabular-nums">
+              {t('session-activity.context-remaining', {
+                value: number.format(Math.max(0, limit - context.used)),
+              })}{' '}
+              ({percent.format(Math.max(0, limit - context.used) / limit)})
+            </span>
+          </div>
         )}
         <p className="text-muted-foreground text-xs tabular-nums">
           {context
@@ -193,16 +201,6 @@ export function SessionContextSection({
             </div>
           ))}
         </dl>
-      )}
-      {context && limit > 0 && (
-        <div className="border-border text-muted-foreground mt-3 flex flex-wrap justify-between gap-2 border-t pt-2 text-xs tabular-nums">
-          <span>
-            {t('session-activity.context-remaining', {
-              value: number.format(Math.max(0, limit - context.used)),
-            })}
-          </span>
-          <span>{percent.format(Math.max(0, limit - context.used) / limit)}</span>
-        </div>
       )}
       {contextInput && inputTotal > 0 && (
         <dl className="border-border mt-3 space-y-2 border-t pt-3 text-xs tabular-nums">

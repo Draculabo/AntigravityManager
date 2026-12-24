@@ -31,6 +31,7 @@ export interface WorkspacesViewProps {
   error?: Error | null;
   onRefetch?: () => void;
   accounts?: CloudAccountView[];
+  showPageHeader?: boolean;
 }
 
 export const WorkspacesView: React.FC<WorkspacesViewProps> = ({
@@ -40,6 +41,7 @@ export const WorkspacesView: React.FC<WorkspacesViewProps> = ({
   error: customError,
   onRefetch,
   accounts: customAccounts,
+  showPageHeader = true,
 }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -161,13 +163,21 @@ export const WorkspacesView: React.FC<WorkspacesViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-foreground text-page-title text-balance">
-            {t('workspace-profile.workspaces')}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">{t('workspace-profile.intro')}</p>
-        </div>
+      <div
+        className={
+          showPageHeader
+            ? 'flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between'
+            : 'flex justify-end'
+        }
+      >
+        {showPageHeader && (
+          <div>
+            <h1 className="text-foreground text-page-title text-balance">
+              {t('workspace-profile.workspaces')}
+            </h1>
+            <p className="text-muted-foreground mt-1 text-sm">{t('workspace-profile.intro')}</p>
+          </div>
+        )}
 
         <div className="flex items-center gap-2.5">
           <Button
@@ -189,15 +199,22 @@ export const WorkspacesView: React.FC<WorkspacesViewProps> = ({
 
       {/* Search Bar */}
       {workspaces.length > 0 && (
-        <div className="relative max-w-sm">
-          <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('workspace-profile.search-workspaces-by-name-path-account')}
-            aria-label={t('workspace-profile.search-workspaces-by-name-path-account')}
-            className="pl-9 text-xs"
-          />
+        <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
+          <div className="relative min-w-0 flex-1 sm:max-w-sm">
+            <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('workspace-profile.search-workspaces-by-name-path-account')}
+              aria-label={t('workspace-profile.search-workspaces-by-name-path-account')}
+              className="pl-9 text-xs"
+            />
+          </div>
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {filteredWorkspaces.length === workspaces.length
+              ? workspaces.length
+              : `${filteredWorkspaces.length} / ${workspaces.length}`}
+          </span>
         </div>
       )}
 
@@ -225,7 +242,7 @@ export const WorkspacesView: React.FC<WorkspacesViewProps> = ({
       )}
 
       {/* Empty State: Zero Workspaces */}
-      {!isLoading && workspaces.length === 0 && (
+      {!isLoading && !isError && workspaces.length === 0 && (
         <div
           className="flex flex-col items-center justify-center rounded-2xl border border-dashed p-12 text-center"
           data-testid="empty-workspaces-state"

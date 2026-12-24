@@ -16,7 +16,7 @@ import { SessionActivityList } from './components/SessionActivityList';
 import { SelectedSessionPane } from './components/SelectedSessionPane';
 import { SessionActivityStatus } from './components/SessionActivityStatus';
 
-export function SessionActivityView() {
+export function SessionActivityView({ showPageHeader = true }: { showPageHeader?: boolean }) {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useState(initialSessionFilters);
   const [selectedKey, setSelectedKey] = useState<string>();
@@ -159,7 +159,7 @@ export function SessionActivityView() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <h1 className="text-page-title">{t('session-activity.title')}</h1>
+        {showPageHeader && <h1 className="text-page-title">{t('session-activity.title')}</h1>}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
           {waiting > 0 && <SessionActivityStatus status="awaiting-confirmation" count={waiting} />}
           {running > 0 && <SessionActivityStatus status="running" count={running} />}
