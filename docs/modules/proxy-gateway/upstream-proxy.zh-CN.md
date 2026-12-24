@@ -25,6 +25,16 @@
 
 使用优惠码 `AGMANAGER30` 享 7 折，每个账号可用一次。
 
+## 示例：FlewIP（赞助商）
+
+[FlewIP](https://flewip.com/?utm_source=antigravitymanager&utm_medium=referral&utm_campaign=antigravitymanager)
+提供覆盖全球 190 多个国家和地区的代理 IP，住宅代理低至 $0.18/GB，静态 ISP 代理仅需
+$5/IP/月，并支持 IP 自动轮换与粘性会话。请从 FlewIP 控制台复制 HTTP(S) 代理参数，并按以下格式填写：
+
+`http://用户名:密码@代理主机:端口`
+
+使用优惠码 `FLEWIP`，首单享 9 折。
+
 ## 保存并启用
 
 1. 打开**设置 → 反代 → 网关设置**，找到**上游代理**。

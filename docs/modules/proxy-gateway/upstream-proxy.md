@@ -33,6 +33,17 @@ the same IP while that home device stays online.
 
 Code `AGMANAGER30` gives 30% off, one use per account.
 
+## Example: FlewIP (sponsor)
+
+[FlewIP](https://flewip.com/?utm_source=antigravitymanager&utm_medium=referral&utm_campaign=antigravitymanager)
+offers proxy IPs in 190+ countries and regions. Residential proxies start at $0.18/GB and static
+ISP proxies start at $5/IP/month, with automatic rotation and sticky sessions. Copy the HTTP(S)
+proxy details from the FlewIP dashboard and use the same format here:
+
+`http://USERNAME:PASSWORD@PROXY_HOST:PORT`
+
+Code `FLEWIP` gives 10% off the first order.
+
 ## Save and enable
 
 1. Open **Settings → Proxy → Gateway settings** and find **Upstream Proxy**.

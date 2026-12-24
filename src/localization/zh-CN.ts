@@ -1581,6 +1581,15 @@ const zhCn = {
         copy: '复制优惠码 {{code}}',
         copied: '已复制优惠码 {{code}}',
       },
+      flewip: {
+        label: '赞助商',
+        title: '更稳定、更低成本的代理服务',
+        subtitle:
+          '覆盖全球 190 多个国家和地区，住宅代理低至 $0.18/GB，静态 ISP 代理仅需 $5/IP/月。',
+        discount: '首单 9 折',
+        copy: '复制优惠码 {{code}}',
+        copied: '已复制优惠码 {{code}}',
+      },
       timeout: '请求超时 (秒)',
     },
     modelMapping: {

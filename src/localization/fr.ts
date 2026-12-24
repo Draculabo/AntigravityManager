@@ -1226,6 +1226,14 @@ const fr = {
         copy: 'Copier le code promo {{code}}',
         copied: 'Code promo {{code}} copié',
       },
+      flewip: {
+        label: 'Sponsor',
+        title: 'Des proxies fiables à moindre coût',
+        subtitle: '190+ pays. Résidentiels dès 0,18 $/Go et ISP statiques dès 5 $/IP/mois.',
+        discount: '10 % off',
+        copy: 'Copier le code promo {{code}}',
+        copied: 'Code promo {{code}} copié',
+      },
       timeout: 'Delai de requete (secondes)',
     },
     modelMapping: {

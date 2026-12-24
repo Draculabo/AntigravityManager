@@ -1961,6 +1961,15 @@ const ptBR = {
         copy: 'Copiar código promocional {{code}}',
         copied: 'Código {{code}} copiado',
       },
+      flewip: {
+        label: 'Patrocinador',
+        title: 'Proxies confiáveis por menos',
+        subtitle:
+          'Mais de 190 países. Residenciais a partir de US$ 0,18/GB e ISP estáticos a US$ 5/IP/mês.',
+        discount: '10% off',
+        copy: 'Copiar código promocional {{code}}',
+        copied: 'Código {{code}} copiado',
+      },
       timeout: 'Tempo limite da requisição (segundos)',
     },
     modelMapping: {
