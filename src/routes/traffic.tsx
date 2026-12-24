@@ -137,22 +137,19 @@ function TrafficRoute() {
             search: { ...search, source: next === 'gateway' ? undefined : next, view, page: 0 },
           });
         }}
-        className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[color-mix(in_oklab,var(--background)_40%,#f2f2f4)] dark:bg-[color-mix(in_oklab,var(--background)_94%,var(--card))]"
+        className="bg-background flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
       >
         <TrafficMonitorHeader
           navigation={
-            <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
-              <TabsList aria-label={t('traffic.usage-source')} className="h-10 rounded-xl">
+            <div className="flex min-w-0 flex-col items-start gap-2">
+              <TabsList aria-label={t('traffic.usage-source')} className="h-8 rounded-full">
                 {trafficSource.options.map((value) => (
-                  <TabsTrigger key={value} value={value} className="h-8">
+                  <TabsTrigger key={value} value={value} className="h-7 rounded-full">
                     {t(`traffic.usage-source-${value}`)}
                   </TabsTrigger>
                 ))}
               </TabsList>
-              <nav
-                aria-label={t('traffic.title')}
-                className="bg-foreground/[0.045] flex max-w-full flex-wrap justify-center gap-0.5 rounded-xl p-1 md:flex-nowrap"
-              >
+              <nav aria-label={t('traffic.title')} className="flex max-w-full flex-wrap gap-1">
                 {TRAFFIC_VIEWS.map((value) => (
                   <Button
                     key={value}
@@ -160,7 +157,7 @@ function TrafficRoute() {
                     variant="ghost"
                     size="sm"
                     aria-pressed={view === value}
-                    className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground h-8 min-h-8 px-3 font-medium aria-pressed:shadow-sm md:px-4"
+                    className="text-muted-foreground aria-pressed:border-foreground aria-pressed:text-foreground h-9 rounded-none border-b-2 border-transparent px-3.5 font-medium"
                     onClick={() => {
                       if (view !== value) {
                         navigate({ search: { ...search, view: value } });

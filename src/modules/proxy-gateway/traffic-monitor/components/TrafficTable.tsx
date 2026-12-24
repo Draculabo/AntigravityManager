@@ -38,7 +38,7 @@ export function TrafficTable({
   );
   const virtualizer = useVirtualizer({
     count: items.length,
-    estimateSize: () => 44,
+    estimateSize: () => 48,
     getScrollElement: () => parentRef.current,
     overscan: 8,
   });
@@ -49,21 +49,21 @@ export function TrafficTable({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-4 pt-1 pb-2 lg:px-6">
-      <div className="mb-2 flex items-center justify-end gap-2">
+    <div className="mx-auto flex min-h-0 w-full flex-1 flex-col px-4 pt-1 pb-2 lg:px-6">
+      <div className="mb-1.5 flex items-center justify-end gap-2">
         {unsaved && (
           <span role="status" className="text-muted-foreground text-xs">
             {t('traffic.columns-unsaved')}
           </span>
         )}
-        <Button size="sm" variant="ghost" onClick={reset}>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={reset}>
           {t('traffic.reset-columns')}
         </Button>
       </div>
-      <div className="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border">
-        <div ref={headerRef} className="shrink-0 overflow-hidden border-b">
+      <div className="bg-card border-border flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+        <div ref={headerRef} className="border-border shrink-0 overflow-hidden border-b">
           <div
-            className="bg-muted/30 text-muted-foreground grid h-9 items-center gap-3 px-3 text-xs font-medium"
+            className="bg-muted/35 text-muted-foreground grid h-9 items-center gap-3 px-3 text-xs font-medium"
             style={{
               gridTemplateColumns: template,
               width: tableWidth,
@@ -279,7 +279,7 @@ function renderCells(
   t: (key: string, options?: Record<string, unknown>) => string,
 ) {
   const common = [
-    <span key="time" className="truncate">
+    <span key="time" className="truncate tabular-nums">
       {formatTrafficTime(item.timestamp)}
     </span>,
   ];
@@ -290,7 +290,9 @@ function renderCells(
         {item.url}
       </span>,
       <Outcome key="outcome" value={item.outcome} />,
-      <span key="duration">{duration(item)}</span>,
+      <span key="duration" className="tabular-nums">
+        {duration(item)}
+      </span>,
       <span key="id" className="truncate font-mono text-[11px]">
         {item.id}
       </span>,
@@ -303,8 +305,12 @@ function renderCells(
         {item.url}
       </span>,
       <Outcome key="outcome" value={item.outcome} />,
-      <span key="status">{item.status ?? '—'}</span>,
-      <span key="duration">{duration(item)}</span>,
+      <span key="status" className="tabular-nums">
+        {item.status ?? '—'}
+      </span>,
+      <span key="duration" className="tabular-nums">
+        {duration(item)}
+      </span>,
     ];
   }
   if (tab === 'auxiliary') {
@@ -315,8 +321,12 @@ function renderCells(
       </span>,
       <span key="protocol">{item.protocol}</span>,
       <Outcome key="outcome" value={item.outcome} />,
-      <span key="status">{item.status ?? '—'}</span>,
-      <span key="duration">{duration(item)}</span>,
+      <span key="status" className="tabular-nums">
+        {item.status ?? '—'}
+      </span>,
+      <span key="duration" className="tabular-nums">
+        {duration(item)}
+      </span>,
     ];
   }
   return [
@@ -342,7 +352,7 @@ function renderCells(
     </span>,
     <span
       key="tokens"
-      className="font-mono"
+      className="font-mono tabular-nums"
       title={`${t('traffic.input-tokens')}: ${item.inputTokens ?? '—'} / ${t('traffic.output-tokens')}: ${item.outputTokens ?? '—'}`}
     >
       {item.inputTokens ?? '—'} / {item.outputTokens ?? '—'}
@@ -354,15 +364,17 @@ function renderCells(
       <Outcome value={item.outcome} />
       {item.outcome === 'completed' && (item.failedAttemptCount ?? 0) > 0 && (
         <span
-          className="inline-flex shrink-0 items-center justify-center rounded bg-amber-500/15 px-1 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400"
+          className="bg-warning-soft text-warning border-warning-border inline-flex shrink-0 items-center justify-center rounded border px-1 py-0.5 text-[10px] font-semibold tabular-nums"
           title={t('traffic.recovered-hint', { count: item.attemptCount })}
         >
           {item.attemptCount}
         </span>
       )}
-      <span className="text-muted-foreground">{item.status ?? '—'}</span>
+      <span className="text-muted-foreground tabular-nums">{item.status ?? '—'}</span>
     </span>,
-    <span key="duration">{duration(item)}</span>,
+    <span key="duration" className="tabular-nums">
+      {duration(item)}
+    </span>,
     <span key="url" className="truncate font-mono" title={item.url}>
       {item.url}
     </span>,
@@ -389,14 +401,14 @@ function Outcome({ value }: { value: string }) {
   const { t } = useTranslation();
   return (
     <span
-      className={`w-fit rounded-md px-2 py-0.5 text-[11px] font-medium ${
+      className={`w-fit rounded-md border px-2 py-0.5 text-[11px] font-medium ${
         value === 'completed'
-          ? 'bg-success-soft text-success'
+          ? 'bg-success-soft text-success border-success-border'
           : value === 'capture_interrupted'
-            ? 'bg-warning-soft text-warning'
+            ? 'bg-warning-soft text-warning border-warning-border'
             : value === 'in_progress'
-              ? 'bg-info-soft text-info'
-              : 'bg-destructive/10 text-destructive'
+              ? 'bg-info-soft text-info border-info-border'
+              : 'bg-destructive/10 text-destructive border-destructive/25'
       }`}
     >
       {t(`traffic.outcomes.${value}`, { defaultValue: value })}

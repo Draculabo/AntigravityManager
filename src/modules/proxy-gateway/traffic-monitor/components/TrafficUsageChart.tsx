@@ -120,9 +120,17 @@ export function TrafficUsageChart({
       .join(' ');
   };
 
+  const isCallsMetric = displayed === 'calls';
+  const baseSwatchClass = isCallsMetric ? 'bg-primary' : 'bg-primary/40';
+  const topSwatchClass = isCallsMetric ? 'bg-destructive/80' : 'bg-primary';
+  const baseBarClass = isCallsMetric
+    ? 'bg-primary group-hover:bg-primary/85'
+    : 'bg-primary/35 group-hover:bg-primary/55';
+  const topBarClass = isCallsMetric ? 'bg-destructive/80' : 'bg-primary';
+
   return (
-    <section aria-labelledby={titleId} className="bg-card min-w-0 rounded-2xl border">
-      <header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3.5 pb-1.5 lg:px-5">
+    <section aria-labelledby={titleId} className="bg-card border-border min-w-0 rounded-lg border">
+      <header className="border-border/70 flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 lg:px-5">
         <h2 id={titleId} className="text-sm font-semibold">
           {t(context ? 'traffic.usage-cache-chart' : 'traffic.usage-token-chart')}
         </h2>
@@ -130,7 +138,7 @@ export function TrafficUsageChart({
           <select
             value={mode}
             aria-label={t('traffic.usage-chart-style')}
-            className="bg-muted/45 h-7 rounded-lg border-transparent px-2 text-xs"
+            className="bg-background border-border text-foreground focus-visible:ring-ring h-8 rounded-md border px-2 text-xs focus-visible:ring-2 focus-visible:outline-none"
             onChange={(event) => setMode(event.target.value === 'line' ? 'line' : 'bars')}
           >
             <option value="bars">{t('traffic.usage-chart-bars')}</option>
@@ -139,7 +147,7 @@ export function TrafficUsageChart({
           <select
             value={displayed}
             aria-label={t('traffic.usage-chart-metric')}
-            className="bg-muted/45 h-7 rounded-lg border-transparent px-2 text-xs"
+            className="bg-background border-border text-foreground focus-visible:ring-ring h-8 rounded-md border px-2 text-xs focus-visible:ring-2 focus-visible:outline-none"
             onChange={(event) => {
               const next = metrics.find((value) => value === event.target.value);
               if (next) {
@@ -158,15 +166,15 @@ export function TrafficUsageChart({
           </Button>
         </div>
       </header>
-      <div className="space-y-3 px-4 pt-1.5 pb-4 lg:px-5">
+      <div className="space-y-3 px-4 pt-3 pb-4 lg:px-5">
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           <span className="flex items-center gap-1.5">
-            <span className="bg-primary/40 size-2.5 rounded-sm" aria-hidden="true" />
+            <span className={`${baseSwatchClass} size-2.5 rounded-sm`} aria-hidden="true" />
             {t(labels[displayed][0])}
           </span>
           {labels[displayed][1] && (
             <span className="flex items-center gap-1.5">
-              <span className="bg-primary size-2.5 rounded-sm" aria-hidden="true" />
+              <span className={`${topSwatchClass} size-2.5 rounded-sm`} aria-hidden="true" />
               {t(labels[displayed][1])}
             </span>
           )}
@@ -190,7 +198,9 @@ export function TrafficUsageChart({
               <span>0</span>
             </div>
             <div className="min-w-0 flex-1">
-              <div className={`relative flex items-stretch gap-0.75 border-b ${plotHeight}`}>
+              <div
+                className={`border-border relative flex items-stretch gap-1 border-b ${plotHeight}`}
+              >
                 <div
                   className="border-border/50 pointer-events-none absolute inset-x-0 inset-y-0 border-t"
                   aria-hidden="true"
@@ -204,14 +214,14 @@ export function TrafficUsageChart({
                   >
                     {labels[displayed][1] && (
                       <path
-                        className="stroke-primary fill-none"
+                        className={`${isCallsMetric ? 'stroke-destructive' : 'stroke-primary'} fill-none`}
                         vectorEffect="non-scaling-stroke"
                         strokeWidth="2"
                         d={path('top')}
                       />
                     )}
                     <path
-                      className="stroke-primary/65 fill-none"
+                      className="stroke-primary/70 fill-none"
                       vectorEffect="non-scaling-stroke"
                       strokeWidth="2"
                       d={path('base')}
@@ -247,11 +257,11 @@ export function TrafficUsageChart({
                       {mode === 'bars' ? (
                         <>
                           <span
-                            className="bg-primary block rounded-t-[2px]"
+                            className={`${topBarClass} block rounded-t-[2px]`}
                             style={{ height: `${(100 * bucket.top) / ceiling}%` }}
                           />
                           <span
-                            className="bg-primary/35 group-hover:bg-primary/55 block"
+                            className={`${baseBarClass} block`}
                             style={{ height: `${(100 * bucket.base) / ceiling}%` }}
                           />
                         </>

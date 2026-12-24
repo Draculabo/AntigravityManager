@@ -515,3 +515,81 @@ it('shows account emails and avatar fallbacks in the account filter instead of I
     'D',
   );
 });
+
+it('keeps request heatmap collapsed by default and surfaces overview exceptions beside the trend', async () => {
+  mocks.read.mockResolvedValue({ items: [], total: 0 });
+  mount();
+  const heatmapSection = await screen.findByRole('region', {
+    name: 'traffic.trends.activity-title',
+  });
+  const heatmapDisclosure = heatmapSection.querySelector('details');
+  expect(heatmapDisclosure).not.toBeNull();
+  expect(heatmapDisclosure?.open).toBe(false);
+  cleanup();
+
+  const ranked = { rows: [], truncated: false };
+  const totals = {
+    requests: 4,
+    attempts: 6,
+    retriedRequests: 1,
+    failedRequests: 2,
+    incompleteRequests: 1,
+    inputTokens: 100,
+    peakInputTokens: 50,
+    outputTokens: 40,
+    cacheReadTokens: 0,
+    cacheInputTokens: 0,
+    cacheMeasuredAttempts: 0,
+    reasoningTokens: 0,
+    reasoningMeasuredAttempts: 0,
+  };
+  mocks.overview.mockImplementation(async ({ from, to }) => ({
+    from,
+    to,
+    bucketMs: 86_400_000,
+    buckets: [{ ...totals, timestamp: from }],
+    totals,
+    models: ranked,
+    accounts: ranked,
+    sessions: ranked,
+    analytics: {
+      protocols: { rows: [{ ...totals, key: 'openai' }], truncated: false },
+      clients: { rows: [{ ...totals, key: 'codex' }], truncated: false },
+      speed: [],
+      activity: [],
+      capture: {
+        requests: 4,
+        requestBytes: 0,
+        responseBytes: 0,
+        requestBodies: 0,
+        responseBodies: 0,
+      },
+      transport: { uploadBytes: 0, downloadBytes: 0, uploadSamples: 0, downloadSamples: 0 },
+    },
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(client);
+  const openRequests = vi.fn();
+  render(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(TrafficUsageWorkspace, {
+        view: 'overview',
+        openRequests,
+        openRequestHistory: vi.fn(),
+      }),
+    ),
+  );
+  const attribution = await screen.findByRole('complementary', {
+    name: 'traffic.usage-attribution',
+  });
+  expect(attribution.textContent).toContain('traffic.usage-only-failed');
+  expect(attribution.textContent).toContain('traffic.usage-only-retried');
+  expect(attribution.textContent).toContain('codex');
+  expect(attribution.textContent).toContain('openai');
+  const advancedDetails = screen.getByText('traffic.advanced-diagnostics').closest('details');
+  expect(advancedDetails?.open).toBe(false);
+  fireEvent.click(attribution.querySelector('button')!);
+  expect(openRequests).toHaveBeenCalledWith(expect.objectContaining({ usageState: 'failed' }));
+});

@@ -39,13 +39,13 @@ export function TrafficSessionFilter({
   return (
     <details className="group relative" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary
-        className="bg-card/50 hover:bg-card focus-visible:outline-ring flex h-8 max-w-64 list-none items-center gap-1.5 rounded-lg border px-2.5"
+        className="bg-card border-border hover:bg-muted/50 focus-visible:ring-ring text-foreground flex h-8 max-w-64 cursor-default list-none items-center gap-1.5 rounded-md border px-2.5 text-xs focus-visible:ring-2 focus-visible:outline-none"
         title={title}
       >
         <span className="truncate">{title}</span>
         <ChevronDown className="size-3 shrink-0 group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <div className="bg-popover relative z-20 mt-1 grid gap-2 rounded-xl border p-3 lg:absolute lg:start-0 lg:w-100">
+      <div className="bg-popover border-border relative z-20 mt-1 grid gap-2 rounded-xl border p-3 shadow-md lg:absolute lg:start-0 lg:w-100">
         {open && <SessionChoices sessionId={sessionId} from={from} to={to} onApply={onApply} />}
       </div>
     </details>

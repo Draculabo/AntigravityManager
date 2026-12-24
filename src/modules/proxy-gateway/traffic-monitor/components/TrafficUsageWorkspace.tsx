@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { addDays, differenceInCalendarDays, startOfDay, subDays } from 'date-fns';
-import { ArrowUpRight, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { FeedbackState } from '@/components/ui/feedback-state';
@@ -92,7 +92,7 @@ export function TrafficUsageWorkspace({
   openRequests: (drilldown: UsageDrilldown) => void;
   openRequestHistory: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const traffic = useTrafficSource();
   const [todayStart, setTodayStart] = useState(() => startOfDay(Date.now()).getTime());
   useEffect(() => {
@@ -285,7 +285,7 @@ export function TrafficUsageWorkspace({
     <label className="text-muted-foreground flex items-center gap-2 text-xs">
       {t('traffic.usage-sort-by')}
       <select
-        className="bg-card/40 focus-visible:outline-ring h-8 rounded-lg border px-2"
+        className="bg-card border-border text-foreground focus-visible:ring-ring h-8 rounded-md border px-2 focus-visible:ring-2 focus-visible:outline-none"
         value={sort}
         onChange={(event) => {
           const result = UsageRankingSortSchema.safeParse(event.target.value);
@@ -308,16 +308,27 @@ export function TrafficUsageWorkspace({
     </label>
   );
 
+  const showSideSummary =
+    !context &&
+    Boolean(
+      totals &&
+      (totals.failedRequests > 0 ||
+        totals.retriedRequests > 0 ||
+        totals.incompleteRequests > 0 ||
+        data?.analytics),
+    );
+  const overviewNumber = new Intl.NumberFormat(i18n.language);
+
   return (
     <section
       className="min-h-0 min-w-0 flex-1 overflow-auto [scrollbar-gutter:stable]"
       aria-label={headings[view]}
     >
-      <div className="mx-auto flex w-full max-w-[100rem] flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-1 pb-3 lg:px-6">
+      <div className="mx-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3 pb-2 lg:px-6">
         <div
           role="group"
           aria-label={t('traffic.usage-period')}
-          className="bg-foreground/[0.045] flex max-w-full flex-wrap gap-0.5 rounded-xl p-1"
+          className="bg-muted/70 border-border/70 flex max-w-full flex-wrap gap-0.5 rounded-lg border p-1"
         >
           {periods.map((value) => (
             <Button
@@ -325,7 +336,7 @@ export function TrafficUsageWorkspace({
               size="xs"
               variant="ghost"
               aria-pressed={period === value}
-              className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground h-8 min-h-8 px-2.5 text-xs aria-pressed:shadow-sm"
+              className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground h-7 min-h-7 rounded-md px-2.5 text-xs aria-pressed:shadow-xs"
               onClick={() => {
                 setPeriod(value);
                 setSessionOffset(0);
@@ -341,7 +352,7 @@ export function TrafficUsageWorkspace({
               {t('traffic.date-from')}
               <Input
                 type="date"
-                className="h-8 w-35 text-xs"
+                className="bg-card h-9 w-36 text-xs"
                 value={start}
                 max={end || today}
                 onChange={(event) => {
@@ -354,7 +365,7 @@ export function TrafficUsageWorkspace({
               {t('traffic.date-to')}
               <Input
                 type="date"
-                className="h-8 w-35 text-xs"
+                className="bg-card h-9 w-36 text-xs"
                 value={end}
                 min={start}
                 max={today}
@@ -370,7 +381,7 @@ export function TrafficUsageWorkspace({
           <label className="flex min-w-0 items-center gap-2 text-xs">
             <span className="sr-only">{t('traffic.usage-account')}</span>
             <select
-              className="bg-card/40 focus-visible:outline-ring h-8 max-w-44 rounded-lg border px-2"
+              className="bg-card border-border text-foreground focus-visible:ring-ring h-9 max-w-52 rounded-lg border px-2.5 focus-visible:ring-2 focus-visible:outline-none"
               value={accountId}
               onChange={(event) => {
                 setAccountId(event.target.value);
@@ -386,32 +397,41 @@ export function TrafficUsageWorkspace({
             </select>
           </label>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="ms-auto"
-          aria-label={t('traffic.usage-refresh')}
-          title={t('traffic.usage-refresh')}
-          disabled={!selected.success || usage.isFetching}
-          onClick={async () => {
-            if (traffic.source !== 'gateway') {
-              await traffic.invalidateLocal();
-            }
-            usage.refetch();
-          }}
-        >
-          <RefreshCw className={usage.isFetching ? 'motion-safe:animate-spin' : undefined} />
-        </Button>
+        <div className="ms-auto flex items-center gap-2">
+          {data && period !== 'custom' && period !== 'all' && (
+            <span className="text-muted-foreground hidden text-xs tabular-nums sm:inline">
+              {toLocalDate(data.from)} ~ {toLocalDate(data.to)}
+            </span>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 gap-1.5 text-xs"
+            aria-label={t('traffic.usage-refresh')}
+            title={t('traffic.usage-refresh')}
+            disabled={!selected.success || usage.isFetching}
+            onClick={async () => {
+              if (traffic.source !== 'gateway') {
+                await traffic.invalidateLocal();
+              }
+              usage.refetch();
+            }}
+          >
+            <RefreshCw
+              className={`size-3.5 ${usage.isFetching ? 'motion-safe:animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline">{t('traffic.refresh')}</span>
+          </Button>
+        </div>
       </div>
       {tabIntro && (
-        <p className="text-muted-foreground mx-auto w-full max-w-[100rem] px-4 pb-3 text-xs lg:px-6">
-          {tabIntro}
-        </p>
+        <p className="text-muted-foreground mx-auto w-full px-4 pb-3 text-xs lg:px-6">{tabIntro}</p>
       )}
       {view === 'sessions' && (
         <form
-          className="mx-auto flex w-full max-w-[100rem] flex-wrap items-center gap-2 px-4 pb-3 lg:px-6"
+          className="mx-auto flex w-full flex-wrap items-center gap-2 px-4 pb-3 lg:px-6"
           onSubmit={(event) => {
             event.preventDefault();
             setSessionSearch(sessionDraft.trim());
@@ -463,7 +483,7 @@ export function TrafficUsageWorkspace({
           {rangeActions}
         </FeedbackState>
       ) : (
-        <div className="mx-auto flex w-full max-w-[100rem] flex-col gap-3 px-4 pt-3 pb-6 lg:px-6">
+        <div className="mx-auto flex w-full flex-col gap-3 px-4 pt-3 pb-6 lg:px-6">
           {view === 'sessions' ? (
             <>
               {data.sessions.rows.length > 0 ? (
@@ -519,18 +539,29 @@ export function TrafficUsageWorkspace({
                 </div>
               )}
               {data.analytics && (
-                <TrafficUsageAnalytics
-                  data={data.analytics}
-                  onOpenBucket={(from, to) =>
-                    drill({ from: Math.max(from, data.from), to: Math.min(to, data.to) })
-                  }
-                />
+                <details className="group bg-card border-border rounded-lg border">
+                  <summary className="hover:bg-muted/40 focus-visible:ring-ring flex cursor-default list-none items-center justify-between gap-2 rounded-lg px-4 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none">
+                    <span>{t('traffic.advanced-diagnostics')}</span>
+                    <ChevronDown
+                      className="text-muted-foreground size-4 transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <div className="border-border/70 border-t p-4">
+                    <TrafficUsageAnalytics
+                      data={data.analytics}
+                      onOpenBucket={(from, to) =>
+                        drill({ from: Math.max(from, data.from), to: Math.min(to, data.to) })
+                      }
+                    />
+                  </div>
+                </details>
               )}
             </>
           ) : (
             <>
               {context && totals.peakInputTokens === null && (
-                <div className="bg-card rounded-xl border px-4 py-3 text-xs">
+                <div className="bg-card border-border rounded-lg border px-4 py-3 text-xs">
                   <p className="font-medium">{t('traffic.usage-context-counters-missing')}</p>
                   <p className="text-muted-foreground mt-1">
                     {t('traffic.usage-context-counters-help')}
@@ -545,16 +576,156 @@ export function TrafficUsageWorkspace({
                 context={context}
                 drill={(usageState) => drill({ usageState })}
               />
-              <TrafficUsageChart
-                key={view}
-                data={data}
-                context={context}
-                overviewLayout
-                openBucket={(from, to) => drill({ from, to })}
-                openAll={() => drill()}
-              />
-              {!context && <div className="flex justify-end pt-2">{rankControl}</div>}
-              <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+              <p className="text-muted-foreground px-0.5 text-xs">
+                {t(traffic.local ? 'traffic.usage-native-description' : 'traffic.usage-retained')}
+              </p>
+              <div
+                className={
+                  showSideSummary
+                    ? 'grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]'
+                    : 'min-w-0'
+                }
+              >
+                <TrafficUsageChart
+                  key={view}
+                  data={data}
+                  context={context}
+                  overviewLayout
+                  openBucket={(from, to) => drill({ from, to })}
+                  openAll={() => drill()}
+                />
+                {showSideSummary && (
+                  <aside
+                    aria-label={t('traffic.usage-attribution')}
+                    className="bg-card border-border flex min-w-0 flex-col gap-3 rounded-lg border p-4"
+                  >
+                    {data.analytics?.live && (
+                      <div className="bg-muted/40 border-border/70 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-2.5 py-1.5 text-xs tabular-nums">
+                        <span className="text-foreground font-medium">
+                          {t('traffic.usage-live')}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {t('traffic.usage-live-active', { count: data.analytics.live.inFlight })}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {t('traffic.usage-live-last-minute', {
+                            count: data.analytics.live.startedLastMinute,
+                          })}
+                        </span>
+                      </div>
+                    )}
+                    {(totals.failedRequests > 0 ||
+                      totals.retriedRequests > 0 ||
+                      totals.incompleteRequests > 0) && (
+                      <div className="space-y-1.5">
+                        {totals.failedRequests > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => drill({ usageState: 'failed' })}
+                            className="bg-destructive/10 border-destructive/20 hover:bg-destructive/15 focus-visible:ring-ring flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-start text-xs focus-visible:ring-2 focus-visible:outline-none"
+                          >
+                            <span className="text-destructive font-medium">
+                              {t('traffic.usage-only-failed')}
+                            </span>
+                            <span className="text-destructive font-semibold tabular-nums">
+                              {overviewNumber.format(totals.failedRequests)}
+                            </span>
+                          </button>
+                        )}
+                        {totals.retriedRequests > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => drill({ usageState: 'retried' })}
+                            className="bg-warning-soft border-warning-border hover:bg-warning-soft/80 focus-visible:ring-ring flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-start text-xs focus-visible:ring-2 focus-visible:outline-none"
+                          >
+                            <span className="text-warning font-medium">
+                              {t('traffic.usage-only-retried')}
+                            </span>
+                            <span className="text-warning font-semibold tabular-nums">
+                              {overviewNumber.format(totals.retriedRequests)}
+                            </span>
+                          </button>
+                        )}
+                        {totals.incompleteRequests > 0 && (
+                          <div className="bg-muted/40 border-border/70 text-muted-foreground flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs tabular-nums">
+                            <span>
+                              {t('traffic.usage-incomplete', { count: totals.incompleteRequests })}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {data.analytics && (
+                      <div className="min-w-0 space-y-2.5">
+                        <h2 className="text-foreground text-sm font-semibold">
+                          {t('traffic.usage-attribution')}
+                        </h2>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {(['clients', 'protocols'] as const).map((dimension) => (
+                            <div key={dimension} className="min-w-0 space-y-1.5">
+                              <h3 className="text-muted-foreground text-xs font-medium">
+                                {t(`traffic.usage-${dimension}`)}
+                              </h3>
+                              <ul className="space-y-1.5 text-xs tabular-nums">
+                                {data.analytics![dimension].rows.map((row) => {
+                                  const { key, requests } = row;
+                                  const native =
+                                    dimension === 'clients' &&
+                                    (traffic.local || ('local' in row && row.local === true));
+                                  return (
+                                    <li
+                                      key={`${native ? 'native' : 'gateway'}:${key ?? ''}`}
+                                      className="flex min-w-0 items-center justify-between gap-2"
+                                    >
+                                      {key ? (
+                                        <button
+                                          type="button"
+                                          className="text-primary focus-visible:ring-ring flex min-w-0 items-center gap-1.5 rounded-sm text-start hover:underline focus-visible:ring-2 focus-visible:outline-none"
+                                          onClick={() => {
+                                            if (dimension === 'protocols') {
+                                              drill({ protocol: key });
+                                            } else if (traffic.local || native) {
+                                              drill({
+                                                ...clientScope(key),
+                                                ...(traffic.combined && { origin: 'native' }),
+                                              });
+                                            } else {
+                                              const parsed = AuditClientSchema.safeParse(key);
+                                              if (parsed.success) {
+                                                drill({ client: parsed.data });
+                                              }
+                                            }
+                                          }}
+                                        >
+                                          <span className="truncate">
+                                            {dimension === 'clients' && (traffic.local || native)
+                                              ? t(localClientLabel(key))
+                                              : key}
+                                          </span>
+                                          {native && <LocalTrafficBadge />}
+                                        </button>
+                                      ) : (
+                                        <span className="text-muted-foreground truncate">
+                                          {t('traffic.unknown')}
+                                        </span>
+                                      )}
+                                      <span className="text-foreground shrink-0 font-medium">
+                                        {overviewNumber.format(requests)}
+                                      </span>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </aside>
+                )}
+              </div>
+              {!context && <div className="flex justify-end pt-1">{rankControl}</div>}
+              <div className="grid min-w-0 gap-4 lg:grid-cols-2">
                 {ranking('models')}
                 {context ? ranking('sessions') : ranking(traffic.local ? 'clients' : 'accounts')}
               </div>
@@ -585,27 +756,43 @@ export function TrafficUsageWorkspace({
                 />
               )}
               {data.analytics && !context && (
-                <TrafficUsageAnalytics
-                  data={data.analytics}
-                  onOpenBucket={(from, to) =>
-                    drill({ from: Math.max(from, data.from), to: Math.min(to, data.to) })
-                  }
-                  onOpenProtocol={(protocol) => drill({ protocol })}
-                  onOpenClient={(key, native) => {
-                    if (traffic.local || native) {
-                      drill({ ...clientScope(key), ...(traffic.combined && { origin: 'native' }) });
-                    } else {
-                      const client = AuditClientSchema.safeParse(key);
-                      if (client.success) {
-                        drill({ client: client.data });
+                <details className="group bg-card border-border rounded-lg border">
+                  <summary className="hover:bg-muted/40 focus-visible:ring-ring flex cursor-default list-none items-center justify-between gap-2 rounded-lg px-4 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none">
+                    <span>{t('traffic.advanced-diagnostics')}</span>
+                    <ChevronDown
+                      className="text-muted-foreground size-4 transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <div className="border-border/70 border-t p-4">
+                    <TrafficUsageAnalytics
+                      data={data.analytics}
+                      showLive={false}
+                      showAttribution={false}
+                      onOpenBucket={(from, to) =>
+                        drill({ from: Math.max(from, data.from), to: Math.min(to, data.to) })
                       }
-                    }
-                  }}
-                  clientLabel={(key, native) =>
-                    traffic.local || native ? t(localClientLabel(key)) : key
-                  }
-                  local={traffic.local}
-                />
+                      onOpenProtocol={(protocol) => drill({ protocol })}
+                      onOpenClient={(key, native) => {
+                        if (traffic.local || native) {
+                          drill({
+                            ...clientScope(key),
+                            ...(traffic.combined && { origin: 'native' }),
+                          });
+                        } else {
+                          const client = AuditClientSchema.safeParse(key);
+                          if (client.success) {
+                            drill({ client: client.data });
+                          }
+                        }
+                      }}
+                      clientLabel={(key, native) =>
+                        traffic.local || native ? t(localClientLabel(key)) : key
+                      }
+                      local={traffic.local}
+                    />
+                  </div>
+                </details>
               )}
             </>
           )}
@@ -630,9 +817,11 @@ export function TrafficUsageWorkspace({
               />
             </TrafficSourceContext.Provider>
           )}
-          <p className="text-muted-foreground text-xs">
-            {t(traffic.local ? 'traffic.usage-native-description' : 'traffic.usage-retained')}
-          </p>
+          {view === 'sessions' && (
+            <p className="text-muted-foreground text-xs">
+              {t(traffic.local ? 'traffic.usage-native-description' : 'traffic.usage-retained')}
+            </p>
+          )}
         </div>
       )}
     </section>
@@ -687,7 +876,7 @@ function TrafficRankingRow({
     attemptsOrCache = percentage.format(row.cacheReadTokens / row.cacheInputTokens);
   }
   return (
-    <tr className="border-border/60 border-t">
+    <tr className="border-border/60 hover:bg-muted/35 border-t transition-colors">
       <th
         scope="row"
         className={
@@ -789,11 +978,16 @@ function TrafficUsageRanking({
   return (
     <section
       aria-labelledby={titleId}
-      className="bg-card min-w-0 overflow-hidden rounded-2xl border"
+      className="bg-card border-border min-w-0 overflow-hidden rounded-lg border"
     >
-      <h2 id={titleId} className="px-4 py-3.5 text-sm font-semibold">
-        {titles[kind]}
-      </h2>
+      <div className="flex items-center justify-between gap-2 px-4 py-3">
+        <h2 id={titleId} className="text-sm font-semibold">
+          {titles[kind]}
+        </h2>
+        <span className="text-muted-foreground text-xs tabular-nums">
+          {number.format(group.rows.length)}
+        </span>
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-start text-xs tabular-nums">
           <thead className="text-muted-foreground bg-muted/30 border-border/65 border-y">
