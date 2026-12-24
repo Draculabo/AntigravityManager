@@ -1043,6 +1043,17 @@ const tr = {
       'configuration-invalid':
         'Proxy etkin ancak adresi geçersiz. Geçerli bir adres kaydedin veya proxy’yi kapatın.',
       'url-invalid': 'Geçerli bir HTTP veya HTTPS proxy adresi girin.',
+      sponsor: {
+        label: 'Sponsor',
+        titlePre: 'Antigravity için ',
+        titleHighlight: 'statik ev IP’leri',
+        titlePost: '',
+        subtitle:
+          'Size özel IP, sınırsız trafik. Konut havuzları: Scamalytics puanına göre %98,7 düşük riskli',
+        discount: '%30 indirim',
+        copy: '{{code}} promosyon kodunu kopyala',
+        copied: '{{code}} kodu kopyalandı',
+      },
       timeout: 'İstek Zaman Aşımı (Saniye)',
     },
     modelMapping: {

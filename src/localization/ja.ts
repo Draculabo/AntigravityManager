@@ -1134,6 +1134,16 @@ const ja = {
       'configuration-invalid':
         '有効化された上流プロキシに有効な URL がありません。有効なアドレスを保存するか、プロキシを無効化してください。',
       'url-invalid': '有効な HTTP または HTTPS プロキシ URL を入力してください。',
+      sponsor: {
+        label: 'スポンサー',
+        titlePre: 'Antigravity 向け',
+        titleHighlight: '静的家庭用 IP',
+        titlePost: '',
+        subtitle: '専有 IP、通信量無制限。住宅 IP プールは 98.7% が低リスク（Scamalytics 評価）',
+        discount: '30% オフ',
+        copy: 'プロモコード {{code}} をコピー',
+        copied: 'プロモコード {{code}} をコピーしました',
+      },
       timeout: 'リクエストタイムアウト (秒)',
     },
     modelMapping: {

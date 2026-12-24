@@ -37,4 +37,21 @@ describe('external URL policy', () => {
   ])('rejects a destination outside the narrow allowlist: %s', (url) => {
     expect(isTrustedExternalUrl(url)).toBe(false);
   });
+
+  it.each(['https://proxylane.dev/go/agm-app', 'https://proxylane.dev/go/agm-app-zh'])(
+    'allows the exact sponsored destination: %s',
+    (url) => {
+      expect(isTrustedExternalUrl(url)).toBe(true);
+    },
+  );
+
+  it.each([
+    'https://proxylane.dev/',
+    'https://proxylane.dev/go/agm-app?next=https://evil.example',
+    'https://proxylane.dev/go/agm-app/../other',
+    'https://proxylane.dev.evil.example/go/agm-app',
+    'http://proxylane.dev/go/agm-app',
+  ])('rejects anything else on or near the sponsor domain: %s', (url) => {
+    expect(isTrustedExternalUrl(url)).toBe(false);
+  });
 });

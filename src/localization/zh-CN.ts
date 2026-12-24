@@ -1571,6 +1571,16 @@ const zhCn = {
         '请先保存有效的 HTTP(S) 代理地址，再启用代理。清空地址也会关闭代理。',
       'configuration-invalid': '上游代理已启用，但地址无效。请保存有效地址，或关闭代理。',
       'url-invalid': '请输入有效的 HTTP 或 HTTPS 代理地址。',
+      sponsor: {
+        label: '赞助商',
+        titlePre: '适合 Antigravity 的',
+        titleHighlight: '静态家庭 IP',
+        titlePost: '',
+        subtitle: '独享 IP，不限流量；住宅代理池 98.7% 低风险（Scamalytics 评分）',
+        discount: '7 折',
+        copy: '复制优惠码 {{code}}',
+        copied: '已复制优惠码 {{code}}',
+      },
       timeout: '请求超时 (秒)',
     },
     modelMapping: {

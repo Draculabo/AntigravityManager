@@ -1950,6 +1950,17 @@ const ptBR = {
       'configuration-invalid':
         'O proxy upstream ativado não possui uma URL válida. Salve um endereço válido ou desative o proxy.',
       'url-invalid': 'Digite uma URL de proxy HTTP ou HTTPS válida.',
+      sponsor: {
+        label: 'Patrocinador',
+        titlePre: '',
+        titleHighlight: 'IPs residenciais estáticos',
+        titlePost: ' para Antigravity',
+        subtitle:
+          'IP dedicado, tráfego ilimitado. Pools residenciais: 98,7% de baixo risco na Scamalytics',
+        discount: '30% off',
+        copy: 'Copiar código promocional {{code}}',
+        copied: 'Código {{code}} copiado',
+      },
       timeout: 'Tempo limite da requisição (segundos)',
     },
     modelMapping: {

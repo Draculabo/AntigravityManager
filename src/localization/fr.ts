@@ -1215,6 +1215,17 @@ const fr = {
       'configuration-invalid':
         'Le proxy activé n’a pas d’URL valide. Enregistrez une adresse valide ou désactivez le proxy.',
       'url-invalid': 'Saisissez une URL de proxy HTTP ou HTTPS valide.',
+      sponsor: {
+        label: 'Sponsor',
+        titlePre: '',
+        titleHighlight: 'IP résidentielles statiques',
+        titlePost: ' pour Antigravity',
+        subtitle:
+          'IP dédiée, trafic illimité. Pools résidentiels : 98,7 % à faible risque selon Scamalytics',
+        discount: '-30 %',
+        copy: 'Copier le code promo {{code}}',
+        copied: 'Code promo {{code}} copié',
+      },
       timeout: 'Delai de requete (secondes)',
     },
     modelMapping: {

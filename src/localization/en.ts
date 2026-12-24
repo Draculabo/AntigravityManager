@@ -1689,6 +1689,16 @@ const en = {
       'configuration-invalid':
         'The enabled upstream proxy has no valid URL. Save a valid address or disable the proxy.',
       'url-invalid': 'Enter a valid HTTP or HTTPS proxy URL.',
+      sponsor: {
+        label: 'Sponsor',
+        titlePre: '',
+        titleHighlight: 'Static home IPs',
+        titlePost: ' for Antigravity',
+        subtitle: 'Unlimited traffic. Residential pools: 98.7% low risk on Scamalytics',
+        discount: '30% off',
+        copy: 'Copy promo code {{code}}',
+        copied: 'Promo code {{code}} copied',
+      },
       timeout: 'Request Timeout (Seconds)',
     },
     modelMapping: {

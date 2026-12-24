@@ -1039,6 +1039,17 @@ const vi = {
       'configuration-invalid':
         'Proxy đang bật nhưng địa chỉ không hợp lệ. Lưu địa chỉ hợp lệ hoặc tắt proxy.',
       'url-invalid': 'Nhập địa chỉ proxy HTTP hoặc HTTPS hợp lệ.',
+      sponsor: {
+        label: 'Nhà tài trợ',
+        titlePre: '',
+        titleHighlight: 'IP gia đình tĩnh',
+        titlePost: ' cho Antigravity',
+        subtitle:
+          'IP riêng, lưu lượng không giới hạn. Pool dân cư: 98,7% rủi ro thấp theo Scamalytics',
+        discount: 'Giảm 30%',
+        copy: 'Sao chép mã {{code}}',
+        copied: 'Đã sao chép mã {{code}}',
+      },
       timeout: 'Thời gian chờ request (giây)',
     },
     modelMapping: {

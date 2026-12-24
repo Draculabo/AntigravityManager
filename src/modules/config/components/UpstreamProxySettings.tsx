@@ -15,6 +15,7 @@ import {
   type ServiceSecretWrite,
 } from '../service-config.schema';
 import { UpstreamProxyUrlSchema } from '../upstream-proxy.schema';
+import { ProxyLaneSponsorBanner } from './ProxyLaneSponsorBanner';
 
 interface UpstreamProxySettingsProps {
   proxy: Pick<ServiceConfigSnapshot['proxy'], 'upstream_proxy' | 'upstream_proxy_configured'>;
@@ -123,6 +124,7 @@ export function UpstreamProxySettings({
               : 'settings.proxy.configure-before-enabling',
           )}
         </p>
+        <ProxyLaneSponsorBanner />
         <div className="space-y-2">
           <Label htmlFor="upstream-proxy-url">{t('settings.proxy.url')}</Label>
           <Input

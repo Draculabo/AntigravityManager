@@ -1052,6 +1052,17 @@ const ru = {
       'configuration-invalid':
         'Прокси включён, но URL некорректен. Сохраните корректный адрес или отключите прокси.',
       'url-invalid': 'Введите корректный HTTP или HTTPS URL прокси.',
+      sponsor: {
+        label: 'Спонсор',
+        titlePre: '',
+        titleHighlight: 'Статические домашние IP',
+        titlePost: ' для Antigravity',
+        subtitle:
+          'Выделенный IP, трафик без лимита. Резидентские пулы: 98,7% с низким риском по Scamalytics',
+        discount: '-30%',
+        copy: 'Скопировать промокод {{code}}',
+        copied: 'Промокод {{code}} скопирован',
+      },
       timeout: 'Тайм-аут запроса (сек)',
     },
     modelMapping: {
