@@ -38,12 +38,13 @@ describe('external URL policy', () => {
     expect(isTrustedExternalUrl(url)).toBe(false);
   });
 
-  it.each(['https://proxylane.dev/go/agm-app', 'https://proxylane.dev/go/agm-app-zh'])(
-    'allows the exact sponsored destination: %s',
-    (url) => {
-      expect(isTrustedExternalUrl(url)).toBe(true);
-    },
-  );
+  it.each([
+    'https://proxylane.dev/go/agm-app',
+    'https://proxylane.dev/go/agm-app-zh',
+    'https://flewip.com/?utm_source=antigravitymanager&utm_medium=referral&utm_campaign=antigravitymanager',
+  ])('allows the exact sponsored destination: %s', (url) => {
+    expect(isTrustedExternalUrl(url)).toBe(true);
+  });
 
   it.each([
     'https://proxylane.dev/',
@@ -51,6 +52,9 @@ describe('external URL policy', () => {
     'https://proxylane.dev/go/agm-app/../other',
     'https://proxylane.dev.evil.example/go/agm-app',
     'http://proxylane.dev/go/agm-app',
+    'https://flewip.com/',
+    'https://flewip.com/?utm_source=antigravitymanager',
+    'https://flewip.com.evil.example/?utm_source=antigravitymanager&utm_medium=referral&utm_campaign=antigravitymanager',
   ])('rejects anything else on or near the sponsor domain: %s', (url) => {
     expect(isTrustedExternalUrl(url)).toBe(false);
   });

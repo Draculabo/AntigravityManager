@@ -81,6 +81,44 @@ describe('upstream proxy settings', () => {
     expect(openExternalUrl).not.toHaveBeenCalled();
   });
 
+  it('opens FlewIP without touching the proxy configuration', () => {
+    const openExternalUrl = vi.fn(async () => {});
+    Object.defineProperty(window, 'electron', { configurable: true, value: { openExternalUrl } });
+    render(
+      createElement(UpstreamProxySettings, {
+        proxy: proxy(false, false),
+        available: true,
+        onSaved: vi.fn(async () => {}),
+      }),
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'settings.proxy.flewip.label' }));
+    expect(openExternalUrl).toHaveBeenCalledExactlyOnceWith(
+      'https://flewip.com/?utm_source=antigravitymanager&utm_medium=referral&utm_campaign=antigravitymanager',
+    );
+    expect(api.update).not.toHaveBeenCalled();
+    expect(api.writeSecret).not.toHaveBeenCalled();
+  });
+
+  it('copies the FlewIP promo code without opening the external link', async () => {
+    const openExternalUrl = vi.fn(async () => {});
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(window, 'electron', { configurable: true, value: { openExternalUrl } });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(
+      createElement(UpstreamProxySettings, {
+        proxy: proxy(false, false),
+        available: true,
+        onSaved: vi.fn(async () => {}),
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'settings.proxy.flewip.copy' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('FLEWIP'));
+    expect(api.toast).toHaveBeenCalledExactlyOnceWith({
+      title: 'settings.proxy.flewip.copied',
+    });
+    expect(openExternalUrl).not.toHaveBeenCalled();
+  });
+
   it('shows a configuration-specific error if the saved address disappears before enabling', async () => {
     const error = { data: { configCode: 'invalid-input' } };
     api.update.mockRejectedValueOnce(error);

@@ -1054,6 +1054,15 @@ const tr = {
         copy: '{{code}} promosyon kodunu kopyala',
         copied: '{{code}} kodu kopyalandı',
       },
+      flewip: {
+        label: 'Sponsor',
+        title: 'Daha düşük maliyetle güvenilir proxyler',
+        subtitle:
+          '190’dan fazla ülke. Konut proxyleri $0,18/GB, statik ISP proxyleri $5/IP/aydan başlar.',
+        discount: '%10 indirim',
+        copy: '{{code}} promosyon kodunu kopyala',
+        copied: '{{code}} kodu kopyalandı',
+      },
       timeout: 'İstek Zaman Aşımı (Saniye)',
     },
     modelMapping: {

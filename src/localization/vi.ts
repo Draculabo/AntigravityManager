@@ -1050,6 +1050,14 @@ const vi = {
         copy: 'Sao chép mã {{code}}',
         copied: 'Đã sao chép mã {{code}}',
       },
+      flewip: {
+        label: 'Nhà tài trợ',
+        title: 'Proxy ổn định với chi phí thấp hơn',
+        subtitle: 'Hơn 190 quốc gia. Proxy dân cư từ $0,18/GB và ISP tĩnh từ $5/IP/tháng.',
+        discount: 'Giảm 10%',
+        copy: 'Sao chép mã {{code}}',
+        copied: 'Đã sao chép mã {{code}}',
+      },
       timeout: 'Thời gian chờ request (giây)',
     },
     modelMapping: {

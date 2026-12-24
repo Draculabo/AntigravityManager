@@ -15,6 +15,7 @@ import {
   type ServiceSecretWrite,
 } from '../service-config.schema';
 import { UpstreamProxyUrlSchema } from '../upstream-proxy.schema';
+import { FlewIPSponsorBanner } from './FlewIPSponsorBanner';
 import { ProxyLaneSponsorBanner } from './ProxyLaneSponsorBanner';
 
 interface UpstreamProxySettingsProps {
@@ -125,6 +126,7 @@ export function UpstreamProxySettings({
           )}
         </p>
         <ProxyLaneSponsorBanner />
+        <FlewIPSponsorBanner />
         <div className="space-y-2">
           <Label htmlFor="upstream-proxy-url">{t('settings.proxy.url')}</Label>
           <Input

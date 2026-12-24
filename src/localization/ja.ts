@@ -1144,6 +1144,14 @@ const ja = {
         copy: 'プロモコード {{code}} をコピー',
         copied: 'プロモコード {{code}} をコピーしました',
       },
+      flewip: {
+        label: 'スポンサー',
+        title: '低コストで安定したプロキシ',
+        subtitle: '190 以上の国と地域。住宅プロキシは $0.18/GB、静的 ISP は $5/IP/月から。',
+        discount: '初回 10% オフ',
+        copy: 'プロモコード {{code}} をコピー',
+        copied: 'プロモコード {{code}} をコピーしました',
+      },
       timeout: 'リクエストタイムアウト (秒)',
     },
     modelMapping: {

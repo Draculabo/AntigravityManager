@@ -1699,6 +1699,14 @@ const en = {
         copy: 'Copy promo code {{code}}',
         copied: 'Promo code {{code}} copied',
       },
+      flewip: {
+        label: 'Sponsor',
+        title: 'Reliable proxies at lower costs',
+        subtitle: '190+ countries. Residential from $0.18/GB and static ISP from $5/IP/month.',
+        discount: '10% off',
+        copy: 'Copy promo code {{code}}',
+        copied: 'Promo code {{code}} copied',
+      },
       timeout: 'Request Timeout (Seconds)',
     },
     modelMapping: {
