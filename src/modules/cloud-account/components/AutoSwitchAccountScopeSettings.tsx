@@ -22,17 +22,20 @@ export function AutoSwitchAccountScopeSettings() {
   const scope = useQuery({ queryKey: scopeKey, queryFn: getAutoSwitchScope });
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="border-border rounded-lg shadow-none">
+      <CardHeader className="px-4 py-4 sm:px-5">
         <CardTitle>{t('cloud.auto-switch-scope.title')}</CardTitle>
         <CardDescription>{t('cloud.auto-switch-scope.description')}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
         {accounts.isError || scope.isError ? (
           <div className="space-y-3">
-            <p role="alert">{t('cloud.auto-switch-scope.load-failed')}</p>
+            <p role="alert" className="text-destructive text-sm">
+              {t('cloud.auto-switch-scope.load-failed')}
+            </p>
             <Button
               variant="outline"
+              size="sm"
               onClick={() => Promise.all([accounts.refetch(), scope.refetch()])}
             >
               {t('action.retry')}
@@ -45,7 +48,9 @@ export function AutoSwitchAccountScopeSettings() {
             accounts={accounts.data}
           />
         ) : (
-          <p role="status">{t('common.loading')}</p>
+          <p role="status" className="text-muted-foreground text-sm">
+            {t('common.loading')}
+          </p>
         )}
       </CardContent>
     </Card>
@@ -107,7 +112,10 @@ function ScopeForm({
               {accounts.map((account) => {
                 const checked = visibleIds.includes(account.id);
                 return (
-                  <label key={account.id} className="flex min-h-8 items-center gap-2 px-1 text-sm">
+                  <label
+                    key={account.id}
+                    className="hover:bg-muted/50 flex min-h-8 items-center gap-2 rounded px-2 py-1 text-sm"
+                  >
                     <Checkbox
                       checked={checked}
                       disabled={
@@ -137,8 +145,13 @@ function ScopeForm({
           )}
         </fieldset>
       )}
-      {mutation.isError && <p role="alert">{t('cloud.auto-switch-scope.save-failed')}</p>}
+      {mutation.isError && (
+        <p role="alert" className="text-destructive text-sm">
+          {t('cloud.auto-switch-scope.save-failed')}
+        </p>
+      )}
       <Button
+        size="sm"
         disabled={!changed || !valid || mutation.isPending}
         onClick={() => mutation.mutate(nextScope)}
       >

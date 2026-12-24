@@ -57,6 +57,38 @@ function account(
 }
 
 describe('manual account recommendations', () => {
+  it('ignores retired model fallbacks and pools outside the current catalog', () => {
+    const candidate = account('current', {
+      'gemini-3.5-flash-lite': 100,
+      'gemini-3-flash': 99,
+      'gemini-2.5-flash-lite': 98,
+      'gemini-4-flash': 45,
+    });
+    const stale = account(
+      'stale',
+      { 'gemini-3.1-pro': 100 },
+      {
+        groups: [{ ...quotaGroup('Gemini', '5h', 100), model_ids: ['gemini-3.1-pro'] }],
+      },
+    );
+    stale.quota!.official_model_ids = ['gemini-4-flash'];
+    expect(getManualAccountRecommendations([stale, candidate])).toEqual(
+      new Map([
+        [
+          'current',
+          [
+            {
+              kind: 'recommended',
+              family: 'gemini',
+              balance: { source: 'model', percentage: 45 },
+              targets: ALL_CLIENTS,
+            },
+          ],
+        ],
+      ]),
+    );
+  });
+
   it('ignores embedded pro substrings and image variants when choosing a fallback', () => {
     const candidate = account('fallback', {
       'gemini-preview-prototype': 99,

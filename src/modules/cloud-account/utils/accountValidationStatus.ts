@@ -1,3 +1,4 @@
+import type { CloudAccountView } from '../services/cloud-account-view';
 import type { TFunction } from 'i18next';
 import {
   isOAuthReauthReason,
@@ -96,4 +97,14 @@ export function getCloudAccountBlockedStatusLabel(
     return t('cloud.card.validationRequired');
   }
   return getValidationBlockedStatusLabel(account.status, account.status_reason, t);
+}
+
+export function canShowManualWarmup(account: CloudAccountView, t: TFunction): boolean {
+  return (
+    account.provider === 'google' &&
+    account.proxy_enabled !== false &&
+    !getCloudAccountBlockedStatusLabel(account, t) &&
+    account.status_reason !== 'service_disabled' &&
+    !account.health?.service_disabled
+  );
 }

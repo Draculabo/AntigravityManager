@@ -49,6 +49,7 @@ export function isSupportedQuotaDisplayModel(modelId: string): boolean {
     model.includes('-exp') ||
     model.endsWith('-agent') ||
     model === 'gemini-3-flash' ||
+    model === 'gemini-3.5-flash-lite' ||
     model === 'gemini-flash-worker-agy' ||
     model.includes('2.5') ||
     model.includes('2-5') ||
@@ -190,7 +191,7 @@ function canShareModelQuota(group: CloudQuotaGroup, model: string): boolean {
   return id === prefix || id.startsWith(`${prefix}-`);
 }
 
-function groupHasListedModel(group: CloudQuotaGroup, ids: ReadonlySet<string>): boolean {
+export function groupHasListedModel(group: CloudQuotaGroup, ids: ReadonlySet<string>): boolean {
   if (group.model_ids !== undefined) {
     return group.model_ids.some((id) => ids.has(normalizeQuotaModelId(id)));
   }
@@ -239,13 +240,7 @@ function getModelRows(
 ): CloudQuotaData['models'] {
   const rows: CloudQuotaData['models'] = {};
   const hasCatalog = quota?.official_model_ids !== undefined;
-  for (const [model, info] of Object.entries(quota?.models ?? {})) {
-    if (!isSupportedQuotaDisplayModel(model)) {
-      continue;
-    }
-    if (hasCatalog && !officialModels.has(normalizeQuotaModelId(model))) {
-      continue;
-    }
+  for (const [model, info] of eligibleQuotaModelEntries(quota, officialModels)) {
     const applicable = groups
       .filter((group) => canShareModelQuota(group, model))
       .map((group) =>
@@ -362,6 +357,40 @@ function fallbackGroups(
   return groups;
 }
 
+function inferBucketResetTime(
+  group: CloudQuotaGroup,
+  bucket: CloudQuotaBucket,
+  quota: CloudQuotaData | undefined,
+  catalog: ReadonlySet<string>,
+  now: number,
+): CloudQuotaBucket {
+  if (bucket.reset_time || !quota) {
+    return bucket;
+  }
+
+  const modelIds =
+    group.model_ids ?? [...catalog].filter((modelId) => matchesVisibleGroup(group, modelId));
+  const modelResets = modelIds
+    .map((modelId) => {
+      const normalizedId = normalizeQuotaModelId(modelId);
+      const entry = Object.entries(quota.models).find(
+        ([id]) => normalizeQuotaModelId(id) === normalizedId,
+      );
+      return entry?.[1].resetTime;
+    })
+    .filter((resetTime): resetTime is string => {
+      if (!resetTime) {
+        return false;
+      }
+      const timestamp = Date.parse(resetTime);
+      return Number.isFinite(timestamp) && timestamp > now;
+    })
+    .sort((left, right) => Date.parse(left) - Date.parse(right));
+
+  const resetTime = modelResets[0];
+  return resetTime ? { ...bucket, reset_time: resetTime } : bucket;
+}
+
 function normalizeTierGroups(
   quota: CloudQuotaData | undefined,
   catalog: ReadonlySet<string>,
@@ -379,9 +408,12 @@ function normalizeTierGroups(
       ...group,
       buckets: group.buckets
         .filter((bucket) => tier !== 'free' || isWeeklyQuotaBucket(bucket))
-        .map((bucket) =>
-          tier === 'enterprise' ? { ...bucket, remaining_fraction: 1, reset_time: '' } : bucket,
-        ),
+        .map((bucket) => {
+          if (tier === 'enterprise') {
+            return { ...bucket, remaining_fraction: 1, reset_time: '' };
+          }
+          return inferBucketResetTime(group, bucket, quota, catalog, now);
+        }),
     }))
     .filter((group) => group.buckets.length > 0);
 }
@@ -428,10 +460,24 @@ function summarizeWindows(groups: CloudQuotaGroup[], now: number) {
     .filter((group) => group.buckets.length > 0);
 }
 
-export function accountQuotaSources(quota: CloudQuotaData | undefined, now: number) {
-  const officialModels = new Set(
-    quota?.official_model_ids?.filter(isSupportedQuotaDisplayModel).map(normalizeQuotaModelId),
+export function quotaModelCatalog(ids: readonly string[] | undefined) {
+  return new Set(ids?.filter(isSupportedQuotaDisplayModel).map(normalizeQuotaModelId));
+}
+
+/** Keep original keys for visibility preferences. An absent catalog permits legacy snapshots. */
+export function eligibleQuotaModelEntries(
+  quota: Pick<CloudQuotaData, 'models' | 'official_model_ids'> | undefined,
+  catalog: ReadonlySet<string> = quotaModelCatalog(quota?.official_model_ids),
+) {
+  return Object.entries(quota?.models ?? {}).filter(
+    ([id]) =>
+      isSupportedQuotaDisplayModel(id) &&
+      (quota?.official_model_ids === undefined || catalog.has(normalizeQuotaModelId(id))),
   );
+}
+
+export function accountQuotaSources(quota: CloudQuotaData | undefined, now: number) {
+  const officialModels = quotaModelCatalog(quota?.official_model_ids);
   const tierGroups = normalizeTierGroups(quota, officialModels, now);
   const accountGroups = tierGroups.filter(
     (group) =>

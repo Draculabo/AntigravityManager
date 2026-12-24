@@ -47,7 +47,7 @@ export function DetailedQuotaDisplay({
           {group.description && (
             <p className="text-muted-foreground mb-2 text-xs">{group.description}</p>
           )}
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-1.5">
             {group.buckets.map((bucket) => {
               const limit = getDetailedQuotaLimit(bucket, group, sourceGroups, now);
               const percentage = getFiveHourQuotaPercentage(limit, now);

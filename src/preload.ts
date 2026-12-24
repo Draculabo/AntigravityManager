@@ -10,6 +10,7 @@ import {
   type TrafficAuditEvent,
 } from './modules/proxy-gateway/audit/traffic-audit.types';
 import { IPC_CHANNELS } from './shared/constants';
+import type { AccountValidationRecheckEvent } from './types';
 
 window.addEventListener('message', (event) => {
   if (event.data === IPC_CHANNELS.START_ORPC_SERVER) {
@@ -54,6 +55,24 @@ const electronBridge = {
     };
     ipcRenderer.on(IPC_CHANNELS.TRAFFIC_AUDIT_EVENT, handler);
     return () => ipcRenderer.off(IPC_CHANNELS.TRAFFIC_AUDIT_EVENT, handler);
+  },
+  onAccountValidationRecheck: (callback: (event: AccountValidationRecheckEvent) => void) => {
+    const handler = (_event: IpcRendererEvent, payload: unknown) => {
+      if (!payload || typeof payload !== 'object') {
+        return;
+      }
+      const candidate = payload as Record<string, unknown>;
+      if (
+        typeof candidate.accountId === 'string' &&
+        (candidate.status === 'checking' ||
+          candidate.status === 'success' ||
+          candidate.status === 'failure')
+      ) {
+        callback({ accountId: candidate.accountId, status: candidate.status });
+      }
+    };
+    ipcRenderer.on(IPC_CHANNELS.ACCOUNT_VALIDATION_RECHECK, handler);
+    return () => ipcRenderer.off(IPC_CHANNELS.ACCOUNT_VALIDATION_RECHECK, handler);
   },
   checkForUpdates: () => {
     return ipcRenderer.invoke(IPC_CHANNELS.CHECK_FOR_UPDATES);

@@ -17,6 +17,7 @@ export const IPC_CHANNELS = {
   START_PERFORMANCE_RECORDING: 'start-performance-recording',
   STOP_PERFORMANCE_RECORDING: 'stop-performance-recording',
   TRAFFIC_AUDIT_EVENT: 'traffic-audit-event',
+  ACCOUNT_VALIDATION_RECHECK: 'account-validation-recheck',
   SAVE_TRAFFIC_AUDIT_BODY: 'save-traffic-audit-body',
   SAVE_TRAFFIC_AUDIT_SESSION: 'save-traffic-audit-session',
   SAVE_TRAFFIC_AUDIT_HAR: 'save-traffic-audit-har',

@@ -44,6 +44,16 @@ const accounts = [
 ];
 
 describe('account list email and health filters', () => {
+  it('counts the same searchable accounts as each health shortcut without counting limited accounts as healthy', () => {
+    const { result } = renderHook(() =>
+      useCloudAccountListView(accounts, undefined, 'recently-used', {
+        email: 'team',
+        health: 'enabled-normal',
+      }),
+    );
+    expect(result.current.healthCounts).toEqual({ all: 6, normal: 1, exception: 3 });
+    expect(result.current.visibleAccountIds).toEqual(['team-ready']);
+  });
   it('separates manual exclusion from confirmed restrictions in both filters and pool totals', () => {
     const records = [
       account('ready'),

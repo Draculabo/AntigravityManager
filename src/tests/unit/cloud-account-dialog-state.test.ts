@@ -328,6 +328,48 @@ describe('account dialog state ownership', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cloudAccounts'] });
   });
 
+  it('stacks export dialog actions vertically with wrapping text and keeps initial focus on include', async () => {
+    renderDialogs();
+    openTransferMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'cloud.exportImport.exportTitle' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.classList.contains('grid-cols-1')).toBe(true);
+    expect(dialog.classList.contains('overflow-x-hidden')).toBe(true);
+
+    const description = screen.getByText('cloud.exportImport.exportDesc');
+    expect(description.classList.contains('break-words')).toBe(true);
+
+    const includeButton = screen.getByRole('button', { name: 'cloud.exportImport.includeTokens' });
+    const stripButton = screen.getByRole('button', { name: 'cloud.exportImport.stripTokens' });
+    const footer = includeButton.parentElement;
+    expect(footer).not.toBeNull();
+    expect(stripButton.parentElement).toBe(footer);
+    expect(footer?.classList.contains('flex-col')).toBe(true);
+    expect(footer?.classList.contains('sm:flex-col')).toBe(true);
+    expect(footer?.classList.contains('sm:flex-row')).toBe(false);
+    expect(Array.from(footer?.querySelectorAll('button') ?? [])).toEqual([
+      includeButton,
+      stripButton,
+    ]);
+
+    await waitFor(() => expect(document.activeElement).toBe(includeButton));
+
+    for (const button of [includeButton, stripButton]) {
+      expect(button.classList.contains('w-full')).toBe(true);
+      expect(button.classList.contains('min-w-0')).toBe(true);
+      expect(button.classList.contains('whitespace-normal')).toBe(true);
+      expect(button.classList.contains('break-words')).toBe(true);
+      expect(button.classList.contains('h-auto')).toBe(true);
+      expect(button.classList.contains('min-h-9')).toBe(true);
+      expect(button.classList.contains('whitespace-nowrap')).toBe(false);
+      expect(button.classList.contains('sm:flex-1')).toBe(false);
+      expect(button.classList.contains('h-9')).toBe(false);
+    }
+
+    expect(actions.exportCloudAccounts).not.toHaveBeenCalled();
+  });
+
   it('retains the export dialog on cancellation and preserves both export options', async () => {
     actions.exportCloudAccounts
       .mockResolvedValueOnce({ status: 'cancelled' })

@@ -105,10 +105,10 @@ export function CloudAccountBatchActionBar({
         role="region"
         aria-label={t('cloud.batch.actions')}
         aria-busy={pending !== null}
-        className="bg-card sticky bottom-4 z-30 mx-auto flex w-fit max-w-full flex-col gap-2 rounded-lg border px-4 py-3 shadow-md"
+        className="bg-card border-primary/25 sticky top-0 z-30 flex w-full flex-col gap-2 rounded-lg border px-3 py-2 shadow-xs"
       >
         {(selectedCount > 0 || pending) && (
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-2 border-r pr-3">
               <span className="text-sm font-semibold">
                 {t('cloud.batch.selected', { count: selectedCount })}

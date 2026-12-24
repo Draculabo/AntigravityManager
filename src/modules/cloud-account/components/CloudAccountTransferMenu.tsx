@@ -180,28 +180,28 @@ export function CloudAccountTransferMenu({ visibleAccountIds }: { visibleAccount
         }}
       >
         <DialogContent
-          className="sm:max-w-[500px]"
+          className="grid-cols-1 overflow-x-hidden sm:max-w-[500px]"
           onCloseAutoFocus={restoreMenuFocus}
           closeDisabled={exportMutation.isPending}
         >
-          <DialogHeader className="pr-8">
-            <DialogTitle>
+          <DialogHeader className="min-w-0 pr-8">
+            <DialogTitle className="break-words">
               {t(
                 exportIds ? 'cloud.exportImport.export-selected' : 'cloud.exportImport.exportTitle',
               )}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="leading-relaxed break-words">
               {exportIds
                 ? t('cloud.exportImport.selected-count', { count: exportIds.length })
                 : t('cloud.exportImport.exportDesc')}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center sm:space-x-0">
+          <DialogFooter className="flex w-full min-w-0 flex-col gap-2 sm:flex-col sm:items-stretch sm:justify-start sm:space-x-0">
             <Button
               variant="outline"
               onClick={() => handleExport(false)}
               disabled={exportMutation.isPending}
-              className="w-full sm:flex-1"
+              className="h-auto min-h-9 w-full min-w-0 shrink px-4 py-2 text-center break-words whitespace-normal"
               aria-busy={exportMutation.isPending}
             >
               {exportMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -210,7 +210,7 @@ export function CloudAccountTransferMenu({ visibleAccountIds }: { visibleAccount
             <Button
               onClick={() => handleExport(true)}
               disabled={exportMutation.isPending}
-              className="w-full sm:flex-1"
+              className="h-auto min-h-9 w-full min-w-0 shrink px-4 py-2 text-center break-words whitespace-normal"
               aria-busy={exportMutation.isPending}
             >
               {exportMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

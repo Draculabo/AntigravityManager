@@ -50,11 +50,7 @@ vi.mock('@/modules/cloud-account/hooks/useProviderGrouping', () => ({
 }));
 
 vi.mock('@/modules/cloud-account/hooks/useAccountModelAvailability', () => ({
-  useAccountModelAvailability: () => ({
-    data: [],
-    isLoading: false,
-    error: null,
-  }),
+  useAccountModelAvailability: () => [],
 }));
 
 vi.mock('@/modules/cloud-account/hooks/useOpenAccountValidationLink', () => ({

@@ -33,6 +33,10 @@ import type { CoreRpcClient } from '@/core/rpc/client';
 import type { ManagementClient } from '@/core/management/client';
 import { cloudAccountListService } from '@/modules/cloud-account/services/cloud-account-list.service';
 import {
+  clearAccountValidationOpened,
+  markAccountValidationOpened,
+} from '@/modules/cloud-account/services/account-validation-return.service';
+import {
   projectCloudAccountView,
   type CloudAccountView,
 } from '@/modules/cloud-account/services/cloud-account-view';
@@ -233,7 +237,15 @@ function createDesktopEmbeddedAdapter(): CloudAccountAdapter {
     openValidationLink: async (accountId, action) => {
       const url = await resolveTrustedAccountValidationUrl(accountId);
       const { openTrustedAccountValidationUrl } = await import('./account-validation-link-desktop');
-      await openTrustedAccountValidationUrl(url, action);
+      try {
+        await openTrustedAccountValidationUrl(url, action);
+        if (action !== 'copy') {
+          markAccountValidationOpened(accountId);
+        }
+      } catch (error) {
+        clearAccountValidationOpened(accountId);
+        throw error;
+      }
     },
     setProxy: async (accountId, proxyUrl) => CloudAccountRepo.setAccountProxy(accountId, proxyUrl),
     ...cloudAccountProjectId,
@@ -323,7 +335,15 @@ function createStandaloneCoreAdapter(
     openValidationLink: async (accountId, action) => {
       const url = await client.resolveAccountValidationUrl(accountId);
       const { openTrustedAccountValidationUrl } = await import('./account-validation-link-desktop');
-      await openTrustedAccountValidationUrl(url, action);
+      try {
+        await openTrustedAccountValidationUrl(url, action);
+        if (action !== 'copy') {
+          markAccountValidationOpened(accountId);
+        }
+      } catch (error) {
+        clearAccountValidationOpened(accountId);
+        throw error;
+      }
     },
     setProxy: (accountId, proxyUrl) => client.setAccountProxy(accountId, proxyUrl),
     getAccountProjectId: (input) => client.getAccountProjectId(input),

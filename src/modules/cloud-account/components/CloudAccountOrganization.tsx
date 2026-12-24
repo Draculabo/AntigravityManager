@@ -85,40 +85,41 @@ export function CloudAccountOrganization({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {(groupNames.size > 0 || group) && (
-        <OrganizationPicker
-          label={t('cloud.organization.group-filter')}
-          all={t('cloud.organization.all-groups')}
-          value={group}
-          options={groupNames}
-          onChange={(value) => onFilterChange({ group: value, tag })}
-        />
-      )}
-      {(tags.size > 0 || tag) && (
-        <OrganizationPicker
-          label={t('cloud.organization.tag-filter')}
-          all={t('cloud.organization.all-tags')}
-          value={tag}
-          options={tags}
-          onChange={(value) => onFilterChange({ group, tag: value })}
-        />
-      )}
-      {selectedCount > 0 && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={selectedCount > CLOUD_ACCOUNT_ORGANIZATION_BATCH_LIMIT}
-          onClick={openEditor}
-        >
-          <Tag aria-hidden="true" />
-          {selectedCount > CLOUD_ACCOUNT_ORGANIZATION_BATCH_LIMIT
+    <div className="flex flex-wrap items-center gap-2 empty:hidden">
+      <OrganizationPicker
+        label={t('cloud.organization.group-filter')}
+        all={t('cloud.organization.all-groups')}
+        value={group}
+        options={groupNames}
+        onChange={(value) => onFilterChange({ group: value, tag })}
+      />
+      <OrganizationPicker
+        label={t('cloud.organization.tag-filter')}
+        all={t('cloud.organization.all-tags')}
+        value={tag}
+        options={tags}
+        onChange={(value) => onFilterChange({ group, tag: value })}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        disabled={selectedCount === 0 || selectedCount > CLOUD_ACCOUNT_ORGANIZATION_BATCH_LIMIT}
+        title={
+          selectedCount === 0
+            ? t('cloud.organization.select-to-edit', '先选择账号，再创建或编辑分组和标签')
+            : undefined
+        }
+        onClick={openEditor}
+      >
+        <Tag aria-hidden="true" />
+        {selectedCount === 0
+          ? t('cloud.organization.select-to-edit', '先选择账号，再创建或编辑分组和标签')
+          : selectedCount > CLOUD_ACCOUNT_ORGANIZATION_BATCH_LIMIT
             ? t('cloud.organization.selection-limit', {
                 limit: CLOUD_ACCOUNT_ORGANIZATION_BATCH_LIMIT,
               })
             : t('cloud.organization.edit')}
-        </Button>
-      )}
+      </Button>
       {scope && (
         <OrganizationEditor
           {...scope}
@@ -145,10 +146,11 @@ function OrganizationPicker({
 }) {
   return (
     <Select
+      disabled={!value && options.size === 0}
       value={value === null ? 'all' : `name:${value}`}
       onValueChange={(next) => onChange(next === 'all' ? null : next.slice('name:'.length))}
     >
-      <SelectTrigger aria-label={label} className="h-9 w-auto max-w-48">
+      <SelectTrigger aria-label={label} className="h-8 w-auto max-w-36 rounded-md text-xs">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

@@ -26,6 +26,35 @@ const quota: CloudQuotaData = {
   })),
 };
 describe('quota group display preferences', () => {
+  it('inherits a missing group reset from its model snapshot', () => {
+    const resetTime = '2099-01-01T05:00:00Z';
+    const result = getVisibleAccountQuota(
+      {
+        official_model_ids: ['claude-sonnet'],
+        models: { 'claude-sonnet': { percentage: 100, resetTime } },
+        quota_groups: [
+          {
+            display_name: 'Claude and GPT models',
+            model_ids: ['claude-sonnet'],
+            buckets: [
+              {
+                bucket_id: 'claude-5h',
+                window: '5h',
+                remaining_fraction: 1,
+                reset_time: '',
+              },
+            ],
+          },
+        ],
+      },
+      {},
+      DEFAULT_QUOTA_GROUP_VISIBILITY,
+      Date.parse('2098-12-31T00:00:00Z'),
+    );
+
+    expect(result.groups[0]?.buckets[0]?.reset_time).toBe(resetTime);
+  });
+
   it('keeps hidden weekly limits scoped to the correct group when labels repeat', () => {
     const five = { bucket_id: 'second', window: '5h', remaining_fraction: 0.7, reset_time: '' };
     const weekly = {

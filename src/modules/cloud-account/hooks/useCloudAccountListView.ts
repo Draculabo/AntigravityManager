@@ -35,6 +35,7 @@ export const DEFAULT_CLOUD_ACCOUNT_LIST_FILTER: CloudAccountListFilter = {
 };
 
 export interface CloudAccountListView {
+  healthCounts: { all: number; normal: number; exception: number };
   sortedAccounts: OrganizedCloudAccountView[];
   recommendationsByAccount: ManualAccountRecommendations;
   tierOptions: AccountTierOption[];
@@ -54,9 +55,9 @@ function matchesAccountSearch(account: OrganizedCloudAccountView, query: string)
   return account.organization?.alias?.toLowerCase().includes(query) ?? false;
 }
 
-function matchesListFilter(
+function matchesAccountIdentity(
   account: OrganizedCloudAccountView,
-  { email, group, tag, health }: CloudAccountListFilter,
+  { email, group, tag }: Omit<CloudAccountListFilter, 'health'>,
 ): boolean {
   if (!matchesAccountSearch(account, email)) {
     return false;
@@ -74,6 +75,12 @@ function matchesListFilter(
   ) {
     return false;
   }
+  return true;
+}
+function matchesHealth(
+  account: OrganizedCloudAccountView,
+  health: CloudAccountListFilter['health'],
+) {
   switch (health) {
     case 'all':
       return true;
@@ -107,7 +114,7 @@ export function useCloudAccountListView(
     [effectiveSelectedTierKeys],
   );
 
-  const sortedAccounts = useMemo(() => {
+  const { sortedAccounts, healthCounts } = useMemo(() => {
     const query = normalizeCloudAccountOrganizationName(email);
     const tierFiltered = filterAndSortCloudAccounts(sourceAccounts, {
       selectedTierKeys: effectiveSelectedTierKeys,
@@ -116,8 +123,18 @@ export function useCloudAccountListView(
       modelVisibility,
       tierOptions,
     });
-    const filter = { email: query, health, group, tag };
-    return tierFiltered.filter((account) => matchesListFilter(account, filter));
+    const filter = { email: query, group, tag };
+    const matching = tierFiltered.filter((account) => matchesAccountIdentity(account, filter));
+    const byHealth = (health: CloudAccountListFilter['health']) =>
+      matching.filter((account) => matchesHealth(account, health));
+    return {
+      sortedAccounts: health === 'all' ? matching : byHealth(health),
+      healthCounts: {
+        all: matching.length,
+        normal: byHealth('enabled-normal').length,
+        exception: byHealth('exception').length,
+      },
+    };
   }, [
     currentSort,
     quotaWindow,
@@ -143,6 +160,7 @@ export function useCloudAccountListView(
 
   return {
     sortedAccounts,
+    healthCounts,
     recommendationsByAccount,
     tierOptions,
     effectiveSelectedTierKeys,

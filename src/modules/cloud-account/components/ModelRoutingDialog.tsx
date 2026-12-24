@@ -84,8 +84,11 @@ export function ModelRoutingDialog({ accounts, value = empty, onSave }: Props) {
           {count > 0 && ' (' + count + ')'}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent
+        overlayClassName="bg-zinc-900/25"
+        className="max-h-[calc(100dvh-48px)] max-w-[580px] overflow-y-auto px-5 py-4"
+      >
+        <DialogHeader className="-mx-5 border-b px-5 pr-12 pb-3">
           <DialogTitle>{label('title')}</DialogTitle>
           <DialogDescription>{label('hint')}</DialogDescription>
         </DialogHeader>

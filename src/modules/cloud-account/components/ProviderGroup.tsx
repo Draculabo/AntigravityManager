@@ -98,18 +98,18 @@ export const ProviderGroup: React.FC<ProviderGroupProps> = ({
 
       {/* Individual model rows (shown when expanded) */}
       {!isCollapsed && (
-        <div className="border-border/40 border-t">
+        <div className="border-border/40 grid border-t @min-[480px]/details:grid-cols-2">
           {visibleModels.map((model, index) => (
             <div
               key={model.id}
-              className={`hover:bg-muted/60 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-3 py-2 pl-9 text-sm transition-colors ${
+              className={`hover:bg-muted/60 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-3 py-2 pl-9 text-sm transition-colors @min-[480px]/details:grid-cols-1 @min-[480px]/details:gap-1 @min-[480px]/details:pl-3 ${
                 index < visibleModels.length - 1 ? 'border-border/20 border-b' : ''
               }`}
             >
               <span className="text-muted-foreground min-w-0 truncate" title={model.id}>
                 {model.id.replace('models/', '')}
               </span>
-              <div className="flex flex-col items-end gap-1">
+              <div className="flex flex-col items-end gap-1 @min-[480px]/details:flex-row @min-[480px]/details:flex-wrap @min-[480px]/details:items-center @min-[480px]/details:justify-between">
                 <span
                   className="text-muted-foreground text-[10px] leading-none"
                   title={formatResetTimeTitle(model.resetTime)}

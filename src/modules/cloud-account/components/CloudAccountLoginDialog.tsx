@@ -64,8 +64,12 @@ export function CloudAccountLoginDialog() {
           {t('cloud.addAccount')}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-xl" closeDisabled={importing}>
-        <DialogHeader>
+      <DialogContent
+        overlayClassName="bg-zinc-900/25"
+        className="max-h-[calc(100dvh-48px)] max-w-[580px] px-5 py-4"
+        closeDisabled={importing}
+      >
+        <DialogHeader className="-mx-5 border-b px-5 pr-12 pb-3">
           <DialogTitle>{t('cloud.addAccount')}</DialogTitle>
           <DialogDescription>{t('cloud.add-flow.description')}</DialogDescription>
         </DialogHeader>
