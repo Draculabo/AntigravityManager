@@ -92,12 +92,12 @@ export function UpstreamProxySettings({
   };
 
   return (
-    <Card className="shadow-none">
-      <CardHeader className="p-4">
-        <CardTitle>{t('settings.proxy.title')}</CardTitle>
+    <Card className="border-border rounded-lg shadow-none">
+      <CardHeader className="px-4 py-4 sm:px-5">
+        <CardTitle className="text-sm font-semibold">{t('settings.proxy.title')}</CardTitle>
         <CardDescription>{t('settings.proxy.description')}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4 p-4 pt-0">
+      <CardContent className="space-y-4 px-4 pb-4 sm:px-5 sm:pb-5">
         <div className="flex items-center justify-between space-x-2">
           <Label htmlFor="upstream-proxy-enabled">{t('settings.proxy.enable')}</Label>
           <Switch

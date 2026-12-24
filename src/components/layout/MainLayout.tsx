@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from '@tanstack/react-router';
 import { cn } from '@/shared/ui/utils';
 import { StatusBar } from '@/components/layout/StatusBar';
@@ -26,6 +26,26 @@ export const MainLayout: React.FC = () => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const hasShownRouteErrorToastRef = useRef(false);
+  const contentRef = useRef<HTMLElement>(null);
+  const previousPathnameRef = useRef(location.pathname);
+
+  useLayoutEffect(() => {
+    const previousPathname = previousPathnameRef.current;
+    previousPathnameRef.current = location.pathname;
+    if (previousPathname === location.pathname) {
+      return;
+    }
+    const hasAnchor = Boolean(location.hash && location.hash.replace(/^#/, '').length > 0);
+    if (hasAnchor) {
+      return;
+    }
+    const content = contentRef.current;
+    if (!content) {
+      return;
+    }
+    content.scrollTop = 0;
+    content.scrollLeft = 0;
+  }, [location.pathname, location.hash]);
 
   // Initialize state from localStorage if available, default to false (expanded)
   const [isCollapsed, setIsCollapsed] = useState(() => {
@@ -79,34 +99,34 @@ export const MainLayout: React.FC = () => {
           data-slot="app-sidebar"
           className={cn(
             'bg-sidebar text-sidebar-foreground border-sidebar-border flex shrink-0 flex-col border-r select-none [@media(max-width:760px)]:w-16',
-            isCollapsed ? 'w-16' : 'w-56',
+            isCollapsed ? 'w-16' : 'w-[196px]',
           )}
         >
           <div
             className={cn(
-              'flex flex-col px-4 py-6 [@media(max-width:760px)]:px-3',
+              'flex flex-col px-[18px] py-[18px] [@media(max-width:760px)]:px-3',
               isCollapsed && 'items-center',
             )}
           >
-            <div className="flex items-center gap-2 overflow-hidden whitespace-nowrap">
-              <div className="bg-info-soft text-info border-info-border flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
+            <div className="flex items-center gap-2.5 overflow-hidden whitespace-nowrap">
+              <div className="bg-card text-foreground border-border flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border">
                 <Rocket className="h-4 w-4" aria-hidden="true" />
               </div>
               <div
                 className={cn(
-                  'overflow-hidden [@media(max-width:760px)]:hidden',
+                  'min-w-0 overflow-hidden [@media(max-width:760px)]:hidden',
                   isCollapsed && 'hidden',
                 )}
               >
-                <div className="text-sm font-semibold tracking-tight">Antigravity</div>
-                <div className="text-muted-foreground text-xs">Manager</div>
+                <div className="truncate text-sm font-semibold tracking-tight">Antigravity</div>
+                <div className="text-muted-foreground truncate text-xs">Manager</div>
               </div>
             </div>
           </div>
 
           <nav
             aria-label={t('nav.navigation')}
-            className="flex-1 space-y-1 px-3 [@media(max-width:760px)]:px-2"
+            className="flex-1 space-y-[3px] px-3 [@media(max-width:760px)]:px-2"
           >
             <TooltipProvider>
               {navItems.map((item) => {
@@ -120,18 +140,16 @@ export const MainLayout: React.FC = () => {
                           to={item.to}
                           aria-current={isActive ? 'page' : undefined}
                           className={cn(
-                            'focus-visible:ring-ring mx-auto flex h-10 w-10 cursor-default items-center justify-center rounded-md text-sm font-medium outline-none focus-visible:ring-2',
+                            'focus-visible:ring-sidebar-ring mx-auto flex h-9 w-9 cursor-default items-center justify-center rounded-md border text-sm font-medium transition-[background-color,border-color,color] duration-150 ease-out outline-none focus-visible:ring-2 motion-reduce:transition-none [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10',
                             isActive
-                              ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-none'
-                              : 'hover:bg-muted text-muted-foreground hover:text-foreground',
+                              ? 'bg-sidebar-accent text-sidebar-accent-foreground border-sidebar-border font-semibold'
+                              : 'text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground border-transparent',
                           )}
                         >
                           <item.icon
                             className={cn(
-                              'size-4 [@media(max-width:760px)]:size-5',
-                              isActive
-                                ? '[@media(max-width:760px)]:text-sidebar-accent-foreground'
-                                : '[@media(max-width:760px)]:text-muted-foreground',
+                              'size-4 shrink-0 [@media(max-width:760px)]:size-5',
+                              isActive ? 'text-primary' : 'text-muted-foreground',
                             )}
                             aria-hidden="true"
                           />
@@ -150,33 +168,33 @@ export const MainLayout: React.FC = () => {
                     aria-label={item.label}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'focus-visible:ring-ring flex h-10 cursor-default items-center gap-3 rounded-md px-3 text-sm font-medium outline-none focus-visible:ring-2 [@media(max-width:760px)]:justify-center [@media(max-width:760px)]:gap-0 [@media(max-width:760px)]:p-0',
+                      'focus-visible:ring-sidebar-ring flex h-9 cursor-default items-center gap-2.5 rounded-[7px] border px-2.5 text-[13.5px] font-medium transition-[background-color,border-color,color] duration-150 ease-out outline-none focus-visible:ring-2 motion-reduce:transition-none [@media(max-width:760px)]:justify-center [@media(max-width:760px)]:gap-0 [@media(max-width:760px)]:p-0 [@media(pointer:coarse)]:h-10',
                       isActive
-                        ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-none'
-                        : 'hover:bg-muted text-muted-foreground hover:text-foreground',
+                        ? 'bg-sidebar-accent text-sidebar-accent-foreground border-sidebar-border font-semibold'
+                        : 'text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground border-transparent',
                     )}
                   >
                     <item.icon
                       className={cn(
-                        'size-4 [@media(max-width:760px)]:size-5',
-                        isActive
-                          ? '[@media(max-width:760px)]:text-sidebar-accent-foreground'
-                          : '[@media(max-width:760px)]:text-muted-foreground',
+                        'size-4 shrink-0 [@media(max-width:760px)]:size-5',
+                        isActive ? 'text-primary' : 'text-muted-foreground',
                       )}
                       aria-hidden="true"
                     />
-                    <span className="[@media(max-width:760px)]:hidden">{item.label}</span>
+                    <span className="min-w-0 flex-1 truncate [@media(max-width:760px)]:hidden">
+                      {item.label}
+                    </span>
                   </Link>
                 );
               })}
             </TooltipProvider>
           </nav>
 
-          <div className="space-y-2 border-t p-2 [@media(max-width:760px)]:hidden">
+          <div className="border-sidebar-border space-y-1.5 border-t p-2.5 [@media(max-width:760px)]:hidden">
             <Button
               variant="ghost"
               className={cn(
-                'text-muted-foreground h-9 w-full justify-start px-3 text-xs',
+                'text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground h-8 min-h-8 w-full justify-start gap-2 rounded-md px-2.5 text-xs',
                 isCollapsed && 'justify-center px-0',
               )}
               aria-label={t(isCollapsed ? 'nav.expand-sidebar' : 'nav.collapse-sidebar')}
@@ -189,14 +207,14 @@ export const MainLayout: React.FC = () => {
               ) : (
                 <ChevronLeft aria-hidden="true" />
               )}
-              {!isCollapsed && t('nav.collapse-sidebar')}
+              {!isCollapsed && <span className="truncate">{t('nav.collapse-sidebar')}</span>}
             </Button>
             <StatusBar isCollapsed={isCollapsed} />
           </div>
         </aside>
 
         {/* Content Area */}
-        <main data-slot="app-content" className="min-w-0 flex-1 overflow-auto">
+        <main ref={contentRef} data-slot="app-content" className="min-w-0 flex-1 overflow-auto">
           <ErrorBoundary
             resetKeys={[location.pathname]}
             onReset={() => {

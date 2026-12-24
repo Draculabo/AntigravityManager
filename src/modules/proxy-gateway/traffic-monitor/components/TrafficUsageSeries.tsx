@@ -76,12 +76,12 @@ export function TrafficUsageSeries({
   const maximum = Math.max(1, ...values.map((row) => row.reduce((sum, value) => sum + value, 0)));
 
   return (
-    <section className="bg-card min-w-0 rounded-xl border">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+    <section className="bg-card border-border min-w-0 rounded-lg border">
+      <header className="border-border/70 flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <h2 className="text-sm font-semibold">{t('traffic.usage-grouped-trends')}</h2>
         <div className="flex flex-wrap items-center gap-2">
           <select
-            className="bg-card h-7 rounded-md border px-2 text-xs"
+            className="bg-background border-border text-foreground focus-visible:ring-ring h-8 rounded-md border px-2 text-xs focus-visible:ring-2 focus-visible:outline-none"
             value={group}
             aria-label={t('traffic.usage-group-series')}
             onChange={(event) => {
@@ -99,17 +99,20 @@ export function TrafficUsageSeries({
                 </option>
               ))}
           </select>
-          {(['tokens', 'calls'] as const).map((value) => (
-            <Button
-              key={value}
-              variant="outline"
-              size="xs"
-              aria-pressed={measure === value}
-              onClick={() => setMeasure(value)}
-            >
-              {t(`traffic.chart-${value}`)}
-            </Button>
-          ))}
+          <div className="bg-muted/70 border-border/70 inline-flex items-center gap-0.5 rounded-md border p-0.5">
+            {(['tokens', 'calls'] as const).map((value) => (
+              <Button
+                key={value}
+                variant="ghost"
+                size="xs"
+                aria-pressed={measure === value}
+                className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground h-7 min-h-7 px-2.5 text-xs aria-pressed:shadow-xs"
+                onClick={() => setMeasure(value)}
+              >
+                {t(`traffic.chart-${value}`)}
+              </Button>
+            ))}
+          </div>
         </div>
       </header>
       <div className="space-y-3 px-4 py-3">

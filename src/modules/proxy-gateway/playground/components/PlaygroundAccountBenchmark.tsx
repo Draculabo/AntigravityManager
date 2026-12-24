@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, StopCircle, User } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -90,7 +89,7 @@ export function PlaygroundAccountBenchmark({
   // Default selection is derived so late quota hydration also includes newly advertised models.
   const [selection, setSelection] = useState<{ accountId: string; ids: string[] } | null>(null);
   const checkedIds =
-    selection?.accountId === account?.id
+    selection && account && selection.accountId === account.id
       ? selection.ids.filter((id) => models.some((model) => model.id === id))
       : models.map((model) => model.id);
   const select = (ids: string[]) => {
@@ -267,217 +266,254 @@ export function PlaygroundAccountBenchmark({
   };
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">{t('playground.benchmark-settings-title')}</CardTitle>
-          <CardDescription>{t('playground.benchmark-settings-desc')}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="benchmark-account">{t('playground.target-account')}</Label>
-              <Select
-                value={account?.id ?? ''}
-                onValueChange={(id) => {
-                  setAccountId(id);
-                  setSelection(null);
-                }}
-                disabled={isRunning}
-              >
-                <SelectTrigger id="benchmark-account">
-                  <SelectValue placeholder={t('playground.select-account')} />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map((entry) => (
-                    <SelectItem key={entry.id} value={entry.id}>
-                      <div className="flex items-center gap-2">
-                        {entry.avatar_url ? (
-                          <img
-                            src={entry.avatar_url}
-                            alt=""
-                            className="h-4 w-4 shrink-0 rounded-full object-cover"
-                            referrerPolicy="no-referrer"
-                          />
-                        ) : (
-                          <User size={13} className="text-muted-foreground shrink-0" />
-                        )}
-                        <span>
-                          {entry.name || entry.email}
-                          {entry.name ? ` (${entry.email})` : ''}
-                        </span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="benchmark-iterations">{t('playground.iterations')}</Label>
+    <div className="space-y-4">
+      <section className="bg-card border-border space-y-4 rounded-lg border p-4 sm:p-5">
+        <p className="text-muted-foreground text-xs">{t('playground.benchmark-settings-desc')}</p>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(92px,0.7fr)_minmax(120px,0.85fr)_minmax(120px,0.85fr)_minmax(140px,1fr)]">
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor="benchmark-account" className="text-xs font-medium">
+              {t('playground.target-account')}
+            </Label>
+            <Select
+              value={account?.id ?? ''}
+              onValueChange={(id) => {
+                setAccountId(id);
+                setSelection(null);
+              }}
+              disabled={isRunning || !accounts.length}
+            >
+              <SelectTrigger id="benchmark-account" className="h-9 min-w-0 text-xs">
+                <SelectValue placeholder={t('playground.select-account')} />
+              </SelectTrigger>
+              <SelectContent>
+                {accounts.map((entry) => (
+                  <SelectItem key={entry.id} value={entry.id}>
+                    <div className="flex min-w-0 items-center gap-2">
+                      {entry.avatar_url ? (
+                        <img
+                          src={entry.avatar_url}
+                          alt=""
+                          className="h-4 w-4 shrink-0 rounded-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <User size={13} className="text-muted-foreground shrink-0" />
+                      )}
+                      <span className="min-w-0 truncate">
+                        {entry.name || entry.email}
+                        {entry.name ? ` (${entry.email})` : ''}
+                      </span>
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor="benchmark-iterations" className="text-xs font-medium">
+              {t('playground.iterations')}
+            </Label>
+            <Input
+              id="benchmark-iterations"
+              type="number"
+              min={1}
+              max={PLAYGROUND_MAX_BENCHMARK_ITERATIONS}
+              step={1}
+              disabled={isRunning}
+              className="h-9 text-xs tabular-nums"
+              value={iterations}
+              onChange={(event) =>
+                setIterations(
+                  Math.min(
+                    PLAYGROUND_MAX_BENCHMARK_ITERATIONS,
+                    Math.max(1, Number.parseInt(event.target.value, 10) || 1),
+                  ),
+                )
+              }
+            />
+          </div>
+          {[
+            {
+              id: 'benchmark-min-delay',
+              label: 'min-delay',
+              value: minDelay,
+              set: setMinDelay,
+            },
+            {
+              id: 'benchmark-max-delay',
+              label: 'max-delay',
+              value: maxDelay,
+              set: setMaxDelay,
+            },
+          ].map((field) => (
+            <div key={field.id} className="min-w-0 space-y-1.5">
+              <Label htmlFor={field.id} className="text-xs font-medium whitespace-nowrap">
+                {t(`playground.${field.label}`)} (ms)
+              </Label>
               <Input
-                id="benchmark-iterations"
+                id={field.id}
                 type="number"
-                min={1}
-                max={PLAYGROUND_MAX_BENCHMARK_ITERATIONS}
-                step={1}
+                min={0}
+                max={10000}
+                step={100}
                 disabled={isRunning}
-                value={iterations}
+                className="h-9 text-xs tabular-nums"
+                value={field.value}
                 onChange={(event) =>
-                  setIterations(
-                    Math.min(
-                      PLAYGROUND_MAX_BENCHMARK_ITERATIONS,
-                      Math.max(1, Number.parseInt(event.target.value, 10) || 1),
-                    ),
-                  )
+                  field.set(Math.min(10000, Math.max(0, Number(event.target.value) || 0)))
                 }
               />
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                {
-                  id: 'benchmark-min-delay',
-                  label: 'min-delay',
-                  value: minDelay,
-                  set: setMinDelay,
-                },
-                {
-                  id: 'benchmark-max-delay',
-                  label: 'max-delay',
-                  value: maxDelay,
-                  set: setMaxDelay,
-                },
-              ].map((field) => (
-                <div key={field.id} className="space-y-1.5">
-                  <Label htmlFor={field.id}>{t(`playground.${field.label}`)} (ms)</Label>
-                  <Input
-                    id={field.id}
-                    type="number"
-                    min={0}
-                    max={10000}
-                    step={100}
-                    disabled={isRunning}
-                    value={field.value}
-                    onChange={(event) =>
-                      field.set(Math.min(10000, Math.max(0, Number(event.target.value) || 0)))
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="benchmark-reasoning">{t('playground.reasoning-level')}</Label>
-              <Select
-                value={reasoning}
-                disabled={isRunning}
-                onValueChange={(value) => {
-                  const parsed = PlaygroundReasoningEffortSchema.safeParse(value);
-                  if (parsed.success) {
-                    setReasoning(parsed.data);
-                  }
-                }}
-              >
-                <SelectTrigger id="benchmark-reasoning">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PlaygroundReasoningEffortSchema.options.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {t(`playground.reasoning-${value}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="benchmark-prompt">{t('playground.benchmark-prompt')}</Label>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={isRunning}
-                onClick={() => setPrompt(t('playground.benchmark-default-prompt'))}
-              >
-                {t('playground.reset-prompt')}
-              </Button>
-            </div>
-            <textarea
-              id="benchmark-prompt"
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
+          ))}
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor="benchmark-reasoning" className="text-xs font-medium">
+              {t('playground.reasoning-level')}
+            </Label>
+            <Select
+              value={reasoning}
               disabled={isRunning}
-              rows={2}
-              className="border-input bg-background focus-visible:ring-ring w-full rounded-md border p-2 text-sm focus-visible:ring-2"
-            />
+              onValueChange={(value) => {
+                const parsed = PlaygroundReasoningEffortSchema.safeParse(value);
+                if (parsed.success) {
+                  setReasoning(parsed.data);
+                }
+              }}
+            >
+              <SelectTrigger id="benchmark-reasoning" className="h-9 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PlaygroundReasoningEffortSchema.options.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {t(`playground.reasoning-${value}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
+        </div>
+
+        <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm">
+            <span className="text-xs font-medium">
               {t('playground.models-to-test', { count: models.length })}
             </span>
-            <div>
+            <div className="flex items-center gap-1">
               <Button
                 size="sm"
                 variant="ghost"
                 disabled={isRunning}
+                className="h-7 px-2 text-xs"
                 onClick={() => select(models.map((model) => model.id))}
               >
                 {t('playground.select-all')}
               </Button>
-              <Button size="sm" variant="ghost" disabled={isRunning} onClick={() => select([])}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={isRunning}
+                className="h-7 px-2 text-xs"
+                onClick={() => select([])}
+              >
                 {t('playground.clear-all')}
               </Button>
             </div>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {models.map((model) => (
-              <label
-                key={model.id}
-                className="flex cursor-pointer items-center gap-2 rounded-md border p-3 text-xs"
-              >
-                <Checkbox
-                  aria-label={model.name}
-                  checked={checkedIds.includes(model.id)}
-                  disabled={isRunning}
-                  onCheckedChange={(checked) =>
-                    select(
-                      checked
-                        ? [...checkedIds, model.id]
-                        : checkedIds.filter((id) => id !== model.id),
-                    )
-                  }
-                />
-                <span className="min-w-0 flex-1 truncate" title={model.name}>
-                  {model.name}
-                </span>
-                {model.quotaPercentage !== undefined && <span>{model.quotaPercentage}%</span>}
-              </label>
-            ))}
+          <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto pr-1">
+            {models.map((model) => {
+              const checked = checkedIds.includes(model.id);
+              return (
+                <label
+                  key={model.id}
+                  className={`flex max-w-full cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
+                    checked
+                      ? 'border-primary/40 bg-info-soft text-foreground'
+                      : 'border-border bg-background hover:bg-muted/50 text-muted-foreground'
+                  }`}
+                >
+                  <Checkbox
+                    aria-label={model.name}
+                    checked={checked}
+                    disabled={isRunning}
+                    onCheckedChange={(nextChecked) =>
+                      select(
+                        nextChecked
+                          ? [...checkedIds, model.id]
+                          : checkedIds.filter((id) => id !== model.id),
+                      )
+                    }
+                  />
+                  <span className="min-w-0 truncate font-medium" title={model.name}>
+                    {model.name}
+                  </span>
+                  {model.quotaPercentage !== undefined && (
+                    <span className="bg-card/80 text-muted-foreground shrink-0 rounded px-1.5 py-0.5 text-[11px] tabular-nums">
+                      {model.quotaPercentage}%
+                    </span>
+                  )}
+                </label>
+              );
+            })}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-            <span role="status" className="text-muted-foreground text-xs">
-              {isRunning
-                ? progress
-                : t('playground.benchmark-profile', { iterations, count: checkedIds.length })}
-            </span>
-            {isRunning ? (
-              <Button variant="destructive" onClick={stop}>
-                <StopCircle size={14} />
-                {t('playground.stop-benchmark')}
-              </Button>
-            ) : (
-              <Button
-                onClick={() => {
-                  run();
-                }}
-                disabled={!account || !checkedIds.length || !prompt.trim()}
-              >
-                <Play size={14} />
-                {t('playground.run-benchmark')}
-              </Button>
-            )}
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="benchmark-prompt" className="text-xs font-medium">
+              {t('playground.benchmark-prompt')}
+            </Label>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isRunning}
+              className="h-7 px-2 text-xs"
+              onClick={() => setPrompt(t('playground.benchmark-default-prompt'))}
+            >
+              {t('playground.reset-prompt')}
+            </Button>
           </div>
-        </CardContent>
-      </Card>
+          <textarea
+            id="benchmark-prompt"
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            disabled={isRunning}
+            rows={2}
+            className="border-input/70 bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full resize-y rounded-lg border px-3.5 py-2.5 text-sm leading-relaxed focus-visible:ring-2 focus-visible:outline-none"
+          />
+        </div>
+
+        <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+          <span role="status" className="text-muted-foreground text-xs tabular-nums">
+            {isRunning
+              ? progress
+              : t('playground.benchmark-profile', { iterations, count: checkedIds.length })}
+          </span>
+          {isRunning ? (
+            <Button
+              variant="destructive"
+              size="sm"
+              className="h-9 gap-1.5 px-4 text-xs"
+              onClick={stop}
+            >
+              <StopCircle size={14} aria-hidden="true" />
+              {t('playground.stop-benchmark')}
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              className="h-9 gap-1.5 px-4 text-xs font-medium"
+              onClick={() => {
+                run();
+              }}
+              disabled={!account || !checkedIds.length || !prompt.trim()}
+            >
+              <Play size={14} aria-hidden="true" />
+              {t('playground.run-benchmark')}
+            </Button>
+          )}
+        </div>
+      </section>
       <BenchmarkResults rows={rows} accountName={reportAccount} />
     </div>
   );

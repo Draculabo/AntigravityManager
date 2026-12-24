@@ -231,20 +231,36 @@ export function GatewayToolRow({
               ? t('agent-tools.custom-address')
               : t('client-config.tool-disconnected');
 
+  const statusDotClass =
+    hasError && !couldDisconnect
+      ? 'bg-destructive'
+      : connected
+        ? 'bg-success'
+        : 'bg-muted-foreground/60';
+
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2 px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <h3 id={id} className="text-sm font-semibold">
+    <section
+      aria-labelledby={id}
+      className="@container/tool grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-4 py-3"
+    >
+      <div className="contents">
+        <div className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 self-center">
+          <h3 id={id} className="text-foreground text-sm font-semibold wrap-anywhere">
             {name}
           </h3>
-          <p className="text-muted-foreground text-xs">{status}</p>
+          <p className="text-muted-foreground bg-muted flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs">
+            <span
+              aria-hidden="true"
+              className={`size-1.5 shrink-0 rounded-full ${statusDotClass}`}
+            />
+            <span className="wrap-anywhere">{status}</span>
+          </p>
         </div>
-        <div className="grid shrink-0 grid-cols-[minmax(5.5rem,auto)_2.25rem] items-center gap-2">
+        <div className="col-start-2 row-start-1 flex items-center gap-1 self-center justify-self-end @[680px]/tool:col-start-3">
           <Button
             type="button"
             size="sm"
-            variant={connected ? 'outline' : 'default'}
+            variant="outline"
             aria-describedby={id}
             disabled={busy || ((connected ? !couldDisconnect : !couldConnect) && !hasError)}
             onClick={() => {
@@ -305,10 +321,10 @@ export function GatewayToolRow({
         !manualModelSelection &&
         tool !== 'opencode' &&
         models.length > 1 && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <div className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 text-xs @[680px]/tool:col-span-1 @[680px]/tool:col-start-2 @[680px]/tool:row-start-1 @[680px]/tool:justify-end">
             <label htmlFor={`${id}-gateway-model`}>{t('client-config.default-model')}</label>
             <Select value={model} onValueChange={setSelectedModel} disabled={busy}>
-              <SelectTrigger id={`${id}-gateway-model`} className="h-8 w-full max-w-72">
+              <SelectTrigger id={`${id}-gateway-model`} className="h-7 w-[min(15rem,100%)] text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -365,7 +381,7 @@ export function GatewayToolRow({
         </details>
       )}
       {connected && !busy && !loading && !hasError && (
-        <div className="flex flex-col gap-1 text-xs">
+        <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           {trafficRecordingEnabled ? (
             <>
               <p className="text-muted-foreground">

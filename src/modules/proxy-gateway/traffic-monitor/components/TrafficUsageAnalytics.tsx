@@ -28,8 +28,8 @@ function Activity({
   const number = new Intl.NumberFormat(i18n.language);
   const hours = Array.from({ length: 24 }, (_, index) => index);
   return (
-    <section aria-labelledby={titleId} className="bg-card min-w-0 rounded-xl border">
-      <h2 id={titleId} className="border-b px-4 py-3 text-sm font-semibold">
+    <section aria-labelledby={titleId} className="bg-card border-border min-w-0 rounded-lg border">
+      <h2 id={titleId} className="border-border/70 border-b px-4 py-3 text-sm font-semibold">
         {t('traffic.usage-activity')}
       </h2>
       {byDay.size ? (
@@ -110,6 +110,8 @@ export function TrafficUsageAnalytics({
   onOpenClient,
   clientLabel,
   local = false,
+  showLive = true,
+  showAttribution = true,
 }: {
   data: NonNullable<TrafficUsageResult['analytics']>;
   onOpenBucket: (from: number, to: number) => void;
@@ -117,6 +119,8 @@ export function TrafficUsageAnalytics({
   onOpenClient?: (client: string, local: boolean) => void;
   clientLabel?: (client: string, local: boolean) => string;
   local?: boolean;
+  showLive?: boolean;
+  showAttribution?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
@@ -127,8 +131,8 @@ export function TrafficUsageAnalytics({
       : `${number.format(value / 1024)} KiB`;
   return (
     <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-      {data.live && (
-        <p className="bg-card col-span-full flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border px-4 py-2 text-xs tabular-nums">
+      {showLive && data.live && (
+        <p className="bg-card border-border col-span-full flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border px-4 py-2 text-xs tabular-nums">
           <span className="font-medium">{t('traffic.usage-live')}</span>
           <span>{t('traffic.usage-live-active', { count: data.live.inFlight })}</span>
           <span>{t('traffic.usage-live-last-minute', { count: data.live.startedLastMinute })}</span>
@@ -138,8 +142,10 @@ export function TrafficUsageAnalytics({
         </p>
       )}
       <Activity data={data.activity} onOpen={onOpenBucket} />
-      <section className="bg-card min-w-0 rounded-xl border">
-        <h2 className="border-b px-4 py-3 text-sm font-semibold">{t('traffic.usage-speed')}</h2>
+      <section className="bg-card border-border min-w-0 rounded-lg border">
+        <h2 className="border-border/70 border-b px-4 py-3 text-sm font-semibold">
+          {t('traffic.usage-speed')}
+        </h2>
         {data.speed.length ? (
           <div className="max-h-72 overflow-auto">
             <table className="w-full text-xs tabular-nums">
@@ -158,7 +164,7 @@ export function TrafficUsageAnalytics({
               </thead>
               <tbody>
                 {data.speed.map((row) => (
-                  <tr key={row.key ?? 'unknown'} className="border-t">
+                  <tr key={row.key ?? 'unknown'} className="border-border/70 border-t">
                     <th scope="row" className="p-2 text-start font-medium break-all">
                       {row.key ?? t('traffic.unknown')}
                     </th>
@@ -189,9 +195,13 @@ export function TrafficUsageAnalytics({
           <p className="text-muted-foreground p-4 text-xs">{t('traffic.usage-no-timings')}</p>
         )}
       </section>
-      <section className="bg-card min-w-0 rounded-xl border">
-        <h2 className="border-b px-4 py-3 text-sm font-semibold">{t('traffic.usage-capture')}</h2>
-        <div className="grid grid-cols-2 divide-x">
+      <section
+        className={`bg-card border-border min-w-0 rounded-lg border ${showAttribution ? '' : 'xl:col-span-2'}`}
+      >
+        <h2 className="border-border/70 border-b px-4 py-3 text-sm font-semibold">
+          {t('traffic.usage-capture')}
+        </h2>
+        <div className="divide-border grid grid-cols-2 divide-x">
           {(
             [
               ['request', data.capture.requestBytes, data.capture.requestBodies],
@@ -212,10 +222,10 @@ export function TrafficUsageAnalytics({
             </div>
           ))}
         </div>
-        <h3 className="border-y px-4 py-2 text-xs font-medium">
+        <h3 className="border-border/70 border-y px-4 py-2 text-xs font-medium">
           {t('traffic.usage-transport-volume')}
         </h3>
-        <div className="grid grid-cols-2 divide-x">
+        <div className="divide-border grid grid-cols-2 divide-x">
           {(
             [
               ['upload', data.transport.uploadBytes, data.transport.uploadSamples],
@@ -236,48 +246,52 @@ export function TrafficUsageAnalytics({
           ))}
         </div>
       </section>
-      <section className="bg-card min-w-0 rounded-xl border">
-        <h2 className="border-b px-4 py-3 text-sm font-semibold">
-          {t('traffic.usage-attribution')}
-        </h2>
-        <div className="grid grid-cols-2 divide-x">
-          {(['clients', 'protocols'] as const).map((dimension) => (
-            <div key={dimension} className="px-4 py-3">
-              <h3 className="text-muted-foreground mb-2 text-xs font-medium">
-                {t(`traffic.usage-${dimension}`)}
-              </h3>
-              <ul className="space-y-2 text-xs tabular-nums">
-                {data[dimension].rows.map((row) => {
-                  const { key, requests } = row;
-                  const native =
-                    dimension === 'clients' && (local || ('local' in row && row.local === true));
-                  const open = dimension === 'protocols' ? onOpenProtocol : onOpenClient;
-                  return (
-                    <li
-                      key={`${native ? 'native' : 'gateway'}:${key ?? ''}`}
-                      className="flex justify-between gap-2"
-                    >
-                      {open && key ? (
-                        <button
-                          type="button"
-                          className="text-primary flex min-w-0 items-center gap-1.5 hover:underline"
-                          onClick={() => open(key, native)}
-                        >
-                          {dimension === 'clients' && clientLabel ? clientLabel(key, native) : key}
-                          {native && <LocalTrafficBadge />}
-                        </button>
-                      ) : (
-                        <span className="truncate">{key ?? t('traffic.unknown')}</span>
-                      )}
-                      <span>{count.format(requests)}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </section>
+      {showAttribution && (
+        <section className="bg-card border-border min-w-0 rounded-lg border">
+          <h2 className="border-border/70 border-b px-4 py-3 text-sm font-semibold">
+            {t('traffic.usage-attribution')}
+          </h2>
+          <div className="divide-border grid grid-cols-2 divide-x">
+            {(['clients', 'protocols'] as const).map((dimension) => (
+              <div key={dimension} className="px-4 py-3">
+                <h3 className="text-muted-foreground mb-2 text-xs font-medium">
+                  {t(`traffic.usage-${dimension}`)}
+                </h3>
+                <ul className="space-y-2 text-xs tabular-nums">
+                  {data[dimension].rows.map((row) => {
+                    const { key, requests } = row;
+                    const native =
+                      dimension === 'clients' && (local || ('local' in row && row.local === true));
+                    const open = dimension === 'protocols' ? onOpenProtocol : onOpenClient;
+                    return (
+                      <li
+                        key={`${native ? 'native' : 'gateway'}:${key ?? ''}`}
+                        className="flex justify-between gap-2"
+                      >
+                        {open && key ? (
+                          <button
+                            type="button"
+                            className="text-primary flex min-w-0 items-center gap-1.5 hover:underline"
+                            onClick={() => open(key, native)}
+                          >
+                            {dimension === 'clients' && clientLabel
+                              ? clientLabel(key, native)
+                              : key}
+                            {native && <LocalTrafficBadge />}
+                          </button>
+                        ) : (
+                          <span className="truncate">{key ?? t('traffic.unknown')}</span>
+                        )}
+                        <span>{count.format(requests)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

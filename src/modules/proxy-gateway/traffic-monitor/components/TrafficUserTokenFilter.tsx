@@ -71,12 +71,12 @@ export function TrafficUserTokenFilter({
         <summary
           ref={summary}
           title={title}
-          className="bg-card/50 hover:bg-card focus-visible:outline-ring flex h-8 max-w-64 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-2.5"
+          className="bg-card border-border hover:bg-muted/50 focus-visible:ring-ring text-foreground flex h-8 max-w-64 cursor-pointer list-none items-center gap-1.5 rounded-md border px-2.5 text-xs focus-visible:ring-2 focus-visible:outline-none"
         >
           <span className="truncate">{title}</span>
           <ChevronDown className="size-3 shrink-0 group-open:rotate-180" aria-hidden="true" />
         </summary>
-        <div className="bg-popover absolute start-0 z-20 mt-1 max-h-[65dvh] w-72 max-w-[calc(100vw-3rem)] overflow-y-auto rounded-xl border p-3 shadow-sm">
+        <div className="bg-popover border-border absolute start-0 z-20 mt-1 max-h-[65dvh] w-72 max-w-[calc(100vw-3rem)] overflow-y-auto rounded-xl border p-3 shadow-md">
           {open && (
             <TokenChoices
               options={options.data}

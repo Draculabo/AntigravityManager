@@ -188,7 +188,7 @@ const accountRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: '/',
   component: () => (
-    <div className="container">
+    <div className="page-shell">
       <CloudAccountList />
     </div>
   ),

@@ -122,6 +122,7 @@ import { registerPerformanceRecorderIpc } from '@/modules/app-shell/performance-
 import { configurePerformanceRecorderCommandLine } from '@/modules/app-shell/performance-recorder/main-recorder';
 import { waitForViteDevServer } from '@/modules/app-shell/utils/wait-for-vite-dev-server';
 import { isTrustedExternalUrl } from '@/modules/app-shell/utils/externalUrlPolicy';
+import { takePendingAccountValidationAccounts } from '@/modules/cloud-account/services/account-validation-return.service';
 
 // Turn on rotating file output as early as possible, before any module-level
 // logging below runs, so the shipped app keeps logging to disk as before.
@@ -595,6 +596,34 @@ function createWindow({ startHidden }: { startHidden: boolean }) {
   mainWindow.on('focus', () => {
     if (isDesktopEmbeddedCloudAccountOwner()) {
       CloudMonitorService.handleAppFocus();
+    }
+    const pendingAccountIds = takePendingAccountValidationAccounts();
+    for (const accountId of pendingAccountIds) {
+      if (!mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.ACCOUNT_VALIDATION_RECHECK, {
+          accountId,
+          status: 'checking',
+        });
+      }
+      getCloudAccountAdapter()
+        .refreshQuota(accountId)
+        .then(() => {
+          if (!mainWindow.isDestroyed()) {
+            mainWindow.webContents.send(IPC_CHANNELS.ACCOUNT_VALIDATION_RECHECK, {
+              accountId,
+              status: 'success',
+            });
+          }
+        })
+        .catch((error) => {
+          logger.warn(`Validation return refresh failed for ${accountId}`, error);
+          if (!mainWindow.isDestroyed()) {
+            mainWindow.webContents.send(IPC_CHANNELS.ACCOUNT_VALIDATION_RECHECK, {
+              accountId,
+              status: 'failure',
+            });
+          }
+        });
     }
     flushPendingManualUpdateNotification();
   });

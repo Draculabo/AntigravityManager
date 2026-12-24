@@ -2,6 +2,19 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UsageOverviewMetrics } from '../../audit/usage-overview.schema';
 
+function metricValueSizeClass(value: string) {
+  if (value.length >= 16) {
+    return 'text-sm @[200px]:text-base @[240px]:text-lg';
+  }
+  if (value.length >= 14) {
+    return 'text-base @[220px]:text-lg @[260px]:text-xl';
+  }
+  if (value.length >= 12) {
+    return 'text-lg @[220px]:text-xl @[260px]:text-2xl';
+  }
+  return 'text-xl @[220px]:text-2xl';
+}
+
 export function TrafficUsageMetrics({
   totals,
   context,
@@ -87,7 +100,7 @@ export function TrafficUsageMetrics({
               {totals.retriedRequests > 0 && (
                 <button
                   type="button"
-                  className="text-primary hover:underline"
+                  className="text-primary cursor-pointer font-medium hover:underline"
                   onClick={() => drill('retried')}
                 >
                   {t('traffic.usage-retry-count', { value: short(totals.retriedRequests) })}
@@ -96,7 +109,7 @@ export function TrafficUsageMetrics({
               {totals.failedRequests > 0 && (
                 <button
                   type="button"
-                  className="text-destructive hover:underline"
+                  className="text-destructive cursor-pointer font-medium hover:underline"
                   onClick={() => drill('failed')}
                 >
                   {t('traffic.usage-failed-count', { value: short(totals.failedRequests) })}
@@ -124,28 +137,36 @@ export function TrafficUsageMetrics({
   ] satisfies { label: string; value: string; title?: string; detail?: ReactNode }[];
 
   return (
-    <dl
-      className={`bg-card grid grid-cols-2 overflow-hidden rounded-2xl border ${context ? 'md:grid-cols-4' : 'md:grid-cols-4 lg:grid-cols-5'}`}
-    >
-      {metrics.map(({ label, value, title, detail }, index) => (
-        <div
-          key={label}
-          className={`grid min-w-0 content-start gap-0.5 px-4 py-3.5 lg:px-5 ${index === 4 ? 'col-span-full border-t lg:col-span-1 lg:border-s lg:border-t-0' : `${index % 2 ? 'border-s' : 'md:border-s'} ${index === 0 ? 'md:border-s-0' : ''} ${index > 1 ? 'border-t md:border-t-0' : ''}`}`}
-        >
-          <dt className="text-muted-foreground row-start-2 text-xs font-medium">{label}</dt>
-          <dd
-            className="row-start-1 text-[1.8rem] leading-none font-semibold tracking-tight break-words tabular-nums sm:text-[2rem]"
-            title={title}
+    <div className="@container min-w-0">
+      <dl
+        className={`grid grid-cols-1 gap-2.5 @[420px]:grid-cols-2 ${
+          context ? '@[760px]:grid-cols-4' : '@[600px]:grid-cols-3 @[980px]:grid-cols-5'
+        }`}
+      >
+        {metrics.map(({ label, value, title, detail }, index) => (
+          <div
+            key={label}
+            className={`bg-card border-border @container flex min-w-0 flex-col gap-0.5 rounded-lg border px-3.5 py-2.5 ${
+              !context && index === 4 ? '@[420px]:col-span-2 @[980px]:col-span-1' : ''
+            }`}
           >
-            {value}
-          </dd>
-          {detail && (
-            <dd className="text-muted-foreground flex flex-wrap gap-x-2 pt-0.5 text-xs tabular-nums">
-              {detail}
+            <dt className="text-muted-foreground text-[11px] leading-4 font-medium tracking-[0.01em] break-words">
+              {label}
+            </dt>
+            <dd
+              className={`text-foreground mt-0.5 leading-tight font-semibold tracking-tight whitespace-nowrap tabular-nums ${metricValueSizeClass(value)}`}
+              title={title}
+            >
+              {value}
             </dd>
-          )}
-        </div>
-      ))}
-    </dl>
+            {detail && (
+              <dd className="text-muted-foreground/85 mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1.5 text-[11px] leading-4 break-words tabular-nums">
+                {detail}
+              </dd>
+            )}
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

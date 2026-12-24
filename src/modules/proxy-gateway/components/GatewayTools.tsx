@@ -18,15 +18,19 @@ export function GatewayTools({
   const { t } = useTranslation();
 
   return (
-    <Card className="gap-0 shadow-none">
-      <CardHeader className="border-b p-4">
-        <CardTitle>{t('client-config.tools-title')}</CardTitle>
+    <Card className="border-border gap-0 overflow-hidden rounded-xl shadow-none">
+      <CardHeader
+        className={
+          quickModels.length && hasGatewayKey ? 'sr-only' : 'border-border border-b px-4 py-2.5'
+        }
+      >
+        <CardTitle className="text-sm font-semibold">{t('client-config.tools-title')}</CardTitle>
         {!quickModels.length && (
-          <p className="text-muted-foreground text-sm">{t('client-config.quick-no-models')}</p>
+          <p className="text-muted-foreground text-xs">{t('client-config.quick-no-models')}</p>
         )}
         {!hasGatewayKey && (
           <Link
-            className="text-primary w-fit text-sm underline-offset-4 hover:underline"
+            className="text-primary focus-visible:ring-ring w-fit rounded-sm text-xs underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
             to="/proxy"
             search={{ view: 'settings' }}
           >

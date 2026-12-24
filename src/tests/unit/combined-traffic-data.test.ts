@@ -270,7 +270,7 @@ it('prices native display names alongside gateway attempts in the combined overv
 
   expect(result.totals.attempts).toBe(7);
   expect(result.totals.pricedAttempts).toBe(6);
-  expect(result.totals.estimatedCostUsd).toBeCloseTo(6.87688925, 8);
+  expect(result.totals.estimatedCostUsd).toBeCloseTo(5.21188925, 8);
   expect(result.models.rows.find(({ key }) => key === 'Gemini 4 Neon (Preview)')).toMatchObject({
     key: 'Gemini 4 Neon (Preview)',
     pricedAttempts: 0,

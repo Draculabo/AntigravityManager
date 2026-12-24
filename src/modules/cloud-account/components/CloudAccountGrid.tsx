@@ -1,9 +1,12 @@
+import { CloudAccountSelectAllButton } from './CloudAccountSelectAllButton';
 import { SelectableCloudAccountCard } from './SelectableCloudAccountCard';
 import { useTranslation } from 'react-i18next';
 import { FeedbackState } from '@/components/ui/feedback-state';
 import { Button } from '@/components/ui/button';
 import { CompactCloudAccountCard } from '@/modules/cloud-account/components/CloudAccountCard';
+import { cn } from '@/shared/ui/utils';
 import {
+  CLOUD_ACCOUNT_AUTO_ROW_GRID_CLASS,
   GRID_LAYOUT_CLASSES,
   type GridLayout,
 } from '@/modules/cloud-account/components/CloudAccountList.constants';
@@ -54,8 +57,42 @@ export function CloudAccountGrid({
 }: CloudAccountGridProps) {
   const { t } = useTranslation();
 
+  const isAutoRowLayout = gridLayout === 'auto';
+  const showAutoHeader = isAutoRowLayout && accounts.length > 0;
+  const quotaColumnLabel =
+    quotaWindow === '5h'
+      ? t('cloud.quota-window.five-hours')
+      : quotaWindow === 'weekly'
+        ? t('cloud.quota-window.weekly')
+        : `${t('cloud.quota-window.five-hours-short')} / ${t('cloud.quota-window.weekly-short')}`;
+  const containerClassName = isAutoRowLayout
+    ? accounts.length > 0
+      ? '@container bg-card border-border divide-border flex flex-col divide-y overflow-hidden rounded-lg border'
+      : 'grid grid-cols-1 gap-4'
+    : GRID_LAYOUT_CLASSES[gridLayout];
+
   return (
-    <div data-slot="cloud-account-grid" className={GRID_LAYOUT_CLASSES[gridLayout]}>
+    <div data-slot="cloud-account-grid" className={containerClassName}>
+      {showAutoHeader && (
+        <div
+          data-slot="cloud-account-row-header"
+          className={cn(
+            'bg-muted/35 text-muted-foreground/90 hidden items-center py-2 text-xs font-medium tracking-[0.02em] uppercase @[600px]:grid',
+            CLOUD_ACCOUNT_AUTO_ROW_GRID_CLASS,
+          )}
+        >
+          <div className="flex items-center gap-1">
+            <CloudAccountSelectAllButton
+              iconOnly
+              visibleAccountIds={accounts.map((account) => account.id)}
+            />
+            {t('cloud.card.routing-account')}
+          </div>
+          <span>{t('cloud.card.client-usage')}</span>
+          <span>{quotaColumnLabel}</span>
+          <span className="text-right">{t('cloud.card.actions')}</span>
+        </div>
+      )}
       {accounts.map((account) =>
         gridLayout === 'compact' ? (
           <CompactCloudAccountCard
@@ -78,6 +115,7 @@ export function CloudAccountGrid({
           <SelectableCloudAccountCard
             key={account.id}
             account={account}
+            presentation={isAutoRowLayout ? 'row' : 'card'}
             quotaWindow={quotaWindow}
             quotaGroupVisibility={quotaGroupVisibility}
             isMinimalMode={isMinimalMode}

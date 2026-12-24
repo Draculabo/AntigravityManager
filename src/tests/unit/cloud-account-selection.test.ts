@@ -2,7 +2,6 @@ import { createElement, type ComponentProps } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudAccountGrid } from '@/modules/cloud-account/components/CloudAccountGrid';
-import { CloudAccountSelectAllButton } from '@/modules/cloud-account/components/CloudAccountSelectAllButton';
 import { CloudAccountBatchActionBar } from '@/modules/cloud-account/components/CloudAccountBatchActionBar';
 import {
   AccountSelectionProvider,
@@ -56,7 +55,6 @@ const accounts: CloudAccountView[] = Array.from({ length: 100 }, (_, index) => (
   last_used: 1,
   proxy_configured: false,
 }));
-const visibleIds = accounts.map((account) => account.id);
 const gridProps: ComponentProps<typeof CloudAccountGrid> = {
   accounts,
   sourceAccountCount: accounts.length,
@@ -80,7 +78,6 @@ function AccountPage() {
   return createElement(
     AccountSelectionProvider,
     null,
-    createElement(CloudAccountSelectAllButton, { visibleAccountIds: visibleIds }),
     createElement(CloudAccountGrid, gridProps),
     createElement(CloudAccountBatchActionBar, {
       visibleAccounts: accounts,

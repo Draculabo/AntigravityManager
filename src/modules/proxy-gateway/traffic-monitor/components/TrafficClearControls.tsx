@@ -75,7 +75,7 @@ export function TrafficClearControls({ tab }: { tab: TrafficClass }) {
           disabled={pending}
           onClick={() => setConfirmation(null)}
         >
-          {t('action.cancel')}
+          {t('common.cancel')}
         </Button>
       )}
       {result && (

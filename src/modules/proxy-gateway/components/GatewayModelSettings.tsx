@@ -1,9 +1,9 @@
 import { ThinkingBudgetSettings } from '@/modules/config/components/ThinkingBudgetSettings';
+import { SettingsDisclosureCard } from '@/modules/config/components/SettingsDisclosureCard';
 import { getConfiguredModelMapping } from '@/modules/config/model-aliases';
 import { GlobalSystemPromptCard } from './GlobalSystemPromptCard';
 import { CoworkCompactionCard } from './CoworkCompactionCard';
 import { ModelAliasEditor } from './ModelAliasEditor';
-import { ProxyAccountStrategy } from './ProxyAccountStrategy';
 import type { Dispatch, SetStateAction } from 'react';
 import type {
   ServiceConfigSnapshot,
@@ -87,129 +87,41 @@ export function GatewayModelSettings({
     });
   };
 
+  const aliasCount = proxyConfig.model_aliases.length;
+  const thinkingSourceLabel = t(
+    `settings.thinkingBudget.source.${proxyConfig.thinking_budget.control_source}`,
+  );
+  const modelsSummary = `${aliasCount} · ${thinkingSourceLabel}`;
+
+  const advancedActiveCount = [
+    proxyConfig.global_system_prompt.enabled,
+    proxyConfig.cowork_compaction.auto_enabled || proxyConfig.cowork_compaction.manual_enabled,
+    proxyConfig.experimental.enable_cloud_code_meta,
+    proxyConfig.experimental.allow_local_video_paths,
+  ].filter(Boolean).length;
+  const advancedSummary =
+    advancedActiveCount > 0 ? `${advancedActiveCount}/4` : t('settings.modelMapping.default');
+
   return (
-    <details className="bg-card rounded-lg border p-4">
-      <summary className="focus-visible:ring-ring cursor-default rounded-sm text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none">
-        {t('proxy.workspace.models')}
-      </summary>
-      <div className="mt-4 space-y-4">
-        <details className="group border-t pt-4">
-          <summary className="focus-visible:ring-ring cursor-default rounded-sm text-sm font-medium focus-visible:ring-2 focus-visible:outline-none">
-            {t('proxy.advanced-options')}
-          </summary>
-          <p className="text-muted-foreground mt-1 text-xs">{t('proxy.advanced-description')}</p>
-          <div className="mt-4 space-y-4">
-            <ProxyAccountStrategy
-              value={proxyConfig.account_selection_strategy}
-              weeklyQuotaPriorityEnabled={proxyConfig.weekly_quota_priority_enabled}
-              onChange={async (account_selection_strategy) => {
-                const previous = proxyConfig;
-                try {
-                  await updateProxyConfig({ ...proxyConfig, account_selection_strategy });
-                } catch (error) {
-                  setProxyConfig(previous);
-                  throw error;
-                }
-              }}
-              onWeeklyQuotaPriorityChange={async (weekly_quota_priority_enabled) => {
-                const previous = proxyConfig;
-                try {
-                  await updateProxyConfig({ ...proxyConfig, weekly_quota_priority_enabled });
-                } catch (error) {
-                  setProxyConfig(previous);
-                  throw error;
-                }
-              }}
-            />
-
-            <GlobalSystemPromptCard
-              config={proxyConfig.global_system_prompt}
-              onChange={(global_system_prompt) =>
-                updateProxyConfig({ ...proxyConfig, global_system_prompt })
-              }
-            />
-            <CoworkCompactionCard
-              config={proxyConfig.cowork_compaction}
-              apiKeyConfigured={proxyConfig.api_key_configured}
-              revealApiKey={async () => {
-                const result = await ipc.client.config.service.revealSecret({
-                  name: 'api-key',
-                });
-                return result.value;
-              }}
-              onChange={async (cowork_compaction) => {
-                const previous = proxyConfig;
-                try {
-                  await updateProxyConfig({ ...proxyConfig, cowork_compaction });
-                } catch (error) {
-                  setProxyConfig((current) =>
-                    current?.cowork_compaction === cowork_compaction
-                      ? { ...current, cowork_compaction: previous.cowork_compaction }
-                      : current,
-                  );
-                  throw error;
-                }
-              }}
-            />
-
-            <div className="flex items-center justify-between rounded-lg border p-4">
-              <div className="space-y-1">
-                <Label>{t('proxy.config.cloud_code_meta')}</Label>
-                <p className="text-xs text-gray-500">{t('proxy.config.cloud_code_meta_desc')}</p>
-              </div>
-              <Switch
-                checked={proxyConfig.experimental.enable_cloud_code_meta}
-                onCheckedChange={(checked) =>
-                  updateProxyConfig({
-                    ...proxyConfig,
-                    experimental: {
-                      ...proxyConfig.experimental,
-                      enable_cloud_code_meta: checked,
-                    },
-                  })
-                }
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
-              <div className="space-y-1">
-                <Label htmlFor="proxy-allow-local-video-paths">
-                  {t('proxy.config.allow-local-video-paths')}
-                </Label>
-                <p className="text-muted-foreground text-xs">
-                  {t('proxy.config.allow-local-video-paths-desc')}
-                </p>
-              </div>
-              <Switch
-                id="proxy-allow-local-video-paths"
-                checked={proxyConfig.experimental.allow_local_video_paths}
-                onCheckedChange={(checked) =>
-                  updateProxyConfig({
-                    ...proxyConfig,
-                    experimental: {
-                      ...proxyConfig.experimental,
-                      allow_local_video_paths: checked,
-                    },
-                  })
-                }
-              />
-            </div>
-          </div>
-        </details>
-        <Card className="shadow-none">
-          <CardHeader className="p-4">
-            <CardTitle>{t('proxy.mapping.title')}</CardTitle>
+    <SettingsDisclosureCard title={t('proxy.workspace.models')} summary={modelsSummary}>
+      <div className="space-y-4">
+        <Card className="border-border rounded-lg shadow-none">
+          <CardHeader className="px-4 py-4 sm:px-5">
+            <CardTitle className="text-sm font-semibold">{t('proxy.mapping.title')}</CardTitle>
             <CardDescription>{t('proxy.mapping.description')}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4 p-4 pt-0">
-            <div className="flex items-center justify-between rounded-lg border p-4">
-              <div className="space-y-1">
-                <Label>{t('proxy.mapping.only-raw-quota-models')}</Label>
-                <p className="text-xs text-gray-500">
+          <CardContent className="space-y-4 px-4 pb-4 sm:px-5 sm:pb-5">
+            <div className="border-border flex items-center justify-between gap-4 rounded-lg border p-3.5">
+              <div className="min-w-0 space-y-0.5">
+                <Label htmlFor="only-raw-quota-models">
+                  {t('proxy.mapping.only-raw-quota-models')}
+                </Label>
+                <p className="text-muted-foreground text-xs">
                   {t('proxy.mapping.only-raw-quota-models-desc')}
                 </p>
               </div>
               <Switch
+                id="only-raw-quota-models"
                 checked={proxyConfig.only_raw_quota_models}
                 onCheckedChange={(checked) =>
                   updateProxyConfig({ ...proxyConfig, only_raw_quota_models: checked })
@@ -217,10 +129,12 @@ export function GatewayModelSettings({
               />
             </div>
 
-            <div className="flex items-center justify-between rounded-lg border p-4">
-              <div className="space-y-1">
+            <div className="border-border flex items-center justify-between gap-4 rounded-lg border p-3.5">
+              <div className="min-w-0 space-y-0.5">
                 <Label htmlFor="gemini-quota-only">{t('proxy.mapping.gemini-quota-only')}</Label>
-                <p className="text-xs text-gray-500">{t('proxy.mapping.gemini-quota-only-desc')}</p>
+                <p className="text-muted-foreground text-xs">
+                  {t('proxy.mapping.gemini-quota-only-desc')}
+                </p>
               </div>
               <Switch
                 id="gemini-quota-only"
@@ -232,17 +146,14 @@ export function GatewayModelSettings({
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {/* Sonnet 4.6 Card */}
-              <div className="bg-muted/20 flex flex-col rounded-lg border p-4">
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="bg-muted-foreground h-2 w-2 rounded-full"></div>
-                  <h3 className="text-base leading-6 font-semibold tracking-[-0.01em] text-gray-900 dark:text-gray-100">
+              <div className="border-border bg-muted/20 flex flex-col rounded-lg border p-4">
+                <div className="mb-1.5 flex items-center gap-2">
+                  <div className="bg-muted-foreground size-2 shrink-0 rounded-full" />
+                  <h3 className="text-foreground text-sm font-semibold">
                     Claude Sonnet 4.6 (Thinking)
                   </h3>
                 </div>
-                <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">
-                  {t('proxy.mapping.maps_to')}
-                </p>
+                <p className="text-muted-foreground mb-3 text-xs">{t('proxy.mapping.maps_to')}</p>
                 <Select
                   value={resolveAnthropicMappingValue(
                     getConfiguredModelMapping(proxyConfig),
@@ -269,17 +180,14 @@ export function GatewayModelSettings({
                 </Select>
               </div>
 
-              {/* Opus 4.6 Card */}
-              <div className="bg-muted/20 flex flex-col rounded-lg border p-4">
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="bg-muted-foreground h-2 w-2 rounded-full"></div>
-                  <h3 className="text-base leading-6 font-semibold tracking-[-0.01em] text-gray-900 dark:text-gray-100">
+              <div className="border-border bg-muted/20 flex flex-col rounded-lg border p-4">
+                <div className="mb-1.5 flex items-center gap-2">
+                  <div className="bg-muted-foreground size-2 shrink-0 rounded-full" />
+                  <h3 className="text-foreground text-sm font-semibold">
                     Claude Opus 4.6 (Thinking)
                   </h3>
                 </div>
-                <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">
-                  {t('proxy.mapping.maps_to')}
-                </p>
+                <p className="text-muted-foreground mb-3 text-xs">{t('proxy.mapping.maps_to')}</p>
                 <Select
                   value={resolveAnthropicMappingValue(
                     getConfiguredModelMapping(proxyConfig),
@@ -329,13 +237,99 @@ export function GatewayModelSettings({
             />
           </CardContent>
         </Card>
+
         <ThinkingBudgetSettings
           onApplicationResult={onApplicationResult}
           config={proxyConfig.thinking_budget}
           available
           onSaved={onSaved}
         />
+
+        <SettingsDisclosureCard
+          title={t('proxy.advanced-options')}
+          description={t('proxy.advanced-description')}
+          summary={advancedSummary}
+          className="bg-background/50"
+        >
+          <div className="space-y-4">
+            <GlobalSystemPromptCard
+              config={proxyConfig.global_system_prompt}
+              onChange={(global_system_prompt) =>
+                updateProxyConfig({ ...proxyConfig, global_system_prompt })
+              }
+            />
+            <CoworkCompactionCard
+              config={proxyConfig.cowork_compaction}
+              apiKeyConfigured={proxyConfig.api_key_configured}
+              revealApiKey={async () => {
+                const result = await ipc.client.config.service.revealSecret({
+                  name: 'api-key',
+                });
+                return result.value;
+              }}
+              onChange={async (cowork_compaction) => {
+                const previous = proxyConfig;
+                try {
+                  await updateProxyConfig({ ...proxyConfig, cowork_compaction });
+                } catch (error) {
+                  setProxyConfig((current) =>
+                    current?.cowork_compaction === cowork_compaction
+                      ? { ...current, cowork_compaction: previous.cowork_compaction }
+                      : current,
+                  );
+                  throw error;
+                }
+              }}
+            />
+
+            <div className="border-border flex items-center justify-between gap-4 rounded-lg border p-3.5">
+              <div className="min-w-0 space-y-0.5">
+                <Label htmlFor="proxy-cloud-code-meta">{t('proxy.config.cloud_code_meta')}</Label>
+                <p className="text-muted-foreground text-xs">
+                  {t('proxy.config.cloud_code_meta_desc')}
+                </p>
+              </div>
+              <Switch
+                id="proxy-cloud-code-meta"
+                checked={proxyConfig.experimental.enable_cloud_code_meta}
+                onCheckedChange={(checked) =>
+                  updateProxyConfig({
+                    ...proxyConfig,
+                    experimental: {
+                      ...proxyConfig.experimental,
+                      enable_cloud_code_meta: checked,
+                    },
+                  })
+                }
+              />
+            </div>
+
+            <div className="border-border flex items-center justify-between gap-4 rounded-lg border p-3.5">
+              <div className="min-w-0 space-y-0.5">
+                <Label htmlFor="proxy-allow-local-video-paths">
+                  {t('proxy.config.allow-local-video-paths')}
+                </Label>
+                <p className="text-muted-foreground text-xs">
+                  {t('proxy.config.allow-local-video-paths-desc')}
+                </p>
+              </div>
+              <Switch
+                id="proxy-allow-local-video-paths"
+                checked={proxyConfig.experimental.allow_local_video_paths}
+                onCheckedChange={(checked) =>
+                  updateProxyConfig({
+                    ...proxyConfig,
+                    experimental: {
+                      ...proxyConfig.experimental,
+                      allow_local_video_paths: checked,
+                    },
+                  })
+                }
+              />
+            </div>
+          </div>
+        </SettingsDisclosureCard>
       </div>
-    </details>
+    </SettingsDisclosureCard>
   );
 }

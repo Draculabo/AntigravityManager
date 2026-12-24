@@ -35,13 +35,13 @@ export function WeeklyWarmupSettings() {
   };
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="border-border rounded-lg shadow-none">
+      <CardHeader className="px-4 py-4 sm:px-5">
         <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <CardTitle className="flex items-center gap-2">
-              <CalendarClock className="h-5 w-5" />
-              {t('settings.weekly-warmup.title')}
+              <CalendarClock className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+              <span>{t('settings.weekly-warmup.title')}</span>
             </CardTitle>
             <CardDescription>{t('settings.weekly-warmup.description')}</CardDescription>
           </div>
@@ -53,7 +53,7 @@ export function WeeklyWarmupSettings() {
           />
         </div>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
         <p className="text-muted-foreground text-xs">{t('settings.weekly-warmup.cost-notice')}</p>
         {(isError || mutation.isError) && (
           <p role="alert" className="text-destructive text-sm">
@@ -63,6 +63,7 @@ export function WeeklyWarmupSettings() {
         {isError && (
           <Button
             variant="outline"
+            size="sm"
             onClick={() => {
               refetch();
             }}
@@ -71,19 +72,24 @@ export function WeeklyWarmupSettings() {
           </Button>
         )}
         <p className="text-muted-foreground text-xs">{t('settings.weekly-warmup.groups')}</p>
-        {GROUPS.map((group) => (
-          <div key={group} className="flex items-center justify-between rounded-lg border p-3">
-            <Label htmlFor={`weekly-warmup-${group}`}>
-              {t(`settings.weekly-warmup.group.${group}`)}
-            </Label>
-            <Switch
-              id={`weekly-warmup-${group}`}
-              checked={config.groups.includes(group)}
-              disabled={disabled}
-              onCheckedChange={(enabled) => updateGroup(group, enabled)}
-            />
-          </div>
-        ))}
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {GROUPS.map((group) => (
+            <div
+              key={group}
+              className="border-border bg-background/50 flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5"
+            >
+              <Label htmlFor={`weekly-warmup-${group}`} className="min-w-0 wrap-anywhere">
+                {t(`settings.weekly-warmup.group.${group}`)}
+              </Label>
+              <Switch
+                id={`weekly-warmup-${group}`}
+                checked={config.groups.includes(group)}
+                disabled={disabled}
+                onCheckedChange={(enabled) => updateGroup(group, enabled)}
+              />
+            </div>
+          ))}
+        </div>
       </CardContent>
     </Card>
   );

@@ -1,17 +1,10 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckSquare, Cpu, Play, Square, StopCircle } from 'lucide-react';
+import { CheckSquare, Play, Square, StopCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-account-view';
 import {
   PLAYGROUND_MAX_COMPARE_ACCOUNTS,
@@ -20,6 +13,7 @@ import {
 import { PlaygroundResponseCard } from './PlaygroundResponseCard';
 import { PLAYGROUND_PRESETS, type PromptPreset } from '../types';
 import { buildProxyModelOptions } from '../../components/proxy-example-models';
+import { PlaygroundModelPicker } from './PlaygroundModelPicker';
 
 interface PlaygroundCompareViewProps {
   accounts: CloudAccountView[];
@@ -88,6 +82,7 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
               type="button"
               variant="ghost"
               size="sm"
+              disabled={!accounts.length}
               onClick={selectAll}
               className="h-6 px-2 text-[11px]"
             >
@@ -98,6 +93,7 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
               type="button"
               variant="ghost"
               size="sm"
+              disabled={!selectedIds.length}
               onClick={clearAll}
               className="h-6 px-2 text-[11px]"
             >
@@ -117,10 +113,10 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
             return (
               <label
                 key={acc.id}
-                className={`flex cursor-pointer items-center justify-between rounded-md border p-2.5 text-xs transition-colors ${
+                className={`flex cursor-pointer items-center justify-between rounded-lg border p-2.5 text-xs transition-colors ${
                   isSelected
-                    ? 'border-primary/50 bg-primary/5 dark:bg-primary/10'
-                    : 'hover:bg-muted/50 border-input'
+                    ? 'border-primary/50 bg-info-soft/60'
+                    : 'hover:bg-muted/50 border-border'
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -152,7 +148,7 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
                 </div>
 
                 {quota !== undefined && (
-                  <Badge variant="outline" className="ml-1 shrink-0 text-[10px]">
+                  <Badge variant="outline" className="ml-1 shrink-0 text-[10px] tabular-nums">
                     {quota}%
                   </Badge>
                 )}
@@ -164,29 +160,22 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
 
       {/* Model & Prompt Controls */}
       <div className="space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="w-full space-y-1 sm:w-72">
-            <Label htmlFor="compare-model" className="text-xs">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="w-full space-y-1.5 sm:w-72">
+            <Label htmlFor="compare-model" className="text-xs font-medium">
               {t('playground.model')}
             </Label>
-            <Select value={selectedModel} onValueChange={onSelectModel}>
-              <SelectTrigger id="compare-model" className="h-9 text-xs">
-                <SelectValue placeholder={t('playground.select-model')} />
-              </SelectTrigger>
-              <SelectContent>
-                {availableModels.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    <div className="flex items-center gap-2">
-                      <Cpu size={13} className="text-muted-foreground shrink-0" />
-                      <span>{m.name || m.id}</span>
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <PlaygroundModelPicker
+              id="compare-model"
+              value={selectedModel}
+              onValueChange={onSelectModel}
+              models={availableModels}
+              placeholder={t('playground.select-model')}
+              triggerClassName="h-9 text-xs"
+            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 self-end">
+          <div className="flex flex-wrap items-center gap-1.5">
             {PLAYGROUND_PRESETS.slice(0, 3).map((p) => (
               <Button
                 key={p.id}
@@ -194,7 +183,7 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
                 variant="outline"
                 size="sm"
                 onClick={() => applyPreset(p)}
-                className="h-7 px-2 text-[11px]"
+                className="text-muted-foreground hover:text-foreground h-7 rounded-md px-2.5 text-xs"
               >
                 {t(p.titleKey)}
               </Button>
@@ -208,13 +197,13 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
             onChange={(e) => onChangePrompt(e.target.value)}
             placeholder={t('playground.prompt-placeholder')}
             rows={3}
-            className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[70px] w-full resize-y rounded-md border px-3 py-2 text-sm focus-visible:ring-1 focus-visible:outline-none"
+            className="border-input/70 bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[84px] w-full resize-y rounded-lg border px-3.5 py-2.5 text-sm leading-relaxed focus-visible:ring-2 focus-visible:outline-none"
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-3">
           <div className="space-y-1">
-            <span className="text-muted-foreground text-xs">
+            <span className="text-muted-foreground text-xs tabular-nums">
               {t('playground.selected-count', { count: selectedIds.length })}
             </span>
             {accounts.length > PLAYGROUND_MAX_COMPARE_ACCOUNTS && (
@@ -230,9 +219,9 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
               variant="destructive"
               size="sm"
               onClick={onStop}
-              className="h-8 gap-1.5 text-xs font-medium"
+              className="h-9 gap-1.5 px-3.5 text-xs font-medium"
             >
-              <StopCircle size={14} />
+              <StopCircle size={14} aria-hidden="true" />
               {t('playground.stop')}
             </Button>
           ) : (
@@ -247,9 +236,9 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
                 selectedIds.length === 0 ||
                 !prompt.trim()
               }
-              className="h-8 gap-1.5 text-xs font-medium"
+              className="h-9 gap-1.5 px-4 text-xs font-medium"
             >
-              <Play size={14} className={isLoading ? 'animate-pulse' : ''} />
+              <Play size={14} className={isLoading ? 'animate-pulse' : ''} aria-hidden="true" />
               {isLoading ? t('playground.running') : t('playground.run-comparison')}
             </Button>
           )}
@@ -258,7 +247,7 @@ export const PlaygroundCompareView: React.FC<PlaygroundCompareViewProps> = ({
 
       {/* Compare Results Display */}
       {compareResults.length > 0 && (
-        <div className="space-y-2 border-t pt-4">
+        <div className="border-border space-y-2.5 border-t pt-4">
           <Label className="text-xs font-semibold">{t('playground.comparison-results')}</Label>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {compareResults.map((res, index) => {

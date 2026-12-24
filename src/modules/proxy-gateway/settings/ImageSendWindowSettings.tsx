@@ -86,12 +86,12 @@ export function ImageSendWindowSettings({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('image-send-window.title')}</CardTitle>
+    <Card className="border-border rounded-lg shadow-none">
+      <CardHeader className="px-4 py-4 sm:px-5">
+        <CardTitle className="text-sm font-semibold">{t('image-send-window.title')}</CardTitle>
         <CardDescription>{t('image-send-window.description')}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4" aria-busy={saving}>
+      <CardContent className="space-y-4 px-4 pb-4 sm:px-5 sm:pb-5" aria-busy={saving}>
         <fieldset disabled={!available || saving} className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-1">

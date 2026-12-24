@@ -1,3 +1,5 @@
+import { TriangleAlert } from 'lucide-react';
+import { AccountWarmupBar } from './AccountWarmupBar';
 import { WeeklyBoostPanel } from './WeeklyBoostPanel';
 import {
   AccountSelectionProvider,
@@ -43,9 +45,11 @@ import {
   CloudAccountLoadingState,
 } from '@/modules/cloud-account/components/CloudAccountListFallbacks';
 import { CloudAccountToolbar } from '@/modules/cloud-account/components/CloudAccountToolbar';
-import { CloudAccountSearchFilters } from './CloudAccountSearchFilters';
+import { AccountHealthMenu, CloudAccountSearchFilters } from './CloudAccountSearchFilters';
 import { CloudAccountSwitchHistory } from './CloudAccountSwitchHistory';
 import { CloudAccountOrganization } from './CloudAccountOrganization';
+import { DeleteCloudAccountDialog } from './DeleteCloudAccountDialog';
+import type { OrganizedCloudAccountView } from '../cloud-account-organization.schema';
 import { FeedbackState } from '@/components/ui/feedback-state';
 import { Button } from '@/components/ui/button';
 import type { QuotaWindow } from '@/modules/cloud-account/utils/quota-groups';
@@ -150,6 +154,7 @@ function CloudAccountListContent() {
 
   const {
     sortedAccounts,
+    healthCounts,
     recommendationsByAccount,
     tierOptions,
     effectiveSelectedTierKeys,
@@ -193,6 +198,7 @@ function CloudAccountListContent() {
   }, [effectiveSelectedTierKeys, getTierOptionLabel, hasActiveTierFilter, t, tierOptions]);
 
   const [identityAccount, setIdentityAccount] = useState<CloudAccountView | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState<OrganizedCloudAccountView | null>(null);
   const selectionStore = useAccountSelectionStore();
 
   useEffect(() => {
@@ -273,19 +279,27 @@ function CloudAccountListContent() {
   }
 
   function handleDelete(id: string) {
-    if (confirm(t('cloud.toast.deleteConfirm'))) {
-      deleteMutation.mutate(
-        { accountId: id },
-        {
-          onSuccess: () => {
-            toast({ title: t('cloud.toast.deleted'), variant: 'success' });
-            selectionStore.getState().setSelected(id, false);
-          },
-          onError: (error) =>
-            toast({ error, title: t('cloud.toast.deleteFailed'), variant: 'destructive' }),
+    const target =
+      sortedAccounts.find((item) => item.id === id) ??
+      (accounts ?? []).find((item) => item.id === id) ??
+      null;
+    setDeletingAccount(target);
+  }
+
+  function handleConfirmDelete(id: string) {
+    deleteMutation.mutate(
+      { accountId: id },
+      {
+        onSuccess: () => {
+          toast({ title: t('cloud.toast.deleted'), variant: 'success' });
+          selectionStore.getState().setSelected(id, false);
+          setDeletingAccount(null);
         },
-      );
-    }
+        onError: (error) => {
+          toast({ error, title: t('cloud.toast.deleteFailed'), variant: 'destructive' });
+        },
+      },
+    );
   }
 
   function handleManageIdentity(id: string) {
@@ -382,10 +396,9 @@ function CloudAccountListContent() {
     ? switchMutation.variables?.appTarget
     : undefined;
 
+  const ide = accounts?.find((account) => account.is_active_ide);
   return (
-    <div data-slot="cloud-account-list" className="flex flex-col gap-6 pb-20">
-      <h1 className="sr-only">{t('cloud.title')}</h1>
-
+    <div data-slot="cloud-account-list" className="@container/accounts flex flex-col gap-4 pb-20">
       <WeeklyBoostPanel
         accounts={accounts ?? []}
         value={config?.proxy?.weekly_boost}
@@ -395,73 +408,145 @@ function CloudAccountListContent() {
           }
           await saveConfig({ ...config, proxy: { ...config.proxy, weekly_boost } });
         }}
+        renderToolbar={(boost) => (
+          <CloudAccountToolbar
+            title={<h1 className="text-page-title text-foreground">{t('cloud.title')}</h1>}
+            accountSummary={
+              accounts && accounts.length > 0 ? (
+                <p className="text-muted-foreground text-xs tabular-nums">
+                  {t('cloud.search.total', { total: accounts.length })}
+                  {ide && (
+                    <span>
+                      {' '}
+                      · {t('cloud.search.ide')}{' '}
+                      <strong
+                        className="text-foreground inline-block max-w-36 truncate align-bottom"
+                        title={ide.email}
+                      >
+                        {ide.name || ide.email}
+                      </strong>
+                    </span>
+                  )}
+                </p>
+              ) : undefined
+            }
+            notices={
+              <>
+                {healthCounts.exception > 0 && accountFilter.health !== 'exception' && (
+                  <div
+                    role="status"
+                    className="bg-destructive/5 border-destructive/25 text-destructive flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+                  >
+                    <TriangleAlert className="size-4" />
+                    {t('cloud.search.issues', { count: healthCounts.exception })}
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      className="text-foreground ml-auto"
+                      onClick={() => setAccountFilter({ ...accountFilter, health: 'exception' })}
+                    >
+                      {t('cloud.search.review')}
+                    </Button>
+                  </div>
+                )}
+                <div className="grid auto-cols-fr gap-2 empty:hidden @[760px]:grid-flow-col">
+                  {warmupConfig && !isMinimalMode && (
+                    <AccountWarmupBar warmupConfig={warmupConfig} accounts={accounts ?? []} />
+                  )}
+                  {boost}
+                </div>
+              </>
+            }
+            routingControl={
+              config?.proxy && (
+                <ModelRoutingDialog
+                  accounts={accounts ?? []}
+                  value={config.proxy.model_routing_rules}
+                  onSave={async (model_routing_rules) => {
+                    await saveConfig({
+                      ...config,
+                      proxy: { ...config.proxy, model_routing_rules },
+                    });
+                  }}
+                />
+              )
+            }
+            switchHistoryControl={<CloudAccountSwitchHistory accounts={accounts ?? []} />}
+            searchFiltersControl={
+              accounts && accounts.length > 0 ? (
+                <CloudAccountSearchFilters
+                  filter={accountFilter}
+                  onChange={setAccountFilter}
+                  counts={healthCounts}
+                />
+              ) : undefined
+            }
+            secondaryFiltersControl={
+              accounts && accounts.length > 0 ? (
+                <>
+                  <CloudAccountOrganization
+                    accounts={accounts}
+                    visibleAccountIds={visibleAccountIds}
+                    group={accountFilter.group ?? null}
+                    tag={accountFilter.tag ?? null}
+                    onFilterChange={(filter) =>
+                      setAccountFilter((previous) => ({ ...previous, ...filter }))
+                    }
+                  />
+                  <AccountHealthMenu filter={accountFilter} onChange={setAccountFilter} />
+                </>
+              ) : undefined
+            }
+            visibleCount={
+              accounts && accounts.length > 0
+                ? t('cloud.search.showing', {
+                    visible: sortedAccounts.length,
+                    total: accounts.length,
+                  })
+                : undefined
+            }
+            visibleAccountIds={visibleAccountIds}
+            autoSwitchEnabled={autoSwitchEnabled}
+            isSettingsLoading={isSettingsLoading}
+            isSetAutoSwitchPending={setAutoSwitchMutation.isPending}
+            isForcePollPending={forcePollMutation.isPending}
+            tierOptions={tierOptions}
+            effectiveSelectedTierKeySet={effectiveSelectedTierKeySet}
+            hasActiveTierFilter={hasActiveTierFilter}
+            tierFilterButtonLabel={tierFilterButtonLabel}
+            currentSort={currentSort}
+            sortModels={sortModels}
+            gridLayout={gridLayout}
+            quotaWindow={quotaWindow}
+            quotaGroupVisibility={quotaGroupVisibility}
+            isMinimalMode={isMinimalMode}
+            getTierOptionLabel={getTierOptionLabel}
+            onToggleAutoSwitch={handleToggleAutoSwitch}
+            onForcePoll={handleForcePoll}
+            onResetTierFilter={() => {
+              resetTierFilter();
+            }}
+            onToggleTierFilter={(tierKey, checked) => {
+              toggleTierFilter(tierKey, checked);
+            }}
+            onSortChange={(option) => {
+              handleSortChange(option);
+            }}
+            onUpdateGridLayout={(layout) => {
+              updateGridLayout(layout);
+            }}
+            onQuotaWindowChange={setQuotaWindow}
+            onQuotaGroupVisibilityChange={setQuotaGroupVisibility}
+            onToggleMinimalMode={setIsMinimalMode}
+          />
+        )}
       >
-        <CloudAccountToolbar
-          routingControl={
-            config?.proxy && (
-              <ModelRoutingDialog
-                accounts={accounts ?? []}
-                value={config.proxy.model_routing_rules}
-                onSave={async (model_routing_rules) => {
-                  await saveConfig({ ...config, proxy: { ...config.proxy, model_routing_rules } });
-                }}
-              />
-            )
-          }
-          visibleAccountIds={visibleAccountIds}
-          autoSwitchEnabled={autoSwitchEnabled}
-          isSettingsLoading={isSettingsLoading}
-          isSetAutoSwitchPending={setAutoSwitchMutation.isPending}
-          isForcePollPending={forcePollMutation.isPending}
-          tierOptions={tierOptions}
-          effectiveSelectedTierKeySet={effectiveSelectedTierKeySet}
-          hasActiveTierFilter={hasActiveTierFilter}
-          tierFilterButtonLabel={tierFilterButtonLabel}
-          currentSort={currentSort}
-          sortModels={sortModels}
-          gridLayout={gridLayout}
-          quotaWindow={quotaWindow}
-          quotaGroupVisibility={quotaGroupVisibility}
-          isMinimalMode={isMinimalMode}
-          getTierOptionLabel={getTierOptionLabel}
-          onToggleAutoSwitch={handleToggleAutoSwitch}
-          onForcePoll={handleForcePoll}
-          onResetTierFilter={() => {
-            resetTierFilter();
-          }}
-          onToggleTierFilter={(tierKey, checked) => {
-            toggleTierFilter(tierKey, checked);
-          }}
-          onSortChange={(option) => {
-            handleSortChange(option);
-          }}
-          onUpdateGridLayout={(layout) => {
-            updateGridLayout(layout);
-          }}
-          onQuotaWindowChange={setQuotaWindow}
-          onQuotaGroupVisibilityChange={setQuotaGroupVisibility}
-          onToggleMinimalMode={setIsMinimalMode}
+        <CloudAccountBatchActionBar
+          visibleAccounts={sortedAccounts}
+          onRefreshSelected={refreshSelectedAccounts}
+          onDeleteSelected={deleteSelectedAccounts}
+          onSetProxyEnabled={setSelectedProxyEnabled}
         />
-
-        <div className="flex flex-wrap items-center gap-3">
-          {accounts && accounts.length > 0 && (
-            <>
-              <CloudAccountSearchFilters filter={accountFilter} onChange={setAccountFilter} />
-              <CloudAccountOrganization
-                accounts={accounts}
-                visibleAccountIds={visibleAccountIds}
-                group={accountFilter.group ?? null}
-                tag={accountFilter.tag ?? null}
-                onFilterChange={(filter) =>
-                  setAccountFilter((previous) => ({ ...previous, ...filter }))
-                }
-              />
-            </>
-          )}
-          <div className="ml-auto">
-            <CloudAccountSwitchHistory accounts={accounts ?? []} />
-          </div>
-        </div>
 
         {hasSearchFilters && sortedAccounts.length === 0 && (accounts?.length ?? 0) > 0 ? (
           <FeedbackState
@@ -510,13 +595,6 @@ function CloudAccountListContent() {
           />
         )}
       </WeeklyBoostPanel>
-      <CloudAccountBatchActionBar
-        visibleAccounts={sortedAccounts}
-        onRefreshSelected={refreshSelectedAccounts}
-        onDeleteSelected={deleteSelectedAccounts}
-        onSetProxyEnabled={setSelectedProxyEnabled}
-      />
-
       <IdentityProfileDialog
         account={identityAccount}
         open={Boolean(identityAccount)}
@@ -525,6 +603,18 @@ function CloudAccountListContent() {
             setIdentityAccount(null);
           }
         }}
+      />
+
+      <DeleteCloudAccountDialog
+        account={deletingAccount}
+        open={Boolean(deletingAccount)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !deleteMutation.isPending) {
+            setDeletingAccount(null);
+          }
+        }}
+        onConfirm={handleConfirmDelete}
+        isDeleting={deleteMutation.isPending}
       />
     </div>
   );

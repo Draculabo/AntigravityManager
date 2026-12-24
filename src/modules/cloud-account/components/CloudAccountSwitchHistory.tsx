@@ -31,13 +31,21 @@ export function CloudAccountSwitchHistory({ accounts }: CloudAccountSwitchHistor
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="h-auto min-h-9 whitespace-normal">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="text-muted-foreground h-6 px-1 text-xs"
+        >
           <History aria-hidden="true" />
           {t('cloud.switch-history.title')}
         </Button>
       </DialogTrigger>
-      <DialogContent className="grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
-        <DialogHeader>
+      <DialogContent
+        overlayClassName="bg-zinc-900/25"
+        className="max-h-[calc(100dvh-48px)] max-w-[440px] grid-rows-[auto_minmax(0,1fr)] overflow-hidden px-5 py-4"
+      >
+        <DialogHeader className="-mx-5 border-b px-5 pr-12 pb-3">
           <DialogTitle>{t('cloud.switch-history.title')}</DialogTitle>
           <DialogDescription>{t('cloud.switch-history.description')}</DialogDescription>
         </DialogHeader>

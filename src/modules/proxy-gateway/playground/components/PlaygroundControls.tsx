@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ChevronDown,
   ChevronUp,
-  Cpu,
   Play,
   RotateCcw,
   Sliders,
@@ -26,6 +25,7 @@ import type { CloudAccountView } from '@/modules/cloud-account/services/cloud-ac
 import { PLAYGROUND_PRESETS, type PromptPreset } from '../types';
 import { buildProxyModelOptions } from '../../components/proxy-example-models';
 import type { PlaygroundReasoningEffort } from '../playground.schema';
+import { PlaygroundModelPicker } from './PlaygroundModelPicker';
 
 interface PlaygroundControlsProps {
   accounts: CloudAccountView[];
@@ -72,6 +72,21 @@ export const PlaygroundControls: React.FC<PlaygroundControlsProps> = ({
 }) => {
   const { t } = useTranslation();
   const [showSettings, setShowSettings] = useState(false);
+  const advancedPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showSettings) {
+      return;
+    }
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    advancedPanelRef.current?.scrollIntoView?.({
+      block: 'nearest',
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  }, [showSettings]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -99,14 +114,14 @@ export const PlaygroundControls: React.FC<PlaygroundControlsProps> = ({
   return (
     <div className="flex flex-col space-y-4">
       {/* Target Account & Model Selectors */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
+          <div className="flex min-h-5 items-center justify-between gap-2">
             <Label htmlFor="playground-account" className="text-xs font-medium">
               {t('playground.target-account')}
             </Label>
             {selectedModelQuota !== undefined && (
-              <Badge variant="outline" className="text-[11px] font-normal">
+              <Badge variant="outline" className="text-[11px] font-normal tabular-nums">
                 {t('playground.quota-left')}: {selectedModelQuota}%
               </Badge>
             )}
@@ -152,63 +167,125 @@ export const PlaygroundControls: React.FC<PlaygroundControlsProps> = ({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="playground-model" className="text-xs font-medium">
-            {t('playground.model')}
-          </Label>
-          <Select value={selectedModel} onValueChange={onSelectModel}>
-            <SelectTrigger id="playground-model" className="h-9 text-xs">
-              <SelectValue placeholder={t('playground.select-model')} />
-            </SelectTrigger>
-            <SelectContent>
-              {availableModels.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  <div className="flex items-center gap-2">
-                    <Cpu size={13} className="text-muted-foreground shrink-0" />
-                    <span>{m.name || m.id}</span>
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex min-h-5 items-center justify-between gap-2">
+            <Label htmlFor="playground-model" className="text-xs font-medium">
+              {t('playground.model')}
+            </Label>
+          </div>
+          <PlaygroundModelPicker
+            id="playground-model"
+            value={selectedModel}
+            onValueChange={onSelectModel}
+            models={availableModels}
+            placeholder={t('playground.select-model')}
+            triggerClassName="h-9 text-xs"
+          />
         </div>
       </div>
 
-      {/* Quick Prompt Presets */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-muted-foreground mr-1 text-xs font-medium">
-          {t('playground.presets-label')}:
-        </span>
-        {PLAYGROUND_PRESETS.map((p) => (
-          <Button
-            key={p.id}
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => applyPreset(p)}
-            className="text-muted-foreground hover:text-foreground h-7 px-2.5 text-xs"
-          >
-            {t(p.titleKey)}
-          </Button>
-        ))}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor="playground-prompt" className="text-xs font-medium">
+            {t('playground.prompt')}
+          </Label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {PLAYGROUND_PRESETS.map((p) => (
+              <Button
+                key={p.id}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => applyPreset(p)}
+                className="text-muted-foreground hover:text-foreground h-7 rounded-md px-2.5 text-xs"
+              >
+                {t(p.titleKey)}
+              </Button>
+            ))}
+            <span className="text-muted-foreground ms-1 text-[11px]">
+              {t('playground.ctrl-enter-hint')}
+            </span>
+          </div>
+        </div>
+
+        <textarea
+          id="playground-prompt"
+          value={prompt}
+          onChange={(e) => onChangePrompt(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={t('playground.prompt-placeholder')}
+          rows={3}
+          className="border-input/70 bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[84px] w-full resize-y rounded-lg border px-3.5 py-2.5 text-sm leading-relaxed focus-visible:ring-2 focus-visible:outline-none"
+        />
       </div>
 
-      {/* Advanced Settings Toggle */}
-      <div className="rounded-md border">
-        <button
-          type="button"
-          onClick={() => setShowSettings(!showSettings)}
-          className="hover:bg-muted/50 text-muted-foreground flex w-full items-center justify-between px-3 py-2 text-xs font-medium select-none"
-        >
-          <div className="flex items-center gap-1.5">
-            <Sliders size={13} />
-            <span>{t('playground.advanced-settings')}</span>
+      <div className="border-border/60 space-y-2.5 border-t pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={showSettings}
+              aria-controls="playground-advanced-settings"
+              onClick={() => setShowSettings(!showSettings)}
+              className={`h-8 gap-1.5 px-2.5 text-xs ${showSettings ? 'bg-muted/70 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              <Sliders size={13} aria-hidden="true" />
+              <span>{t('playground.advanced-settings')}</span>
+              {showSettings ? (
+                <ChevronUp size={13} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={13} aria-hidden="true" />
+              )}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onChangePrompt('')}
+              disabled={!prompt}
+              className="text-muted-foreground hover:text-foreground h-8 gap-1 px-2.5 text-xs"
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              {t('playground.clear')}
+            </Button>
           </div>
-          {showSettings ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
+
+          <div className="flex items-center gap-2">
+            {isLoading && onStop && (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={onStop}
+                className="h-9 gap-1.5 px-3.5 text-xs"
+              >
+                <StopCircle size={14} aria-hidden="true" />
+                {t('playground.stop')}
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={onRun}
+              disabled={isLoading || availableModels.length === 0 || !prompt.trim()}
+              className="h-9 gap-1.5 px-4 text-xs font-medium"
+            >
+              <Play size={14} className={isLoading ? 'animate-pulse' : ''} aria-hidden="true" />
+              {isLoading ? t('playground.running') : t('playground.send')}
+            </Button>
+          </div>
+        </div>
 
         {showSettings && (
-          <div className="bg-muted/20 space-y-3 border-t p-3 text-xs">
-            <div className="space-y-1">
+          <div
+            ref={advancedPanelRef}
+            id="playground-advanced-settings"
+            className="bg-muted/25 border-border max-h-[min(55vh,360px)] space-y-3.5 overflow-y-auto rounded-lg border p-3.5 text-xs"
+          >
+            <div className="space-y-1.5">
               <Label htmlFor="playground-system-prompt" className="text-xs">
                 {t('playground.system-prompt')}
               </Label>
@@ -218,12 +295,12 @@ export const PlaygroundControls: React.FC<PlaygroundControlsProps> = ({
                 onChange={(e) => onChangeSystemPrompt(e.target.value)}
                 placeholder={t('playground.system-prompt-placeholder')}
                 rows={2}
-                className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full resize-y rounded-md border px-3 py-1.5 text-xs focus-visible:ring-1 focus-visible:outline-none"
+                className="border-input/70 bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full resize-y rounded-md border px-3 py-2 text-xs focus-visible:ring-2 focus-visible:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label htmlFor="playground-temperature" className="text-xs">
                   {t('playground.temperature')} ({temperature})
                 </Label>
@@ -235,11 +312,11 @@ export const PlaygroundControls: React.FC<PlaygroundControlsProps> = ({
                   max="2"
                   value={temperature}
                   onChange={(e) => onChangeTemperature(Number.parseFloat(e.target.value) || 0.7)}
-                  className="h-8 text-xs"
+                  className="bg-background h-8 text-xs tabular-nums"
                 />
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label htmlFor="playground-max-tokens" className="text-xs">
                   {t('playground.max-tokens')}
                 </Label>
@@ -251,11 +328,11 @@ export const PlaygroundControls: React.FC<PlaygroundControlsProps> = ({
                   max="65536"
                   value={maxTokens}
                   onChange={(e) => onChangeMaxTokens(Number.parseInt(e.target.value, 10) || 2048)}
-                  className="h-8 text-xs"
+                  className="bg-background h-8 text-xs tabular-nums"
                 />
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label htmlFor="playground-reasoning" className="text-xs">
                   {t('playground.reasoning-level')}
                 </Label>
@@ -263,7 +340,7 @@ export const PlaygroundControls: React.FC<PlaygroundControlsProps> = ({
                   value={reasoningEffort}
                   onValueChange={(val) => onChangeReasoningEffort(val as PlaygroundReasoningEffort)}
                 >
-                  <SelectTrigger id="playground-reasoning" className="h-8 text-xs">
+                  <SelectTrigger id="playground-reasoning" className="bg-background h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -278,69 +355,6 @@ export const PlaygroundControls: React.FC<PlaygroundControlsProps> = ({
             </div>
           </div>
         )}
-      </div>
-
-      {/* Prompt Input Area */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <Label htmlFor="playground-prompt" className="text-xs font-medium">
-            {t('playground.prompt')}
-          </Label>
-          <span className="text-muted-foreground text-[11px]">
-            {t('playground.ctrl-enter-hint')}
-          </span>
-        </div>
-
-        <textarea
-          id="playground-prompt"
-          value={prompt}
-          onChange={(e) => onChangePrompt(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={t('playground.prompt-placeholder')}
-          rows={4}
-          className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[90px] w-full resize-y rounded-md border px-3 py-2 text-sm focus-visible:ring-1 focus-visible:outline-none"
-        />
-
-        <div className="flex items-center justify-between pt-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onChangePrompt('')}
-            disabled={!prompt}
-            className="text-muted-foreground hover:text-foreground h-8 gap-1 text-xs"
-          >
-            <RotateCcw size={13} />
-            {t('playground.clear')}
-          </Button>
-
-          <div className="flex items-center gap-2">
-            {isLoading && onStop && (
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={onStop}
-                className="h-8 gap-1.5 text-xs"
-              >
-                <StopCircle size={14} />
-                {t('playground.stop')}
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              onClick={onRun}
-              disabled={isLoading || availableModels.length === 0 || !prompt.trim()}
-              className="h-8 gap-1.5 text-xs font-medium"
-            >
-              <Play size={14} className={isLoading ? 'animate-pulse' : ''} />
-              {isLoading ? t('playground.running') : t('playground.send')}
-            </Button>
-          </div>
-        </div>
       </div>
     </div>
   );

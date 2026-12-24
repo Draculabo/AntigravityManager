@@ -43,12 +43,12 @@ export function GlobalSystemPromptCard({ config, onChange }: GlobalSystemPromptC
             rows={6}
             className="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-36 w-full resize-y rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           />
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-muted-foreground text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-muted-foreground text-xs tabular-nums">
               {t('proxy.config.global-system-prompt-character-count', { count: characterCount })}
             </p>
             {characterCount > 2000 && (
-              <p className="text-xs text-amber-700 dark:text-amber-400">
+              <p className="text-warning text-xs">
                 {t('proxy.config.global-system-prompt-long-warning')}
               </p>
             )}

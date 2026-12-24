@@ -73,10 +73,10 @@ export function TrafficSessionInspector({
 
   return (
     <section
-      className="bg-card min-w-0 rounded-xl border"
+      className="bg-card border-border min-w-0 rounded-lg border"
       aria-label={t('traffic.usage-session-inspector')}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+      <header className="border-border/70 flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <div className="min-w-0">
           <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold">
             {t('traffic.usage-session-inspector')}

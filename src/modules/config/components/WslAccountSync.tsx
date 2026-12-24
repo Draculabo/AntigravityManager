@@ -6,13 +6,50 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { WslAcpTargetSchema, WslTargetsSchema } from '@/modules/antigravity-runtime/wsl-targets';
+import { SettingsDisclosureCard } from './SettingsDisclosureCard';
 
-export function WslAccountSync() {
+export function WslAccountSync({ collapsible = false }: { collapsible?: boolean } = {}) {
+  if (!collapsible) {
+    return (
+      <>
+        <WslSetting acp={false} />
+        <WslSetting acp />
+      </>
+    );
+  }
+
+  return <WslAccountSyncCollapsible />;
+}
+
+function WslAccountSyncCollapsible() {
+  const { t } = useTranslation();
+  const targetsQuery = useQuery({
+    queryKey: ['wsl-account-targets'],
+    queryFn: () => ipc.client.config.wsl.read(),
+  });
+  const acpQuery = useQuery({
+    queryKey: ['wsl-acp-target'],
+    queryFn: async () => {
+      const target = await ipc.client.config.wsl.readAcp();
+      return target ? [target] : [];
+    },
+  });
+
+  const combinedSummary = [...(targetsQuery.data ?? []), ...(acpQuery.data ?? [])];
+  const summary =
+    targetsQuery.isPending && acpQuery.isPending
+      ? t('common.loading')
+      : combinedSummary.length > 0
+        ? combinedSummary.join(', ')
+        : t('settings.modelMapping.default');
+
   return (
-    <>
-      <WslSetting acp={false} />
-      <WslSetting acp />
-    </>
+    <SettingsDisclosureCard title={t('settings.account.wsl-title')} summary={summary}>
+      <div className="space-y-4">
+        <WslSetting acp={false} />
+        <WslSetting acp />
+      </div>
+    </SettingsDisclosureCard>
   );
 }
 
@@ -50,16 +87,17 @@ function WslSetting({ acp }: { acp: boolean }) {
       )
     : WslTargetsSchema.safeParse(value.trim() ? value.split(',').map((s) => s.trim()) : []);
   return (
-    <div className="space-y-2 rounded-lg border p-4">
+    <div className="border-border space-y-2 rounded-lg border p-4">
       <Label htmlFor={id}>
         {t(acp ? 'settings.account.wsl-acp-title' : 'settings.account.wsl-title')}
       </Label>
       <p className="text-muted-foreground text-xs" id={id + '-help'}>
         {t(acp ? 'settings.account.wsl-acp-help' : 'settings.account.wsl-help')}
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Input
           id={id}
+          className="min-w-0 flex-1 basis-52 font-mono text-xs"
           aria-describedby={id + '-help'}
           aria-invalid={!parsed.success}
           placeholder={acp ? 'Ubuntu:alex' : 'Ubuntu:alex, Debian:dev'}
@@ -72,6 +110,7 @@ function WslSetting({ acp }: { acp: boolean }) {
         />
         <Button
           type="button"
+          className="shrink-0"
           disabled={!parsed.success || draft === null || save.isPending || query.isError}
           onClick={() => {
             if (parsed.success) {

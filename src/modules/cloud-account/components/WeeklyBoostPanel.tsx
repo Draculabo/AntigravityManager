@@ -65,9 +65,10 @@ interface Props {
   value?: WeeklyBoost | null;
   onChange: (value: WeeklyBoost | null) => Promise<void>;
   children: ReactNode;
+  renderToolbar?: (boost: ReactNode) => ReactNode;
 }
 
-export function WeeklyBoostPanel({ accounts, value, onChange, children }: Props) {
+export function WeeklyBoostPanel({ accounts, value, onChange, children, renderToolbar }: Props) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [now, setNow] = useState(Date.now);
@@ -127,41 +128,36 @@ export function WeeklyBoostPanel({ accounts, value, onChange, children }: Props)
       setBusy(false);
     }
   }
+  const boost = (active.length > 0 || families.some((f) => options[f].length > 0)) && (
+    <section className="bg-card flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs">
+      <Timer className="text-primary size-4" />
+      {active.length && value ? (
+        <>
+          <span className="flex-1 font-medium">
+            {t('cloud.card.boost-active')} · {names[value.family]} ({active.length})
+          </span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => save(null)}>
+            {t('cloud.card.boost-stop')}
+          </Button>
+        </>
+      ) : (
+        <>
+          <span className="flex-1">{t('cloud.card.boost-title')}</span>
+          {families.map(
+            (f) =>
+              options[f].length > 0 && (
+                <Button key={f} variant="outline" size="sm" disabled={busy} onClick={() => open(f)}>
+                  {names[f]} ({options[f].length})
+                </Button>
+              ),
+          )}
+        </>
+      )}
+    </section>
+  );
   return (
     <BoostContext.Provider value={active.map((row) => row.id)}>
-      {(active.length > 0 || families.some((f) => options[f].length > 0)) && (
-        <section className="bg-muted/50 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-          <Timer className="text-primary size-4" />
-          {active.length && value ? (
-            <>
-              <span className="flex-1 font-medium">
-                {t('cloud.card.boost-active')} · {names[value.family]} ({active.length})
-              </span>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => save(null)}>
-                {t('cloud.card.boost-stop')}
-              </Button>
-            </>
-          ) : (
-            <>
-              <span className="flex-1">{t('cloud.card.boost-title')}</span>
-              {families.map(
-                (f) =>
-                  options[f].length > 0 && (
-                    <Button
-                      key={f}
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => open(f)}
-                    >
-                      {names[f]} ({options[f].length})
-                    </Button>
-                  ),
-              )}
-            </>
-          )}
-        </section>
-      )}
+      {renderToolbar ? renderToolbar(boost) : boost}
       {pending && (
         <Dialog
           open

@@ -27,11 +27,31 @@ function referencePrices(asOf?: number): Required<UsagePrice>[] {
     ),
     ...forModels(
       ['gemini-4-neon', 'gemini-4-neon-low', 'gemini-4-neon-medium', 'gemini-4-neon-high'],
-      [3, 15, 0.15],
+      [1.5, 7.5, 0.075],
+    ),
+    // Local records may use short public aliases without the generation prefix.
+    // Keep those aliases aligned with their corresponding model variants so
+    // usage is included consistently in the estimate.
+    ...forModels(
+      ['gemini-neon', 'gemini-neon-low', 'gemini-neon-medium', 'gemini-neon-high'],
+      [1.5, 7.5, 0.075],
     ),
     ...forModels(
-      ['gemini-4-hydrogen', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high'],
-      [1.5, 7.5, 0.075],
+      [
+        'gemini-4-hydrogen',
+        'gemini-4-hydrogen-low',
+        'gemini-4-hydrogen-medium',
+        'gemini-4-hydrogen-high',
+      ],
+      [0.75, 3.75, 0.0375],
+    ),
+    ...forModels(
+      ['gemini-hydrogen', 'gemini-hydrogen-medium', 'gemini-hydrogen-high', 'gemini-hydrogen-low'],
+      [0.75, 3.75, 0.0375],
+    ),
+    ...forModels(
+      ['gemini-helium', 'gemini-helium-medium', 'gemini-helium-high', 'gemini-helium-low'],
+      [0.75, 3.75, 0.0375],
     ),
     // Introductory rates through December 31, 2026, then standard rates.
     // https://cloud.google.com/model-garden/pricing#gemini-3

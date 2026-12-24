@@ -10,6 +10,11 @@ import { isFiveHourWindow } from '@/modules/cloud-account/utils/quota-windows';
 import { quotaTokens } from '@/modules/cloud-account/utils/quota-labels';
 import { normalizeQuotaModelId } from '@/modules/cloud-account/utils/quota-group-model-membership';
 import {
+  eligibleQuotaModelEntries,
+  groupHasListedModel,
+  quotaModelCatalog,
+} from './quota-group-visibility';
+import {
   CloudSwitchTargetSchema,
   type CloudSwitchTarget,
 } from '@/shared/platform/antigravityAppTarget';
@@ -63,7 +68,6 @@ const PREFERRED_MODELS = {
     'gemini-3.8-flash-medium',
     'gemini-3.8-flash-low',
     'gemini-3.8-flash-tiered',
-    'gemini-3.5-flash-lite',
     'gemini-3.1-flash-lite',
   ],
   claude: [
@@ -192,13 +196,22 @@ export function getManualAccountRecommendations(
     const tierScore = ['plus', 'pro', 'enterprise', 'ultra'].includes(tier ?? '')
       ? PAID_SCORE_BONUS
       : 0;
+    const catalog = quotaModelCatalog(quota.official_model_ids);
     const models = new Map(
-      Object.entries(quota.models)
+      eligibleQuotaModelEntries(quota, catalog)
         .map(([id, model]) => [normalizeQuotaModelId(id), model.percentage] as const)
         .filter(([id]) => !quotaTokens(id).includes('disabled')),
     );
+    const eligibleQuota = {
+      ...quota,
+      quota_groups: quota.quota_groups?.filter((group) =>
+        quota.official_model_ids === undefined
+          ? group.model_ids === undefined || quotaModelCatalog(group.model_ids).size > 0
+          : groupHasListedModel(group, catalog),
+      ),
+    };
     for (const family of ['gemini', 'claude'] as const) {
-      const quotaEvidence = getRecommendationQuota(quota, models, family);
+      const quotaEvidence = getRecommendationQuota(eligibleQuota, models, family);
       if (!quotaEvidence) {
         continue;
       }
