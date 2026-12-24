@@ -65,6 +65,22 @@ describe('upstream proxy settings', () => {
     expect(openExternalUrl).not.toHaveBeenCalled();
   });
 
+  it('does not open the sponsor link when Space is pressed on the copy button', () => {
+    const openExternalUrl = vi.fn(async () => {});
+    Object.defineProperty(window, 'electron', { configurable: true, value: { openExternalUrl } });
+    render(
+      createElement(UpstreamProxySettings, {
+        proxy: proxy(false, false),
+        available: true,
+        onSaved: vi.fn(async () => {}),
+      }),
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: 'settings.proxy.sponsor.copy' }), {
+      key: ' ',
+    });
+    expect(openExternalUrl).not.toHaveBeenCalled();
+  });
+
   it('shows a configuration-specific error if the saved address disappears before enabling', async () => {
     const error = { data: { configCode: 'invalid-input' } };
     api.update.mockRejectedValueOnce(error);
