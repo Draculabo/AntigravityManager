@@ -2,6 +2,76 @@
 
 # Changelog
 
+# 🚀 Antigravity Manager Release v0.39.0
+
+**Release Date:** 2026-12-24
+**Since v0.38.0:** 11 commits · 4 merged PRs · 2 verified contributors
+
+> This release includes updates in Desktop & User Experience, Proxy Gateway & Models, Tooling & Maintenance, Accounts & Core.
+
+---
+
+## ✨ Highlights
+
+- **Feature** — add ProxyLane sponsor banner, README row, and upstream proxy guide ([61456a4](https://github.com/Draculabo/AntigravityManager/commit/61456a47ebd59236b5aeb699a358455ac41feba2), [#526](https://github.com/Draculabo/AntigravityManager/pull/526))
+- **Feature** — improve account management and validation ([d708eb1](https://github.com/Draculabo/AntigravityManager/commit/d708eb1021dd65d9dfa696075dce5a1d3147be7f), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+- **Feature** — refine proxy settings and diagnostics ([83e5ec9](https://github.com/Draculabo/AntigravityManager/commit/83e5ec976ab2ad45e539bf8cd02a07f3d08ef5dc), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+- **Feature** — streamline model testing workflows ([94ff988](https://github.com/Draculabo/AntigravityManager/commit/94ff9884855e76850e726bdca09d593b66431898), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+- **Feature** — improve usage analytics and pricing ([f0c8a2c](https://github.com/Draculabo/AntigravityManager/commit/f0c8a2c5533bb2cddf8a3a896bee9de8699b6968), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+
+---
+
+## 🖥️ Desktop & User Experience
+
+- **Maintenance** — update package metadata to v0.38.0 ([16ae321](https://github.com/Draculabo/AntigravityManager/commit/16ae321f49b03e188a7857a86b8785bd5f68eb55), [#527](https://github.com/Draculabo/AntigravityManager/pull/527))
+- **Feature** — refine desktop settings and shared UI ([260c533](https://github.com/Draculabo/AntigravityManager/commit/260c533fe975bfdee7d88da86d0570b0a8950141), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+
+---
+
+## 🌐 Proxy Gateway & Models
+
+- **Feature** — add ProxyLane sponsor banner, README row, and upstream proxy guide ([61456a4](https://github.com/Draculabo/AntigravityManager/commit/61456a47ebd59236b5aeb699a358455ac41feba2), [#526](https://github.com/Draculabo/AntigravityManager/pull/526))
+- **Feature** — refine proxy settings and diagnostics ([83e5ec9](https://github.com/Draculabo/AntigravityManager/commit/83e5ec976ab2ad45e539bf8cd02a07f3d08ef5dc), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+
+---
+
+## 🔧 Tooling & Maintenance
+
+- **Fix** — preserve sponsor copy button keyboard activation ([e8272ab](https://github.com/Draculabo/AntigravityManager/commit/e8272ab9786d6d47288332076a24db7dc29df4cd))
+- **Feature** — streamline model testing workflows ([94ff988](https://github.com/Draculabo/AntigravityManager/commit/94ff9884855e76850e726bdca09d593b66431898), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+- **Feature** — improve usage analytics and pricing ([f0c8a2c](https://github.com/Draculabo/AntigravityManager/commit/f0c8a2c5533bb2cddf8a3a896bee9de8699b6968), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+- **Feature** — improve workspace and activity views ([1445e4c](https://github.com/Draculabo/AntigravityManager/commit/1445e4c0c773dcf932c41b6ee57e8ca2cf02a7ac), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+- **Feature** — improve error diagnostics panel ([de16be3](https://github.com/Draculabo/AntigravityManager/commit/de16be3fc0dfa51ac2e90ed81a4fc56efe5c3dd4), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+- **Feature** — add FlewIP sponsorship placements ([742df4f](https://github.com/Draculabo/AntigravityManager/commit/742df4faf1f99aaf724486e819dbdbdad4f8e4da), [#528](https://github.com/Draculabo/AntigravityManager/pull/528))
+
+---
+
+## 🏗️ Accounts & Core
+
+- **Feature** — improve account management and validation ([d708eb1](https://github.com/Draculabo/AntigravityManager/commit/d708eb1021dd65d9dfa696075dce5a1d3147be7f), [#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+
+---
+
+## 👥 Contributors
+
+Thanks to everyone who contributed to this release.
+
+@Draculabo · @SwiftAdviser
+
+<details>
+<summary>Merged pull requests and authors</summary>
+
+- feat: add ProxyLane sponsor banner, README row, and upstream proxy guide by @SwiftAdviser ([#526](https://github.com/Draculabo/AntigravityManager/pull/526))
+- chore(linux): update package metadata to v0.38.0 by @Draculabo ([#527](https://github.com/Draculabo/AntigravityManager/pull/527))
+- feat: add FlewIP sponsorship placements by @Draculabo ([#528](https://github.com/Draculabo/AntigravityManager/pull/528))
+- Dev by @Draculabo ([#529](https://github.com/Draculabo/AntigravityManager/pull/529))
+
+</details>
+
+---
+
+**Full Changelog:** https://github.com/Draculabo/AntigravityManager/compare/v0.38.0...v0.39.0
+
 # 🚀 Antigravity Manager Release v0.38.0
 
 **Release Date:** 2026-12-24
