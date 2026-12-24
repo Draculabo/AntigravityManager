@@ -77,15 +77,15 @@ export function AuditAndThoughtStoreCard({
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Database size={20} />
+    <Card className="border-border rounded-lg shadow-none">
+      <CardHeader className="px-4 py-4 sm:px-5">
+        <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+          <Database className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
           {t('proxy.persistence.title')}
         </CardTitle>
         <CardDescription>{t('proxy.persistence.description')}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="space-y-6 px-4 pb-4 sm:px-5 sm:pb-5">
         {!revisionAvailable && (
           <p role="alert" className="text-destructive text-xs">
             {t('proxy.persistence.version-unavailable')}
@@ -177,8 +177,8 @@ export function AuditAndThoughtStoreCard({
                 />
               </div>
               {auditStats.data && auditStats.data.droppedCount > 0 && (
-                <div className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
-                  <AlertTriangle size={14} aria-hidden="true" />
+                <div className="border-warning-border bg-warning-soft text-foreground flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs">
+                  <AlertTriangle className="text-warning size-3.5 shrink-0" aria-hidden="true" />
                   {t('proxy.persistence.dropped', {
                     count: auditStats.data.droppedCount,
                     reason: t(auditCaptureReasonKey(auditStats.data.lastDropReason)),
@@ -216,7 +216,7 @@ export function AuditAndThoughtStoreCard({
               <p className="text-muted-foreground max-w-prose text-xs">
                 {t('proxy.persistence.pressure-note')}
               </p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <NumberSetting
                   label={t('proxy.persistence.disk-gib')}
                   value={config.traffic_audit.max_disk_mib / 1024}
@@ -242,7 +242,7 @@ export function AuditAndThoughtStoreCard({
                   }
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <NumberSetting
                   label={t('proxy.persistence.queue-records')}
                   value={config.traffic_audit.max_queue_records}
@@ -384,7 +384,7 @@ export function AuditAndThoughtStoreCard({
                 )}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <NumberSetting
                 label={t('proxy.persistence.retention-days')}
                 value={config.thought_store.retention_days}

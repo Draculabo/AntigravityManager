@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import en from '@/localization/en';
+import zh from '@/localization/zh-CN';
 import { GatewayUserTokens } from '@/modules/proxy-gateway/components/GatewayUserTokens';
 import { GatewayUserTokenForm } from '@/modules/proxy-gateway/components/GatewayUserTokenForm';
 import { TrafficUserTokenFilter } from '@/modules/proxy-gateway/traffic-monitor/components/TrafficUserTokenFilter';
@@ -282,4 +284,40 @@ it('issues a token with its policies, copies the connection once, and leaves a r
   expect(
     screen.getByRole('link', { name: 'proxy.user-tokens.requests' }).getAttribute('href'),
   ).toBe(`/traffic?view=requests&page=0&search=&tab=model&tokenId=${id}`);
+});
+
+it('uses the localized action.retry key on list failure and preserves retry request behavior', async () => {
+  const retryDeferred = Promise.withResolvers<{ rows: GatewayUserTokenSummary[]; total: number }>();
+  userTokens.list
+    .mockRejectedValueOnce(new Error('Gateway offline'))
+    .mockReturnValueOnce(retryDeferred.promise);
+
+  mount(true);
+
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe('proxy.user-tokens.list-failed');
+  const retryButton = screen.getByRole<HTMLButtonElement>('button', { name: 'action.retry' });
+  expect(retryButton).toBeTruthy();
+  expect(retryButton.disabled).toBe(false);
+  expect(screen.queryByRole('button', { name: 'common.retry' })).toBeNull();
+  expect(en.action.retry).toBe('Retry');
+  expect(zh.action.retry).toBe('重试');
+
+  fireEvent.click(retryButton);
+
+  await waitFor(() => {
+    expect(userTokens.list).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('status').textContent).toBe('common.loading');
+  });
+  expect(userTokens.list).toHaveBeenNthCalledWith(1, { offset: 0 });
+  expect(userTokens.list).toHaveBeenNthCalledWith(2, { offset: 0 });
+
+  await act(async () => {
+    retryDeferred.resolve({ rows: [], total: 0 });
+  });
+
+  await waitFor(() => {
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  expect(await screen.findByText('proxy.user-tokens.empty')).toBeTruthy();
 });

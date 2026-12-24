@@ -70,14 +70,21 @@ export function GatewayApiKeySettings({
   );
 
   return (
-    <Card className="gap-0 shadow-none">
-      <CardHeader className="px-4 pt-4 pb-3">
-        <CardTitle>
-          <label htmlFor="gateway-api-key">{t('proxy.config.api_key')}</label>
-        </CardTitle>
+    <Card className="border-border gap-0 rounded-lg shadow-none">
+      <CardHeader className="border-border border-b px-4 py-3.5 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-sm font-semibold">
+            <label htmlFor="gateway-api-key">{t('proxy.config.api_key')}</label>
+          </CardTitle>
+          {!configured && (
+            <span className="border-warning-border bg-warning-soft text-warning rounded border px-2 py-0.5 text-xs font-medium">
+              {t('proxy.workspace.key-not-configured')}
+            </span>
+          )}
+        </div>
       </CardHeader>
-      <CardContent className="flex flex-wrap items-center gap-2 px-4 pb-4">
-        <div className="relative min-w-40 flex-1">
+      <CardContent className="flex flex-wrap items-center gap-2 px-4 py-4 sm:px-5">
+        <div className="relative min-w-0 flex-1 basis-56">
           <Input
             id="gateway-api-key"
             value={configured ? (revealedKey ?? '********') : ''}
@@ -107,26 +114,28 @@ export function GatewayApiKeySettings({
             </Button>
           )}
         </div>
-        {configured && (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => revealKey(true)}>
-            <Copy aria-hidden="true" />
-            {t('proxy.copy')}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {configured && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => revealKey(true)}>
+              <Copy aria-hidden="true" />
+              {t('proxy.copy')}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant={configured ? 'outline' : 'default'}
+            disabled={busy}
+            onClick={() => {
+              if (configured) {
+                setConfirm(true);
+              } else {
+                generateKey();
+              }
+            }}
+          >
+            {t(configured ? 'proxy.regenerate' : 'proxy.workspace.generate-key')}
           </Button>
-        )}
-        <Button
-          type="button"
-          variant={configured ? 'outline' : 'default'}
-          disabled={busy}
-          onClick={() => {
-            if (configured) {
-              setConfirm(true);
-            } else {
-              generateKey();
-            }
-          }}
-        >
-          {t(configured ? 'proxy.regenerate' : 'proxy.workspace.generate-key')}
-        </Button>
+        </div>
       </CardContent>
       <Dialog
         open={confirm}

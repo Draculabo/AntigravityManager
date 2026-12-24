@@ -138,7 +138,7 @@ export function ThoughtDiagnosticsPanel() {
                     sessions.refetch();
                   }}
                 >
-                  {t('proxy.persistence.refresh')}
+                  {t('traffic.refresh')}
                 </Button>
               </div>
             ) : sessions.data && sessions.data.length > 0 ? (

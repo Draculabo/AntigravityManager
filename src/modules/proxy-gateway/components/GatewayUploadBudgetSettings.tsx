@@ -30,35 +30,32 @@ export function GatewayUploadBudgetSettings({
       : undefined;
 
   return (
-    <div className="space-y-3 border-t pt-4">
-      <div className="space-y-2">
-        <Label htmlFor="gateway-upload-mbps">{t('proxy.upload-budget.bandwidth')}</Label>
-        <Input
-          id="gateway-upload-mbps"
-          type="number"
-          min={0.1}
-          max={1000}
-          step="any"
-          value={bandwidth}
-          onChange={(event) => setBandwidth(event.target.value)}
-          onBlur={() => {
-            if (parsed.success && parsed.data !== value) {
-              return onChange(parsed.data);
-            }
-          }}
-          aria-invalid={!parsed.success}
-          aria-describedby="gateway-upload-help"
-        />
-        <p id="gateway-upload-help" className="text-muted-foreground text-xs">
-          {t('proxy.upload-budget.help')}
-        </p>
-        {!parsed.success && (
-          <p role="alert" className="text-destructive text-xs">
-            {t('proxy.upload-budget.invalid')}
-          </p>
-        )}
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
+    <div className="border-border space-y-3 border-t pt-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="gateway-upload-mbps">{t('proxy.upload-budget.bandwidth')}</Label>
+          <Input
+            id="gateway-upload-mbps"
+            type="number"
+            min={0.1}
+            max={1000}
+            step="any"
+            value={bandwidth}
+            onChange={(event) => setBandwidth(event.target.value)}
+            onBlur={() => {
+              if (parsed.success && parsed.data !== value) {
+                return onChange(parsed.data);
+              }
+            }}
+            aria-invalid={!parsed.success}
+            aria-describedby="gateway-upload-help"
+          />
+          {!parsed.success && (
+            <p role="alert" className="text-destructive text-xs">
+              {t('proxy.upload-budget.invalid')}
+            </p>
+          )}
+        </div>
         <div className="space-y-2">
           <Label htmlFor="gateway-upload-example">{t('proxy.upload-budget.example-size')}</Label>
           <Input
@@ -72,7 +69,12 @@ export function GatewayUploadBudgetSettings({
             aria-invalid={!validSize}
           />
         </div>
-        <p aria-live="polite" className="text-muted-foreground pb-2 text-xs tabular-nums">
+      </div>
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <p id="gateway-upload-help" className="text-muted-foreground text-xs">
+          {t('proxy.upload-budget.help')}
+        </p>
+        <p aria-live="polite" className="text-muted-foreground shrink-0 text-xs tabular-nums">
           {seconds === undefined
             ? t('proxy.upload-budget.example-unavailable')
             : t('proxy.upload-budget.example-result', { seconds })}

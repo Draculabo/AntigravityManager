@@ -95,12 +95,14 @@ export function CoworkCompactionCard({
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('proxy.config.compaction.title')}</CardTitle>
+    <Card className="border-border rounded-lg shadow-none">
+      <CardHeader className="px-4 py-4 sm:px-5">
+        <CardTitle className="text-sm font-semibold">
+          {t('proxy.config.compaction.title')}
+        </CardTitle>
         <CardDescription>{t('proxy.config.compaction.description')}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 px-4 pb-4 sm:px-5 sm:pb-5">
         <div className="space-y-2">
           <p className="text-sm font-medium">{t('proxy.config.compaction.trusted-sources')}</p>
           <p className="text-muted-foreground text-xs">{t('proxy.config.compaction.trust-desc')}</p>

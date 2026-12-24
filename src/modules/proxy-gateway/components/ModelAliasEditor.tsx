@@ -94,12 +94,13 @@ export function ModelAliasEditor({
           const wildcard =
             route.alias.includes('*') || route.alias.toLowerCase().startsWith('auto:');
           return (
-            <div key={index} className="space-y-3 rounded-md border p-3">
+            <div key={index} className="border-border space-y-3 rounded-lg border p-3.5">
               <div className="grid items-end gap-3 sm:grid-cols-2">
                 <div className="min-w-0 space-y-1.5">
                   <Label htmlFor={`${prefix}-alias`}>{t('proxy.mapping.requested-model')}</Label>
                   <Input
                     id={`${prefix}-alias`}
+                    className="font-mono text-xs"
                     value={route.alias}
                     maxLength={256}
                     autoComplete="off"
@@ -111,6 +112,7 @@ export function ModelAliasEditor({
                   <Label htmlFor={`${prefix}-target`}>{t('proxy.mapping.target-model')}</Label>
                   <Input
                     id={`${prefix}-target`}
+                    className="font-mono text-xs"
                     value={route.target}
                     maxLength={256}
                     autoComplete="off"

@@ -124,11 +124,11 @@ export function GatewayUserTokens({
         </div>
       </div>
       {hasGatewayKey ? null : (
-        <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
-          <p className="text-muted-foreground text-sm">
+        <div className="border-warning-border bg-warning-soft/60 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 sm:px-5">
+          <p className="text-foreground text-sm">
             {t('proxy.user-tokens.error-gateway-key-required')}
           </p>
-          <Button asChild size="sm" variant="outline">
+          <Button asChild size="sm" variant="outline" className="shrink-0">
             <Link to="/proxy" search={{ view: 'settings' }}>
               {t('proxy.user-tokens.open-setup')}
             </Link>
@@ -202,7 +202,7 @@ export function GatewayUserTokens({
             }}
             disabled={list.isFetching}
           >
-            {t('common.retry')}
+            {t('action.retry')}
           </Button>
         </div>
       ) : null}

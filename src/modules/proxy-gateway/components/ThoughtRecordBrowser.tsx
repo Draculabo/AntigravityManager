@@ -32,7 +32,7 @@ export function ThoughtRecordBrowser({ sessionKey }: { sessionKey: string }) {
           refetch();
         }}
       >
-        {t('proxy.persistence.refresh')}
+        {t('traffic.refresh')}
       </Button>
     </div>
   );
