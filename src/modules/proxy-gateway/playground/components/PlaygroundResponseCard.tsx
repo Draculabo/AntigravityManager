@@ -15,12 +15,12 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import type { PlaygroundExecuteResult } from '../playground.schema';
 import { buildPlaygroundCurl } from '../playground-request';
 
 interface PlaygroundResponseCardProps {
   result: PlaygroundExecuteResult;
+  sideLabel?: string;
   selectedAccountEmail?: string;
   accountAvatarUrl?: string;
   baseUrl: string;
@@ -30,16 +30,15 @@ interface PlaygroundResponseCardProps {
 function Metric({ label, value, title }: { label: string; value: string; title?: string }) {
   return (
     <div className="min-w-0" title={title}>
-      <dt className="text-muted-foreground truncate text-[10px] font-medium tracking-wide uppercase">
-        {label}
-      </dt>
-      <dd className="mt-0.5 text-xs font-medium tabular-nums">{value}</dd>
+      <dt className="text-muted-foreground truncate text-[11px] font-medium">{label}</dt>
+      <dd className="text-foreground mt-0.5 text-xs font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }
 
 export const PlaygroundResponseCard: React.FC<PlaygroundResponseCardProps> = ({
   result,
+  sideLabel,
   selectedAccountEmail,
   accountAvatarUrl,
   baseUrl,
@@ -47,7 +46,7 @@ export const PlaygroundResponseCard: React.FC<PlaygroundResponseCardProps> = ({
   const { t } = useTranslation();
   const [copiedResponse, setCopiedResponse] = useState(false);
   const [copiedCurl, setCopiedCurl] = useState(false);
-  const [showThinking, setShowThinking] = useState(true);
+  const [showThinking, setShowThinking] = useState(false);
 
   const displayAccount =
     result.attributedAccountEmail ||
@@ -83,73 +82,79 @@ export const PlaygroundResponseCard: React.FC<PlaygroundResponseCardProps> = ({
   };
 
   return (
-    <Card className="flex flex-col border shadow-xs">
-      <CardHeader className="border-b px-4 py-3">
+    <Card className="border-border flex min-w-0 flex-col rounded-lg border shadow-none">
+      <CardHeader className="border-border space-y-2 border-b px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant={result.success ? 'default' : 'destructive'}
-              className="px-2 py-0.5 text-xs font-medium"
-            >
-              {result.success ? '200 OK' : t('playground.http-error', { status: result.status })}
-            </Badge>
-
-            <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {sideLabel && (
+              <span className="text-foreground text-xs font-semibold">{sideLabel}</span>
+            )}
+            <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs font-medium">
               {accountAvatarUrl ? (
                 <img
                   src={accountAvatarUrl}
                   alt={displayAccount}
-                  className="h-3.5 w-3.5 shrink-0 rounded-full object-cover"
+                  className="h-4 w-4 shrink-0 rounded-full object-cover"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <User size={13} className="text-muted-foreground shrink-0" />
+                <User size={13} className="text-muted-foreground shrink-0" aria-hidden="true" />
               )}
-              <span className="text-foreground max-w-[200px] truncate" title={displayAccount}>
+              <span className="text-foreground max-w-[180px] truncate" title={displayAccount}>
                 {displayAccount}
               </span>
             </div>
 
-            <Badge variant="outline" className="text-xs">
+            <span className="bg-muted text-muted-foreground max-w-[180px] truncate rounded-md px-2 py-0.5 text-xs font-medium">
               {result.model}
-            </Badge>
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span
+            className={`inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums ${
+              result.success
+                ? 'bg-success-soft text-success border-success-border'
+                : 'bg-destructive/10 text-destructive border-destructive/20'
+            }`}
+          >
+            {result.success ? '200 OK' : t('playground.http-error', { status: result.status })}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <div
+            className="text-muted-foreground flex items-center gap-1"
+            title={t('playground.latency')}
+          >
+            <Clock size={12} aria-hidden="true" />
+            <span className="tabular-nums">{result.durationMs} ms</span>
+          </div>
+
+          {result.totalTokens !== undefined && result.totalTokens > 0 && (
             <div
               className="text-muted-foreground flex items-center gap-1"
-              title={t('playground.latency')}
+              title={t('playground.tokens-total')}
             >
-              <Clock size={13} />
-              <span className="tabular-nums">{result.durationMs} ms</span>
+              <Coins size={12} aria-hidden="true" />
+              <span className="tabular-nums">{result.totalTokens} tok</span>
             </div>
+          )}
 
-            {result.totalTokens !== undefined && result.totalTokens > 0 && (
-              <div
-                className="text-muted-foreground flex items-center gap-1"
-                title={t('playground.tokens-total')}
-              >
-                <Coins size={13} />
-                <span className="tabular-nums">{result.totalTokens} tok</span>
-              </div>
-            )}
-
-            {result.success && (
-              <div
-                className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400"
-                title={t('playground.gen-speed')}
-              >
-                <Zap size={13} />
-                <span className="tabular-nums">{metricSpeed(result.generationTokensPerSec)}</span>
-              </div>
-            )}
-          </div>
+          {result.success && (
+            <div
+              className="text-success flex items-center gap-1 font-semibold"
+              title={t('playground.gen-speed')}
+            >
+              <Zap size={12} aria-hidden="true" />
+              <span className="tabular-nums">{metricSpeed(result.generationTokensPerSec)}</span>
+            </div>
+          )}
         </div>
       </CardHeader>
 
-      <CardContent className="flex flex-1 flex-col space-y-3 p-4">
+      <CardContent className="flex flex-1 flex-col gap-3 p-4">
         {result.success && (
-          <dl className="bg-muted/30 grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border px-3 py-2 sm:grid-cols-3 lg:grid-cols-6">
+          <dl className="bg-muted/30 border-border grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border px-3.5 py-2.5 sm:grid-cols-3">
             <Metric
               label={t('playground.e2e-duration')}
               value={metricSeconds(result.durationMs)}
@@ -183,35 +188,48 @@ export const PlaygroundResponseCard: React.FC<PlaygroundResponseCardProps> = ({
         )}
 
         {result.error && (
-          <div className="bg-destructive/10 border-destructive/20 text-destructive flex items-start gap-2.5 rounded-md border p-3 text-sm">
-            <AlertCircle size={16} className="mt-0.5 shrink-0" />
-            <div className="flex-1 overflow-x-auto break-words whitespace-pre-wrap">
+          <div className="bg-destructive/10 border-destructive/20 text-destructive flex items-start gap-2.5 rounded-lg border p-3 text-sm">
+            <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1 overflow-x-auto break-words whitespace-pre-wrap">
               {result.error}
             </div>
           </div>
         )}
 
         {result.thinkingContent && (
-          <div className="bg-muted/40 border-muted-foreground/15 rounded-md border text-xs">
+          <div className="bg-warning-soft/50 border-warning-border overflow-hidden rounded-lg border text-xs">
             <button
               type="button"
+              aria-expanded={showThinking}
               onClick={() => setShowThinking(!showThinking)}
-              className="hover:bg-muted/60 flex w-full items-center justify-between px-3 py-2 text-left font-medium select-none"
+              className="hover:bg-warning-soft/80 focus-visible:ring-ring flex w-full items-center justify-between gap-2 px-3 py-2 text-left font-medium select-none focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
             >
-              <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                <Brain size={13} />
+              <div className="text-warning flex min-w-0 flex-wrap items-center gap-1.5">
+                <Brain size={13} aria-hidden="true" />
                 <span>{t('playground.thinking-process')}</span>
                 {result.firstReasoningDeltaMs !== undefined && (
-                  <span className="text-muted-foreground text-[10px] font-normal tabular-nums">
+                  <span className="text-muted-foreground text-[11px] font-normal tabular-nums">
                     {t('playground.first-reasoning')}:{' '}
                     {metricMilliseconds(result.firstReasoningDeltaMs)}
                   </span>
                 )}
               </div>
-              {showThinking ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              {showThinking ? (
+                <ChevronDown
+                  size={14}
+                  className="text-muted-foreground shrink-0"
+                  aria-hidden="true"
+                />
+              ) : (
+                <ChevronRight
+                  size={14}
+                  className="text-muted-foreground shrink-0"
+                  aria-hidden="true"
+                />
+              )}
             </button>
             {showThinking && (
-              <div className="text-muted-foreground border-t px-3 py-2.5 font-mono break-words whitespace-pre-wrap">
+              <div className="border-warning-border/60 bg-card/60 text-muted-foreground border-t px-3 py-2.5 font-mono leading-relaxed break-words whitespace-pre-wrap">
                 {result.thinkingContent}
               </div>
             )}
@@ -219,37 +237,43 @@ export const PlaygroundResponseCard: React.FC<PlaygroundResponseCardProps> = ({
         )}
 
         {result.content && (
-          <div className="bg-background flex-1 rounded-md text-sm leading-relaxed break-words whitespace-pre-wrap">
+          <div className="text-foreground flex-1 text-sm leading-relaxed break-words whitespace-pre-wrap">
             {result.content}
           </div>
         )}
 
-        <div className="flex items-center justify-between border-t pt-3">
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onCopyResponse}
-              disabled={!result.content}
-              className="h-8 gap-1.5 text-xs"
-            >
-              {copiedResponse ? <Check size={13} /> : <Copy size={13} />}
-              {copiedResponse ? t('proxy.copied') : t('playground.copy-response')}
-            </Button>
+        <div className="border-border flex flex-wrap items-center gap-2 border-t pt-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={onCopyResponse}
+            disabled={!result.content}
+            className="gap-1.5"
+          >
+            {copiedResponse ? (
+              <Check size={13} aria-hidden="true" />
+            ) : (
+              <Copy size={13} aria-hidden="true" />
+            )}
+            {copiedResponse ? t('proxy.copied') : t('playground.copy-response')}
+          </Button>
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onCopyCurl}
-              disabled={!result.request}
-              className="text-muted-foreground hover:text-foreground h-8 gap-1.5 text-xs"
-            >
-              {copiedCurl ? <Check size={13} /> : <Terminal size={13} />}
-              {copiedCurl ? t('proxy.copied') : t('playground.copy-curl')}
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={onCopyCurl}
+            disabled={!result.request}
+            className="text-muted-foreground hover:text-foreground gap-1.5"
+          >
+            {copiedCurl ? (
+              <Check size={13} aria-hidden="true" />
+            ) : (
+              <Terminal size={13} aria-hidden="true" />
+            )}
+            {copiedCurl ? t('proxy.copied') : t('playground.copy-curl')}
+          </Button>
         </div>
       </CardContent>
     </Card>

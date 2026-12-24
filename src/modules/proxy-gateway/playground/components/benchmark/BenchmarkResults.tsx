@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Eye } from 'lucide-react';
+import { Check, Copy, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -28,6 +27,20 @@ export function BenchmarkResults({
   const { t } = useTranslation();
   const [inspected, setInspected] = useState<BenchmarkModelRow | null>(null);
   const [copyError, setCopyError] = useState(false);
+  const [copiedReport, setCopiedReport] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearCopiedTimer = () => {
+    if (copiedTimerRef.current !== null) {
+      clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
+  };
+  useEffect(
+    () => () => {
+      clearCopiedTimer();
+    },
+    [],
+  );
   const notMeasured = t('playground.not-measured');
   const successful = rows.filter((row) => row.status === 'success');
   const failed = rows.filter((row) => row.status === 'error');
@@ -109,42 +122,66 @@ export function BenchmarkResults({
 
   return (
     <div className="space-y-4">
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {summary.map(([label, value]) => (
-          <div key={label} className="rounded-md border p-3">
-            <dt className="text-muted-foreground text-xs">{label}</dt>
-            <dd className="mt-1 text-sm font-semibold">{value}</dd>
+          <div key={label} className="bg-card border-border min-w-0 rounded-lg border px-4 py-3">
+            <dt className="text-muted-foreground text-xs font-medium">{label}</dt>
+            <dd
+              className="text-foreground mt-1 truncate text-base font-semibold tabular-nums"
+              title={value}
+            >
+              {value}
+            </dd>
           </div>
         ))}
       </dl>
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-sm">{t('playground.benchmark-results-title')}</CardTitle>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!rows.some((row) => row.samples.length)}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(buildBenchmarkReport(rows, accountName, t));
-                setCopyError(false);
-              } catch {
-                setCopyError(true);
-              }
-            }}
-          >
-            <Copy size={14} />
-            {t('playground.copy-markdown')}
-          </Button>
-          {copyError && (
-            <p role="alert" className="text-destructive text-xs">
-              {t('playground.request-error')}
-            </p>
-          )}
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
+      <section className="bg-card border-border overflow-hidden rounded-lg border">
+        <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+          <h2 className="text-foreground min-w-0 truncate text-sm font-semibold">
+            {accountName
+              ? `${t('playground.benchmark-results-title')} · ${accountName}`
+              : t('playground.benchmark-results-title')}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {copyError && (
+              <p role="alert" className="text-destructive text-xs">
+                {t('playground.request-error')}
+              </p>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1.5 text-xs"
+              disabled={!rows.some((row) => row.samples.length)}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(buildBenchmarkReport(rows, accountName, t));
+                  clearCopiedTimer();
+                  setCopyError(false);
+                  setCopiedReport(true);
+                  copiedTimerRef.current = setTimeout(() => {
+                    copiedTimerRef.current = null;
+                    setCopiedReport(false);
+                  }, 2000);
+                } catch {
+                  clearCopiedTimer();
+                  setCopiedReport(false);
+                  setCopyError(true);
+                }
+              }}
+            >
+              {copiedReport ? (
+                <Check size={13} aria-hidden="true" />
+              ) : (
+                <Copy size={13} aria-hidden="true" />
+              )}
+              {copiedReport ? t('playground.report-copied') : t('playground.copy-markdown')}
+            </Button>
+          </div>
+        </header>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs tabular-nums">
+            <thead className="bg-muted/35 text-muted-foreground border-border border-b">
               <tr>
                 {[
                   'model',
@@ -158,7 +195,7 @@ export function BenchmarkResults({
                   'samples',
                   'view',
                 ].map((key) => (
-                  <th key={key} scope="col" className="px-3 py-2 whitespace-nowrap">
+                  <th key={key} scope="col" className="px-3 py-2.5 font-medium whitespace-nowrap">
                     {t(`playground.${key}`)}
                   </th>
                 ))}
@@ -168,48 +205,58 @@ export function BenchmarkResults({
               {rows.map((row) => {
                 const last = lastSample(row);
                 const succeeded = successfulSamples(row).length;
+                const httpCode = last?.httpStatus ?? 500;
+                const isHttpRow = row.status === 'success' || row.status === 'error';
+                const statusBadgeClass = isHttpRow
+                  ? httpCode >= 200 && httpCode < 300
+                    ? 'bg-success-soft text-success border-success-border'
+                    : 'bg-destructive/10 text-destructive border-destructive/20'
+                  : row.status === 'running'
+                    ? 'bg-info-soft text-info border-info-border'
+                    : 'bg-muted text-muted-foreground border-border';
                 return (
-                  <tr key={row.modelId} className="border-t">
-                    <th scope="row" className="px-3 py-2 font-medium">
+                  <tr
+                    key={row.modelId}
+                    className="border-border/70 hover:bg-muted/30 border-t transition-colors"
+                  >
+                    <th scope="row" className="text-foreground px-3 py-2.5 font-medium">
                       {row.modelName}
                     </th>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2.5">
                       {row.quotaPercentage === undefined ? '-' : `${row.quotaPercentage}%`}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      {row.status === 'success' || row.status === 'error'
-                        ? `HTTP ${last?.httpStatus ?? 500}`
-                        : t(`playground.${row.status === 'idle' ? 'pending' : row.status}`)}
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass}`}
+                      >
+                        {isHttpRow
+                          ? `HTTP ${httpCode}`
+                          : t(`playground.${row.status === 'idle' ? 'pending' : row.status}`)}
+                      </span>
                     </td>
-                    <td
-                      className="px-3 py-2 tabular-nums"
-                      title={t('playground.tooltip-first-text')}
-                    >
+                    <td className="px-3 py-2.5" title={t('playground.tooltip-first-text')}>
                       {seconds(row.medianFirstTextMs)}
                     </td>
-                    <td className="px-3 py-2 tabular-nums">{p95(row.p95FirstTextMs, succeeded)}</td>
-                    <td
-                      className="px-3 py-2 tabular-nums"
-                      title={t('playground.tooltip-gen-speed')}
-                    >
+                    <td className="px-3 py-2.5">{p95(row.p95FirstTextMs, succeeded)}</td>
+                    <td className="px-3 py-2.5" title={t('playground.tooltip-gen-speed')}>
                       {speed(row.medianGenerationTokensPerSec)}
                     </td>
-                    <td className="px-3 py-2 tabular-nums">
+                    <td className="px-3 py-2.5">
                       {p95(row.p95GenerationTokensPerSec, succeeded, speed)}
                     </td>
-                    <td className="px-3 py-2 tabular-nums">
+                    <td className="px-3 py-2.5">
                       {last?.promptTokens ?? '-'} / {last?.completionTokens ?? '-'}
                     </td>
-                    <td className="px-3 py-2 tabular-nums">{sampleCount(row)}</td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2.5">{sampleCount(row)}</td>
+                    <td className="px-3 py-2.5">
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="xs"
                         disabled={!row.samples.length}
                         aria-label={`${t('playground.view-response')}: ${row.modelName}`}
                         onClick={() => setInspected(row)}
                       >
-                        <Eye size={14} />
+                        <Eye size={14} aria-hidden="true" />
                       </Button>
                     </td>
                   </tr>
@@ -217,8 +264,8 @@ export function BenchmarkResults({
               })}
             </tbody>
           </table>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
       <Dialog
         open={!!inspected}
         onOpenChange={(open) => {
@@ -230,21 +277,26 @@ export function BenchmarkResults({
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{inspected?.modelName}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="tabular-nums">
               {t('playground.first-text')}: {seconds(inspected?.medianFirstTextMs)} ·{' '}
               {t('playground.gen-speed')}: {speed(inspected?.medianGenerationTokensPerSec)} ·{' '}
               {t('playground.samples')}: {inspected ? sampleCount(inspected) : '-'}
             </DialogDescription>
           </DialogHeader>
           {inspected?.samples.some((sample) => sample.error) && (
-            <p role="alert" className="text-destructive whitespace-pre-wrap">
+            <p
+              role="alert"
+              className="bg-destructive/10 border-destructive/20 text-destructive rounded-lg border p-3 text-xs break-words whitespace-pre-wrap"
+            >
               {[...(inspected?.samples ?? [])].reverse().find((sample) => sample.error)?.error}
             </p>
           )}
           {inspected?.samples.some((sample) => sample.thinkingContent) && (
-            <details>
-              <summary>{t('playground.thinking-process')}</summary>
-              <p className="whitespace-pre-wrap">
+            <details className="bg-muted/30 border-border rounded-lg border p-3 text-xs">
+              <summary className="text-foreground cursor-default font-medium">
+                {t('playground.thinking-process')}
+              </summary>
+              <p className="text-muted-foreground mt-2 font-mono leading-relaxed break-words whitespace-pre-wrap">
                 {
                   [...(inspected?.samples ?? [])].reverse().find((sample) => sample.thinkingContent)
                     ?.thinkingContent
@@ -252,7 +304,7 @@ export function BenchmarkResults({
               </p>
             </details>
           )}
-          <p className="text-sm break-words whitespace-pre-wrap">
+          <p className="bg-muted/20 border-border text-foreground rounded-lg border p-3.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
             {[...(inspected?.samples ?? [])].reverse().find((sample) => sample.content)?.content}
           </p>
         </DialogContent>

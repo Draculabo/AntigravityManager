@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Columns2, FlaskConical, Gauge, Layers, Play, Power } from 'lucide-react';
+import { AlertTriangle, Columns2, Gauge, Layers, Play, Power } from 'lucide-react';
 import { ipc } from '@/ipc/manager';
 import { useCloudAccounts } from '@/modules/cloud-account/hooks/useCloudAccounts';
 import { useAppConfig } from '@/modules/config/hooks/useAppConfig';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
@@ -40,7 +39,8 @@ export const PlaygroundPage: React.FC = () => {
   const risk = useProxyRiskConfirmation();
   const startButton = useRef<HTMLButtonElement>(null);
 
-  const { data: cloudAccounts = [] } = useCloudAccounts();
+  const accountsQuery = useCloudAccounts();
+  const { data: cloudAccounts = [] } = accountsQuery;
   const { config } = useAppConfig();
 
   const { data: gatewayStatus } = useQuery({
@@ -237,66 +237,92 @@ export const PlaygroundPage: React.FC = () => {
     }
   };
 
+  const accountNotice = cloudAccounts.length === 0 && (
+    <div
+      className="bg-card border-border flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm"
+      role="status"
+    >
+      {accountsQuery.isPending ? (
+        t('common.loading')
+      ) : accountsQuery.isError ? (
+        <>
+          <span className="text-destructive">{t('cloud.error.loadFailed')}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={accountsQuery.isFetching}
+            onClick={() => {
+              accountsQuery.refetch();
+            }}
+          >
+            {t('action.retry')}
+          </Button>
+        </>
+      ) : (
+        <>
+          <span>{t('cloud.list.noAccounts')}</span>
+          <span className="text-muted-foreground text-xs">
+            {t('nav.accounts')} → {t('cloud.addAccount')}
+          </span>
+        </>
+      )}
+    </div>
+  );
   const selectedAccount = cloudAccounts.find((a) => a.id === selectedAccountId);
 
   return (
-    <div className="flex h-full flex-col space-y-6 overflow-y-auto p-6">
-      {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="bg-primary/10 text-primary flex h-9 w-9 items-center justify-center rounded-lg">
-              <FlaskConical size={20} />
+    <div className="h-full overflow-y-auto">
+      <div className="page-shell flex flex-col gap-3.5">
+        <header className="border-border flex flex-col gap-3 border-b pb-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-page-title text-foreground tracking-tight">
+              {t('playground.title')}
+            </h1>
+            <p className="text-muted-foreground mt-1 text-xs">{t('playground.description')}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="bg-card border-border flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs">
+              <Switch
+                id="playground-filter-visible"
+                checked={onlyVisibleModels}
+                onCheckedChange={handleToggleOnlyVisibleModels}
+              />
+              <Label
+                htmlFor="playground-filter-visible"
+                className="flex cursor-pointer items-center gap-1.5 text-xs font-medium"
+              >
+                <span>{t('playground.only-visible-models')}</span>
+                <Badge
+                  variant="secondary"
+                  className="h-4 px-1.5 text-[10px] font-medium tabular-nums"
+                >
+                  {visibleAvailableModels.length}/{availableModels.length}
+                </Badge>
+              </Label>
             </div>
-            <h1 className="text-xl font-bold tracking-tight">{t('playground.title')}</h1>
-          </div>
-          <p className="text-muted-foreground mt-1 text-xs">{t('playground.description')}</p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="bg-muted/30 flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs">
-            <Switch
-              id="playground-filter-visible"
-              checked={onlyVisibleModels}
-              onCheckedChange={handleToggleOnlyVisibleModels}
-            />
-            <Label
-              htmlFor="playground-filter-visible"
-              className="flex cursor-pointer items-center gap-1.5 text-xs font-medium"
-            >
-              <span>{t('playground.only-visible-models')}</span>
-              <Badge variant="secondary" className="h-4 px-1.5 text-[10px] font-normal">
-                {visibleAvailableModels.length}/{availableModels.length}
-              </Badge>
-            </Label>
-          </div>
-
-          {gatewayStatus?.running ? (
-            <Badge
-              variant="outline"
-              className="gap-1.5 border-emerald-500/30 py-1 text-emerald-600 dark:text-emerald-400"
-            >
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-              <span>
-                {t('playground.gateway-online')} ({gatewayStatus.port})
+            {gatewayStatus?.running ? (
+              <span className="bg-success-soft text-success border-success-border inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium tabular-nums">
+                <span className="bg-success h-2 w-2 rounded-full" aria-hidden="true" />
+                <span>
+                  {t('playground.gateway-online')} ({gatewayStatus.port})
+                </span>
               </span>
-            </Badge>
-          ) : (
-            <Badge variant="destructive" className="gap-1.5 py-1">
-              <span className="bg-destructive-foreground h-2 w-2 rounded-full" />
-              <span>{t('playground.gateway-offline')}</span>
-            </Badge>
-          )}
-        </div>
-      </div>
+            ) : (
+              <span className="bg-destructive/10 text-destructive border-destructive/25 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium">
+                <span className="bg-destructive h-2 w-2 rounded-full" aria-hidden="true" />
+                <span>{t('playground.gateway-offline')}</span>
+              </span>
+            )}
+          </div>
+        </header>
 
-      {/* Gateway Offline Alert */}
-      {gatewayStatus && !gatewayStatus.running && (
-        <Card className="border-amber-500/30 bg-amber-50/50 dark:bg-amber-950/20">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3 text-amber-800 dark:text-amber-300">
-              <AlertTriangle size={20} className="shrink-0" />
-              <div className="text-xs">
+        {gatewayStatus && !gatewayStatus.running && (
+          <div className="border-warning-border bg-warning-soft text-warning flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5 sm:items-center">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0 sm:mt-0" aria-hidden="true" />
+              <div className="text-xs leading-relaxed">
                 <span className="font-semibold">{t('playground.gateway-offline-title')}</span>{' '}
                 {t('playground.gateway-offline-desc')}
               </div>
@@ -313,64 +339,68 @@ export const PlaygroundPage: React.FC = () => {
                 }
                 startGatewayMutation.mutate();
               }}
-              className="h-8 shrink-0 gap-1.5 border-amber-500/40 text-xs text-amber-800 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/40"
+              className="border-warning-border bg-card text-warning hover:bg-card/80 h-8 shrink-0 gap-1.5 text-xs"
             >
-              <Power size={13} />
+              <Power size={13} aria-hidden="true" />
               {startGatewayMutation.isPending
                 ? t('playground.starting-gateway')
                 : t('playground.start-gateway')}
             </Button>
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        )}
 
-      <ProxyRiskConfirmation
-        open={risk.open}
-        onOpenChange={risk.setOpen}
-        pending={startGatewayMutation.isPending}
-        returnFocus={() => startButton.current?.focus()}
-        onConfirm={() => {
-          risk.acknowledge();
-          startGatewayMutation.mutate();
-        }}
-      />
+        <ProxyRiskConfirmation
+          open={risk.open}
+          onOpenChange={risk.setOpen}
+          pending={startGatewayMutation.isPending}
+          returnFocus={() => startButton.current?.focus()}
+          onConfirm={() => {
+            risk.acknowledge();
+            startGatewayMutation.mutate();
+          }}
+        />
 
-      {/* Tabs */}
-      <Tabs
-        value={activeTab}
-        onValueChange={(v) => setActiveTab(v as 'single' | 'compare' | 'benchmark' | 'dual')}
-      >
-        <TabsList className="grid w-full max-w-xl grid-cols-2 sm:grid-cols-4">
-          <TabsTrigger value="single" className="gap-1.5 text-xs">
-            <Play size={13} />
-            <span>{t('playground.tab-single')}</span>
-          </TabsTrigger>
-          <TabsTrigger value="compare" className="gap-1.5 text-xs">
-            <Layers size={13} />
-            <span>{t('playground.tab-compare')}</span>
-          </TabsTrigger>
-          <TabsTrigger value="benchmark" className="gap-1.5 text-xs">
-            <Gauge size={13} />
-            <span>{t('playground.tab-benchmark')}</span>
-          </TabsTrigger>
-          <TabsTrigger value="dual" className="gap-1.5 text-xs">
-            <Columns2 size={13} />
-            <span>{t('playground.tab-dual')}</span>
-          </TabsTrigger>
-        </TabsList>
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as 'single' | 'compare' | 'benchmark' | 'dual')}
+          className="space-y-4"
+        >
+          <TabsList className="border-border flex h-auto w-full justify-start gap-1 rounded-none border-b bg-transparent p-0">
+            <TabsTrigger
+              value="single"
+              className="text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-foreground h-10 gap-1.5 rounded-none border-b-2 border-transparent bg-transparent px-3.5 text-xs font-medium shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+            >
+              <Play size={13} aria-hidden="true" />
+              <span>{t('playground.tab-single')}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="compare"
+              className="text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-foreground h-10 gap-1.5 rounded-none border-b-2 border-transparent bg-transparent px-3.5 text-xs font-medium shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+            >
+              <Layers size={13} aria-hidden="true" />
+              <span>{t('playground.tab-compare')}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="benchmark"
+              className="text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-foreground h-10 gap-1.5 rounded-none border-b-2 border-transparent bg-transparent px-3.5 text-xs font-medium shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+            >
+              <Gauge size={13} aria-hidden="true" />
+              <span>{t('playground.tab-benchmark')}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="dual"
+              className="text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-foreground h-10 gap-1.5 rounded-none border-b-2 border-transparent bg-transparent px-3.5 text-xs font-medium shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+            >
+              <Columns2 size={13} aria-hidden="true" />
+              <span>{t('playground.tab-dual')}</span>
+            </TabsTrigger>
+          </TabsList>
 
-        {/* Single Mode */}
-        <TabsContent value="single" className="space-y-6 pt-2">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">
-                {t('playground.test-single-title')}
-              </CardTitle>
-              <CardDescription className="text-xs">
+          <TabsContent value="single" className="mt-0 space-y-3.5">
+            <section className="bg-card border-border rounded-lg border p-5">
+              <p className="text-muted-foreground mb-4 text-xs">
                 {t('playground.test-single-desc')}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              </p>
               <PlaygroundControls
                 accounts={cloudAccounts}
                 selectedAccountId={selectedAccountId}
@@ -392,33 +422,27 @@ export const PlaygroundPage: React.FC = () => {
                 onStop={stop}
                 availableModels={visibleAvailableModels}
               />
-            </CardContent>
-          </Card>
+            </section>
 
-          {/* Response Output */}
-          {singleResult && (
-            <div className="space-y-2">
-              <h2 className="text-xs font-semibold">{t('playground.response')}</h2>
-              <PlaygroundResponseCard
-                result={singleResult}
-                selectedAccountEmail={selectedAccount?.email}
-                accountAvatarUrl={selectedAccount?.avatar_url ?? undefined}
-                baseUrl={baseUrl}
-              />
-            </div>
-          )}
-        </TabsContent>
+            {singleResult && (
+              <div className="space-y-2">
+                <h2 className="text-foreground text-xs font-semibold">
+                  {t('playground.response')}
+                </h2>
+                <PlaygroundResponseCard
+                  result={singleResult}
+                  selectedAccountEmail={selectedAccount?.email}
+                  accountAvatarUrl={selectedAccount?.avatar_url ?? undefined}
+                  baseUrl={baseUrl}
+                />
+              </div>
+            )}
+          </TabsContent>
 
-        {/* Compare Mode */}
-        <TabsContent value="compare" className="space-y-6 pt-2">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">
-                {t('playground.compare-title')}
-              </CardTitle>
-              <CardDescription className="text-xs">{t('playground.compare-desc')}</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <TabsContent value="compare" className="mt-0 space-y-3.5">
+            {accountNotice}
+            <section className="bg-card border-border rounded-lg border p-5">
+              <p className="text-muted-foreground mb-4 text-xs">{t('playground.compare-desc')}</p>
               <PlaygroundCompareView
                 accounts={cloudAccounts}
                 selectedModel={effectiveSelectedModel}
@@ -432,29 +456,28 @@ export const PlaygroundPage: React.FC = () => {
                 baseUrl={baseUrl}
                 availableModels={visibleAvailableModels}
               />
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </section>
+          </TabsContent>
 
-        {/* Account Models Benchmark */}
-        <TabsContent value="benchmark" className="space-y-6 pt-2">
-          <PlaygroundAccountBenchmark
-            accounts={cloudAccounts}
-            availableModels={visibleAvailableModels}
-            onlyVisibleModels={onlyVisibleModels}
-            modelVisibility={modelVisibility}
-          />
-        </TabsContent>
+          <TabsContent value="benchmark" className="mt-0 space-y-3.5">
+            {accountNotice}
+            <PlaygroundAccountBenchmark
+              accounts={cloudAccounts}
+              availableModels={visibleAvailableModels}
+              onlyVisibleModels={onlyVisibleModels}
+              modelVisibility={modelVisibility}
+            />
+          </TabsContent>
 
-        {/* Dual Model Comparison */}
-        <TabsContent value="dual" className="space-y-6 pt-2">
-          <PlaygroundDualView
-            accounts={cloudAccounts}
-            availableModels={visibleAvailableModels}
-            baseUrl={baseUrl}
-          />
-        </TabsContent>
-      </Tabs>
+          <TabsContent value="dual" className="mt-0 space-y-3.5">
+            <PlaygroundDualView
+              accounts={cloudAccounts}
+              availableModels={visibleAvailableModels}
+              baseUrl={baseUrl}
+            />
+          </TabsContent>
+        </Tabs>
+      </div>
     </div>
   );
 };

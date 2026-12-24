@@ -92,6 +92,28 @@ afterEach(() => {
 });
 
 describe('Playground lifecycle', () => {
+  it('explains empty account choices in comparison and benchmark tabs', async () => {
+    mocks.status.mockResolvedValue({ running: false });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mount(createElement(QueryClientProvider, { client }, createElement(PlaygroundPage)));
+    fireEvent.keyDown(screen.getByRole('tab', { name: en.playground['tab-single'] }), {
+      key: 'ArrowRight',
+    });
+    await screen.findByText(en.cloud.list.noAccounts);
+    expect(
+      screen.getByRole('button', { name: en.playground['select-all'] }).hasAttribute('disabled'),
+    ).toBe(true);
+    fireEvent.keyDown(screen.getByRole('tab', { name: en.playground['tab-compare'] }), {
+      key: 'ArrowRight',
+    });
+    await screen.findByText(en.cloud.list.noAccounts);
+    expect(
+      screen
+        .getByRole('combobox', { name: en.playground['target-account'] })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+  });
+
   it.each(['en', 'zh-CN'])(
     'uses %s for default and preset prompts without overwriting edits',
     async (language) => {

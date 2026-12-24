@@ -3,8 +3,6 @@ import { useTranslation } from 'react-i18next';
 import {
   ChevronDown,
   ChevronUp,
-  Columns2,
-  Cpu,
   Loader2,
   Play,
   RotateCcw,
@@ -15,7 +13,6 @@ import {
   User,
   Zap,
 } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -34,6 +31,7 @@ import type { PlaygroundExecuteResult, PlaygroundReasoningEffort } from '../play
 import { PlaygroundResponseCard } from './PlaygroundResponseCard';
 import { PLAYGROUND_PRESETS, type PromptPreset } from '../types';
 import { buildProxyModelOptions } from '../../components/proxy-example-models';
+import { PlaygroundModelPicker } from './PlaygroundModelPicker';
 
 interface PlaygroundDualViewProps {
   accounts: CloudAccountView[];
@@ -58,6 +56,21 @@ export const PlaygroundDualView: React.FC<PlaygroundDualViewProps> = ({
   const [maxTokens, setMaxTokens] = useState<number>(2048);
   const [reasoningEffort, setReasoningEffort] = useState<PlaygroundReasoningEffort>('default');
   const [showSettings, setShowSettings] = useState<boolean>(false);
+  const advancedPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showSettings) {
+      return;
+    }
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    advancedPanelRef.current?.scrollIntoView?.({
+      block: 'nearest',
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  }, [showSettings]);
 
   // Model A Configuration
   const [accountAId, setAccountAId] = useState<string>('auto');
@@ -264,322 +277,377 @@ export const PlaygroundDualView: React.FC<PlaygroundDualViewProps> = ({
   }, [resultA, resultB, t]);
 
   return (
-    <div className="space-y-6">
-      {/* Shared Prompt & Settings Card */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-            <Columns2 size={16} className="text-primary" />
-            <span>{t('playground.dual-title')}</span>
-          </CardTitle>
-          <CardDescription className="text-xs">{t('playground.dual-desc')}</CardDescription>
-        </CardHeader>
+    <div className="space-y-5">
+      <section className="bg-card border-border space-y-4 rounded-lg border p-5">
+        <p className="text-muted-foreground text-xs">{t('playground.dual-desc')}</p>
 
-        <CardContent className="space-y-4">
-          {/* Quick Presets */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-muted-foreground mr-1 text-xs font-medium">
-              {t('playground.presets-label')}:
-            </span>
-            {PLAYGROUND_PRESETS.map((p) => (
-              <Button
-                key={p.id}
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => applyPreset(p)}
-                disabled={isRunning}
-                className="text-muted-foreground hover:text-foreground h-7 px-2.5 text-xs"
-              >
-                {t(p.titleKey)}
-              </Button>
-            ))}
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="bg-muted/25 border-border space-y-2.5 rounded-lg border p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="bg-info-soft text-info border-info-border inline-flex items-center rounded border px-2 py-0.5 text-xs font-semibold">
+                {t('playground.model-a')}
+              </span>
+              {quotaA !== undefined && (
+                <span className="text-muted-foreground text-[11px] tabular-nums">
+                  {t('playground.quota-left')}: {quotaA}%
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="account-a" className="text-[11px]">
+                  {t('playground.target-account')}
+                </Label>
+                <Select value={accountAId} onValueChange={setAccountAId} disabled={isRunning}>
+                  <SelectTrigger id="account-a" className="bg-background h-8 text-xs">
+                    <SelectValue placeholder={t('playground.auto-pool')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">
+                      <div className="flex items-center gap-2">
+                        <Sparkles size={12} className="text-primary shrink-0" />
+                        <span>{t('playground.auto-pool')}</span>
+                      </div>
+                    </SelectItem>
+                    {accounts.map((acc) => (
+                      <SelectItem key={acc.id} value={acc.id}>
+                        <div className="flex items-center gap-2">
+                          {acc.avatar_url ? (
+                            <img
+                              src={acc.avatar_url}
+                              alt=""
+                              className="h-3.5 w-3.5 shrink-0 rounded-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <User size={12} className="text-muted-foreground shrink-0" />
+                          )}
+                          <span className="font-medium">{acc.name || acc.email}</span>
+                          {acc.email && (
+                            <span className="text-muted-foreground text-[10px]">({acc.email})</span>
+                          )}
+                          {acc.status_reason === 'rate_limited' && (
+                            <Badge variant="destructive" className="h-4 px-1 text-[9px]">
+                              {t('playground.rate-limited')}
+                            </Badge>
+                          )}
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="model-a" className="text-[11px]">
+                  {t('playground.model')}
+                </Label>
+                <PlaygroundModelPicker
+                  id="model-a"
+                  value={effectiveModelAId}
+                  onValueChange={setModelAId}
+                  models={availableModels}
+                  placeholder={t('playground.select-model')}
+                  disabled={isRunning}
+                  triggerClassName="bg-background h-8 text-xs"
+                  iconSize={12}
+                />
+              </div>
+            </div>
           </div>
 
-          {/* Prompt Textarea */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="dual-prompt" className="text-xs font-medium">
-                {t('playground.prompt')}
-              </Label>
-              <span className="text-muted-foreground text-[11px]">
+          <div className="bg-muted/25 border-border space-y-2.5 rounded-lg border p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="bg-success-soft text-success border-success-border inline-flex items-center rounded border px-2 py-0.5 text-xs font-semibold">
+                {t('playground.model-b')}
+              </span>
+              {quotaB !== undefined && (
+                <span className="text-muted-foreground text-[11px] tabular-nums">
+                  {t('playground.quota-left')}: {quotaB}%
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="account-b" className="text-[11px]">
+                  {t('playground.target-account')}
+                </Label>
+                <Select value={accountBId} onValueChange={setAccountBId} disabled={isRunning}>
+                  <SelectTrigger id="account-b" className="bg-background h-8 text-xs">
+                    <SelectValue placeholder={t('playground.auto-pool')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">
+                      <div className="flex items-center gap-2">
+                        <Sparkles size={12} className="text-primary shrink-0" />
+                        <span>{t('playground.auto-pool')}</span>
+                      </div>
+                    </SelectItem>
+                    {accounts.map((acc) => (
+                      <SelectItem key={acc.id} value={acc.id}>
+                        <div className="flex items-center gap-2">
+                          {acc.avatar_url ? (
+                            <img
+                              src={acc.avatar_url}
+                              alt=""
+                              className="h-3.5 w-3.5 shrink-0 rounded-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <User size={12} className="text-muted-foreground shrink-0" />
+                          )}
+                          <span className="font-medium">{acc.name || acc.email}</span>
+                          {acc.email && (
+                            <span className="text-muted-foreground text-[10px]">({acc.email})</span>
+                          )}
+                          {acc.status_reason === 'rate_limited' && (
+                            <Badge variant="destructive" className="h-4 px-1 text-[9px]">
+                              {t('playground.rate-limited')}
+                            </Badge>
+                          )}
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="model-b" className="text-[11px]">
+                  {t('playground.model')}
+                </Label>
+                <PlaygroundModelPicker
+                  id="model-b"
+                  value={effectiveModelBId}
+                  onValueChange={setModelBId}
+                  models={availableModels}
+                  placeholder={t('playground.select-model')}
+                  disabled={isRunning}
+                  triggerClassName="bg-background h-8 text-xs"
+                  iconSize={12}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor="dual-prompt" className="text-xs font-medium">
+              {t('playground.prompt')}
+            </Label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {PLAYGROUND_PRESETS.map((p) => (
+                <Button
+                  key={p.id}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => applyPreset(p)}
+                  disabled={isRunning}
+                  className="text-muted-foreground hover:text-foreground h-7 rounded-md px-2.5 text-xs"
+                >
+                  {t(p.titleKey)}
+                </Button>
+              ))}
+              <span className="text-muted-foreground ms-1 text-[11px]">
                 {t('playground.ctrl-enter-hint')}
               </span>
             </div>
-            <textarea
-              id="dual-prompt"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={onKeyDown}
-              disabled={isRunning}
-              rows={3}
-              placeholder={t('playground.prompt-placeholder')}
-              className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[80px] w-full resize-y rounded-md border px-3 py-2 text-sm focus-visible:ring-1 focus-visible:outline-none"
-            />
           </div>
+          <textarea
+            id="dual-prompt"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={onKeyDown}
+            disabled={isRunning}
+            rows={3}
+            placeholder={t('playground.prompt-placeholder')}
+            className="border-input/70 bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[88px] w-full resize-y rounded-lg border px-3.5 py-2.5 text-sm leading-relaxed focus-visible:ring-2 focus-visible:outline-none"
+          />
+        </div>
 
-          {/* Collapsible Advanced Parameters */}
-          <div className="rounded-md border">
-            <button
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={showSettings}
+              aria-controls="dual-advanced-settings"
               onClick={() => setShowSettings(!showSettings)}
-              className="hover:bg-muted/50 text-muted-foreground flex w-full items-center justify-between px-3 py-2 text-xs font-medium select-none"
+              className="text-muted-foreground hover:text-foreground h-8 gap-1.5 px-2.5 text-xs"
             >
-              <div className="flex items-center gap-1.5">
-                <Sliders size={13} />
-                <span>{t('playground.advanced-settings')}</span>
-              </div>
-              {showSettings ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-
-            {showSettings && (
-              <div className="bg-muted/20 space-y-3 border-t p-3 text-xs">
-                <div className="space-y-1">
-                  <Label htmlFor="dual-system-prompt" className="text-xs">
-                    {t('playground.system-prompt')}
-                  </Label>
-                  <textarea
-                    id="dual-system-prompt"
-                    value={systemPrompt}
-                    onChange={(e) => setSystemPrompt(e.target.value)}
-                    disabled={isRunning}
-                    placeholder={t('playground.system-prompt-placeholder')}
-                    rows={2}
-                    className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full resize-y rounded-md border px-3 py-1.5 text-xs focus-visible:ring-1 focus-visible:outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="space-y-1">
-                    <Label htmlFor="dual-temperature" className="text-xs">
-                      {t('playground.temperature')} ({temperature})
-                    </Label>
-                    <Input
-                      id="dual-temperature"
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="2"
-                      value={temperature}
-                      onChange={(e) => setTemperature(Number.parseFloat(e.target.value) || 0.7)}
-                      disabled={isRunning}
-                      className="h-8 text-xs"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="dual-max-tokens" className="text-xs">
-                      {t('playground.max-tokens')}
-                    </Label>
-                    <Input
-                      id="dual-max-tokens"
-                      type="number"
-                      step="256"
-                      min="64"
-                      max="65536"
-                      value={maxTokens}
-                      onChange={(e) => setMaxTokens(Number.parseInt(e.target.value, 10) || 2048)}
-                      disabled={isRunning}
-                      className="h-8 text-xs"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="dual-reasoning" className="text-xs">
-                      {t('playground.reasoning-level')}
-                    </Label>
-                    <Select
-                      value={reasoningEffort}
-                      onValueChange={(val) => setReasoningEffort(val as PlaygroundReasoningEffort)}
-                      disabled={isRunning}
-                    >
-                      <SelectTrigger id="dual-reasoning" className="h-8 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="default">{t('playground.reasoning-default')}</SelectItem>
-                        <SelectItem value="off">{t('playground.reasoning-off')}</SelectItem>
-                        <SelectItem value="low">{t('playground.reasoning-low')}</SelectItem>
-                        <SelectItem value="medium">{t('playground.reasoning-medium')}</SelectItem>
-                        <SelectItem value="high">{t('playground.reasoning-high')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Action Row */}
-          <div className="flex items-center justify-between border-t pt-3">
+              <Sliders size={13} aria-hidden="true" />
+              <span>{t('playground.advanced-settings')}</span>
+              {showSettings ? (
+                <ChevronUp size={13} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={13} aria-hidden="true" />
+              )}
+            </Button>
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={() => setPrompt('')}
               disabled={isRunning || !prompt}
-              className="text-muted-foreground hover:text-foreground h-8 gap-1 text-xs"
+              className="text-muted-foreground hover:text-foreground h-8 gap-1 px-2.5 text-xs"
             >
-              <RotateCcw size={13} />
+              <RotateCcw size={13} aria-hidden="true" />
               {t('playground.clear')}
             </Button>
+          </div>
 
-            <div className="flex items-center gap-2">
-              {isRunning && (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  onClick={handleStop}
-                  className="h-8 gap-1.5 text-xs font-medium"
-                >
-                  <StopCircle size={14} />
-                  <span>{t('playground.stop')}</span>
-                </Button>
-              )}
-
+          <div className="flex items-center gap-2">
+            {isRunning && (
               <Button
                 type="button"
-                variant="default"
+                variant="destructive"
                 size="sm"
-                onClick={handleRun}
-                disabled={isRunning || !prompt.trim() || !effectiveModelAId || !effectiveModelBId}
-                className="h-8 gap-1.5 text-xs font-medium"
+                onClick={handleStop}
+                className="h-9 gap-1.5 px-3.5 text-xs font-medium"
               >
-                {isRunning ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-                {isRunning ? t('playground.running-dual') : t('playground.run-dual')}
+                <StopCircle size={14} aria-hidden="true" />
+                <span>{t('playground.stop')}</span>
               </Button>
+            )}
+
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={handleRun}
+              disabled={isRunning || !prompt.trim() || !effectiveModelAId || !effectiveModelBId}
+              className="h-9 gap-1.5 px-4 text-xs font-medium"
+            >
+              {isRunning ? (
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Play size={14} aria-hidden="true" />
+              )}
+              {isRunning ? t('playground.running-dual') : t('playground.run-dual')}
+            </Button>
+          </div>
+        </div>
+
+        {showSettings && (
+          <div
+            ref={advancedPanelRef}
+            id="dual-advanced-settings"
+            className="bg-muted/30 border-border max-h-[min(55vh,360px)] space-y-2.5 overflow-y-auto rounded-lg border p-3 text-xs"
+          >
+            <div className="space-y-1">
+              <Label htmlFor="dual-system-prompt" className="text-xs">
+                {t('playground.system-prompt')}
+              </Label>
+              <textarea
+                id="dual-system-prompt"
+                value={systemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
+                disabled={isRunning}
+                placeholder={t('playground.system-prompt-placeholder')}
+                rows={2}
+                className="border-input/70 bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full resize-y rounded-md border px-3 py-1.5 text-xs focus-visible:ring-2 focus-visible:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1">
+                <Label htmlFor="dual-temperature" className="text-xs">
+                  {t('playground.temperature')} ({temperature})
+                </Label>
+                <Input
+                  id="dual-temperature"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="2"
+                  value={temperature}
+                  onChange={(e) => setTemperature(Number.parseFloat(e.target.value) || 0.7)}
+                  disabled={isRunning}
+                  className="bg-background h-8 text-xs tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="dual-max-tokens" className="text-xs">
+                  {t('playground.max-tokens')}
+                </Label>
+                <Input
+                  id="dual-max-tokens"
+                  type="number"
+                  step="256"
+                  min="64"
+                  max="65536"
+                  value={maxTokens}
+                  onChange={(e) => setMaxTokens(Number.parseInt(e.target.value, 10) || 2048)}
+                  disabled={isRunning}
+                  className="bg-background h-8 text-xs tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="dual-reasoning" className="text-xs">
+                  {t('playground.reasoning-level')}
+                </Label>
+                <Select
+                  value={reasoningEffort}
+                  onValueChange={(val) => setReasoningEffort(val as PlaygroundReasoningEffort)}
+                  disabled={isRunning}
+                >
+                  <SelectTrigger id="dual-reasoning" className="bg-background h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="default">{t('playground.reasoning-default')}</SelectItem>
+                    <SelectItem value="off">{t('playground.reasoning-off')}</SelectItem>
+                    <SelectItem value="low">{t('playground.reasoning-low')}</SelectItem>
+                    <SelectItem value="medium">{t('playground.reasoning-medium')}</SelectItem>
+                    <SelectItem value="high">{t('playground.reasoning-high')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        )}
+      </section>
 
       {/* Comparison Highlights Banner */}
       {comparisonSummary && (comparisonSummary.speedDiffText || comparisonSummary.ttftDiffText) && (
-        <div className="bg-primary/5 border-primary/20 flex flex-wrap items-center gap-4 rounded-md border p-3 text-xs">
-          <div className="text-primary flex items-center gap-1.5 font-semibold">
-            <Sparkles size={14} />
-            <span>{t('playground.comparison-summary')}:</span>
+        <div className="bg-info-soft border-info-border flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border px-4 py-2.5 text-xs">
+          <div className="text-info flex items-center gap-1.5 font-semibold">
+            <Sparkles size={14} aria-hidden="true" />
+            <span>{t('playground.comparison-summary')}</span>
           </div>
           {comparisonSummary.speedDiffText && (
-            <div className="flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-              <Zap size={13} />
+            <div className="text-success flex items-center gap-1 font-medium tabular-nums">
+              <Zap size={13} aria-hidden="true" />
               <span>{comparisonSummary.speedDiffText}</span>
             </div>
           )}
           {comparisonSummary.ttftDiffText && (
-            <div className="flex items-center gap-1 font-medium text-blue-600 dark:text-blue-400">
-              <Timer size={13} />
+            <div className="text-info flex items-center gap-1 font-medium tabular-nums">
+              <Timer size={13} aria-hidden="true" />
               <span>{comparisonSummary.ttftDiffText}</span>
             </div>
           )}
         </div>
       )}
 
-      {/* Side-by-Side Dual Columns */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {/* Column A */}
-        <div className="space-y-3">
-          <Card className="border shadow-2xs">
-            <CardHeader className="bg-muted/30 border-b px-3 py-2.5">
-              <div className="flex items-center justify-between">
-                <Badge variant="outline" className="px-2 text-xs font-semibold">
-                  {t('playground.model-a')}
-                </Badge>
-                {quotaA !== undefined && (
-                  <span className="text-muted-foreground text-[11px]">
-                    {t('playground.quota-left')}: {quotaA}%
-                  </span>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2 p-3">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="account-a" className="text-[11px]">
-                    {t('playground.target-account')}
-                  </Label>
-                  <Select value={accountAId} onValueChange={setAccountAId} disabled={isRunning}>
-                    <SelectTrigger id="account-a" className="h-8 text-xs">
-                      <SelectValue placeholder={t('playground.auto-pool')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="auto">
-                        <div className="flex items-center gap-2">
-                          <Sparkles size={12} className="text-primary shrink-0" />
-                          <span>{t('playground.auto-pool')}</span>
-                        </div>
-                      </SelectItem>
-                      {accounts.map((acc) => (
-                        <SelectItem key={acc.id} value={acc.id}>
-                          <div className="flex items-center gap-2">
-                            {acc.avatar_url ? (
-                              <img
-                                src={acc.avatar_url}
-                                alt=""
-                                className="h-3.5 w-3.5 shrink-0 rounded-full object-cover"
-                                referrerPolicy="no-referrer"
-                              />
-                            ) : (
-                              <User size={12} className="text-muted-foreground shrink-0" />
-                            )}
-                            <span className="font-medium">{acc.name || acc.email}</span>
-                            {acc.email && (
-                              <span className="text-muted-foreground text-[10px]">
-                                ({acc.email})
-                              </span>
-                            )}
-                            {acc.status_reason === 'rate_limited' && (
-                              <Badge variant="destructive" className="h-4 px-1 text-[9px]">
-                                {t('playground.rate-limited')}
-                              </Badge>
-                            )}
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="model-a" className="text-[11px]">
-                    {t('playground.model')}
-                  </Label>
-                  <Select
-                    value={effectiveModelAId}
-                    onValueChange={setModelAId}
-                    disabled={isRunning}
-                  >
-                    <SelectTrigger id="model-a" className="h-8 text-xs">
-                      <SelectValue placeholder={t('playground.select-model')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availableModels.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>
-                          <div className="flex items-center gap-2">
-                            <Cpu size={12} className="text-muted-foreground shrink-0" />
-                            <span>{m.name || m.id}</span>
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Column A Output */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="min-w-0">
           {isLoadingA && (
-            <Card className="text-muted-foreground flex flex-col items-center justify-center space-y-2 border p-8 text-center">
-              <Loader2 size={24} className="text-primary animate-spin" />
+            <div className="bg-card border-border text-muted-foreground flex flex-col items-center justify-center gap-2 rounded-lg border p-8 text-center">
+              <Loader2 size={22} className="text-primary animate-spin" aria-hidden="true" />
               <div className="text-xs font-medium">{t('playground.running')}</div>
-            </Card>
+            </div>
           )}
 
           {!isLoadingA && resultA && (
             <PlaygroundResponseCard
               result={resultA}
+              sideLabel={t('playground.model-a')}
               selectedAccountEmail={accountA?.email}
               accountAvatarUrl={accountA?.avatar_url ?? undefined}
               baseUrl={baseUrl}
@@ -588,114 +656,24 @@ export const PlaygroundDualView: React.FC<PlaygroundDualViewProps> = ({
           )}
 
           {!isLoadingA && !resultA && (
-            <div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-xs">
+            <div className="border-border text-muted-foreground rounded-lg border border-dashed p-8 text-center text-xs">
               {t('playground.dual-awaiting')}
             </div>
           )}
         </div>
 
-        {/* Column B */}
-        <div className="space-y-3">
-          <Card className="border shadow-2xs">
-            <CardHeader className="bg-muted/30 border-b px-3 py-2.5">
-              <div className="flex items-center justify-between">
-                <Badge variant="outline" className="px-2 text-xs font-semibold">
-                  {t('playground.model-b')}
-                </Badge>
-                {quotaB !== undefined && (
-                  <span className="text-muted-foreground text-[11px]">
-                    {t('playground.quota-left')}: {quotaB}%
-                  </span>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2 p-3">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="account-b" className="text-[11px]">
-                    {t('playground.target-account')}
-                  </Label>
-                  <Select value={accountBId} onValueChange={setAccountBId} disabled={isRunning}>
-                    <SelectTrigger id="account-b" className="h-8 text-xs">
-                      <SelectValue placeholder={t('playground.auto-pool')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="auto">
-                        <div className="flex items-center gap-2">
-                          <Sparkles size={12} className="text-primary shrink-0" />
-                          <span>{t('playground.auto-pool')}</span>
-                        </div>
-                      </SelectItem>
-                      {accounts.map((acc) => (
-                        <SelectItem key={acc.id} value={acc.id}>
-                          <div className="flex items-center gap-2">
-                            {acc.avatar_url ? (
-                              <img
-                                src={acc.avatar_url}
-                                alt=""
-                                className="h-3.5 w-3.5 shrink-0 rounded-full object-cover"
-                                referrerPolicy="no-referrer"
-                              />
-                            ) : (
-                              <User size={12} className="text-muted-foreground shrink-0" />
-                            )}
-                            <span className="font-medium">{acc.name || acc.email}</span>
-                            {acc.email && (
-                              <span className="text-muted-foreground text-[10px]">
-                                ({acc.email})
-                              </span>
-                            )}
-                            {acc.status_reason === 'rate_limited' && (
-                              <Badge variant="destructive" className="h-4 px-1 text-[9px]">
-                                {t('playground.rate-limited')}
-                              </Badge>
-                            )}
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="model-b" className="text-[11px]">
-                    {t('playground.model')}
-                  </Label>
-                  <Select
-                    value={effectiveModelBId}
-                    onValueChange={setModelBId}
-                    disabled={isRunning}
-                  >
-                    <SelectTrigger id="model-b" className="h-8 text-xs">
-                      <SelectValue placeholder={t('playground.select-model')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availableModels.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>
-                          <div className="flex items-center gap-2">
-                            <Cpu size={12} className="text-muted-foreground shrink-0" />
-                            <span>{m.name || m.id}</span>
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Column B Output */}
+        <div className="min-w-0">
           {isLoadingB && (
-            <Card className="text-muted-foreground flex flex-col items-center justify-center space-y-2 border p-8 text-center">
-              <Loader2 size={24} className="text-primary animate-spin" />
+            <div className="bg-card border-border text-muted-foreground flex flex-col items-center justify-center gap-2 rounded-lg border p-8 text-center">
+              <Loader2 size={22} className="text-primary animate-spin" aria-hidden="true" />
               <div className="text-xs font-medium">{t('playground.running')}</div>
-            </Card>
+            </div>
           )}
 
           {!isLoadingB && resultB && (
             <PlaygroundResponseCard
               result={resultB}
+              sideLabel={t('playground.model-b')}
               selectedAccountEmail={accountB?.email}
               accountAvatarUrl={accountB?.avatar_url ?? undefined}
               baseUrl={baseUrl}
@@ -704,7 +682,7 @@ export const PlaygroundDualView: React.FC<PlaygroundDualViewProps> = ({
           )}
 
           {!isLoadingB && !resultB && (
-            <div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-xs">
+            <div className="border-border text-muted-foreground rounded-lg border border-dashed p-8 text-center text-xs">
               {t('playground.dual-awaiting')}
             </div>
           )}
