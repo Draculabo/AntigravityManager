@@ -2,6 +2,96 @@
 
 # Changelog
 
+# 🚀 Antigravity Manager Release v0.38.0
+
+**Release Date:** 2026-12-24
+**Since v0.37.0:** 31 commits · 4 merged PRs · 2 verified contributors
+
+> This release includes updates in Desktop & User Experience, Proxy Gateway & Models, Accounts & Core, Tooling & Maintenance.
+
+---
+
+## ✨ Highlights
+
+- **Feature** — add Gemini-quota-only routing mode ([7bf2eff](https://github.com/Draculabo/AntigravityManager/commit/7bf2eff108d232f9715b6701bbee58a9528d6427), [#518](https://github.com/Draculabo/AntigravityManager/pull/518))
+- **Feature** — show token sources and live execution details ([63cf2ae](https://github.com/Draculabo/AntigravityManager/commit/63cf2aef37a5ce0efc30891b39b6e1b9ba20d254), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Feature** — expose available models and credit thresholds to the desktop ([703b785](https://github.com/Draculabo/AntigravityManager/commit/703b78551b94cae6e40d7c6ebdb5279f74fca59d), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Feature** — reconcile tier and window balances across quota cards ([f12afc3](https://github.com/Draculabo/AntigravityManager/commit/f12afc3b6277a24d76719580918407924b2375c2), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Feature** — attribute local cycle usage by reset time and label estimates ([8ce67a9](https://github.com/Draculabo/AntigravityManager/commit/8ce67a98bcf3c3ba02be01553c969efdcb53d625), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+
+---
+
+## 🖥️ Desktop & User Experience
+
+- **Maintenance** — update package metadata to v0.37.0 ([384744c](https://github.com/Draculabo/AntigravityManager/commit/384744cd56d9eef008133310fc97f1b4cbfcae51), [#520](https://github.com/Draculabo/AntigravityManager/pull/520))
+- **Fix** — reuse the Windows Node runtime after checksum verification ([62db191](https://github.com/Draculabo/AntigravityManager/commit/62db191e12534fb0f6fc401b42a24e44db3e543e), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Performance** — stream history in batches and prioritize live session updates ([19641bb](https://github.com/Draculabo/AntigravityManager/commit/19641bb9626db77a8cee73d8a129838ba4fb4725), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — derive diagnostic ownership from the active profile ([293f6bd](https://github.com/Draculabo/AntigravityManager/commit/293f6bd4e11d2db6c02b90246d39bbc8ff55425c), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Refactoring** — match client executables and profile arguments explicitly ([e9fc12c](https://github.com/Draculabo/AntigravityManager/commit/e9fc12cbd949b6ccf17ce1caf98cd8d0c10e9698), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+
+---
+
+## 🌐 Proxy Gateway & Models
+
+- **Feature** — add Gemini-quota-only routing mode ([7bf2eff](https://github.com/Draculabo/AntigravityManager/commit/7bf2eff108d232f9715b6701bbee58a9528d6427), [#518](https://github.com/Draculabo/AntigravityManager/pull/518))
+- **Fix** — search all configured client installation directories ([d950d3a](https://github.com/Draculabo/AntigravityManager/commit/d950d3a2d3715019d5d018afd6a756a66c14b44f), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — show upstream proxy directly in gateway settings ([c6dcefd](https://github.com/Draculabo/AntigravityManager/commit/c6dcefde4270750e3c604893da830ad853ab13c9), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+
+---
+
+## 🏗️ Accounts & Core
+
+- **Fix** — verify Windows Classic OAuth grants before switch ([5533443](https://github.com/Draculabo/AntigravityManager/commit/553344316f3b8afa5b03722c94610868f221df57), [#521](https://github.com/Draculabo/AntigravityManager/pull/521))
+- **Feature** — expose available models and credit thresholds to the desktop ([703b785](https://github.com/Draculabo/AntigravityManager/commit/703b78551b94cae6e40d7c6ebdb5279f74fca59d), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — distinguish weekly exhaustion from short-window cooldown ([016e4d1](https://github.com/Draculabo/AntigravityManager/commit/016e4d17d1ee6608de074b350fec6e5bf3ef020f), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Feature** — reconcile tier and window balances across quota cards ([f12afc3](https://github.com/Draculabo/AntigravityManager/commit/f12afc3b6277a24d76719580918407924b2375c2), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — isolate flagship quota and resolve missing window balances ([db2ae7f](https://github.com/Draculabo/AntigravityManager/commit/db2ae7f73c021ee962c37f95f0ceff14d35c2d2d), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — align tier badges and pool statistics with the model catalog ([8fcabd0](https://github.com/Draculabo/AntigravityManager/commit/8fcabd0be3d8547c746e6a4f3279d26157303c6f), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — keep quota cards consistent across layouts and reset boundaries ([a60d7eb](https://github.com/Draculabo/AntigravityManager/commit/a60d7eb4f577681d1db9a4b3c6517dabfbe1ba9b), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Feature** — attribute local cycle usage by reset time and label estimates ([8ce67a9](https://github.com/Draculabo/AntigravityManager/commit/8ce67a98bcf3c3ba02be01553c969efdcb53d625), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — preserve the full provider model catalog ([fbfab75](https://github.com/Draculabo/AntigravityManager/commit/fbfab75a29551bba868fd3b3c86b9f5f66fd2daa), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — match quota windows and recommendation families by token ([71d8cd5](https://github.com/Draculabo/AntigravityManager/commit/71d8cd56ab0fd1eba493c1ca4c9e58964462551e), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+
+---
+
+## 🔧 Tooling & Maintenance
+
+- **Performance** — reduce Session Activity polling and file I/O ([3cd04b5](https://github.com/Draculabo/AntigravityManager/commit/3cd04b5e09e4853acde0b69cd7181c4d4051ad36), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — keep the session recorder intact during smoke builds ([343d985](https://github.com/Draculabo/AntigravityManager/commit/343d9858482797fddac73af2008913cca2977683), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — preserve incomplete transcript steps and deduplicate replays ([93e8c6b](https://github.com/Draculabo/AntigravityManager/commit/93e8c6b99046936cf2f063fdae324d0f35425592), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — reconcile provisional token usage with recorded requests ([4aff939](https://github.com/Draculabo/AntigravityManager/commit/4aff939d73f73635886e7160d7ab94769f0897d9), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Feature** — show token sources and live execution details ([63cf2ae](https://github.com/Draculabo/AntigravityManager/commit/63cf2aef37a5ce0efc30891b39b6e1b9ba20d254), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Tests** — isolate diagnostic profiles and verify live sessions and packaged startup ([6677740](https://github.com/Draculabo/AntigravityManager/commit/6677740c461d4423ef87575094ce5a6a1af0644f), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Maintenance** — remove obsolete Codex project skills ([4ae7e96](https://github.com/Draculabo/AntigravityManager/commit/4ae7e961ca67609ff8c6aaebd019bd7fe27c20eb), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — resolve skill contracts against the active project mirror ([a00c6e2](https://github.com/Draculabo/AntigravityManager/commit/a00c6e2491fc7c8cb4e3ebee4f8df6fb527b158e), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — detect output modalities across all response parts ([c68943b](https://github.com/Draculabo/AntigravityManager/commit/c68943b3445d25513649a9edd8d2dc86d4a7684c), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Fix** — refresh session watchers and read all live snapshots in batches ([3c5cec7](https://github.com/Draculabo/AntigravityManager/commit/3c5cec73526d2e9734bb918166ca774bbc6f452e), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Feature** — page through complete conversation and execution histories ([bfa8563](https://github.com/Draculabo/AntigravityManager/commit/bfa8563e745a8b13009782bf913d92d72eaf7d8b), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Maintenance** — guard against silent truncation and ambiguous matching ([48e5f01](https://github.com/Draculabo/AntigravityManager/commit/48e5f01fc9fc0c2c1e9081038a789eb99c45f149), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+- **Refactoring** — remove application OpenTelemetry exporters and retain local timings ([4715120](https://github.com/Draculabo/AntigravityManager/commit/4715120d533a10b1cde45128ec99f6862578ecbe), [#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+
+---
+
+## 👥 Contributors
+
+Thanks to everyone who contributed to this release.
+
+@Draculabo · @mvanhorn
+
+<details>
+<summary>Merged pull requests and authors</summary>
+
+- feat(proxy-gateway): add Gemini-quota-only routing mode by @mvanhorn ([#518](https://github.com/Draculabo/AntigravityManager/pull/518))
+- chore(linux): update package metadata to v0.37.0 by @Draculabo ([#520](https://github.com/Draculabo/AntigravityManager/pull/520))
+- fix(accounts): verify Windows Classic OAuth grants before switch by @Draculabo ([#521](https://github.com/Draculabo/AntigravityManager/pull/521))
+- Dev by @Draculabo ([#525](https://github.com/Draculabo/AntigravityManager/pull/525))
+
+</details>
+
+---
+
+**Full Changelog:** https://github.com/Draculabo/AntigravityManager/compare/v0.37.0...v0.38.0
+
 # 🚀 Antigravity Manager Release v0.37.0
 
 **Release Date:** 2026-12-19
