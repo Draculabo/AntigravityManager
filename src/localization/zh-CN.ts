@@ -1573,10 +1573,11 @@ const zhCn = {
       'url-invalid': '请输入有效的 HTTP 或 HTTPS 代理地址。',
       sponsor: {
         label: '赞助商',
-        titlePre: 'Scamalytics 认证 ',
-        titleHighlight: '98.7% 低风险住宅 IP',
+        titlePre: 'Antigravity 专用',
+        titleHighlight: '静态家庭 ISP IP',
         titlePost: '',
-        subtitle: '覆盖 195 国，HTTP(S) 粘性会话最长 72 小时，流量永久有效，免 KYC',
+        subtitle:
+          '独享固定 IP 不限流量，支持 HTTP(S)，另有住宅代理池（Scamalytics 评分 98.7% 低风险）',
         discount: '7 折',
         copy: '复制优惠码 {{code}}',
         copied: '已复制优惠码 {{code}}',

@@ -1045,11 +1045,11 @@ const tr = {
       'url-invalid': 'Geçerli bir HTTP veya HTTPS proxy adresi girin.',
       sponsor: {
         label: 'Sponsor',
-        titlePre: 'Scamalytics onaylı ',
-        titleHighlight: '%98,7 temiz konut IP’leri',
+        titlePre: 'Antigravity için ',
+        titleHighlight: 'statik ev tipi ISP IP’leri',
         titlePost: '',
         subtitle:
-          '195 ülke, HTTP(S) ile 72 saate kadar sabit oturum, şehir/ISP/posta kodu hedefleme, süresi dolmayan trafik, KYC yok',
+          'HTTP(S) ile sınırsız trafikli özel IP ve konut havuzları (Scamalytics puanına göre %98,7 düşük riskli)',
         discount: '%30 indirim',
         copy: '{{code}} promosyon kodunu kopyala',
         copied: '{{code}} kodu kopyalandı',

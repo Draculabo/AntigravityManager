@@ -1692,10 +1692,10 @@ const en = {
       sponsor: {
         label: 'Sponsor',
         titlePre: '',
-        titleHighlight: '98.7% clean residential IPs',
-        titlePost: ', rated by Scamalytics',
+        titleHighlight: 'Static home ISP IPs',
+        titlePost: ' for Antigravity',
         subtitle:
-          '195 countries, sticky up to 72h over HTTP(S), City/ISP/ZIP targeting, traffic never expires, no KYC',
+          'Dedicated IP with unlimited traffic over HTTP(S), plus residential pools (98.7% low risk on Scamalytics)',
         discount: '30% off',
         copy: 'Copy promo code {{code}}',
         copied: 'Promo code {{code}} copied',

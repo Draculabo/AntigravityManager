@@ -1055,10 +1055,10 @@ const ru = {
       sponsor: {
         label: 'Спонсор',
         titlePre: '',
-        titleHighlight: '98,7% чистых резидентских IP',
-        titlePost: ' по оценке Scamalytics',
+        titleHighlight: 'Статические домашние ISP IP',
+        titlePost: ' для Antigravity',
         subtitle:
-          '195 стран, sticky до 72 ч по HTTP(S), таргетинг City/ISP/ZIP, трафик не сгорает, без KYC',
+          'Выделенный IP без лимита по HTTP(S), плюс резидентские пулы (98,7% низкий риск по оценке Scamalytics)',
         discount: '-30%',
         copy: 'Скопировать промокод {{code}}',
         copied: 'Промокод {{code}} скопирован',

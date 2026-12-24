@@ -1042,10 +1042,10 @@ const vi = {
       sponsor: {
         label: 'Nhà tài trợ',
         titlePre: '',
-        titleHighlight: '98,7% IP dân cư sạch',
-        titlePost: ', đánh giá bởi Scamalytics',
+        titleHighlight: 'IP ISP gia đình tĩnh',
+        titlePost: ' cho Antigravity',
         subtitle:
-          '195 quốc gia, sticky tới 72h qua HTTP(S), chọn theo thành phố/ISP/ZIP, lưu lượng không hết hạn, không cần KYC',
+          'IP riêng lưu lượng không giới hạn qua HTTP(S), kèm pool dân cư (98,7% rủi ro thấp theo điểm Scamalytics)',
         discount: 'Giảm 30%',
         copy: 'Sao chép mã {{code}}',
         copied: 'Đã sao chép mã {{code}}',

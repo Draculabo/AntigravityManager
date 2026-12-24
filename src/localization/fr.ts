@@ -1218,10 +1218,10 @@ const fr = {
       sponsor: {
         label: 'Sponsor',
         titlePre: '',
-        titleHighlight: '98,7 % d’IP résidentielles propres',
-        titlePost: ', évaluées par Scamalytics',
+        titleHighlight: 'IP ISP résidentielles statiques',
+        titlePost: ' pour Antigravity',
         subtitle:
-          '195 pays, sessions sticky jusqu’à 72 h en HTTP(S), ciblage ville/ISP/ZIP, trafic sans expiration, sans KYC',
+          'IP dédiée à trafic illimité en HTTP(S), plus pools résidentiels (98,7 % à faible risque selon Scamalytics)',
         discount: '-30 %',
         copy: 'Copier le code promo {{code}}',
         copied: 'Code promo {{code}} copié',

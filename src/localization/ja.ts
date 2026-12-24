@@ -1136,10 +1136,11 @@ const ja = {
       'url-invalid': '有効な HTTP または HTTPS プロキシ URL を入力してください。',
       sponsor: {
         label: 'スポンサー',
-        titlePre: 'Scamalytics 評価 ',
-        titleHighlight: '98.7% 低リスクのレジデンシャル IP',
+        titlePre: 'Antigravity 向け',
+        titleHighlight: '静的家庭用 ISP IP',
         titlePost: '',
-        subtitle: '195か国対応、HTTP(S) で最大72時間スティッキー、通信量無期限、KYC 不要',
+        subtitle:
+          '占有固定 IP・通信量無制限（HTTP(S)）、住宅 IP プールも提供（Scamalytics 評価 98.7% 低リスク）',
         discount: '30% オフ',
         copy: 'プロモコード {{code}} をコピー',
         copied: 'プロモコード {{code}} をコピーしました',

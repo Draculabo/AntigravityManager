@@ -1953,10 +1953,10 @@ const ptBR = {
       sponsor: {
         label: 'Patrocinador',
         titlePre: '',
-        titleHighlight: '98,7% de IPs residenciais limpos',
-        titlePost: ', avaliados pela Scamalytics',
+        titleHighlight: 'IPs ISP residenciais estáticos',
+        titlePost: ' para Antigravity',
         subtitle:
-          '195 países, sessões sticky de até 72h em HTTP(S), segmentação por cidade/ISP/CEP, tráfego sem validade, sem KYC',
+          'IP dedicado com tráfego ilimitado via HTTP(S), além de pools residenciais (98,7% baixo risco na Scamalytics)',
         discount: '30% off',
         copy: 'Copiar código promocional {{code}}',
         copied: 'Código {{code}} copiado',
