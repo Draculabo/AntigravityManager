@@ -1573,11 +1573,10 @@ const zhCn = {
       'url-invalid': '请输入有效的 HTTP 或 HTTPS 代理地址。',
       sponsor: {
         label: '赞助商',
-        titlePre: 'Antigravity 专用',
-        titleHighlight: '静态家庭 ISP IP',
+        titlePre: '适合 Antigravity 的',
+        titleHighlight: '静态家庭 IP',
         titlePost: '',
-        subtitle:
-          '独享固定 IP 不限流量，支持 HTTP(S)，另有住宅代理池（Scamalytics 评分 98.7% 低风险）',
+        subtitle: '独享 IP，不限流量；住宅代理池 98.7% 低风险（Scamalytics 评分）',
         discount: '7 折',
         copy: '复制优惠码 {{code}}',
         copied: '已复制优惠码 {{code}}',

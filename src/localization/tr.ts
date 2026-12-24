@@ -1046,10 +1046,10 @@ const tr = {
       sponsor: {
         label: 'Sponsor',
         titlePre: 'Antigravity için ',
-        titleHighlight: 'statik ev tipi ISP IP’leri',
+        titleHighlight: 'statik ev IP’leri',
         titlePost: '',
         subtitle:
-          'HTTP(S) ile sınırsız trafikli özel IP ve konut havuzları (Scamalytics puanına göre %98,7 düşük riskli)',
+          'Size özel IP, sınırsız trafik. Konut havuzları: Scamalytics puanına göre %98,7 düşük riskli',
         discount: '%30 indirim',
         copy: '{{code}} promosyon kodunu kopyala',
         copied: '{{code}} kodu kopyalandı',

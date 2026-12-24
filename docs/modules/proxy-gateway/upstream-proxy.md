@@ -31,7 +31,7 @@ Copy the values from the ProxyLane dashboard. In the residential URL, `c_US_city
 location and `s_ag1` names the session: keep the same name to keep
 the same IP while that home device stays online.
 
-Code `AGMANAGER30` gives 30% off the first order.
+Code `AGMANAGER30` gives 30% off, one use per account.
 
 ## Save and enable
 

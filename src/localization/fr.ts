@@ -1218,10 +1218,10 @@ const fr = {
       sponsor: {
         label: 'Sponsor',
         titlePre: '',
-        titleHighlight: 'IP ISP résidentielles statiques',
+        titleHighlight: 'IP résidentielles statiques',
         titlePost: ' pour Antigravity',
         subtitle:
-          'IP dédiée à trafic illimité en HTTP(S), plus pools résidentiels (98,7 % à faible risque selon Scamalytics)',
+          'IP dédiée, trafic illimité. Pools résidentiels : 98,7 % à faible risque selon Scamalytics',
         discount: '-30 %',
         copy: 'Copier le code promo {{code}}',
         copied: 'Code promo {{code}} copié',

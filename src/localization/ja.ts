@@ -1137,10 +1137,9 @@ const ja = {
       sponsor: {
         label: 'スポンサー',
         titlePre: 'Antigravity 向け',
-        titleHighlight: '静的家庭用 ISP IP',
+        titleHighlight: '静的家庭用 IP',
         titlePost: '',
-        subtitle:
-          '占有固定 IP・通信量無制限（HTTP(S)）、住宅 IP プールも提供（Scamalytics 評価 98.7% 低リスク）',
+        subtitle: '専有 IP、通信量無制限。住宅 IP プールは 98.7% が低リスク（Scamalytics 評価）',
         discount: '30% オフ',
         copy: 'プロモコード {{code}} をコピー',
         copied: 'プロモコード {{code}} をコピーしました',

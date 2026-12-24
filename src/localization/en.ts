@@ -1692,10 +1692,9 @@ const en = {
       sponsor: {
         label: 'Sponsor',
         titlePre: '',
-        titleHighlight: 'Static home ISP IPs',
+        titleHighlight: 'Static home IPs',
         titlePost: ' for Antigravity',
-        subtitle:
-          'Dedicated IP with unlimited traffic over HTTP(S), plus residential pools (98.7% low risk on Scamalytics)',
+        subtitle: 'Unlimited traffic. Residential pools: 98.7% low risk on Scamalytics',
         discount: '30% off',
         copy: 'Copy promo code {{code}}',
         copied: 'Promo code {{code}} copied',

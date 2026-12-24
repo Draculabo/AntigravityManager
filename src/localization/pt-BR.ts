@@ -1953,10 +1953,10 @@ const ptBR = {
       sponsor: {
         label: 'Patrocinador',
         titlePre: '',
-        titleHighlight: 'IPs ISP residenciais estáticos',
+        titleHighlight: 'IPs residenciais estáticos',
         titlePost: ' para Antigravity',
         subtitle:
-          'IP dedicado com tráfego ilimitado via HTTP(S), além de pools residenciais (98,7% baixo risco na Scamalytics)',
+          'IP dedicado, tráfego ilimitado. Pools residenciais: 98,7% de baixo risco na Scamalytics',
         discount: '30% off',
         copy: 'Copiar código promocional {{code}}',
         copied: 'Código {{code}} copiado',
