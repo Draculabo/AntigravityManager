@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useToast } from '@/components/ui/use-toast';
 import { FLEWIP_SPONSOR_CODE, getFlewipSponsorUrl } from '../upstream-proxy-sponsor';
 
+const flewipLogoUrl = new URL('../../../assets/flewip.png', import.meta.url).href;
+
 export function FlewIPSponsorBanner() {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -61,13 +63,11 @@ export function FlewIPSponsorBanner() {
       />
 
       <div className="relative flex items-center gap-2 border-gray-200 pr-4 text-[#1b1b1b] sm:border-r dark:border-gray-700 dark:text-white">
-        <span
-          aria-hidden="true"
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-[#ff6b35] text-sm font-black text-white"
-        >
-          F
-        </span>
-        <span className="text-lg font-bold tracking-tight">FlewIP</span>
+        <img
+          src={flewipLogoUrl}
+          alt="FlewIP"
+          className="h-9 w-auto max-w-[150px] rounded-md object-contain"
+        />
       </div>
 
       <div className="relative min-w-[240px] flex-1">
