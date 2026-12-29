@@ -1,4 +1,3 @@
-import { invalidateMacOSKeychainRead } from '@/modules/antigravity-runtime/credentials/macosKeychainRead';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs, { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -62,6 +61,7 @@ vi.mock('node:path', async (original) => {
 });
 vi.mock('node:fs', () => ({
   default: {
+    constants: { R_OK: 4, W_OK: 2 },
     existsSync: (file: string) => state.files.has(file),
     readFileSync: (file: string) => {
       const value = state.files.get(file);
@@ -79,6 +79,7 @@ vi.mock('node:fs', () => ({
       state.files.set(file, value);
     },
     chmodSync: (file: string, mode: number) => state.effects.push(`chmod:${file}:${mode}`),
+    accessSync: vi.fn(),
     copyFileSync: (source: string, target: string) => {
       state.effects.push(`backup:${target}`);
       if (state.failBackup) {
@@ -184,6 +185,7 @@ vi.mock('@/shared/persistence/database/dbConnection', async () => {
       return {
         raw: {
           close: () => state.effects.push('sqlite-close'),
+          backup: async (target: string) => state.effects.push(`sqlite-backup:${target}`),
         },
         orm: {
           select: () => ({
@@ -192,6 +194,10 @@ vi.mock('@/shared/persistence/database/dbConnection', async () => {
                 get: () => {
                   const key = keyFrom(condition);
                   return state.rows.has(key) ? { value: state.rows.get(key) } : undefined;
+                },
+                all: () => {
+                  const key = keyFrom(condition);
+                  return state.rows.has(key) ? [{ value: state.rows.get(key) }] : [];
                 },
               }),
             }),
@@ -204,6 +210,9 @@ vi.mock('@/shared/persistence/database/dbConnection', async () => {
           delete: () => ({
             where: (condition: SQL) => ({ run: () => applyRow(keyFrom(condition)) }),
           }),
+          transaction(callback: (transaction: unknown) => void) {
+            callback(this);
+          },
         },
       };
     },
@@ -253,6 +262,7 @@ import {
   readMacOSCredentialStore,
   syncMacOSUnifiedCredential,
 } from '@/modules/antigravity-runtime/credentials/macosCredentialStore';
+import { invalidateMacOSKeychainRead } from '@/modules/antigravity-runtime/credentials/macosKeychainRead';
 
 const originalPlatform = process.platform;
 const credentials = {
@@ -360,6 +370,46 @@ describe('macOS account credential chain', () => {
         accounts: state.files.get(accountsFile),
       },
     }).toEqual({ ...installation, files: { ...installation.files, cli: undefined } });
+  });
+
+  it('supports five account identities across Classic, IDE and agy-cli readback', async () => {
+    const accounts = Array.from({ length: 5 }, (_, index) => ({
+      ...credentials,
+      email: `fixture-account-${index + 1}@example.invalid`,
+      token: {
+        ...credentials.token,
+        access_token: `synthetic-access-${index + 1}`,
+        refresh_token: `synthetic-refresh-${index + 1}`,
+        id_token: `synthetic-id-${index + 1}`,
+        project_id: `synthetic-project-${index + 1}`,
+      },
+    }));
+
+    for (const account of accounts) {
+      for (const target of ['classic', 'ide', 'agy'] as const) {
+        state.files.clear();
+        state.rows.clear();
+        state.files.set(database, 'synthetic database');
+        state.keychain = '';
+        state.unifiedKeychain = '';
+        state.findStatus = 0;
+        state.addStatus = 0;
+        invalidateMacOSKeychainRead();
+        if (target === 'agy') {
+          cliIdentity.mockResolvedValueOnce(account.email);
+        }
+
+        await (await prepareClientAccountWrite(account, target)).write();
+
+        invalidateMacOSKeychainRead();
+        await expect(readMacOSCredentialStore(true, true)).resolves.toMatchObject({
+          accessToken: account.token.access_token,
+          idToken: account.token.id_token,
+          refreshToken: account.token.refresh_token,
+          expiryTimestamp: account.token.expiry_timestamp,
+        });
+      }
+    }
   });
 
   it('preserves untrimmed fields, accepts millisecond expiry and keeps an empty root ID token', async () => {
@@ -572,9 +622,12 @@ describe('macOS account credential chain', () => {
     expect(state.files.has(cliFile)).toBe(false);
   });
 
-  it('reads only the refresh token and prefers the CLI cache after a failed system lookup', async () => {
+  it('reads the complete identity token and prefers the CLI cache after a failed system lookup', async () => {
     state.keychain = `go-keyring-base64:${Buffer.from(JSON.stringify(expectedPayload)).toString('base64')}`;
     await expect(readMacOSCredentialStore(true)).resolves.toEqual({
+      accessToken: 'synthetic-access',
+      expiryTimestamp: 1900000000,
+      idToken: 'synthetic-id',
       refreshToken: 'synthetic-refresh',
     });
     state.findStatus = 44;

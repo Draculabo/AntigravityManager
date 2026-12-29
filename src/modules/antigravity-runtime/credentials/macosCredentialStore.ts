@@ -9,8 +9,26 @@ import { writeIdeStandaloneCredentialPayload } from './ideStandaloneToken';
 import { readMacOSKeychain, setMacOSKeychain } from './macosKeychainRead';
 import { CredentialReadbackError } from '@/shared/auth/credentialReadbackError';
 
-const NestedRefreshTokenSchema = z.object({ token: z.object({ refresh_token: z.string() }) });
-const RefreshTokenSchema = z.object({ refresh_token: z.string() });
+const CredentialTokenSchema = z
+  .object({
+    access_token: z.string().trim().min(1).optional(),
+    refresh_token: z.string().trim().min(1),
+    id_token: z.string().trim().min(1).optional(),
+    project_id: z.string().trim().min(1).optional(),
+    expiry_timestamp: z.number().finite().optional(),
+    expiry: z.string().trim().min(1).optional(),
+  })
+  .passthrough();
+const NestedCredentialSchema = z
+  .object({
+    token: CredentialTokenSchema,
+    id_token: z.string().trim().min(1).optional(),
+  })
+  .passthrough();
+const FlatCredentialSchema = CredentialTokenSchema.extend({
+  id_token: z.string().trim().min(1).optional(),
+});
+const StoredAccountLabelSchema = z.object({ id_token_email: z.string().trim().pipe(z.email()) });
 const OAUTH_SCOPE =
   'https://www.googleapis.com/auth/userinfo.email openid https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.profile';
 
@@ -44,17 +62,68 @@ export function decodeMacOSCredentialBase64(value: string): Buffer {
   return bytes;
 }
 
-function parseRefreshToken(payload: string): { refreshToken: string } {
-  const parsed: unknown = JSON.parse(payload);
-  const nested = NestedRefreshTokenSchema.safeParse(parsed);
+export interface MacOSCredentialStoreToken {
+  refreshToken: string;
+  accessToken?: string;
+  idToken?: string;
+  accountEmail?: string;
+  projectId?: string;
+  expiryTimestamp?: number;
+}
+
+function parseCredentialStoreToken(payload: string): MacOSCredentialStoreToken {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    throw new Error('Refresh Token not found in keyring payload');
+  }
+
+  const nested = NestedCredentialSchema.safeParse(parsed);
+  let token: z.infer<typeof CredentialTokenSchema>;
+  let rootIdToken: string | undefined;
   if (nested.success) {
-    return { refreshToken: nested.data.token.refresh_token };
+    token = nested.data.token;
+    rootIdToken = nested.data.id_token;
+  } else {
+    const flat = FlatCredentialSchema.safeParse(parsed);
+    if (!flat.success) {
+      throw new Error('Refresh Token not found in keyring payload');
+    }
+    token = flat.data;
+    rootIdToken = flat.data.id_token;
   }
-  const flat = RefreshTokenSchema.safeParse(parsed);
-  if (flat.success) {
-    return { refreshToken: flat.data.refresh_token };
+  let expiryTimestamp = token.expiry_timestamp;
+  if (expiryTimestamp === undefined && token.expiry) {
+    const parsedExpiry = Date.parse(token.expiry);
+    if (!Number.isFinite(parsedExpiry)) {
+      throw new Error('Invalid credential expiry');
+    }
+    expiryTimestamp = Math.floor(parsedExpiry / 1000);
   }
-  throw new Error('Refresh Token not found in keyring payload');
+  if (expiryTimestamp !== undefined) {
+    if (expiryTimestamp > 10_000_000_000) {
+      expiryTimestamp = Math.trunc(expiryTimestamp / 1000);
+    }
+    if (!Number.isSafeInteger(expiryTimestamp) || expiryTimestamp <= 0) {
+      throw new Error('Invalid credential expiry');
+    }
+  }
+
+  const idToken = token.id_token || rootIdToken;
+  const accountEmail = StoredAccountLabelSchema.safeParse(parsed).data?.id_token_email;
+  return {
+    refreshToken: token.refresh_token,
+    ...(token.access_token ? { accessToken: token.access_token } : {}),
+    ...(idToken ? { idToken } : {}),
+    ...(accountEmail ? { accountEmail } : {}),
+    ...(token.project_id ? { projectId: token.project_id } : {}),
+    ...(expiryTimestamp !== undefined ? { expiryTimestamp } : {}),
+  };
+}
+
+function parseRefreshToken(payload: string): { refreshToken: string } {
+  return { refreshToken: parseCredentialStoreToken(payload).refreshToken };
 }
 
 function readFileCredentials(): { refreshToken: string } {
@@ -73,11 +142,9 @@ function readFileCredentials(): { refreshToken: string } {
   } catch {
     // A missing or invalid standalone cache falls through to the flat OAuth cache.
   }
-  const parsed: unknown = JSON.parse(
+  return parseCredentialStoreToken(
     fs.readFileSync(path.join(directory, 'oauth_creds.json'), 'utf8'),
   );
-  const credentials = RefreshTokenSchema.parse(parsed);
-  return { refreshToken: credentials.refresh_token };
 }
 
 /** Search CLI, standalone, then flat OAuth credentials when Keychain is unavailable. */
@@ -101,8 +168,10 @@ function readMacOSIdeFilePayload(): string {
 export async function readMacOSCredentialStore(
   allowFileFallback: boolean,
   fresh = false,
-): Promise<{ refreshToken: string }> {
-  return parseRefreshToken(await readMacOSKeychainPayloadAsync(allowFileFallback, false, fresh));
+): Promise<MacOSCredentialStoreToken> {
+  return parseCredentialStoreToken(
+    await readMacOSKeychainPayloadAsync(allowFileFallback, false, fresh),
+  );
 }
 
 export function readMacOSIdeCredentialPayload(): Promise<string> {
