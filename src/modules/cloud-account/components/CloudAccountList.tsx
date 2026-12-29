@@ -33,6 +33,7 @@ import {
 } from '@/modules/cloud-account/utils/quota-display';
 import { ACCOUNT_TIER_UNKNOWN_KEY } from '@/modules/cloud-account/utils/account-tier-filter';
 import { readCloudAccountSwitchErrorCode } from '@/modules/cloud-account/services/cloud-account-switch.schema';
+import { startAntigravity } from '@/modules/antigravity-runtime/actions/process';
 import {
   DEFAULT_CLOUD_ACCOUNT_LIST_FILTER,
   useCloudAccountListView,
@@ -254,12 +255,29 @@ function CloudAccountListContent() {
     switchMutation.mutate(
       { accountId: id, appTarget },
       {
-        onSuccess: () =>
+        onSuccess: async () => {
+          if (appTarget === 'agy') {
+            try {
+              await startAntigravity('agy');
+            } catch (error) {
+              toast({
+                error,
+                title: t(
+                  'cloud.toast.cliLaunchFailed',
+                  'Account switched, but Antigravity CLI could not be started',
+                ),
+                description: getLocalizedErrorMessage(error, t),
+                variant: 'destructive',
+              });
+              return;
+            }
+          }
           toast({
             title: t('cloud.toast.switched.title'),
             variant: 'success',
             description: t('cloud.toast.switched.description'),
-          }),
+          });
+        },
         onError: (err) => {
           const switchCode = readCloudAccountSwitchErrorCode(err) ?? 'switch-failed';
           const hasSpecificGuidance =

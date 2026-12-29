@@ -10,6 +10,7 @@ import { processError } from '../processErrors';
 import type { ClientAccountStorage, PreparedClientAccountWrite } from './clientAccountWrite';
 import {
   readMacOSCredentialStore,
+  syncMacOSUnifiedCredential,
   syncMacOSCredentialFiles,
   writeMacOSCredentialStore,
 } from './macosCredentialStore';
@@ -29,12 +30,18 @@ function syncMachineId(file: string, credentials: ClientAccountCredentials) {
   }
 }
 
-async function writeSystemCredentials(credentials: ClientAccountCredentials) {
+async function writeSystemCredentials(
+  credentials: ClientAccountCredentials,
+  target: AntigravityAppTarget,
+) {
   await writeMacOSCredentialStore(credentials.token);
   try {
-    syncMacOSCredentialFiles(credentials);
+    syncMacOSCredentialFiles(credentials, target);
   } catch {
     logger.warn('File credential sync warning');
+  }
+  if (target !== 'agy') {
+    await syncMacOSUnifiedCredential(credentials);
   }
 }
 
@@ -51,7 +58,7 @@ export function prepareMacOSClientAccountWrite(
     storage,
     write: async () => {
       if (target === 'agy') {
-        await writeSystemCredentials(credentials);
+        await writeSystemCredentials(credentials, target);
         const stored = await readMacOSCredentialStore(false, true);
         if (
           !credentials.token.refresh_token ||
@@ -74,7 +81,7 @@ export function prepareMacOSClientAccountWrite(
       }
       if (storage === 'credential-store') {
         try {
-          await writeSystemCredentials(credentials);
+          await writeSystemCredentials(credentials, target);
         } catch (error) {
           if (error instanceof KeychainReplacementError || !dbPath || !fs.existsSync(dbPath)) {
             throw error;

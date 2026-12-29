@@ -8,12 +8,23 @@ const native = vi.hoisted(() => ({
   setPassword: vi.fn(),
 }));
 const add = vi.hoisted(() => vi.fn());
+const securityDelete = vi.hoisted(() => vi.fn());
+const query = vi.hoisted(() => vi.fn());
+const nativeWrite = vi.hoisted(() => vi.fn());
+const nativeDelete = vi.hoisted(() => vi.fn());
+const denied = vi.hoisted(() => Symbol('denied'));
 vi.mock('keytar', () => ({ default: native }));
+vi.mock('@/shared/security/mac-keychain-query', () => ({ denied, queryMacKeychain: query }));
 vi.mock('@/modules/antigravity-runtime/credentials/macosSecurityAdd', async (original) => ({
   ...(await original<
     typeof import('@/modules/antigravity-runtime/credentials/macosSecurityAdd')
   >()),
   addWithSecurity: add,
+  deleteWithSecurity: securityDelete,
+}));
+vi.mock('@/modules/antigravity-runtime/credentials/macosKeychainNativeWrite', () => ({
+  writeMacOSKeychainNative: nativeWrite,
+  deleteMacOSKeychainNative: nativeDelete,
 }));
 
 const next = 'go-keyring-base64:bmV3';
@@ -31,6 +42,10 @@ beforeEach(() => {
       current = value;
     });
   add.mockReset().mockResolvedValue(false);
+  securityDelete.mockReset().mockResolvedValue(true);
+  query.mockReset().mockImplementation(async () => current);
+  nativeWrite.mockReset().mockResolvedValue(false);
+  nativeDelete.mockReset().mockResolvedValue(false);
 });
 
 it('creates through stdin only after saving and deleting the previous item', async () => {
@@ -45,8 +60,59 @@ it('creates through stdin only after saving and deleting the previous item', asy
   expect(current).toBe(next);
 });
 
+it('falls back to the Security.framework native writer after the CLI path', async () => {
+  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
+  securityDelete.mockImplementationOnce(async () => {
+    current = null;
+    return true;
+  });
+  nativeWrite.mockImplementationOnce(async (_account: string, value: string) => {
+    expect(current).toBeNull();
+    current = value;
+    return true;
+  });
+
+  try {
+    await setMacOSKeychain(next);
+  } finally {
+    platform.mockRestore();
+  }
+
+  expect(native.getPassword).not.toHaveBeenCalled();
+  expect(native.setPassword).not.toHaveBeenCalled();
+  expect(securityDelete).toHaveBeenCalledWith('antigravity');
+  expect(nativeDelete).toHaveBeenCalledExactlyOnceWith('antigravity');
+  expect(nativeWrite).toHaveBeenCalledExactlyOnceWith('antigravity', next);
+  expect(add).toHaveBeenCalledExactlyOnceWith(securityAddLine(next));
+  expect(current).toBe(next);
+});
+
+it('uses the native delete before rebuilding through security stdin', async () => {
+  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
+  nativeDelete.mockImplementationOnce(async () => {
+    current = null;
+    return true;
+  });
+  add.mockImplementationOnce(async () => {
+    expect(current).toBeNull();
+    current = next;
+    return true;
+  });
+
+  try {
+    await setMacOSKeychain(next);
+  } finally {
+    platform.mockRestore();
+  }
+
+  expect(nativeDelete).toHaveBeenCalledExactlyOnceWith('antigravity');
+  expect(securityDelete).not.toHaveBeenCalled();
+  expect(add).toHaveBeenCalledExactlyOnceWith(securityAddLine(next));
+});
+
 it('bounds the complete input line and excludes interactive command separators', () => {
   const line = securityAddLine(next)!;
+  expect(line).not.toContain(' -U');
   const full = next + 'a'.repeat(3900 - line.length);
   expect(securityAddLine(full)).toHaveLength(3900);
   expect(securityAddLine(full + 'a')).toBeNull();
@@ -55,13 +121,49 @@ it('bounds the complete input line and excludes interactive command separators',
 
 it('does not delete on backup failure', async () => {
   native.getPassword.mockRejectedValueOnce(new Error('private'));
+  query.mockResolvedValueOnce(denied);
   await expect(setMacOSKeychain(next)).rejects.toMatchObject({ outcome: 'unchanged' });
   expect(native.deletePassword).not.toHaveBeenCalled();
   expect(add).not.toHaveBeenCalled();
 });
 
+it('uses the security CLI when keytar cannot read an apple-tool ACL item', async () => {
+  native.getPassword.mockRejectedValueOnce(new Error('interaction not allowed'));
+  add.mockImplementationOnce(async () => {
+    current = next;
+    return true;
+  });
+
+  await setMacOSKeychain(next);
+
+  expect(query).toHaveBeenCalled();
+  expect(securityDelete).toHaveBeenCalledWith('antigravity');
+  expect(add).toHaveBeenCalledExactlyOnceWith(securityAddLine(next));
+  expect(current).toBe(next);
+});
+
+it('uses the unified Keychain account without changing the primary account name', async () => {
+  native.getPassword.mockRejectedValueOnce(new Error('interaction not allowed'));
+  add.mockImplementationOnce(async () => {
+    current = next;
+    return true;
+  });
+
+  await setMacOSKeychain(next, 'antigravity-unified');
+
+  expect(add).toHaveBeenCalledExactlyOnceWith(
+    securityAddLine(next, { account: 'antigravity-unified' }),
+  );
+});
+
 it('restores the exact previous value if both creation paths fail', async () => {
-  native.setPassword.mockRejectedValueOnce(new Error('private'));
+  nativeWrite
+    .mockReset()
+    .mockResolvedValueOnce(false)
+    .mockImplementationOnce(async (_account, value) => {
+      current = value;
+      return true;
+    });
   await expect(setMacOSKeychain(next)).rejects.toMatchObject({ outcome: 'restored' });
   expect(current).toBe('previous');
   expect(native.getPassword.mock.invocationCallOrder.at(-1)).toBeGreaterThan(

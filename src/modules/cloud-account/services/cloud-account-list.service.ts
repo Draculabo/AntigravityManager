@@ -35,6 +35,7 @@ type ListTarget = 'classic' | 'ide';
 type ActiveTarget = ListTarget | 'agy';
 
 export interface CloudAccountListDependencies {
+  platform?: NodeJS.Platform;
   acpIdentity?(accounts: CloudAccount[]): Promise<string> | undefined;
   getAccounts(): Promise<CloudAccount[]>;
   listOrganization?: typeof listCloudAccountOrganization;
@@ -107,7 +108,6 @@ function accountIdForCliEmail(accounts: CloudAccount[], email: string | null): s
 }
 
 interface ClientIdentities {
-  classicUsesCredentialStore: boolean;
   activeClassicAccountId: string;
   classicEmail: string;
   ideUsesCredentialStore: boolean;
@@ -119,7 +119,6 @@ interface ClientIdentities {
 
 function projectClientActivity(account: CloudAccount, identities: ClientIdentities) {
   const {
-    classicUsesCredentialStore,
     activeClassicAccountId,
     classicEmail,
     ideUsesCredentialStore,
@@ -129,10 +128,9 @@ function projectClientActivity(account: CloudAccount, identities: ClientIdentiti
     acp,
   } = identities;
   const accountEmail = normalizeAccountEmail(account.email);
-  const isClassicActive =
-    classicUsesCredentialStore && activeClassicAccountId
-      ? activeClassicAccountId === account.id
-      : classicEmail === accountEmail;
+  const isClassicActive = activeClassicAccountId
+    ? activeClassicAccountId === account.id
+    : classicEmail === accountEmail;
   const isIdeActive =
     ideUsesCredentialStore && activeIdeAccountId
       ? activeIdeAccountId === account.id
@@ -208,16 +206,18 @@ export function createCloudAccountListService(deps: CloudAccountListDependencies
       const metadata = accounts.length > 0 ? deps.listOrganization?.() : undefined;
       const groupNames = metadata && projectOrganizationGroupNames(metadata);
 
-      const shared = deps.sharesDesktopLogin?.() && cliEmail !== undefined;
+      // The CLI identity is the live macOS shared-login signal. Older installs
+      // can miss the marker file even though Classic and IDE already read the
+      // same Keychain account.
+      const shared =
+        cliEmail !== undefined &&
+        (deps.sharesDesktopLogin?.() === true || (deps.platform ?? process.platform) === 'darwin');
       const identities = {
-        classicUsesCredentialStore,
-        activeClassicAccountId:
-          shared && classicUsesCredentialStore ? activeAgyAccountId : activeClassicAccountId,
-        classicEmail: shared && classicUsesCredentialStore ? '' : classicEmail,
+        activeClassicAccountId: shared ? activeAgyAccountId : activeClassicAccountId,
+        classicEmail: shared ? '' : classicEmail,
         ideUsesCredentialStore,
-        activeIdeAccountId:
-          shared && ideUsesCredentialStore ? activeAgyAccountId : activeIdeAccountId,
-        ideEmail,
+        activeIdeAccountId: shared ? activeAgyAccountId : activeIdeAccountId,
+        ideEmail: shared ? '' : ideEmail,
         activeAgyAccountId,
         acp,
       };

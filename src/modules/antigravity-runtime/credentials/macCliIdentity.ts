@@ -5,16 +5,17 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { z } from 'zod';
 import { processError } from '../processErrors';
+import { detectAgyCliExecutablePath } from '../binary-patch/agyCliPathDetection';
 
-function standardCliPath(): string {
-  return path.join(os.homedir(), '.local', 'bin', 'agy');
+export function resolveMacCliExecutablePath(): string | null {
+  return detectAgyCliExecutablePath({ bypassConfig: true });
 }
 
 export function hasMacSharedLogin(): boolean {
   return (
     process.platform === 'darwin' &&
     existsSync(path.join(os.homedir(), '.gemini', 'antigravity-unified-session')) &&
-    existsSync(standardCliPath())
+    resolveMacCliExecutablePath() !== null
   );
 }
 
@@ -76,10 +77,14 @@ export function cliVerificationLink(text: string): string | undefined {
 }
 
 async function requestSignIn(): Promise<boolean> {
+  const executable = resolveMacCliExecutablePath();
+  if (!executable) {
+    return false;
+  }
   let verificationLink: string | undefined;
   const result = await new Promise<SignInResult>((resolve) => {
     execFile(
-      standardCliPath(),
+      executable,
       ['login'],
       { timeout: 310_000, maxBuffer: 65536, encoding: 'utf8' },
       (error, stdout, stderr) => {
@@ -128,9 +133,13 @@ export function parseCliLoginStatus(output: string): string | null {
 // Only query the standard installation. Listing accounts must not execute a PATH
 // match or a command supplied by imported settings.
 export function readMacCliIdentity(): Promise<string | null> {
+  const executable = resolveMacCliExecutablePath();
+  if (!executable) {
+    return Promise.resolve(null);
+  }
   return new Promise((resolve) => {
     execFile(
-      standardCliPath(),
+      executable,
       ['login', '--status'],
       { timeout: 8000, maxBuffer: 8192, encoding: 'utf8' },
       (error, stdout, stderr) => {

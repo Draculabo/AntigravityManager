@@ -38,6 +38,7 @@ import { writeLinuxIdeCredentialPayload } from './linuxIdeCredentialStore';
 import {
   buildMacOSIdeCredentialPayload,
   syncMacOSIdeCredentialFiles,
+  syncMacOSUnifiedCredential,
   writeMacOSKeychainPayload,
 } from './macosCredentialStore';
 import { writeMacOSServiceMachineId } from './macosClientSqlite';
@@ -212,6 +213,7 @@ export async function prepareClientAccountWrite(
           } catch {
             logger.warn('Failed to synchronize macOS IDE credential files');
           }
+          await syncMacOSUnifiedCredential(credentials);
           return;
         }
         if (syncIde && process.platform === 'linux') {
