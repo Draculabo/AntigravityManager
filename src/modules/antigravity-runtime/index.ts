@@ -6,6 +6,7 @@ export {
   observeProcesses,
 } from './processObserver';
 export { startFromContext } from './launch';
+export { resolveAgyCliExecutablePath, startAgyCli } from './agyCliLaunch';
 export { openAppConversation } from './openAppConversation';
 export { inspectIdeAccountIdentities, type IdeAccountIdentityState } from './ideAccountIdentity';
 export { stopFromContext } from './stop';

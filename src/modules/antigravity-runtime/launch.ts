@@ -18,6 +18,7 @@ import { runProcessOperation } from './operation';
 import { processError } from './processErrors';
 import type { LaunchContext, RuntimeProcess } from './types';
 import { usesWindowsRuntime } from './runtimePlatform';
+import { startAgyCli } from './agyCliLaunch';
 
 function insideMount(value: string, mount: string): boolean {
   return value === mount || value.startsWith(`${mount}/`);
@@ -211,7 +212,8 @@ export async function startFromContext(context: LaunchContext): Promise<{ pid: n
 export async function startAntigravity(target?: AntigravityAppTarget | null): Promise<void> {
   const resolved = resolveAntigravityAppTarget(target);
   if (resolved === 'agy') {
-    throw processError('missing-executable');
+    await startAgyCli();
+    return;
   }
   return runProcessOperation(resolved, 'starting', async () => {
     const context = await prepareLaunchContext(resolved);
