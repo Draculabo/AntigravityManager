@@ -2,6 +2,64 @@
 
 # Changelog
 
+# 🚀 Antigravity Manager Release v0.39.1
+
+**Release Date:** 2026-12-29
+**Since v0.39.0:** 5 commits · 3 merged PRs · 1 verified contributor
+
+> This release includes updates in Desktop & User Experience, Accounts & Core, Security & Reliability.
+
+---
+
+## ✨ Highlights
+
+- **Fix** — launch configured Antigravity CLI ([68d56c6](https://github.com/Draculabo/AntigravityManager/commit/68d56c698c7f58e2e22d6635909fc0d098407cf4), [#537](https://github.com/Draculabo/AntigravityManager/pull/537))
+- **Maintenance** — update package metadata to v0.39.0 ([953e0e4](https://github.com/Draculabo/AntigravityManager/commit/953e0e4b89dd252e02f900563c4d71f81aa080e0), [#530](https://github.com/Draculabo/AntigravityManager/pull/530))
+- **Maintenance** — update FlewIP sponsor logo ([d1c8b80](https://github.com/Draculabo/AntigravityManager/commit/d1c8b805f9dd3ae8b45597a8c93b6bb547a860ec), [#531](https://github.com/Draculabo/AntigravityManager/pull/531))
+- **Change** — fix macOS account switching across clients ([137e641](https://github.com/Draculabo/AntigravityManager/commit/137e641bf25d082a4f0b402f1a71d965dc59869b), [#537](https://github.com/Draculabo/AntigravityManager/pull/537))
+- **Change** — fix macOS credential readback coverage ([4fa45a5](https://github.com/Draculabo/AntigravityManager/commit/4fa45a5062ecb971ff1c83e202787da0842c8fae), [#537](https://github.com/Draculabo/AntigravityManager/pull/537))
+
+---
+
+## 🖥️ Desktop & User Experience
+
+- **Maintenance** — update package metadata to v0.39.0 ([953e0e4](https://github.com/Draculabo/AntigravityManager/commit/953e0e4b89dd252e02f900563c4d71f81aa080e0), [#530](https://github.com/Draculabo/AntigravityManager/pull/530))
+- **Maintenance** — update FlewIP sponsor logo ([d1c8b80](https://github.com/Draculabo/AntigravityManager/commit/d1c8b805f9dd3ae8b45597a8c93b6bb547a860ec), [#531](https://github.com/Draculabo/AntigravityManager/pull/531))
+
+---
+
+## 🏗️ Accounts & Core
+
+- **Change** — fix macOS account switching across clients ([137e641](https://github.com/Draculabo/AntigravityManager/commit/137e641bf25d082a4f0b402f1a71d965dc59869b), [#537](https://github.com/Draculabo/AntigravityManager/pull/537))
+- **Fix** — launch configured Antigravity CLI ([68d56c6](https://github.com/Draculabo/AntigravityManager/commit/68d56c698c7f58e2e22d6635909fc0d098407cf4), [#537](https://github.com/Draculabo/AntigravityManager/pull/537))
+
+---
+
+## 🔒 Security & Reliability
+
+- **Change** — fix macOS credential readback coverage ([4fa45a5](https://github.com/Draculabo/AntigravityManager/commit/4fa45a5062ecb971ff1c83e202787da0842c8fae), [#537](https://github.com/Draculabo/AntigravityManager/pull/537))
+
+---
+
+## 👥 Contributors
+
+Thanks to everyone who contributed to this release.
+
+@Draculabo
+
+<details>
+<summary>Merged pull requests and authors</summary>
+
+- chore(linux): update package metadata to v0.39.0 by @Draculabo ([#530](https://github.com/Draculabo/AntigravityManager/pull/530))
+- chore: update FlewIP sponsor logo by @Draculabo ([#531](https://github.com/Draculabo/AntigravityManager/pull/531))
+- Dev by @Draculabo ([#537](https://github.com/Draculabo/AntigravityManager/pull/537))
+
+</details>
+
+---
+
+**Full Changelog:** https://github.com/Draculabo/AntigravityManager/compare/v0.39.0...v0.39.1
+
 # 🚀 Antigravity Manager Release v0.39.0
 
 **Release Date:** 2026-12-24
