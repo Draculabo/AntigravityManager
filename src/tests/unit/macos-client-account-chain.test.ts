@@ -38,6 +38,7 @@ const state = vi.hoisted(() => ({
   effects: [] as string[],
   commands: [] as string[],
   keychain: '',
+  unifiedKeychain: '',
   version: '2.23.0',
   addStatus: 0,
   findStatus: 0,
@@ -47,9 +48,11 @@ const state = vi.hoisted(() => ({
   failBackup: false,
   warnings: vi.fn(),
 }));
+const nativeWrite = vi.hoisted(() => vi.fn());
 const home = '/fixture/home';
 const database = '/fixture/state.vscdb';
 const cliFile = `${home}/.gemini/antigravity-cli/antigravity-oauth-token`;
+const classicFile = `${home}/.gemini/antigravity/antigravity-oauth-token`;
 const oauthFile = `${home}/.gemini/oauth_creds.json`;
 const accountsFile = `${home}/.gemini/google_accounts.json`;
 vi.mock('node:os', () => ({ default: { homedir: () => '/fixture/home' } }));
@@ -87,13 +90,24 @@ vi.mock('node:fs', () => ({
 }));
 vi.mock('@/modules/antigravity-runtime/credentials/macosSecurityAdd', () => ({
   securityAddLine: () => null,
+  addWithSecurity: async () => false,
+  deleteWithSecurity: async () => {
+    state.commands.push('delete');
+    state.keychain = '';
+    state.unifiedKeychain = '';
+    return true;
+  },
+}));
+vi.mock('@/modules/antigravity-runtime/credentials/macosKeychainNativeWrite', () => ({
+  writeMacOSKeychainNative: nativeWrite,
+  deleteMacOSKeychainNative: async () => false,
 }));
 vi.mock('@/shared/security/mac-keychain-query', () => ({
   denied: Symbol('denied'),
-  queryMacKeychain: async () => {
+  queryMacKeychain: async (account: string) => {
     const { default: store } = await import('keytar');
     try {
-      return await store.getPassword('gemini', 'antigravity');
+      return await store.getPassword('gemini', account);
     } catch {
       throw new Error('macOS Keychain read failed');
     }
@@ -104,23 +118,33 @@ vi.mock('keytar', () => ({
     deletePassword: async () => {
       state.commands.push('delete');
       state.keychain = '';
+      state.unifiedKeychain = '';
       return true;
     },
     setPassword: async (service: string, account: string, value: string) => {
-      expect([service, account]).toEqual(['gemini', 'antigravity']);
+      expect(service).toBe('gemini');
+      expect(['antigravity', 'antigravity-unified']).toContain(account);
       state.commands.push('write');
       state.effects.push('keychain:write');
       if (state.addStatus) {
         throw new Error('synthetic denial');
       }
-      state.keychain = value;
+      if (account === 'antigravity-unified') {
+        state.unifiedKeychain = value;
+      } else {
+        state.keychain = value;
+      }
     },
     getPassword: async (service: string, account: string) => {
-      expect([service, account]).toEqual(['gemini', 'antigravity']);
+      expect(service).toBe('gemini');
       state.commands.push('read');
       if (state.findSpawnError) {
         throw new Error('synthetic failure');
       }
+      if (account === 'antigravity-unified') {
+        return state.findStatus ? null : state.unifiedKeychain || null;
+      }
+      expect(account).toBe('antigravity');
       return state.findStatus ? null : state.keychain || null;
     },
   },
@@ -225,7 +249,10 @@ import {
   readAgyAccountToken,
   readClientAccountToken,
 } from '@/modules/antigravity-runtime/credentials/antigravityCredentialStore';
-import { readMacOSCredentialStore } from '@/modules/antigravity-runtime/credentials/macosCredentialStore';
+import {
+  readMacOSCredentialStore,
+  syncMacOSUnifiedCredential,
+} from '@/modules/antigravity-runtime/credentials/macosCredentialStore';
 
 const originalPlatform = process.platform;
 const credentials = {
@@ -259,6 +286,7 @@ beforeEach(() => {
   state.commands.length = 0;
   state.files.set(database, 'synthetic database');
   state.keychain = '';
+  state.unifiedKeychain = '';
   state.version = '2.23.0';
   state.addStatus = 0;
   state.findStatus = 0;
@@ -267,6 +295,19 @@ beforeEach(() => {
   state.failSqlKey = '';
   state.failBackup = false;
   state.warnings.mockClear();
+  nativeWrite.mockReset().mockImplementation(async (account: string, value: string) => {
+    state.commands.push('write');
+    state.effects.push('keychain:write');
+    if (state.addStatus) {
+      return false;
+    }
+    if (account === 'antigravity-unified') {
+      state.unifiedKeychain = value;
+    } else {
+      state.keychain = value;
+    }
+    return true;
+  });
 });
 afterEach(() =>
   Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform }),
@@ -278,18 +319,20 @@ describe('macOS account credential chain', () => {
     expect(prepared.storage).toBe('credential-store');
     await prepared.write();
     const encoded = `go-keyring-base64:${Buffer.from(JSON.stringify(expectedPayload)).toString('base64')}`;
-    expect(state.commands).toEqual(['read', 'read', 'write', 'read']);
+    expect(state.commands).toEqual(['read', 'delete', 'write', 'read']);
     expect(state.keychain).toBe(encoded);
-    expect(state.effects).toEqual([
+    expect(
+      state.effects.filter((effect) => !effect.includes('jetski-standalone-oauth-token')),
+    ).toEqual([
       'keychain:write',
-      `write:${cliFile}`,
-      `chmod:${cliFile}:384`,
+      `write:${classicFile}`,
+      `chmod:${classicFile}:384`,
       `write:${oauthFile}`,
       `chmod:${oauthFile}:384`,
       `write:${accountsFile}`,
       `chmod:${accountsFile}:384`,
     ]);
-    expect(state.files.get(cliFile)).toBe(JSON.stringify(expectedPayload, null, 2));
+    expect(state.files.has(cliFile)).toBe(false);
     expect(state.files.get(oauthFile)).toBe(
       JSON.stringify(
         {
@@ -312,11 +355,11 @@ describe('macOS account credential chain', () => {
       ok: true,
 
       files: {
-        cli: state.files.get(cliFile),
+        cli: undefined,
         oauth: state.files.get(oauthFile),
         accounts: state.files.get(accountsFile),
       },
-    }).toEqual(installation);
+    }).toEqual({ ...installation, files: { ...installation.files, cli: undefined } });
   });
 
   it('preserves untrimmed fields, accepts millisecond expiry and keeps an empty root ID token', async () => {
@@ -330,17 +373,7 @@ describe('macOS account credential chain', () => {
       },
     };
     await (await prepareClientAccountWrite(input, 'classic')).write();
-    expect(state.files.get(cliFile)).toBe(
-      JSON.stringify(
-        {
-          ...expectedPayload,
-          token: { ...expectedPayload.token, access_token: ' synthetic-access ' },
-          id_token: '',
-        },
-        null,
-        2,
-      ),
-    );
+    expect(state.files.has(cliFile)).toBe(false);
     expect(JSON.parse(state.files.get(oauthFile)!)).toMatchObject({
       expiry_date: 1_900_000_000_123,
     });
@@ -350,7 +383,7 @@ describe('macOS account credential chain', () => {
     state.keychain = 'previous';
     const token = { ...credentials.token, access_token: `synthetic-${'a'.repeat(6000)}` };
     await (await prepareClientAccountWrite({ ...credentials, token }, 'classic')).write();
-    expect(state.commands).toEqual(['read', 'read', 'delete', 'read', 'write', 'read']);
+    expect(state.commands).toEqual(['read', 'delete', 'write', 'read']);
     expect(state.keychain.length).toBeGreaterThan(6000);
     expect(
       JSON.parse(Buffer.from(state.keychain.slice(18), 'base64').toString('utf8')).token
@@ -365,7 +398,7 @@ describe('macOS account credential chain', () => {
       await expect(
         (await prepareClientAccountWrite(credentials, 'classic')).write(),
       ).resolves.toBeUndefined();
-      expect(state.commands).toEqual(['read', 'read', 'write', 'read']);
+      expect(state.commands).toEqual(['read', 'delete', 'write', 'read']);
       expect(state.files.has(file)).toBe(false);
       expect(state.files.has(accountsFile)).toBe(file !== oauthFile && file !== accountsFile);
     },
@@ -469,8 +502,54 @@ describe('macOS account credential chain', () => {
   it('confirms agy after both system readback and official CLI identity match', async () => {
     cliIdentity.mockResolvedValueOnce(credentials.email);
     await (await prepareClientAccountWrite(credentials, 'agy')).write();
-    expect(state.commands).toEqual(['read', 'read', 'write', 'read', 'read']);
+    expect(state.commands).toEqual(['read', 'delete', 'write', 'read', 'read']);
     expect(state.files.has(cliFile)).toBe(true);
+  });
+
+  it('writes the dedicated CLI file only for agy and preserves it for IDE', async () => {
+    const prior = JSON.stringify({ refresh_token: 'prior-cli' });
+    state.files.set(cliFile, prior);
+    cliIdentity.mockResolvedValueOnce(credentials.email);
+    await (await prepareClientAccountWrite(credentials, 'agy')).write();
+    expect(state.files.get(cliFile)).toContain('synthetic-refresh');
+
+    const agyValue = state.files.get(cliFile);
+    const { syncMacOSIdeCredentialFiles } =
+      await import('@/modules/antigravity-runtime/credentials/macosCredentialStore');
+    syncMacOSIdeCredentialFiles(
+      { ...credentials, token: { ...credentials.token, refresh_token: 'ide-refresh' } },
+      '{}',
+    );
+    expect(state.files.get(cliFile)).toBe(agyValue);
+    expect(state.files.get(oauthFile)).toContain('ide-refresh');
+  });
+
+  it('syncs an existing unified Keychain item while preserving unrelated metadata', async () => {
+    state.files.set(`${home}/.gemini/antigravity-unified-session`, 'active');
+    state.unifiedKeychain = `go-keyring-base64:${Buffer.from(
+      JSON.stringify({ auth_method: 'consumer', keep: true, token: { stale: 'value' } }),
+    ).toString('base64')}`;
+    await syncMacOSUnifiedCredential(credentials);
+    const decoded = JSON.parse(
+      Buffer.from(state.unifiedKeychain.slice('go-keyring-base64:'.length), 'base64').toString(),
+    ) as Record<string, unknown>;
+    expect(decoded.keep).toBe(true);
+    expect(decoded.id_token_email).toBe(credentials.email);
+    expect((decoded.token as Record<string, unknown>).refresh_token).toBe(
+      credentials.token.refresh_token,
+    );
+  });
+
+  it('does not create unified credentials without the activation marker', async () => {
+    state.unifiedKeychain = '';
+    await syncMacOSUnifiedCredential(credentials);
+    expect(state.unifiedKeychain).toBe('');
+  });
+
+  it('rejects a malformed active unified credential instead of replacing it blindly', async () => {
+    state.files.set(`${home}/.gemini/antigravity-unified-session`, 'active');
+    state.unifiedKeychain = 'go-keyring-base64:' + Buffer.from('{invalid').toString('base64');
+    await expect(syncMacOSUnifiedCredential(credentials)).rejects.toThrow();
   });
 
   it.each(['previous@example.invalid', null])(
@@ -502,7 +581,18 @@ describe('macOS account credential chain', () => {
     invalidateMacOSKeychainRead();
     state.files.set(cliFile, JSON.stringify({ token: { refresh_token: 'synthetic-cli' } }));
     state.files.set(oauthFile, JSON.stringify({ refresh_token: 'synthetic-oauth' }));
-    expect(await readClientAccountToken('agy')).toEqual({ refreshToken: 'synthetic-cli' });
+    const readFile = vi.spyOn(fs, 'readFile').mockImplementation(async (file) => {
+      const value = state.files.get(String(file));
+      if (value === undefined) {
+        throw Object.assign(new Error('Missing fixture file'), { code: 'ENOENT' });
+      }
+      return value;
+    });
+    try {
+      expect(await readClientAccountToken('agy')).toEqual({ refreshToken: 'synthetic-cli' });
+    } finally {
+      readFile.mockRestore();
+    }
     state.files.set(cliFile, '{invalid');
     await expect(readMacOSCredentialStore(true)).resolves.toEqual({
       refreshToken: 'synthetic-oauth',

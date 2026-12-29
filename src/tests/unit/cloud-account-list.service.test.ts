@@ -111,6 +111,33 @@ describe('cloud account list service', () => {
     },
   );
 
+  it('projects all macOS desktop badges from the confirmed shared login', async () => {
+    const deps = dependencies(accounts, {
+      readCliIdentity: async () => 'agy@example.com',
+      platform: 'darwin',
+      sharesDesktopLogin: () => false,
+      // Older installed versions can be classified as SQLite even though the
+      // macOS shared login is the source of truth for all three clients.
+      usesCredentialStore: () => false,
+      getCurrentAccountInfo: () => ({ isAuthenticated: true, email: 'old@example.com' }),
+      getActiveAccountId: () => 'classic',
+    });
+
+    const views = await createCloudAccountListService(deps).listViews();
+    expect(
+      views.map(({ id, is_active_classic, is_active_ide, is_active_agy }) => [
+        id,
+        is_active_classic,
+        is_active_ide,
+        is_active_agy,
+      ]),
+    ).toEqual([
+      ['classic', false, false, false],
+      ['ide', false, false, false],
+      ['agy', true, true, true],
+    ]);
+  });
+
   it('preserves Classic credential ID precedence, IDE email, and Agy ID flags', async () => {
     const deps = dependencies(accounts, {
       usesCredentialStore: (target) => target === 'classic',

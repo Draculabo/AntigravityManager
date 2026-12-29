@@ -409,7 +409,14 @@ export async function switchCloudAccountCore(
               operation.completeSwitch();
               return;
             }
-            if (process.platform === 'darwin' && hasMacSharedLogin()) {
+            if (
+              process.platform === 'darwin' &&
+              hasMacSharedLogin() &&
+              options.interactiveMacLogin === true
+            ) {
+              // Interactive recovery may require the official CLI sign-in flow.
+              // Imported credentials must reach the native writer first so a
+              // non-interactive switch can update the shared Keychain identity.
               await context.assertCurrent();
               try {
                 await confirmMacSharedLogin(account.email, options.interactiveMacLogin === true);

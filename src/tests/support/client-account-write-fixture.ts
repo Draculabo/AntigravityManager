@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
   writeLinuxPayload: vi.fn(async (_payload: string) => undefined),
   writeMacPayload: vi.fn(async (_payload: string) => {}),
   writeStandalonePayload: vi.fn(),
+  writeUnifiedPayload: vi.fn(async (_credentials: ClientAccountCredentials) => {}),
 }));
 export { state };
 vi.mock('@/modules/antigravity-runtime/credentials/linuxIdeRecovery', () => ({
@@ -182,6 +183,9 @@ beforeEach(() => {
   vi.spyOn(macCredentials, 'writeMacOSKeychainPayload').mockImplementation(state.writeMacPayload);
   vi.spyOn(macCredentials, 'syncMacOSIdeCredentialFiles').mockImplementation(
     state.writeStandalonePayload,
+  );
+  vi.spyOn(macCredentials, 'syncMacOSUnifiedCredential').mockImplementation(
+    state.writeUnifiedPayload,
   );
   state.rows.clear();
   state.failKey = '';

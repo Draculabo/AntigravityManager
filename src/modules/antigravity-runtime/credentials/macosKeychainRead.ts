@@ -1,31 +1,47 @@
 import { MacKeychainProbe } from '@/shared/security/mac-keychain-probe';
 import { KeychainReplacementError, replaceMacOSKeychain } from './macosKeychainReplace';
+import type { MacOSKeychainAccount } from '@/shared/security/mac-keychain-query';
 
-const probe = new MacKeychainProbe('antigravity');
+const probes = new Map<MacOSKeychainAccount, MacKeychainProbe>();
 
-export function invalidateMacOSKeychainRead(): void {
-  probe.invalidate();
+function getProbe(account: MacOSKeychainAccount): MacKeychainProbe {
+  let probe = probes.get(account);
+  if (!probe) {
+    probe = new MacKeychainProbe(account);
+    probes.set(account, probe);
+  }
+  return probe;
+}
+
+export function invalidateMacOSKeychainRead(account: MacOSKeychainAccount = 'antigravity'): void {
+  getProbe(account).invalidate();
 }
 
 let writing = false;
 
-export async function setMacOSKeychain(value: string): Promise<void> {
+export async function setMacOSKeychain(
+  value: string,
+  account: MacOSKeychainAccount = 'antigravity',
+): Promise<void> {
   if (writing) {
     throw new KeychainReplacementError('unchanged');
   }
   writing = true;
-  invalidateMacOSKeychainRead();
+  invalidateMacOSKeychainRead(account);
   try {
-    await replaceMacOSKeychain(value);
+    await replaceMacOSKeychain(value, account);
   } finally {
     writing = false;
-    invalidateMacOSKeychainRead();
+    invalidateMacOSKeychainRead(account);
   }
 }
 
-export function readMacOSKeychain(fresh = false): Promise<string | null> {
+export function readMacOSKeychain(
+  fresh = false,
+  account: MacOSKeychainAccount = 'antigravity',
+): Promise<string | null> {
   if (fresh) {
-    probe.invalidate();
+    getProbe(account).invalidate();
   }
-  return writing ? Promise.resolve(null) : probe.read();
+  return writing ? Promise.resolve(null) : getProbe(account).read();
 }

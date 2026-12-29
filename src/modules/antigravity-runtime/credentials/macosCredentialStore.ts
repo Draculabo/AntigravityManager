@@ -7,6 +7,7 @@ import { logger } from '@/shared/logging/logger';
 import type { ClientAccountCredentials } from './clientAccount';
 import { writeIdeStandaloneCredentialPayload } from './ideStandaloneToken';
 import { readMacOSKeychain, setMacOSKeychain } from './macosKeychainRead';
+import { CredentialReadbackError } from '@/shared/auth/credentialReadbackError';
 
 const NestedRefreshTokenSchema = z.object({ token: z.object({ refresh_token: z.string() }) });
 const RefreshTokenSchema = z.object({ refresh_token: z.string() });
@@ -60,10 +61,17 @@ function readFileCredentials(): { refreshToken: string } {
   const directory = path.join(os.homedir(), '.gemini');
   try {
     return parseRefreshToken(
-      fs.readFileSync(path.join(directory, 'antigravity-cli', 'antigravity-oauth-token'), 'utf8'),
+      fs.readFileSync(path.join(directory, 'antigravity', 'antigravity-oauth-token'), 'utf8'),
     );
   } catch {
-    // A missing or invalid CLI cache falls through to the flat OAuth cache.
+    // A missing or invalid Classic Hub cache falls through to the shared OAuth cache.
+  }
+  try {
+    return parseRefreshToken(
+      fs.readFileSync(path.join(directory, 'jetski-standalone-oauth-token'), 'utf8'),
+    );
+  } catch {
+    // A missing or invalid standalone cache falls through to the flat OAuth cache.
   }
   const parsed: unknown = JSON.parse(
     fs.readFileSync(path.join(directory, 'oauth_creds.json'), 'utf8'),
@@ -76,7 +84,6 @@ function readFileCredentials(): { refreshToken: string } {
 function readMacOSIdeFilePayload(): string {
   const directory = path.join(os.homedir(), '.gemini');
   for (const file of [
-    path.join(directory, 'antigravity-cli', 'antigravity-oauth-token'),
     path.join(directory, 'jetski-standalone-oauth-token'),
     path.join(directory, 'oauth_creds.json'),
   ]) {
@@ -146,6 +153,8 @@ export async function writeMacOSKeychainPayload(payload: string): Promise<void> 
   await setMacOSKeychain(value);
 }
 
+export type MacOSCredentialFileTarget = 'classic' | 'ide' | 'agy';
+
 function setPrivatePermissions(file: string): void {
   try {
     fs.chmodSync(file, 0o600);
@@ -154,25 +163,39 @@ function setPrivatePermissions(file: string): void {
   }
 }
 
-/** Install the three local caches after a successful Keychain write. */
-export function syncMacOSCredentialFiles(credentials: ClientAccountCredentials): void {
+/** Install shared and target-specific local caches after a successful Keychain write. */
+export function syncMacOSCredentialFiles(
+  credentials: ClientAccountCredentials,
+  target: MacOSCredentialFileTarget,
+): void {
   const directory = path.join(os.homedir(), '.gemini');
   fs.mkdirSync(directory, { recursive: true });
-  const cliDirectory = path.join(directory, 'antigravity-cli');
-  try {
-    fs.mkdirSync(cliDirectory, { recursive: true });
-  } catch {
-    logger.warn('Failed to create Antigravity CLI credential directory');
+  if (target === 'agy') {
+    const cliDirectory = path.join(directory, 'antigravity-cli');
+    try {
+      fs.mkdirSync(cliDirectory, { recursive: true });
+      const cliFile = path.join(cliDirectory, 'antigravity-oauth-token');
+      fs.writeFileSync(cliFile, buildMacOSIdeCredentialPayload(credentials));
+      setPrivatePermissions(cliFile);
+    } catch {
+      logger.warn('Failed to write Antigravity CLI credential file');
+    }
   }
-  const cliFile = path.join(cliDirectory, 'antigravity-oauth-token');
+  if (target === 'classic') {
+    const hubDirectory = path.join(directory, 'antigravity');
+    try {
+      fs.mkdirSync(hubDirectory, { recursive: true });
+      const hubFile = path.join(hubDirectory, 'antigravity-oauth-token');
+      fs.writeFileSync(hubFile, buildMacOSIdeCredentialPayload(credentials));
+      setPrivatePermissions(hubFile);
+    } catch {
+      logger.warn('Failed to write Classic Hub credential file');
+    }
+  }
   try {
-    fs.writeFileSync(
-      cliFile,
-      JSON.stringify(buildMacOSCredentialPayload(credentials.token), null, 2),
-    );
-    setPrivatePermissions(cliFile);
+    writeIdeStandaloneCredentialPayload(buildMacOSIdeCredentialPayload(credentials));
   } catch {
-    logger.warn('Failed to write Antigravity CLI credential file');
+    logger.warn('Failed to write standalone credential file');
   }
   writeMacOSOAuthFiles(credentials);
 }
@@ -199,6 +222,68 @@ export function syncMacOSIdeCredentialFiles(
     logger.warn('Failed to write macOS IDE standalone credential file');
   }
   writeMacOSOAuthFiles(credentials);
+}
+
+function encodeMacOSUnifiedPayload(payload: unknown): string {
+  return 'go-keyring-base64:' + Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
+}
+
+function decodeMacOSUnifiedPayload(value: string): Record<string, unknown> {
+  const raw = value.startsWith('go-keyring-base64:')
+    ? new TextDecoder('utf8', { fatal: true }).decode(
+        decodeMacOSCredentialBase64(value.slice('go-keyring-base64:'.length)),
+      )
+    : value;
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Unified credential is not an object');
+  }
+  const object = parsed as Record<string, unknown>;
+  if (!object.token || typeof object.token !== 'object' || Array.isArray(object.token)) {
+    throw new Error('Unified credential has no token object');
+  }
+  return object;
+}
+
+function buildMacOSUnifiedPayload(
+  existing: Record<string, unknown>,
+  credentials: ClientAccountCredentials,
+): Record<string, unknown> {
+  const token = existing.token as Record<string, unknown>;
+  const payload = structuredClone(existing);
+  payload.token = {
+    ...token,
+    ...buildMacOSCredentialPayload(credentials.token).token,
+    expires_in: 3599,
+  };
+  payload.id_token_email = credentials.email;
+  if (credentials.token.id_token === undefined) {
+    delete payload.id_token;
+  } else {
+    payload.id_token = credentials.token.id_token;
+  }
+  return payload;
+}
+
+export async function syncMacOSUnifiedCredential(
+  credentials: ClientAccountCredentials,
+): Promise<void> {
+  const marker = path.join(os.homedir(), '.gemini', 'antigravity-unified-session');
+  if (!fs.existsSync(marker)) {
+    return;
+  }
+  const existing = await readMacOSKeychain(true, 'antigravity-unified');
+  const current = existing
+    ? decodeMacOSUnifiedPayload(existing)
+    : { auth_method: 'consumer', token: {} };
+  const updated = encodeMacOSUnifiedPayload(buildMacOSUnifiedPayload(current, credentials));
+  await setMacOSKeychain(updated, 'antigravity-unified');
+  const actual = await readMacOSKeychain(true, 'antigravity-unified');
+  if (actual !== updated) {
+    throw new CredentialReadbackError('Unified macOS credential write could not be confirmed', {
+      refreshToken: actual === updated,
+    });
+  }
 }
 
 function writeMacOSOAuthFiles(credentials: ClientAccountCredentials): void {

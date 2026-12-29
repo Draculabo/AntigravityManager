@@ -178,6 +178,9 @@ export async function readClientAccountToken(
   if (process.platform === 'darwin' && target === 'ide') {
     return parseCredentialStorePayload(await readMacOSIdeCredentialPayload());
   }
+  if (process.platform === 'darwin' && target === 'agy') {
+    return readAgyCredentialFile();
+  }
   if (process.platform === 'darwin') {
     return readMacOSCredentialStore(true);
   }

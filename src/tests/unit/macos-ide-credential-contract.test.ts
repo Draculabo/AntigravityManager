@@ -7,13 +7,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildMacOSIdeCredentialPayload,
   writeMacOSKeychainPayload,
+  syncMacOSCredentialFiles,
   syncMacOSIdeCredentialFiles,
 } from '@/modules/antigravity-runtime/credentials/macosCredentialStore';
 import { readClientAccountToken } from '@/modules/antigravity-runtime/credentials/antigravityCredentialStore';
 
 const native = vi.hoisted(() => ({ setPassword: vi.fn(), getPassword: vi.fn() }));
+const nativeWrite = vi.hoisted(() => vi.fn());
 vi.mock('@/modules/antigravity-runtime/credentials/macosSecurityAdd', () => ({
   securityAddLine: () => null,
+  addWithSecurity: async () => false,
+  deleteWithSecurity: async () => true,
+}));
+vi.mock('@/modules/antigravity-runtime/credentials/macosKeychainNativeWrite', () => ({
+  writeMacOSKeychainNative: nativeWrite,
+  deleteMacOSKeychainNative: async () => false,
 }));
 vi.mock('@/shared/security/mac-keychain-query', () => ({
   denied: Symbol('denied'),
@@ -57,6 +65,10 @@ beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
   native.getPassword.mockReset().mockResolvedValue(null);
   native.setPassword.mockReset();
+  nativeWrite.mockReset().mockImplementation(async (_account: string, value: string) => {
+    await native.setPassword('gemini', 'antigravity', value);
+    return true;
+  });
 });
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true });
@@ -95,9 +107,31 @@ describe('Mac IDE credential contract', () => {
       JSON.stringify({ token: { access_token: 'cli-access', refresh_token: 'cli-refresh' } }),
     );
     expect(await readClientAccountToken('ide')).toEqual({
-      accessToken: 'cli-access',
-      refreshToken: 'cli-refresh',
+      accessToken: 'synthetic-access',
+      refreshToken: 'synthetic-refresh',
+      expiryTimestamp: 1900000000,
+      idToken: 'synthetic-id',
+      accountEmail: 'fixture@example.invalid',
     });
+  });
+  it('creates the Classic Hub mirror on a fresh macOS profile', () => {
+    syncMacOSCredentialFiles(credentials, 'classic');
+    expect(read('antigravity/antigravity-oauth-token')).toEqual({
+      token: {
+        access_token: 'synthetic-access',
+        token_type: 'Bearer',
+        refresh_token: 'synthetic-refresh',
+        expiry: '2030-03-17T17:46:40.000000Z',
+        expires_in: 3599,
+      },
+      auth_method: 'consumer',
+      id_token_email: 'fixture@example.invalid',
+      id_token: 'synthetic-id',
+    });
+  });
+  it('writes the complete account payload to the dedicated Agy CLI mirror', () => {
+    syncMacOSCredentialFiles(credentials, 'agy');
+    expect(read('antigravity-cli/antigravity-oauth-token')).toEqual(expected);
   });
   it('matches native Keychain and all IDE cache fields using isolated real files', async () => {
     const cliFile = path.join(gemini, 'antigravity-cli/antigravity-oauth-token');
@@ -107,12 +141,10 @@ describe('Mac IDE credential contract', () => {
     expect(JSON.parse(payload)).toEqual(expected);
     native.getPassword
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce('go-keyring-base64:' + Buffer.from(payload).toString('base64'));
     await writeMacOSKeychainPayload(payload);
     syncMacOSIdeCredentialFiles(credentials, payload);
-    expect(native.setPassword).toHaveBeenCalledExactlyOnceWith(
-      'gemini',
+    expect(nativeWrite).toHaveBeenCalledExactlyOnceWith(
       'antigravity',
       'go-keyring-base64:' + Buffer.from(JSON.stringify(expected)).toString('base64'),
     );

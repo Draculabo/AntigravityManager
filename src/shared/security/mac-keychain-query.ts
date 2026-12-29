@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 
-type Account = 'antigravity' | 'antigravity-acp';
+export type MacOSKeychainAccount = 'antigravity' | 'antigravity-acp' | 'antigravity-unified';
 
 export const denied = Symbol('denied');
 
-export function queryMacKeychain(account: Account): Promise<string | null | typeof denied> {
+export function queryMacKeychain(
+  account: MacOSKeychainAccount,
+): Promise<string | null | typeof denied> {
   const root = process.defaultApp
     ? path.join(process.cwd(), 'dist', '.runtime', 'darwin-' + process.arch, 'standalone')
     : process.versions.electron

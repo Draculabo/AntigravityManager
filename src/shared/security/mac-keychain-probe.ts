@@ -1,4 +1,5 @@
 import { denied, queryMacKeychain } from './mac-keychain-query';
+import type { MacOSKeychainAccount } from './mac-keychain-query';
 
 export class MacKeychainProbe {
   private pending?: Promise<string | null>;
@@ -6,7 +7,7 @@ export class MacKeychainProbe {
   private cached?: { value: string | null; until: number };
   private expiry?: NodeJS.Timeout;
 
-  constructor(private readonly account: 'antigravity' | 'antigravity-acp') {}
+  constructor(private readonly account: MacOSKeychainAccount) {}
 
   invalidate(): void {
     clearTimeout(this.expiry);

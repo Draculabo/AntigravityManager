@@ -173,6 +173,21 @@ try {
       ],
       project,
     );
+    await run(
+      '/usr/bin/clang',
+      [
+        '-fobjc-arc',
+        '-Wno-deprecated-declarations',
+        '-framework',
+        'Security',
+        '-framework',
+        'Foundation',
+        'src/shared/security/mac-keychain-write.m',
+        '-o',
+        path.join(root, 'mac-keychain-write'),
+      ],
+      project,
+    );
   }
   const runtimeNodeDirectory = path.join(root, 'node');
   const runtimeNode = path.join(runtimeNodeDirectory, platform === 'win32' ? 'node.exe' : 'node');

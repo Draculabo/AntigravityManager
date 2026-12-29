@@ -27,6 +27,7 @@ describe('macOS IDE 2.6 account write', () => {
     expect(machine).toHaveBeenCalledExactlyOnceWith('/fixture/state.vscdb', 'synthetic-machine');
     expect(state.writeMacPayload).toHaveBeenCalledOnce();
     expect(state.writeStandalonePayload).toHaveBeenCalledOnce();
+    expect(state.writeUnifiedPayload).toHaveBeenCalledOnce();
   });
   it('writes desktop state before Keychain and credential files', async () => {
     const events: string[] = [];
@@ -46,6 +47,7 @@ describe('macOS IDE 2.6 account write', () => {
     await prepared.write();
     expect(prepared.storage).toBe('credential-store');
     expect(events).toEqual(['sqlite-backup', 'keychain', 'files']);
+    expect(state.writeUnifiedPayload).toHaveBeenCalledOnce();
     expect(JSON.parse(state.rows.get('antigravityAuthStatus')!)).toEqual({
       name: 'Fixture',
       email: 'fixture@example.org',
@@ -77,6 +79,7 @@ describe('macOS IDE 2.6 account write', () => {
     await expect(prepared.write()).rejects.toThrow('write failed');
     expect(state.writeMacPayload).not.toHaveBeenCalled();
     expect(state.writeStandalonePayload).not.toHaveBeenCalled();
+    expect(state.writeUnifiedPayload).not.toHaveBeenCalled();
   });
   it('stops IDE mirrors after restoring the previous login', async () => {
     const failure = new KeychainReplacementError('restored');
@@ -84,6 +87,7 @@ describe('macOS IDE 2.6 account write', () => {
     const prepared = await prepareClientAccountWrite(credentials, 'ide');
     await expect(prepared.write()).rejects.toBe(failure);
     expect(state.writeStandalonePayload).not.toHaveBeenCalled();
+    expect(state.writeUnifiedPayload).not.toHaveBeenCalled();
   });
   it('attempts file fallback after a failed Keychain write', async () => {
     state.writeMacPayload.mockImplementationOnce(async () => {
@@ -103,6 +107,14 @@ describe('macOS IDE 2.6 account write', () => {
     const prepared = await prepareClientAccountWrite(credentials, 'ide');
     await expect(prepared.write()).resolves.toBeUndefined();
     expect(state.writeMacPayload).toHaveBeenCalledExactlyOnceWith(expect.any(String));
+  });
+  it('fails the IDE switch when unified credential synchronization fails', async () => {
+    const failure = new Error('unified sync failed');
+    state.writeUnifiedPayload.mockRejectedValueOnce(failure);
+    const prepared = await prepareClientAccountWrite(credentials, 'ide');
+    await expect(prepared.write()).rejects.toBe(failure);
+    expect(state.writeMacPayload).toHaveBeenCalledOnce();
+    expect(state.writeStandalonePayload).toHaveBeenCalledOnce();
   });
   it('does not write shared Mac IDE credentials during workspace preparation', async () => {
     const prepared = await prepareClientAccountWrite(credentials, 'ide', undefined, 'workspace');
